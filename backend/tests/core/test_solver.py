@@ -6,10 +6,9 @@ import pytest
 
 from planner.core import baseline, metrics, solver
 from planner.core.models import PlanParams
-from planner_beeline.models import Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
-from tests.conftest import make_worker, make_job, make_scenario
+from tests.core.conftest import make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=2)
 
@@ -20,32 +19,36 @@ def test_assigns_everything_it_can(toy, toy_geo):
     assert plan.metrics.assigned + plan.metrics.unassigned == len(toy.jobs)
 
 
+
 def test_result_is_always_feasible(toy, toy_geo):
     plan = solver.plan(toy, toy_geo, FAST)
     _, violations = evaluate(toy_geo, {r.worker_id: r.job_ids for r in plan.routes})
     assert not violations
 
 
+
 def test_unique_skill_goes_to_its_only_owner():
-    jobs = [make_job("E", 2, Skill.EMERGENCY, ("10:00", "16:00"), duration=80)]
+    jobs = [make_job("E", 2, "emergency", ("10:00", "16:00"), duration=80)]
     workers = [
-        make_worker("E01", [Skill.LOCAL]),
-        make_worker("E02", [Skill.EMERGENCY]),
-        make_worker("E03", [Skill.CONNECTION]),
+        make_worker("E01", ["local"]),
+        make_worker("E02", ["emergency"]),
+        make_worker("E03", ["connection"]),
     ]
     plan = solver.plan(make_scenario(jobs, workers), params=FAST)
     assert plan.assignment == {"E": "E02"}
 
 
+
 def test_required_transport_is_respected():
-    jobs = [make_job("F", 2, required_transport=Transport.CAR)]
+    jobs = [make_job("F", 2, required_mode="car")]
     workers = [
-        make_worker("E01", [Skill.LOCAL], Transport.FOOT),
-        make_worker("E02", [Skill.LOCAL], Transport.BIKE),
-        make_worker("E03", [Skill.LOCAL], Transport.CAR),
+        make_worker("E01", ["local"], "foot"),
+        make_worker("E02", ["local"], "bike"),
+        make_worker("E03", ["local"], "car"),
     ]
     plan = solver.plan(make_scenario(jobs, workers), params=FAST)
     assert plan.assignment == {"F": "E03"}
+
 
 
 def test_time_windows_are_respected(toy, toy_geo):
@@ -57,6 +60,7 @@ def test_time_windows_are_respected(toy, toy_geo):
             assert job.window_start <= stop.start <= job.window_end
 
 
+
 def test_shift_is_respected(toy, toy_geo):
     plan = solver.plan(toy, toy_geo, FAST)
     workers = toy.workers_by_id
@@ -65,43 +69,47 @@ def test_shift_is_respected(toy, toy_geo):
             assert route.end_time <= workers[route.worker_id].available_to
 
 
+
 def test_impossible_job_is_dropped_with_a_reason():
     """Навыка нет ни у кого: заявка обязана попасть в неназначенные с причиной."""
-    jobs = [make_job("A", 1, Skill.LOCAL), make_job("X", 1, Skill.EMERGENCY, duration=80)]
-    plan = solver.plan(make_scenario(jobs, [make_worker("E01", [Skill.LOCAL])]), params=FAST)
+    jobs = [make_job("A", 1, "local"), make_job("X", 1, "emergency", duration=80)]
+    plan = solver.plan(make_scenario(jobs, [make_worker("E01", ["local"])]), params=FAST)
     assert plan.assignment == {"A": "E01"}
     assert [u.job_id for u in plan.unassigned] == ["X"]
     assert plan.unassigned[0].reason
+
 
 
 def test_urgent_jobs_are_never_dropped_for_normal_ones():
     """Штраф за пропуск срочной на порядок выше — она вытесняет обычную."""
     window = ("10:00", "11:00")
     jobs = [
-        make_job("N1", 1, Skill.LOCAL, window, duration=55),
-        make_job("N2", 9, Skill.LOCAL, window, duration=55),
-        make_job("U", 18, Skill.LOCAL, window, duration=55, priority=Priority.URGENT),
+        make_job("N1", 1, "local", window, duration=55),
+        make_job("N2", 9, "local", window, duration=55),
+        make_job("U", 18, "local", window, duration=55, priority_class="emergency"),
     ]
     plan = solver.plan(make_scenario(jobs, [make_worker("E01")]), params=FAST)
     assert "U" in plan.assignment, "срочная заявка должна вытеснить обычную"
     assert plan.metrics.urgent_assigned == 1
 
 
+
 def test_urgent_job_is_scheduled_early():
     """Аварию с окном на целые сутки нужно выполнять как можно раньше (Q&A, блок 3)."""
     jobs = [
-        make_job("U", 1, Skill.EMERGENCY, ("00:01", "23:59"), duration=80, priority=Priority.URGENT),
-        make_job("N", 2, Skill.LOCAL, ("09:00", "18:00")),
+        make_job("U", 1, "emergency", ("00:01", "23:59"), duration=80, priority_class="emergency"),
+        make_job("N", 2, "local", ("09:00", "18:00")),
     ]
-    workers = [make_worker("E01", [Skill.LOCAL, Skill.EMERGENCY])]
+    workers = [make_worker("E01", ["local", "emergency"])]
     plan = solver.plan(make_scenario(jobs, workers), params=FAST)
     urgent_stop = next(s for r in plan.routes for s in r.stops if s.job_id == "U")
     assert urgent_stop.start <= "10:30"
 
 
+
 def test_min_workers_uses_fewer_people_than_min_distance():
     """Классический размен: меньше людей ценой лишних километров."""
-    jobs = [make_job(f"O{i}", i * 1.5, Skill.LOCAL, ("09:00", "18:00")) for i in range(1, 9)]
+    jobs = [make_job(f"O{i}", i * 1.5, "local", ("09:00", "18:00")) for i in range(1, 9)]
     workers = [make_worker(f"E{i:02d}") for i in range(1, 7)]
     scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
@@ -112,8 +120,9 @@ def test_min_workers_uses_fewer_people_than_min_distance():
     assert few.metrics.workers_used <= short.metrics.workers_used
 
 
+
 def test_auto_objective_picks_the_better_plan():
-    jobs = [make_job(f"O{i}", i * 1.5, Skill.LOCAL, ("09:00", "18:00")) for i in range(1, 9)]
+    jobs = [make_job(f"O{i}", i * 1.5, "local", ("09:00", "18:00")) for i in range(1, 9)]
     workers = [make_worker(f"E{i:02d}") for i in range(1, 7)]
     scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
@@ -125,16 +134,19 @@ def test_auto_objective_picks_the_better_plan():
     assert auto.params.objective in ("min_workers", "min_distance")
 
 
+
 def test_beats_the_baseline(toy, toy_geo):
     ours = solver.plan(toy, toy_geo, FAST)
     base = baseline.plan(toy, toy_geo)
     assert not metrics.is_better(base.metrics, ours.metrics)
 
 
+
 def test_every_job_is_accounted_for(toy, toy_geo):
     plan = solver.plan(toy, toy_geo, FAST)
     covered = set(plan.assignment) | {u.job_id for u in plan.unassigned}
     assert covered == {o.id for o in toy.jobs}
+
 
 
 def test_plan_metadata_is_filled(toy, toy_geo):
@@ -145,6 +157,7 @@ def test_plan_metadata_is_filled(toy, toy_geo):
     assert plan.planned_from == min(e.available_from for e in toy.workers)
 
 
+
 def test_lunch_break_option_keeps_the_plan_valid(toy, toy_geo):
     """Обед — необязательная настройка (Q&A, блок 5): план обязан остаться допустимым."""
     with_lunch = solver.plan(toy, toy_geo, PlanParams(objective="min_workers", time_limit_s=2, breaks=True))
@@ -153,15 +166,16 @@ def test_lunch_break_option_keeps_the_plan_valid(toy, toy_geo):
     assert with_lunch.params.breaks is True
 
 
+
 def test_lunch_break_costs_capacity_but_is_not_default():
     """Перерыв отнимает мощность, поэтому по умолчанию выключен."""
     assert PlanParams().breaks is False
 
     jobs = [
-        make_job(f"O{i}", i * 0.8, Skill.LOCAL, ("12:00", "16:00"), duration=60)
+        make_job(f"O{i}", i * 0.8, "local", ("12:00", "16:00"), duration=60)
         for i in range(1, 8)
     ]
-    scenario = make_scenario(jobs, [make_worker("E01", [Skill.LOCAL])])
+    scenario = make_scenario(jobs, [make_worker("E01", ["local"])])
     geo = Geo(scenario)
     without = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=3))
     with_break = solver.plan(
@@ -170,83 +184,24 @@ def test_lunch_break_costs_capacity_but_is_not_default():
     assert with_break.metrics.assigned <= without.metrics.assigned
 
 
+
 def test_empty_pool_is_handled(toy, toy_geo):
     plan = solver.plan(toy, toy_geo, FAST, job_ids=[])
     assert plan.metrics.assigned == 0
     assert plan.metrics.workers_used == 0
 
 
-# ------------------------------------------------- на реальных сценариях
-
-
-@pytest.fixture(scope="module")
-def real():
-    data = [s for s in store.load_all() if s.workers]
-    if not data:
-        pytest.skip("сценарии ещё не собраны")
-    return data
-
-
-@pytest.mark.parametrize("region", ["vostok", "yugo-vostok", "yugocentr"])
-def test_real_region_is_solved_and_valid(real, region):
-    scenario = next(s for s in real if s.id == region)
-    geo = Geo(scenario)
-    plan = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=5))
-    _, violations = evaluate(geo, {r.worker_id: r.job_ids for r in plan.routes})
-    assert not violations
-    assert plan.metrics.assigned > 0
-
-
-@pytest.mark.parametrize("region", ["vostok", "yugo-vostok", "yugocentr"])
-def test_beats_baseline_on_real_data(real, region):
-    """Главное обещание решения: на тех же данных мы не хуже жадного варианта."""
-    scenario = next(s for s in real if s.id == region)
-    geo = Geo(scenario)
-    ours = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=5))
-    base = baseline.plan(scenario, geo)
-    assert ours.metrics.assigned > base.metrics.assigned
-    assert ours.metrics.distance_per_job_km < base.metrics.distance_per_job_km
-
-
-# ------------------------------------- очерёдность по ярусам (эксперты, п.15)
-
-
-def test_priority_job_is_emergency_then_connection_then_the_rest():
-    """Авария → Подключение → Ремонт и дозаказ (ответ экспертов, п.15).
-
-    Раньше дозаказ шёл в одном ярусе с подключением, потому что выполняется
-    тем же навыком. Эксперты поставили его к ремонту: при дефиците ресурсов
-    он уступает подключению.
-    """
-    from planner.core.solver import _drop_penalty
-    from planner_beeline.normatives import classify
-
-    penalties = {}
-    for label, (work_type, hd) in {
-        "авария": ("Глобальная проблема", "Авария"),
-        "подключение": ("Подключение", "Конвергенция абонента"),
-        "дозаказ": ("Дозаказ", "Дозаказ оборудования"),
-        "ремонт": ("Локальная заявка", "Нет линка"),
-    }.items():
-        norm = classify(work_type, hd)
-        job = make_job(label, 1, norm.skill, duration=norm.service_min)
-        job = job.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier})
-        penalties[label] = _drop_penalty(Geo(make_scenario([job], [])), job)
-
-    assert penalties["авария"] > penalties["подключение"] > penalties["дозаказ"]
-    assert penalties["дозаказ"] == penalties["ремонт"], "дозаказ и ремонт — один ярус"
-
 
 def test_connection_wins_over_a_repair_when_only_one_fits():
     """При нехватке времени выбирается подключение, а не ремонт."""
     window = ("10:00", "11:00")
-    connection = make_job("CONN", 1, Skill.CONNECTION, window, duration=55)
+    connection = make_job("CONN", 1, "connection", window, duration=55)
     connection = connection.model_copy(update={"priority_tier": 2})
-    repair = make_job("REP", 12, Skill.LOCAL, window, duration=55)
+    repair = make_job("REP", 12, "local", window, duration=55)
     repair = repair.model_copy(update={"priority_tier": 3})
 
     scenario = make_scenario(
-        [repair, connection], [make_worker("E01", [Skill.LOCAL, Skill.CONNECTION])]
+        [repair, connection], [make_worker("E01", ["local", "connection"])]
     )
     plan = solver.plan(scenario, Geo(scenario), FAST)
     assert plan.metrics.assigned == 1

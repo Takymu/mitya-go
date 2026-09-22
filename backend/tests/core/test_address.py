@@ -34,6 +34,7 @@ def test_normalize(raw, city, street, house):
     assert result.house == house
 
 
+
 def test_house_number_not_taken_from_street_type():
     """В «проезд.3-й Павелецкий» подстрока «д.3» не должна стать номером дома."""
     result = normalize("Город Москва, проезд.3-й Павелецкий, д. 9")
@@ -41,9 +42,11 @@ def test_house_number_not_taken_from_street_type():
     assert result.house == "9"
 
 
+
 def test_korpus_glued_to_house_number():
     """«д. 16к2» — корпус написан вплотную, его нельзя терять."""
     assert normalize("г.Город Москва, ул.Ташкентская, д. 16к2").house == "16к2"
+
 
 
 def test_settlement_extracted():
@@ -55,9 +58,11 @@ def test_settlement_extracted():
     assert result.house == "14/18"
 
 
+
 def test_region_inferred_from_city():
     assert normalize("Город Москва, ул.Окская, д. 32").region == "Москва"
     assert normalize("Кашира, ул.Победы, д. 9").region == "Московская область"
+
 
 
 def test_apartment_dropped():
@@ -67,26 +72,13 @@ def test_apartment_dropped():
     assert result.query == "Москва, Окская улица, 32"
 
 
+
 def test_house_only_korpus():
     """Самаркандский Квартал 137а: дом задан одним корпусом."""
     assert normalize("Город Москва, б-р.Самаркандский Квартал 137а, д. к5").house == "к5"
 
 
+
 def test_query_contains_everything():
     query = normalize("Город Москва, ул.Окская, д. 32").query
     assert query == "Москва, Окская улица, 32"
-
-
-def test_all_real_addresses_parse():
-    """На всей выгрузке у каждого адреса должны определиться улица и дом."""
-    from planner_beeline import ingest as beeline
-    from planner_beeline.paths import RAW_DIR
-
-    if not RAW_DIR.is_dir():
-        pytest.skip("нет data/beeline/raw")
-    for scenario in beeline.load_all():
-        for job in scenario.jobs:
-            result = normalize(job.address)
-            assert result.street, job.address
-            assert result.house, job.address
-            assert result.city in ("Москва", "Домодедово", "Кашира", "Ступино"), job.address

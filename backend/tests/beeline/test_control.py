@@ -28,7 +28,7 @@ def test_control_is_available_for_every_region(scenarios, region):
 
 
 def test_scenario_without_control_is_handled():
-    from tests.conftest import make_worker, make_job, make_scenario
+    from tests.beeline.conftest import make_worker, make_job, make_scenario
 
     scenario = make_scenario([make_job("A", 1)], [make_worker("E01")])
     assert not control.has_control(scenario)

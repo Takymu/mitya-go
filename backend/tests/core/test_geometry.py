@@ -25,6 +25,7 @@ def plan(toy, toy_geo):
     return solver.plan(toy, toy_geo, FAST)
 
 
+
 def test_route_points_start_from_the_workers_own_point(toy, toy_geo, plan):
     """Линия начинается там же, где начинается маршрут, — у инженера, не у офиса."""
     route = next(r for r in plan.routes if r.stops)
@@ -35,6 +36,7 @@ def test_route_points_start_from_the_workers_own_point(toy, toy_geo, plan):
     assert len(points) == len(route.stops) + 1
     for point, stop in zip(points[1:], route.stops):
         assert point == toy_geo.jobs[stop.job_id].coords
+
 
 
 def test_route_points_respect_a_remote_base(toy, plan):
@@ -50,15 +52,18 @@ def test_route_points_respect_a_remote_base(toy, plan):
     assert geometry.route_points(geo, rebuilt, remote.id)[0] == (55.9, 37.9)
 
 
+
 def test_worker_without_stops_has_no_line(toy_geo, plan):
     idle = [r.worker_id for r in plan.routes if not r.stops]
     for worker_id in idle:
         assert geometry.route_points(toy_geo, plan, worker_id) == []
 
 
+
 def test_single_point_gives_no_line():
     line, error = geometry.fetch_line([(55.7, 37.6)], UNREACHABLE)
     assert line is None and error is None
+
 
 
 def test_too_many_waypoints_are_refused():
@@ -68,10 +73,12 @@ def test_too_many_waypoints_are_refused():
     assert "слишком много точек" in (error or "")
 
 
+
 def test_unreachable_service_reports_an_error_instead_of_raising():
     line, error = geometry.fetch_line([(55.70, 37.60), (55.71, 37.62)], UNREACHABLE)
     assert line is None
     assert error
+
 
 
 def test_cache_is_used_before_the_network(monkeypatch, tmp_path):
@@ -95,6 +102,7 @@ def test_cache_is_used_before_the_network(monkeypatch, tmp_path):
     assert error is None
 
 
+
 def test_broken_cache_does_not_crash(monkeypatch, tmp_path):
     path = tmp_path / "line.json"
     path.write_text("не json", encoding="utf-8")
@@ -102,6 +110,7 @@ def test_broken_cache_does_not_crash(monkeypatch, tmp_path):
     line, error = geometry.fetch_line([(55.70, 37.60), (55.71, 37.62)], UNREACHABLE)
     assert line is None  # ушли в сеть и там не смогли
     assert error
+
 
 
 def test_build_degrades_gracefully(toy_geo, plan):
@@ -112,6 +121,7 @@ def test_build_degrades_gracefully(toy_geo, plan):
     assert result.errors
 
 
+
 def test_build_reports_nothing_to_draw(toy, toy_geo):
     empty = solver.plan(toy, toy_geo, FAST, job_ids=[])
     result = geometry.build(toy_geo, empty, UNREACHABLE)
@@ -119,11 +129,13 @@ def test_build_reports_nothing_to_draw(toy, toy_geo):
     assert "нет маршрутов" in " ".join(result.errors)
 
 
+
 def test_geometry_never_touches_the_plan(toy_geo, plan):
     """Оформление не имеет права менять расчёт."""
     before = plan.model_dump()
     geometry.build(toy_geo, plan, UNREACHABLE)
     assert plan.model_dump() == before
+
 
 
 def test_coordinates_are_returned_in_map_job(monkeypatch, tmp_path):

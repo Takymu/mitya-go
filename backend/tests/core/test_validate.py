@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from planner_beeline.models import Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import (
     Geo,
@@ -15,14 +14,12 @@ from planner.core.validate import (
     evaluate_route,
     first_blocking_violation,
 )
-from tests.conftest import make_worker, make_job, make_scenario
+from tests.core.conftest import make_worker, make_job, make_scenario
 
 
 def codes(violations):
     return sorted(v.code for v in violations)
 
-
-# ------------------------------------------------------- арифметика маршрута
 
 
 def test_times_are_chained(toy_geo):
@@ -41,12 +38,14 @@ def test_times_are_chained(toy_geo):
     assert route.end_time == second.finish
 
 
+
 def test_totals_match_stops(toy_geo):
     route, _ = evaluate_route(toy_geo, toy_geo.workers["E03"], ["A", "B"])
     assert route.work_min == 60
     assert route.travel_min == sum(s.travel_min for s in route.stops)
     assert route.wait_min == sum(s.wait_min for s in route.stops)
     assert route.distance_km == pytest.approx(sum(s.travel_km for s in route.stops), abs=0.02)
+
 
 
 def test_arriving_early_waits_and_never_starts_before_window(toy_geo):
@@ -59,27 +58,28 @@ def test_arriving_early_waits_and_never_starts_before_window(toy_geo):
     assert stop.wait_min == hhmm_to_min(stop.start) - hhmm_to_min(stop.arrival)
 
 
+
 def test_finish_may_leave_the_window(toy_geo):
     """Обязательство — начать внутри окна; окончание за его пределами допустимо."""
-    job = make_job("X", 1, Skill.LOCAL, ("10:00", "10:30"), duration=120)
-    scenario = make_scenario([job], [make_worker("E01", [Skill.LOCAL])])
+    job = make_job("X", 1, "local", ("10:00", "10:30"), duration=120)
+    scenario = make_scenario([job], [make_worker("E01", ["local"])])
     route, violations = evaluate_route(Geo(scenario), scenario.workers[0], ["X"])
     assert not violations
     assert route.stops[0].finish == "12:00"
 
 
-# ------------------------------------------------------------- нарушения
 
-
-def test_missing_skill_is_reported(toy_geo):
+def test_missing_capability_is_reported(toy_geo):
     _, violations = evaluate_route(toy_geo, toy_geo.workers["E03"], ["C"])
-    assert "skill" in codes(violations)
+    assert "capability" in codes(violations)
 
 
-def test_wrong_transport_is_reported(toy_geo):
-    """У заявки F требуется автомобиль, у E01 — пешком."""
+
+def test_wrong_mode_is_reported(toy_geo):
+    """Вызову F нужен фургон, а E01 ходит пешком."""
     _, violations = evaluate_route(toy_geo, toy_geo.workers["E01"], ["F"])
-    assert "transport" in codes(violations)
+    assert "mode" in codes(violations)
+
 
 
 def test_late_arrival_breaks_window(toy_geo):
@@ -88,16 +88,19 @@ def test_late_arrival_breaks_window(toy_geo):
     assert "WINDOW" in codes(violations)
 
 
+
 def test_work_must_fit_into_shift():
-    job = make_job("X", 1, Skill.LOCAL, ("17:00", "17:30"), duration=120)
-    scenario = make_scenario([job], [make_worker("E01", [Skill.LOCAL], shift=("09:00", "18:00"))])
+    job = make_job("X", 1, "local", ("17:00", "17:30"), duration=120)
+    scenario = make_scenario([job], [make_worker("E01", ["local"], shift=("09:00", "18:00"))])
     _, violations = evaluate_route(Geo(scenario), scenario.workers[0], ["X"])
     assert "SHIFT" in codes(violations)
+
 
 
 def test_duplicate_assignment_is_reported(toy_geo):
     _, violations = evaluate(toy_geo, {"E01": ["A"], "E03": ["A"]})
     assert "DUPLICATE" in codes(violations)
+
 
 
 def test_unknown_ids_are_reported(toy_geo):
@@ -107,10 +110,12 @@ def test_unknown_ids_are_reported(toy_geo):
     assert "NO_JOB" in codes(violations)
 
 
+
 def test_valid_plan_has_no_violations(toy_geo):
     routes, violations = evaluate(toy_geo, {"E03": ["A", "B"], "E02": ["E"]})
     assert not violations
     assert {r.worker_id for r in routes} == {"E02", "E03"}
+
 
 
 def test_routes_are_ordered_like_the_directory(toy_geo):
@@ -118,13 +123,12 @@ def test_routes_are_ordered_like_the_directory(toy_geo):
     assert [r.worker_id for r in routes] == ["E01", "E03"]
 
 
-# --------------------------------------------------------------- вставки
-
 
 def test_can_append_respects_constraints(toy_geo):
     assert can_append(toy_geo, toy_geo.workers["E03"], [], "A")
-    assert not can_append(toy_geo, toy_geo.workers["E03"], [], "C")  # нет навыка
+    assert not can_append(toy_geo, toy_geo.workers["E03"], [], "C")  # нет допуска
     assert not can_append(toy_geo, toy_geo.workers["E01"], [], "F")  # не тот транспорт
+
 
 
 def test_best_insertion_finds_cheapest_position(toy_geo):
@@ -136,21 +140,21 @@ def test_best_insertion_finds_cheapest_position(toy_geo):
     assert delta >= 0
 
 
+
 def test_best_insertion_returns_none_when_impossible(toy_geo):
     assert best_insertion(toy_geo, toy_geo.workers["E03"], [], "C") is None
 
 
+
 def test_first_blocking_violation_explains_the_obstacle(toy_geo):
     blocking = first_blocking_violation(toy_geo, toy_geo.workers["E03"], [], "C")
-    assert blocking is not None and blocking.code == "skill"
+    assert blocking is not None and blocking.code == "capability"
 
     blocking = first_blocking_violation(toy_geo, toy_geo.workers["E01"], [], "F")
-    assert blocking is not None and blocking.code == "transport"
+    assert blocking is not None and blocking.code == "mode"
 
     assert first_blocking_violation(toy_geo, toy_geo.workers["E03"], [], "A") is None
 
-
-# ------------------------------------------------------- старт не из офиса
 
 
 def test_start_state_shifts_the_whole_route(toy_geo):
@@ -159,6 +163,7 @@ def test_start_state_shifts_the_whole_route(toy_geo):
     route, violations = evaluate_route(toy_geo, toy_geo.workers["E03"], ["F"], late)
     assert not violations
     assert hhmm_to_min(route.stops[0].arrival) >= hhmm_to_min("13:00")
+
 
 
 def test_locked_stops_are_preserved(toy_geo):
@@ -179,8 +184,6 @@ def test_locked_stops_are_preserved(toy_geo):
     assert route.work_min == base.work_min + 30
 
 
-# --------------------------------------------------------------- прочее
-
 
 def test_geo_requires_coordinates():
     job = make_job("X", 1)
@@ -190,23 +193,27 @@ def test_geo_requires_coordinates():
         Geo(scenario)
 
 
+
 def test_compatible_worker_is_not_rejected(toy_geo):
     assert toy_geo.rejection(toy_geo.workers["E02"], toy_geo.jobs["E"]) is None
     assert toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["F"]) is None
 
 
+
 def test_rejection_names_the_constraint_that_bit(toy_geo):
     """Причина приходит из предметной области, а ядро только передаёт её дальше."""
-    no_skill = toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["E"])
-    assert no_skill is not None and no_skill.code == "skill"
+    no_capability = toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["E"])
+    assert no_capability is not None and no_capability.code == "capability"
 
     on_foot = toy_geo.rejection(toy_geo.workers["E01"], toy_geo.jobs["F"])
-    assert on_foot is not None and on_foot.code == "transport"
+    assert on_foot is not None and on_foot.code == "mode"
+
 
 
 def test_capable_lists_only_compatible_workers(toy_geo):
     capable = {w.id for w in toy_geo.capable(toy_geo.jobs["E"])}
-    assert capable == {"E02"}, "аварийный навык есть только у E02"
+    assert capable == {"E02"}, "аварийный допуск есть только у E02"
+
 
 
 def test_personal_start_point_gets_its_own_node(toy):
@@ -228,7 +235,8 @@ def test_personal_start_point_gets_its_own_node(toy):
     assert from_base != pytest.approx(from_office)
 
 
-def test_engineers_sharing_a_start_point_share_a_node(toy):
+
+def test_workers_sharing_a_start_point_share_a_node(toy):
     from planner.core.models import Point
 
     base = Point(address="общая база", lat=55.700, lon=37.800)
@@ -239,8 +247,9 @@ def test_engineers_sharing_a_start_point_share_a_node(toy):
     assert nodes != {geo.base_index}
 
 
+
 def test_worker_cannot_leave_before_shift(toy_geo):
-    worker = make_worker("LATE", [Skill.LOCAL], Transport.CAR, ("14:00", "23:00"))
+    worker = make_worker("LATE", ["local"], "car", ("14:00", "23:00"))
     scenario = make_scenario(list(toy_geo.scenario.jobs), [worker])
     route, _ = evaluate_route(Geo(scenario), worker, ["A"])
     assert hhmm_to_min(route.stops[0].arrival) >= hhmm_to_min("14:00")

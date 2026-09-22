@@ -1,0 +1,44 @@
+# Игрушечная предметная область для тестов ядра (docs/REFACTORING.md §6).
+#
+# Тесты ядра не должны знать ни одного слова билайна и проходить без его
+# пакета. Поэтому здесь свои слова — «вызов» и «мастер», — а допуски,
+# способы передвижения и очерёдность повторяют привычную по тестам
+# структуру: так сценарии в тестах остались узнаваемыми.
+
+id: toy
+title: Игрушечная область для тестов ядра
+
+vocabulary:
+  job:       { nom: вызов,     gen: вызова,     dat: вызову,     acc: вызов,      nom_pl: вызовы,    gen_pl: вызовов,   dat_pl: вызовам,    gender: m }
+  worker:    { nom: мастер,    gen: мастера,    dat: мастеру,    acc: мастера,    nom_pl: мастера,   gen_pl: мастеров,  dat_pl: мастерам,   gender: m }
+  shift:     { nom: смена,     gen: смены,      dat: смене,      acc: смену,      nom_pl: смены,     gen_pl: смен,      dat_pl: сменам,     gender: f }
+  resources: { nom: материалы, gen: материалов, dat: материалам, acc: материалы,  nom_pl: материалы, gen_pl: материалов, dat_pl: материалам, gender: m }
+  base: мастерская
+
+capabilities:
+  title: Допуск
+  missing: нет допуска
+  items:
+    local: Мелкий ремонт
+    connection: Монтаж
+    emergency: Аварийный выезд
+
+modes:
+  car:    { title: фургон,    overhead_min: 5,  segments: [[3, 18], [10, 28], [30, 45], [null, 65]] }
+  bike:   { title: велосипед, overhead_min: 2,  segments: [[null, 14]] }
+  foot:   { title: пешком,    overhead_min: 0,  segments: [[null, 4.5]] }
+  public: { title: автобус,   overhead_min: 12, segments: [[3, 14], [15, 20], [null, 45]] }
+
+consumables:
+  part: { title: запчасть, capacity: 3 }
+
+priority:
+  classes:
+    - { code: emergency,  title: авария,   drop_penalty: 10000000, asap: true }
+    - { code: connection, title: монтаж,   drop_penalty: 2000000 }
+    - { code: regular,    title: плановый, drop_penalty: 1000000 }
+  default: regular
+
+breaks:
+  window: ["13:00", "15:00"]
+  duration_min: 45
