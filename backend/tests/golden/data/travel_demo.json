@@ -1,0 +1,9 @@
+{
+  "distance_m": "f695a61bb6c03006ecc06e886e77467974ebd8b4c69e7d5be793d90a5264b8cc",
+  "model": "haversine",
+  "size": 67,
+  "time_min:bike": "584332a2b23d755abde5a5e6454f7bcef46b0d93781dd2c3e48eda6414b1cd00",
+  "time_min:car": "3e8b7eff3d03ba432c31e40c4f7683a37cdf1250c7cff96a087f499e0ac578ee",
+  "time_min:foot": "972f8f1174e112dc3581501629ed557fada4b53fa813dcee2bcd148c9b9dadf8",
+  "time_min:public": "ae4df61f3bbf5450603abd895e2c291ab645ffeaadf9f295c0ab53eb2a3de7d2"
+}
