@@ -79,7 +79,7 @@ def check_dataset(scenario: Scenario) -> list[Requirement]:
     return [
         Requirement("встречаются все три навыка", skills == set(Skill), ", ".join(sorted(s.value for s in skills))),
         Requirement("разные комбинации навыков", len(combinations) >= 3, f"{len(combinations)} комбинации"),
-        Requirement("встречаются все типы транспорта", transports == set(Transport), ", ".join(sorted(t.value for t in transports))),
+        Requirement("встречаются все типы транспорта", transports == {t.value for t in Transport}, ", ".join(sorted(transports))),
         Requirement(
             "есть пересекающиеся временные окна",
             peak >= 2,
