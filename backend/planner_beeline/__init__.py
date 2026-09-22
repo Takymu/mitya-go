@@ -23,7 +23,7 @@ from planner.core.travel import TravelPolicy
 from planner_beeline import consumables
 from planner_beeline import travel as travel_policy
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
-from planner_beeline.priority import Lunch, TierPriority
+from planner_beeline.priority import TierPriority, lunch
 from planner_beeline.texts import TEXTS, VOCABULARY
 
 
@@ -39,7 +39,7 @@ class BeelineDomain:
     consumables: list[Consumable] = field(default_factory=consumables.load)
     travel: TravelPolicy = travel_policy.POLICY
     priority: PriorityPolicy = field(default_factory=TierPriority)
-    breaks: BreakPolicy | None = field(default_factory=Lunch)
+    breaks: BreakPolicy | None = field(default_factory=lunch)
     vocabulary: Vocabulary = VOCABULARY
     texts: Texts = field(default_factory=lambda: TEXTS)
 

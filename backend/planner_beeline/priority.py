@@ -12,13 +12,16 @@
 
 from __future__ import annotations
 
-from planner.core.domain import Break, PriorityClass
-from planner.core.models import Job, Worker
+from planner.core.domain import PriorityClass
+from planner.core.models import Job
 from planner_beeline.models import Priority
+from planner_beeline.spec import SPEC
+from planner_generic.domain import WindowBreak, breaks, priority_classes
 
-EMERGENCY = PriorityClass("emergency", "авария", drop_penalty=10_000_000, asap=True)
-CONNECTION = PriorityClass("connection", "подключение", drop_penalty=2_000_000)
-REGULAR = PriorityClass("regular", "ремонт и дозаказ", drop_penalty=1_000_000)
+#: Классы очерёдности и штрафы за пропуск заданы в domain.yaml.
+CLASSES: list[PriorityClass] = priority_classes(SPEC)
+EMERGENCY, CONNECTION, REGULAR = (next(c for c in CLASSES if c.code == code)
+                                  for code in ("emergency", "connection", "regular"))
 
 
 class TierPriority:
@@ -30,7 +33,7 @@ class TierPriority:
     проставлен: так приходят срочные заявки, введённые диспетчером вручную.
     """
 
-    classes = [EMERGENCY, CONNECTION, REGULAR]
+    classes = CLASSES
 
     def of(self, job: Job) -> PriorityClass:
         if job.priority is Priority.URGENT or job.priority_tier == 1:
@@ -40,16 +43,6 @@ class TierPriority:
         return REGULAR
 
 
-class Lunch:
-    """Обед 45 минут в окне 13:00–15:00 (Q&A, блок 5: «абсолютно не обязательно»,
-    но «будет интересно»). Включается параметром плана; тем, чья смена не
-    накрывает окно обеда целиком, перерыв не положен."""
-
-    WINDOW = (13 * 60, 15 * 60)
-    DURATION_MIN = 45
-
-    def breaks(self, worker: Worker) -> list[Break]:
-        start, end = self.WINDOW
-        if worker.available_from_min > start or worker.available_to_min < end:
-            return []
-        return [Break(start, end, self.DURATION_MIN)]
+def lunch() -> WindowBreak | None:
+    """Обед из domain.yaml: 45 минут в окне 13:00–15:00 (Q&A, блок 5)."""
+    return breaks(SPEC)

@@ -19,7 +19,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from planner.core import explain as explain_module
-from planner.core import registry
 from planner.core import texts as texts_module
 from planner.core import solver
 from planner.core.models import (
@@ -208,7 +207,7 @@ def build_diff(
     event: Event,
     locked: int,
     caption: str,
-    texts: texts_module.Texts | None = None,
+    texts: texts_module.Texts,
 ) -> Diff:
     """Что именно изменилось — ТЗ §2.4.2 требует показать это наглядно."""
     before_assignment = before.assignment
@@ -271,7 +270,7 @@ def build_diff(
         metrics_after=after.metrics,
         summary=_summary(
             before, after, changed, newly_assigned, newly_unassigned, locked, caption,
-            texts or texts_module.for_domain(registry.default()),
+            texts,
         ),
     )
 

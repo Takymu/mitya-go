@@ -119,11 +119,12 @@ COMPARISON_ROWS: tuple[tuple[str, bool], ...] = (
 )
 
 
-def compare(
-    ours: Metrics, baseline: Metrics, texts: texts_module.Texts | None = None
-) -> list[MetricRow]:
-    """Таблица «наш план / базовый вариант / разница» (ТЗ §4 п.7, §8.1)."""
-    texts = texts or texts_module.for_domain(registry.default())
+def compare(ours: Metrics, baseline: Metrics, texts: texts_module.Texts) -> list[MetricRow]:
+    """Таблица «наш план / базовый вариант / разница» (ТЗ §4 п.7, §8.1).
+
+    Подписи строк — на языке предметной области («Задействовано инженеров»),
+    поэтому шаблоны фраз передаются явно.
+    """
     rows: list[MetricRow] = []
     for key, higher_is_better in COMPARISON_ROWS:
         a = float(getattr(ours, key))
@@ -147,9 +148,7 @@ def compare(
     return rows
 
 
-def comparison_table(
-    ours: Metrics, baseline: Metrics, texts: texts_module.Texts | None = None
-) -> str:
+def comparison_table(ours: Metrics, baseline: Metrics, texts: texts_module.Texts) -> str:
     """Тот же расчёт для вывода в консоль."""
     rows = compare(ours, baseline, texts)
     width = max(len(row.title) for row in rows)

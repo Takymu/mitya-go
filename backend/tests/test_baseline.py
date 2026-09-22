@@ -9,6 +9,7 @@ from planner.core.models import ReasonCode
 from planner_beeline.models import Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
+from planner_beeline.texts import TEXTS
 from tests.conftest import make_worker, make_job, make_scenario
 
 
@@ -95,24 +96,24 @@ def test_metrics_track_urgent_jobs(toy):
 def test_compare_marks_direction_correctly():
     a = metrics.Metrics(workers_used=8, distance_total_km=70.0, assigned=58, unassigned=3)
     b = metrics.Metrics(workers_used=11, distance_total_km=96.0, assigned=55, unassigned=6)
-    rows = {row.key: row for row in metrics.compare(a, b)}
+    rows = {row.key: row for row in metrics.compare(a, b, TEXTS)}
     assert rows["workers_used"].better is True  # меньше — лучше
     assert rows["distance_total_km"].better is True
     assert rows["assigned"].better is True  # больше — лучше
     assert rows["unassigned"].better is True
 
-    worse = {row.key: row for row in metrics.compare(b, a)}
+    worse = {row.key: row for row in metrics.compare(b, a, TEXTS)}
     assert worse["workers_used"].better is False
     assert worse["assigned"].better is False
 
 
 def test_compare_marks_equal_as_neutral():
     same = metrics.Metrics(workers_used=5)
-    assert all(row.better is None for row in metrics.compare(same, same))
+    assert all(row.better is None for row in metrics.compare(same, same, TEXTS))
 
 
 def test_comparison_table_lists_mandatory_metrics_first():
-    text = metrics.comparison_table(metrics.Metrics(), metrics.Metrics())
+    text = metrics.comparison_table(metrics.Metrics(), metrics.Metrics(), TEXTS)
     lines = [line for line in text.splitlines() if line.strip()]
     assert "Задействовано инженеров" in lines[2]
     assert "Суммарный пробег" in lines[3]

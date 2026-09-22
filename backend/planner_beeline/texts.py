@@ -9,20 +9,12 @@
 from __future__ import annotations
 
 from planner_beeline.models import SKILL_RU
-from planner.core.texts import Noun, Texts, Vocabulary
+from planner.core.texts import Texts, Vocabulary
+from planner_beeline.spec import SPEC
+from planner_generic.domain import vocabulary
 
-VOCABULARY = Vocabulary(
-    job=Noun("заявка", "заявки", "заявке", "заявку", "заявки", "заявок", "заявкам", "f"),
-    worker=Noun("инженер", "инженера", "инженеру", "инженера", "инженеры", "инженеров", "инженерам", "m"),
-    shift=Noun("смена", "смены", "смене", "смену", "смены", "смен", "сменам", "f"),
-    resources=Noun(
-        "оборудование", "оборудования", "оборудованию", "оборудование",
-        "оборудование", "оборудования", "оборудованию", "n",
-    ),
-    base="офис",
-    compatibility="по навыку или транспорту",
-    capable="с нужным навыком и транспортом",
-)
+#: Слова билайна — в domain.yaml.
+VOCABULARY: Vocabulary = vocabulary(SPEC)
 
 
 class BeelineTexts(Texts):

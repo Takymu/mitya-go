@@ -51,6 +51,15 @@ def all_domains() -> dict[str, DomainPlugin]:
     return found
 
 
+def register(domain: DomainPlugin) -> None:
+    """Добавить предметную область вручную, без пакета `planner_*`.
+
+    Нужно тестам ядра, у которых своя игрушечная область, и сервису,
+    который встраивает ядро и собирает область на лету.
+    """
+    all_domains()[domain.id] = domain
+
+
 def get(domain_id: str) -> DomainPlugin:
     domains = all_domains()
     if domain_id not in domains:

@@ -131,7 +131,26 @@ class DomainPlugin(Protocol):
     """Предметная область целиком.
 
     Плагин — обычный Python-пакет `planner_<id>`, в котором лежит объект
-    `DOMAIN`. Состав протокола растёт по этапам рефакторинга.
+    `DOMAIN`. Ниже — то, без чего ядро работать не может. Кроме этого плагин
+    может объявить необязательные методы; ядро спрашивает их через getattr
+    и без них просто не показывает соответствующую возможность:
+
+    * `texts` — наследник `planner.core.texts.Texts`, если общие шаблоны
+      фраз не подходят;
+    * `reference(scenario, plan) -> dict | None` — сопоставление плана
+      с фактом (поля `ControlReferenceOut` в API);
+    * `min_workers(scenario) -> int`, `resize_workers(scenario, count)` —
+      сколько исполнителей вывести на смену;
+    * `export(plan, geo, baseline) -> dict` — результат в формате заказчика;
+    * `import_upload(data, name, control, control_name, seed) -> Scenario` —
+      сценарий из исходных файлов области;
+    * `register_cli(subparsers)` — свои команды `python -m planner.cli`;
+    * `describe(scenario) -> list[str]` — строки сводки для `planner.cli show`;
+    * `route_lines(geo, route) -> list[str]` — маршрут строками для
+      `planner.cli plan --verbose`.
+
+    Ошибки, которые надо показать пользователю, хуки сообщают через
+    ValueError с понятным текстом.
     """
 
     id: str
