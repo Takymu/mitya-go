@@ -14,11 +14,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from planner.core.domain import Constraint, Consumable
+from planner.core.domain import BreakPolicy, Constraint, Consumable, PriorityPolicy
 from planner.core.travel import TravelPolicy
 from planner_beeline import consumables
 from planner_beeline import travel as travel_policy
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
+from planner_beeline.priority import Lunch, TierPriority
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,8 @@ class BeelineDomain:
     )
     consumables: list[Consumable] = field(default_factory=consumables.load)
     travel: TravelPolicy = travel_policy.POLICY
+    priority: PriorityPolicy = field(default_factory=TierPriority)
+    breaks: BreakPolicy | None = field(default_factory=Lunch)
 
 
 DOMAIN = BeelineDomain()

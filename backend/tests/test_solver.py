@@ -230,7 +230,7 @@ def test_priority_job_is_emergency_then_connection_then_the_rest():
         norm = classify(work_type, hd)
         job = make_job(label, 1, norm.skill, duration=norm.service_min)
         job = job.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier})
-        penalties[label] = _drop_penalty(job)
+        penalties[label] = _drop_penalty(Geo(make_scenario([job], [])), job)
 
     assert penalties["авария"] > penalties["подключение"] > penalties["дозаказ"]
     assert penalties["дозаказ"] == penalties["ремонт"], "дозаказ и ремонт — один ярус"

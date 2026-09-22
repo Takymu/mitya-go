@@ -30,26 +30,17 @@ from planner.core.models import (
     Worker,
     Plan,
     PlanParams,
-    Priority,
     Scenario,
 )
 from planner.core.timeutil import min_to_hhmm
 from planner.core.validate import Geo, StartState, evaluate
 
-#: Штраф за пропуск заявки по ярусу приоритета, метры. Больше любого мыслимого
-#: пробега и платы за инженера, поэтому выполнение заявок всегда важнее экономии.
-#: Очерёдность задана экспертами (п.15): авария → подключение → ремонт и дозаказ.
-DROP_PENALTY_BY_TIER = {
-    1: 10_000_000,  # авария
-    2: 2_000_000,   # подключение
-    3: 1_000_000,   # ремонт, дозаказ, информационные выезды
-}
-
 #: Плата за вывод инженера на смену в режиме «меньше инженеров», метры.
 WORKER_FIXED_COST = 100_000
 
-#: Цена минуты задержки срочной заявки, метры за минуту.
-URGENT_LATENESS_WEIGHT = 50
+#: Цена минуты задержки задания, которое надо начать как можно раньше
+#: (класс очерёдности с `asap`), метры за минуту.
+ASAP_LATENESS_WEIGHT = 50
 
 #: Цена минуты переноса за пределы обещанного клиенту окна, метры за минуту.
 #: Работает только при `allow_reschedule` (эксперты, п.2). Величина подобрана
@@ -71,12 +62,9 @@ class SolveResult:
     status: str = ""
 
 
-def _drop_penalty(job) -> int:
-    """Цена отказа от заявки: чем выше ярус, тем дороже её не выполнить."""
-    tier = getattr(job, "priority_tier", 3)
-    if job.priority is Priority.URGENT:
-        tier = min(tier, 1)
-    return DROP_PENALTY_BY_TIER.get(tier, DROP_PENALTY_BY_TIER[3])
+def _drop_penalty(geo: Geo, job) -> int:
+    """Цена отказа от задания задаётся классом очерёдности предметной области."""
+    return geo.domain.priority.of(job).drop_penalty
 
 
 def solve(
@@ -211,10 +199,10 @@ def solve(
             )
         else:
             time_dim.CumulVar(index).SetRange(job.window_start_min, job.window_end_min)
-        if job.priority is Priority.URGENT:
-            # «Аварию нужно выполнить как можно раньше» (Q&A, блок 3).
+        if geo.domain.priority.of(job).asap:
+            # Класс «как можно раньше»: каждая минута задержки начала стоит денег.
             bound = max(job.window_start_min, earliest_shift)
-            time_dim.SetCumulVarSoftUpperBound(index, bound, URGENT_LATENESS_WEIGHT)
+            time_dim.SetCumulVarSoftUpperBound(index, bound, ASAP_LATENESS_WEIGHT)
 
     # ---- смены инженеров
     for vehicle, worker in enumerate(workers):
@@ -238,7 +226,7 @@ def solve(
         ]
         index = manager.NodeToIndex(node_of_job[job.id])
         routing.VehicleVar(index).SetValues([-1, *allowed])
-        routing.AddDisjunction([index], _drop_penalty(job))
+        routing.AddDisjunction([index], _drop_penalty(geo, job))
 
     # ---- оборудование: то, что взято утром, нельзя израсходовать дважды
     # (ответ экспертов, п.4). Для модели это обычная вместимость: у каждого
@@ -278,8 +266,8 @@ def solve(
     if params.objective == "min_workers":
         routing.SetFixedCostOfAllVehicles(WORKER_FIXED_COST)
 
-    if params.breaks:
-        _add_breaks(routing, manager, time_dim, workers, service_min, starts)
+    if params.breaks and geo.domain.breaks is not None:
+        _add_breaks(routing, manager, time_dim, workers, service_min, geo.domain.breaks)
 
     search = pywrapcp.DefaultRoutingSearchParameters()
     search.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
@@ -332,18 +320,24 @@ def _initial_routes(
     return [by_worker[e.id] for e in workers]
 
 
-def _add_breaks(routing, manager, time_dim, workers, service_min, starts) -> None:
-    """Необязательный обед: 45 минут в окне 13:00–15:00 (Q&A, блок 5)."""
+def _add_breaks(routing, manager, time_dim, workers, service_min, policy) -> None:
+    """Перерывы исполнителей: кому и когда, решает предметная область."""
     node_visit = [int(service_min[manager.IndexToNode(i)]) if i < len(service_min) else 0
                   for i in range(routing.Size())]
     solver = routing.solver()
     for vehicle, worker in enumerate(workers):
-        if worker.available_from_min > 13 * 60 or worker.available_to_min < 15 * 60:
-            continue
-        interval = solver.FixedDurationIntervalVar(
-            13 * 60, 15 * 60 - 45, 45, False, f"обед {worker.id}"
-        )
-        time_dim.SetBreakIntervalsOfVehicle([interval], vehicle, node_visit)
+        intervals = [
+            solver.FixedDurationIntervalVar(
+                pause.window_start_min,
+                pause.window_end_min - pause.duration_min,
+                pause.duration_min,
+                False,
+                f"перерыв {worker.id}",
+            )
+            for pause in policy.breaks(worker)
+        ]
+        if intervals:
+            time_dim.SetBreakIntervalsOfVehicle(intervals, vehicle, node_visit)
 
 
 def plan(
@@ -414,6 +408,6 @@ def plan(
         unassigned=unassigned,
     )
     result_plan.metrics = metrics_module.compute(
-        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned)
+        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned), geo.domain
     )
     return result_plan

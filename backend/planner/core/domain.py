@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from planner.core.models import Job, Worker
@@ -77,6 +78,49 @@ class Consumable(Protocol):
         """Сколько исполнитель берёт с собой на весь день."""
 
 
+@dataclass(frozen=True)
+class PriorityClass:
+    """Класс очерёдности: что делать первым, когда на всё не хватает людей."""
+
+    code: str
+    title: str
+
+    #: Цена отказа от задания, в метрах пробега. Классы должны отличаться
+    #: так, чтобы никакая экономия километров не оправдывала пропуск.
+    drop_penalty: int
+
+    #: «Как можно раньше»: солвер штрафует каждую минуту задержки начала.
+    asap: bool = False
+
+
+@runtime_checkable
+class PriorityPolicy(Protocol):
+    """Как предметная область делит задания по очерёдности."""
+
+    #: Все классы; порядок — порядок показа в метриках.
+    classes: list[PriorityClass]
+
+    def of(self, job: Job) -> PriorityClass:
+        """Класс задания."""
+
+
+@dataclass(frozen=True)
+class Break:
+    """Перерыв: `duration_min` минут где-то внутри окна, в минутах от полуночи."""
+
+    window_start_min: int
+    window_end_min: int
+    duration_min: int
+
+
+@runtime_checkable
+class BreakPolicy(Protocol):
+    """Кому и когда положены перерывы. Включаются параметром плана `breaks`."""
+
+    def breaks(self, worker: Worker) -> list[Break]:
+        """Перерывы исполнителя; пустой список — не положены."""
+
+
 @runtime_checkable
 class DomainPlugin(Protocol):
     """Предметная область целиком.
@@ -95,3 +139,9 @@ class DomainPlugin(Protocol):
 
     #: Режимы передвижения исполнителей и их скорости.
     travel: TravelPolicy
+
+    #: Очерёдность заданий при нехватке исполнителей.
+    priority: PriorityPolicy
+
+    #: Перерывы исполнителей; None — в этой области их не бывает.
+    breaks: BreakPolicy | None

@@ -13,7 +13,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from planner.core.models import Metrics, Plan, Priority, Route, Scenario, Unassigned
+from planner.core import registry
+from planner.core.domain import DomainPlugin
+from planner.core.models import Metrics, Plan, Route, Scenario, Unassigned
 from planner.core.timeutil import hhmm_to_min
 
 #: Запас до конца окна, ниже которого визит считаем рискованным по опозданию.
@@ -25,6 +27,7 @@ def compute(
     routes: list[Route],
     unassigned: list[Unassigned],
     extra_workers_needed: int = 0,
+    domain: DomainPlugin | None = None,
 ) -> Metrics:
     jobs = scenario.jobs_by_id
     workers = scenario.workers_by_id
@@ -51,7 +54,17 @@ def compute(
                 late_risk += 1
 
     rescheduled = sum(1 for route in routes for stop in route.stops if stop.late_min > 0)
-    urgent = [o for o in scenario.jobs if o.priority is Priority.URGENT]
+    # Очерёдность знает предметная область. «Срочные» для ядра — задания
+    # классов, которые надо начать как можно раньше.
+    priority = (domain or registry.resolve(scenario)).priority
+    jobs_by_priority = {c.code: 0 for c in priority.classes}
+    assigned_by_priority = {c.code: 0 for c in priority.classes}
+    asap: set[str] = {c.code for c in priority.classes if c.asap}
+    for job in scenario.jobs:
+        code = priority.of(job).code
+        jobs_by_priority[code] += 1
+        if job.id in assigned_ids:
+            assigned_by_priority[code] += 1
     total_km = sum(route.distance_km for route in used)
     per_job = round(total_km / len(assigned_ids), 2) if assigned_ids else 0.0
 
@@ -59,8 +72,10 @@ def compute(
         jobs_total=len(scenario.jobs),
         assigned=len(assigned_ids),
         unassigned=len(unassigned),
-        urgent_total=len(urgent),
-        urgent_assigned=sum(1 for o in urgent if o.id in assigned_ids),
+        urgent_total=sum(jobs_by_priority[code] for code in asap),
+        urgent_assigned=sum(assigned_by_priority[code] for code in asap),
+        jobs_by_priority=jobs_by_priority,
+        assigned_by_priority=assigned_by_priority,
         workers_total=len(scenario.workers),
         workers_used=len(used),
         distance_total_km=round(total_km, 2),

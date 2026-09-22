@@ -12,6 +12,7 @@ import pytest
 from planner.core import registry
 from planner.core.domain import Constraint
 from planner.core.models import Skill, Transport
+from planner.core.domain import Break, PriorityClass
 from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile
 from tests.conftest import make_job, make_worker
 
@@ -87,6 +88,16 @@ class OnlyListed:
         return f"к {job.id} никто не допущен"
 
 
+class SingleClass:
+    """Очерёдности нет: все задания равны."""
+
+    only = PriorityClass("any", "любое", drop_penalty=1_000_000)
+    classes = [only]
+
+    def of(self, job):
+        return self.only
+
+
 class ForeignDomain:
     """Минимальная предметная область: всё, что ядро требует от плагина."""
 
@@ -97,6 +108,8 @@ class ForeignDomain:
     # Один режим с постоянной скоростью. Имя «car» — просто строка: так его
     # записал в исполнителя тестовый помощник, ядро смысла в нём не ищет.
     travel = TravelPolicy(profiles={"car": TravelProfile(0.0, (Segment(INF, 30.0),))})
+    priority = SingleClass()
+    breaks = None
 
 
 @pytest.fixture
@@ -192,3 +205,85 @@ def test_unknown_mode_is_a_readable_error(foreign_scenario):
     geo = Geo(foreign_scenario, domain=ForeignDomain())
     with pytest.raises(ValueError, match="нет профиля движения «вертолёт»"):
         geo.leg(stranger, 0, 1)
+
+
+
+class VipFirst:
+    """Чужая очерёдность: задание с атрибутом vip важнее любого другого."""
+
+    vip = PriorityClass("vip", "VIP", drop_penalty=5_000_000, asap=True)
+    rest = PriorityClass("rest", "обычное", drop_penalty=1_000_000)
+    classes = [vip, rest]
+
+    def of(self, job):
+        return self.vip if job.attributes.get("vip") else self.rest
+
+
+class VipDomain(ForeignDomain):
+    priority = VipFirst()
+
+
+def _two_jobs_one_slot():
+    """Два задания в одно и то же часовое окно, исполнитель один — влезет одно."""
+    from tests.conftest import make_scenario
+
+    window = ("10:00", "11:00")
+    near = make_job("NEAR", 1, window=window, duration=55)
+    far = make_job("FAR", 8, window=window, duration=55)
+    far.attributes["vip"] = True
+    return make_scenario([near, far], [make_worker("E01")])
+
+
+def test_priority_comes_from_the_plugin():
+    """Без очерёдности солвер возьмёт ближнее задание, с ней — важное."""
+    from planner.core import solver
+    from planner.core.models import PlanParams
+    from planner.core.validate import Geo
+
+    params = PlanParams(objective="min_distance", time_limit_s=2)
+    scenario = _two_jobs_one_slot()
+    flat = solver.plan(scenario, Geo(scenario, domain=ForeignDomain()), params)
+    assert set(flat.assignment) == {"NEAR"}
+
+    vip = solver.plan(scenario, Geo(scenario, domain=VipDomain()), params)
+    assert set(vip.assignment) == {"FAR"}
+    assert vip.metrics.jobs_by_priority == {"vip": 1, "rest": 1}
+    assert vip.metrics.assigned_by_priority == {"vip": 1, "rest": 0}
+    assert (vip.metrics.urgent_total, vip.metrics.urgent_assigned) == (1, 1), "vip — «как можно раньше»"
+
+
+class LongSiesta:
+    """Чужие перерывы: три часа отдыха посреди дня."""
+
+    def breaks(self, worker):
+        return [Break(11 * 60, 15 * 60, 180)]
+
+
+class SiestaDomain(ForeignDomain):
+    breaks = LongSiesta()
+
+
+def test_breaks_come_from_the_plugin():
+    """Перерыв, о котором ядро ничего не знает, выбивает задание из середины дня."""
+    from planner.core import solver
+    from planner.core.models import PlanParams
+    from planner.core.validate import Geo
+    from tests.conftest import make_scenario
+
+    jobs = [make_job("MID", 1, window=("12:00", "13:00"), duration=30)]
+    scenario = make_scenario(jobs, [make_worker("E01", shift=("09:00", "18:00"))])
+
+    off = PlanParams(objective="min_distance", time_limit_s=2, breaks=False)
+    on = off.model_copy(update={"breaks": True})
+    assert "MID" in solver.plan(scenario, Geo(scenario, domain=SiestaDomain()), off).assignment
+    assert "MID" not in solver.plan(scenario, Geo(scenario, domain=SiestaDomain()), on).assignment
+    assert "MID" in solver.plan(scenario, Geo(scenario, domain=ForeignDomain()), on).assignment, (
+        "область без перерывов: параметр ни на что не влияет"
+    )
+
+
+def test_beeline_priority_reproduces_the_expert_order(domain):
+    """Эксперты (п.15): авария → подключение → ремонт и дозаказ."""
+    penalties = [c.drop_penalty for c in domain.priority.classes]
+    assert penalties == sorted(penalties, reverse=True)
+    assert [c.code for c in domain.priority.classes if c.asap] == ["emergency"]

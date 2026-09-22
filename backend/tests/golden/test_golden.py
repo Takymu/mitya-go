@@ -31,6 +31,17 @@ AVAILABLE = _available()
 pytestmark = pytest.mark.skipif(not AVAILABLE, reason="эталоны не сняты")
 
 
+def assert_metrics_kept(actual: dict, expected: dict) -> None:
+    """Всё, что было в метриках, осталось прежним; новые поля — дополнение.
+
+    Рефакторинг вправе добавить метрику (например, разбивку по классам
+    очерёдности на этапе 2d), но не вправе изменить ни одно прежнее число.
+    """
+    missing = sorted(set(expected) - set(actual))
+    assert not missing, f"пропали метрики: {missing}"
+    assert {key: actual[key] for key in expected} == expected
+
+
 @pytest.fixture(scope="module")
 def scenarios():
     return {s.id: s for s in scenario_store.load_all()}
@@ -47,7 +58,7 @@ def test_baseline_is_unchanged(scenarios, scenario_id):
     """Базовый вариант детерминирован целиком — маршруты обязаны совпасть."""
     expected = capture.read(f"baseline_{scenario_id}")
     actual = capture.capture_baseline(scenarios[scenario_id])
-    assert actual["metrics"] == expected["metrics"]
+    assert_metrics_kept(actual["metrics"], expected["metrics"])
     assert actual["routes"] == expected["routes"]
     assert actual["unassigned"] == expected["unassigned"]
 
@@ -60,7 +71,7 @@ def test_validator_replays_the_same_plan(scenarios, scenario_id):
 
     assert actual["violations"] == [], "эталонное назначение должно оставаться допустимым"
     assert actual["routes"] == expected["routes"]
-    assert actual["metrics"] == expected["metrics"]
+    assert_metrics_kept(actual["metrics"], expected["metrics"])
     assert actual["unassigned"] == expected["unassigned"]
 
 

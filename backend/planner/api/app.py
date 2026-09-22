@@ -406,7 +406,7 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
     record.plan.routes = routes
     record.plan.unassigned = unassigned
     record.plan.metrics = metrics_module.compute(
-        record.scenario, routes, unassigned, extra_workers_needed(geo, unassigned)
+        record.scenario, routes, unassigned, extra_workers_needed(geo, unassigned), geo.domain
     )
     explain_module.attach(geo, record.plan)
     store.put(record)

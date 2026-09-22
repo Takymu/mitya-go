@@ -59,7 +59,7 @@ def plan(
         unassigned=unassigned,
     )
     result.metrics = metrics_module.compute(
-        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned)
+        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned), geo.domain
     )
     result.plan_explanation = (
         "Базовый вариант по ТЗ §2.3: заявки в порядке поступления, "

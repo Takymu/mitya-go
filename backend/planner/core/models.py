@@ -307,8 +307,12 @@ class Metrics(Base):
     jobs_total: int = 0
     assigned: int = 0
     unassigned: int = 0
+    #: Задания классов «как можно раньше» — у билайна это аварии.
     urgent_total: int = 0
     urgent_assigned: int = 0
+    #: Сколько заданий каждого класса очерёдности всего и сколько назначено.
+    jobs_by_priority: dict[str, int] = Field(default_factory=dict)
+    assigned_by_priority: dict[str, int] = Field(default_factory=dict)
     workers_total: int = 0
     workers_used: int = 0
     distance_total_km: float = 0.0
