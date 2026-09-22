@@ -88,7 +88,7 @@ class Geo:
 
         # build() подключает OSRM, если он задан переменной окружения OSRM_URL
         # и отвечает; иначе возвращает офлайн-модель (DESIGN.md §5).
-        self.travel = travel or build_travel(points)
+        self.travel = travel or build_travel(points, self.domain.travel)
         self.jobs = scenario.jobs_by_id
         self.workers = scenario.workers_by_id
         self.consumables = list(self.domain.consumables)

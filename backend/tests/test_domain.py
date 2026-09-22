@@ -12,6 +12,7 @@ import pytest
 from planner.core import registry
 from planner.core.domain import Constraint
 from planner.core.models import Skill, Transport
+from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile
 from tests.conftest import make_job, make_worker
 
 
@@ -93,6 +94,9 @@ class ForeignDomain:
     title = "Чужая предметная область"
     constraints = [OnlyListed()]
     consumables: list = []
+    # Один режим с постоянной скоростью. Имя «car» — просто строка: так его
+    # записал в исполнителя тестовый помощник, ядро смысла в нём не ищет.
+    travel = TravelPolicy(profiles={"car": TravelProfile(0.0, (Segment(INF, 30.0),))})
 
 
 @pytest.fixture
@@ -165,3 +169,26 @@ def test_solver_respects_a_resource_it_has_never_heard_of():
     _, violations = evaluate(geo, {"E01": ["A", "B"]})
     assert [v.code for v in violations] == ["NO_EQUIPMENT"]
     assert "«смеситель» нужен 2-й раз" in violations[0].text
+
+
+def test_speeds_come_from_the_plugin(foreign_scenario):
+    """Одна и та же дорога, разные предметные области — разное время в пути."""
+    from planner.core import registry
+    from planner.core.validate import Geo
+
+    ours = Geo(foreign_scenario, domain=ForeignDomain())
+    beeline = Geo(foreign_scenario, domain=registry.get("beeline"))
+    worker = foreign_scenario.workers[0]
+    route = (ours.start_node(worker), ours.node("B"))
+
+    assert ours.leg(worker, *route)[0] == beeline.leg(worker, *route)[0], "дорога одна"
+    assert ours.leg(worker, *route)[1] != beeline.leg(worker, *route)[1], "скорости разные"
+
+
+def test_unknown_mode_is_a_readable_error(foreign_scenario):
+    from planner.core.validate import Geo
+
+    stranger = foreign_scenario.workers[0].model_copy(update={"mode": "вертолёт"})
+    geo = Geo(foreign_scenario, domain=ForeignDomain())
+    with pytest.raises(ValueError, match="нет профиля движения «вертолёт»"):
+        geo.leg(stranger, 0, 1)

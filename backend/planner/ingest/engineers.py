@@ -161,7 +161,7 @@ def check_invariants(workers: list[Worker], config: WorkerConfig) -> None:
         missing = sorted(t.value for t in Transport if t not in transports)
         raise InvariantError(f"не представлен транспорт: {', '.join(missing)}")
 
-    cars = sum(1 for e in workers if e.mode is Transport.CAR)
+    cars = sum(1 for e in workers if e.mode == Transport.CAR)
     if cars < config.min_cars:
         raise InvariantError(f"автомобилистов {cars}, нужно ≥{config.min_cars}")
 
@@ -170,7 +170,7 @@ def check_invariants(workers: list[Worker], config: WorkerConfig) -> None:
     # заявки невыполнимы в принципе, и ограничение «Ресурс» вырождается в «нет исполнителя».
     for shift in shifts:
         has_car_connection = any(
-            e.mode is Transport.CAR
+            e.mode == Transport.CAR
             and Skill.CONNECTION in e.skills
             and (e.available_from, e.available_to) == shift
             for e in workers
@@ -206,7 +206,7 @@ def _assign_remote_bases(
     if not config.remote_bases:
         return 0
 
-    candidates = [e for e in workers if e.mode is Transport.CAR]
+    candidates = [e for e in workers if e.mode == Transport.CAR]
     moved = 0
     for base in config.remote_bases:
         point = _district_centroid(jobs, base.districts)
@@ -378,7 +378,7 @@ def resize(
 def summary(workers: list[Worker]) -> str:
     import collections
 
-    by_transport = collections.Counter(e.mode.value for e in workers)
+    by_transport = collections.Counter(e.mode for e in workers)
     by_size = collections.Counter(len(e.skills) for e in workers)
     by_skill = collections.Counter(s.value for e in workers for s in e.skills)
     by_shift = collections.Counter(f"{e.available_from}–{e.available_to}" for e in workers)

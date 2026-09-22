@@ -65,7 +65,7 @@ def cmd_workers(args: argparse.Namespace) -> int:
         if args.verbose:
             for e in scenario.workers:
                 print(
-                    f"{'':<14} {e.id} {e.mode.value:<7} {e.available_from}–{e.available_to} "
+                    f"{'':<14} {e.id} {e.mode:<7} {e.available_from}–{e.available_to} "
                     f"[{', '.join(s.value for s in e.skills)}]"
                 )
     return 0
@@ -254,6 +254,7 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     """
     import numpy as np
 
+    from planner.core import registry
     from planner.core.travel import OsrmTravel, TravelModel, _haversine_matrix
 
     pairs: list[tuple[float, float, float]] = []
@@ -262,12 +263,13 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
         points = [o.coords for o in scenario.jobs] + [scenario.base.coords]
         if len(points) > OsrmTravel.MAX_POINTS:
             points = points[: OsrmTravel.MAX_POINTS]
-        road_model = OsrmTravel(points, args.osrm)
+        policy = registry.resolve(scenario).travel
+        road_model = OsrmTravel(points, policy, args.osrm)
         if not road_model.connected:
             print(f"{scenario.name}: OSRM недоступен ({'; '.join(road_model.errors[:1])})")
             continue
         straight = _haversine_matrix(points)
-        offline = TravelModel(points)
+        offline = TravelModel(points, policy)
         for i in range(len(points)):
             for j in range(len(points)):
                 if i != j and straight[i, j] > 0.2:

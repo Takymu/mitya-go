@@ -75,7 +75,7 @@ def test_generation_is_deterministic(scenarios, region):
 def test_transport_matches_configured_mix(scenarios, region):
     config = gen.load_config(region)
     workers, _ = gen.generate(config, 42, scenarios[region].jobs, scenarios[region].base)
-    counts = collections.Counter(e.mode.value for e in workers)
+    counts = collections.Counter(e.mode for e in workers)
     expected = collections.Counter(gen._quota(config.transport_mix, config.count))
     assert counts == expected
 
@@ -105,7 +105,7 @@ def test_yugo_vostok_has_more_cars(scenarios):
     for region in ("vostok", "yugo-vostok"):
         config = gen.load_config(region)
         workers, _ = gen.generate(config, 42, scenarios[region].jobs, scenarios[region].base)
-        counts[region] = sum(1 for e in workers if e.mode is Transport.CAR)
+        counts[region] = sum(1 for e in workers if e.mode == Transport.CAR)
     assert counts["yugo-vostok"] >= 5
     assert counts["yugo-vostok"] > counts["vostok"]
 
@@ -163,7 +163,7 @@ def test_remote_bases_go_to_drivers(scenarios):
     workers, _ = gen.generate(config, 42, scenario.jobs, scenario.base)
     for worker in workers:
         if worker.start.coords != scenario.base.coords:
-            assert worker.mode is Transport.CAR
+            assert worker.mode == Transport.CAR
 
 
 def test_regions_without_remote_bases_all_start_at_office(scenarios):
@@ -243,7 +243,7 @@ def test_resize_keeps_remote_bases(scenarios):
     gen.resize(scenario, 16)
     remote = [e for e in scenario.workers if e.start.coords != scenario.base.coords]
     assert len(remote) == 3
-    assert all(e.mode is Transport.CAR for e in remote)
+    assert all(e.mode == Transport.CAR for e in remote)
 
 
 def test_resize_does_not_touch_jobs(scenarios):

@@ -23,7 +23,7 @@ from planner.core import explain as explain_module
 from planner.core import geometry as geometry_module
 from planner.core import metrics as metrics_module
 from planner.core import replan as replan_module
-from planner.core import solver, travel
+from planner.core import registry, solver, travel
 from planner.core.models import (
     SKILL_RU,
     TRANSPORT_RU,
@@ -220,7 +220,7 @@ def reference() -> dict:
         "skills": {key.value: value for key, value in SKILL_RU.items()},
         "transports": {key.value: value for key, value in TRANSPORT_RU.items()},
         "reason_codes": [code.value for code in ReasonCode],
-        "travel_model": travel.describe(),
+        "travel_model": travel.describe(registry.default().travel),
     }
 
 

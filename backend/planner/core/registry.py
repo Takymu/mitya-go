@@ -65,6 +65,11 @@ def resolve(scenario: Scenario) -> DomainPlugin:
     Поле `Scenario.domain` появится на этапе 2g; пока областей ровно одна,
     и сценарий принадлежит ей по умолчанию.
     """
+    return default(f"сценарий «{scenario.id}» не говорит, к какой относится")
+
+
+def default(ambiguity: str = "непонятно, какую взять") -> DomainPlugin:
+    """Единственная предметная область, если она одна."""
     domains = all_domains()
     if not domains:
         raise DomainError(
@@ -73,7 +78,4 @@ def resolve(scenario: Scenario) -> DomainPlugin:
         )
     if len(domains) == 1:
         return next(iter(domains.values()))
-    raise DomainError(
-        f"областей несколько ({', '.join(sorted(domains))}), "
-        f"а сценарий «{scenario.id}» не говорит, к какой относится"
-    )
+    raise DomainError(f"областей несколько ({', '.join(sorted(domains))}), а {ambiguity}")

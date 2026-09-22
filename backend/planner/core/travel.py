@@ -1,16 +1,15 @@
 """Модель времени в пути и расстояний (DESIGN.md §5).
 
-Единая матрица на сценарий и тип транспорта. По умолчанию — офлайн-модель
-на расстоянии по прямой с коэффициентом извилистости и кусочно-постоянной
-скоростью: в плотной застройке медленнее, на вылетных трассах быстрее.
+Единая матрица расстояний на сценарий и по матрице времени на каждый режим
+передвижения. По умолчанию — офлайн-модель: расстояние по прямой
+с коэффициентом извилистости дорог и кусочно-постоянная скорость, в плотной
+застройке медленнее, на вылетных трассах быстрее.
 
-Почему скорость зависит от расстояния. В выгрузке Юго-Востока есть Домодедово,
-Кашира и Ступино — до них 25–91 км от офиса. С единой «городской» скоростью
-22 км/ч поездка в Каширу заняла бы четыре часа, и весь кластер стал бы
-недостижимым, хотя в контрольном распределении его обслуживают штатно.
-Кусочная скорость даёт около 1 ч 50 мин, что близко к реальности.
-
-Все допущения перечислены в README (ТЗ §3.2 требует их описать).
+Какие бывают режимы и с какой скоростью в них едут, знает предметная
+область: она передаёт профили в `TravelPolicy`. Ядро умеет по профилю
+посчитать время, но не знает, что «car» — это автомобиль. Коэффициент
+извилистости, наоборот, общий: он измерен по дорожной сети, а не по тому,
+кто по ней едет.
 """
 
 from __future__ import annotations
@@ -24,7 +23,6 @@ from pathlib import Path
 
 import numpy as np
 
-from planner.core.models import Transport
 from planner.paths import CACHE_DIR
 
 EARTH_RADIUS_KM = 6371.0088
@@ -44,20 +42,18 @@ DETOUR_CALIBRATION: tuple[tuple[float, float], ...] = (
     (60.0, 1.19),
 )
 
-_CAL_LOG_KM = np.log10([d for d, _ in DETOUR_CALIBRATION])
-_CAL_FACTOR = np.array([f for _, f in DETOUR_CALIBRATION])
-
-
-def detour_factor(straight_km):
+def detour_factor(straight_km, calibration=DETOUR_CALIBRATION):
     """Коэффициент извилистости для расстояния по прямой.
 
     Интерполяция по логарифму расстояния — так кривая остаётся гладкой,
     а произведение «расстояние × коэффициент» монотонно растёт: иначе
     поездка на 1.01 км оказывалась бы короче поездки на 0.99 км.
     """
+    log_km = np.log10([d for d, _ in calibration])
+    factor = np.array([f for _, f in calibration])
     value = np.asarray(straight_km, dtype=float)
     safe = np.maximum(value, 1e-6)
-    return np.interp(np.log10(safe), _CAL_LOG_KM, _CAL_FACTOR)
+    return np.interp(np.log10(safe), log_km, factor)
 
 
 @dataclass(frozen=True)
@@ -69,7 +65,7 @@ class Segment:
 
 
 @dataclass(frozen=True)
-class TransportProfile:
+class TravelProfile:
     """Профиль движения: постоянная надбавка и кусочно-постоянная скорость."""
 
     overhead_min: float
@@ -96,28 +92,28 @@ class TransportProfile:
 
 INF = float("inf")
 
-PROFILES: dict[Transport, TransportProfile] = {
-    # Автомобиль: +5 мин на парковку и подход (Q&A: мелочи вроде парковки
-    # закладываются во время на дорогу, отдельно их не моделируем).
-    Transport.CAR: TransportProfile(
-        overhead_min=5.0,
-        segments=(Segment(3.0, 18.0), Segment(10.0, 28.0), Segment(30.0, 45.0), Segment(INF, 65.0)),
-    ),
-    Transport.BIKE: TransportProfile(
-        overhead_min=2.0,
-        segments=(Segment(INF, 14.0),),
-    ),
-    Transport.FOOT: TransportProfile(
-        overhead_min=0.0,
-        segments=(Segment(INF, 4.5),),
-    ),
-    # Общественный транспорт: подход к остановке и ожидание — 12 мин,
-    # дальше наземный транспорт, на длинных плечах — метро и электричка.
-    Transport.PUBLIC: TransportProfile(
-        overhead_min=12.0,
-        segments=(Segment(3.0, 14.0), Segment(15.0, 20.0), Segment(INF, 45.0)),
-    ),
-}
+
+@dataclass(frozen=True)
+class TravelPolicy:
+    """Как передвигаются исполнители предметной области.
+
+    `profiles` — режим передвижения (как он записан у исполнителя в поле
+    `mode`) и его профиль скорости. `detour` — калибровка извилистости дорог;
+    по умолчанию та, что измерена по Москве: она зависит от дорожной сети,
+    а не от предметной области. `osrm_profile` — какую сеть спрашивать
+    у OSRM за расстояниями.
+    """
+
+    profiles: dict[str, TravelProfile]
+    detour: tuple[tuple[float, float], ...] = DETOUR_CALIBRATION
+    osrm_profile: str = "driving"
+
+    def profile(self, mode: str) -> TravelProfile:
+        try:
+            return self.profiles[mode]
+        except KeyError:
+            known = ", ".join(self.profiles) or "ни одного"
+            raise ValueError(f"нет профиля движения «{mode}»; известны: {known}") from None
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -138,20 +134,20 @@ def _haversine_matrix(points: list[tuple[float, float]]) -> np.ndarray:
 
 
 class TravelModel:
-    """Расстояния и времена между точками для каждого типа транспорта.
+    """Расстояния и времена между точками для каждого режима передвижения.
 
     Матрицы считаются в памяти при создании сценария: на реальных участках
-    (70–85 точек, четыре типа транспорта) это занимает 9–17 мс, поэтому
-    сохранять их на диск незачем. Матрицы времени кэшируются по типу
-    транспорта внутри объекта.
+    (70–85 точек, четыре режима) это занимает 9–17 мс, поэтому сохранять их
+    на диск незачем. Матрицы времени кэшируются по режиму внутри объекта.
     """
 
-    def __init__(self, points: list[tuple[float, float]]) -> None:
+    def __init__(self, points: list[tuple[float, float]], policy: TravelPolicy) -> None:
         self.points = points
+        self.policy = policy
         straight = _haversine_matrix(points)
-        self._distance_km = straight * detour_factor(straight)
+        self._distance_km = straight * detour_factor(straight, policy.detour)
         np.fill_diagonal(self._distance_km, 0.0)
-        self._time_cache: dict[Transport, np.ndarray] = {}
+        self._time_cache: dict[str, np.ndarray] = {}
 
     @property
     def name(self) -> str:
@@ -168,22 +164,22 @@ class TravelModel:
     def distance_km(self, i: int, j: int) -> float:
         return float(self._distance_km[i, j])
 
-    def time_min(self, transport: Transport) -> np.ndarray:
-        """Матрица времён в пути (целые минуты) для одного типа транспорта."""
-        cached = self._time_cache.get(transport)
+    def time_min(self, mode: str) -> np.ndarray:
+        """Матрица времён в пути (целые минуты) для одного режима передвижения."""
+        cached = self._time_cache.get(mode)
         if cached is not None:
             return cached
-        profile = PROFILES[transport]
+        profile = self.policy.profile(mode)
         flat = self._distance_km.ravel()
         minutes = np.array([profile.minutes(float(d)) for d in flat], dtype=float)
         matrix = np.rint(minutes.reshape(self._distance_km.shape)).astype(np.int64)
         np.fill_diagonal(matrix, 0)
-        self._time_cache[transport] = matrix
+        self._time_cache[mode] = matrix
         return matrix
 
-    def travel(self, transport: Transport, i: int, j: int) -> tuple[float, int]:
+    def travel(self, mode: str, i: int, j: int) -> tuple[float, int]:
         """(километры, минуты) для одного переезда."""
-        return round(self.distance_km(i, j), 3), int(self.time_min(transport)[i, j])
+        return round(self.distance_km(i, j), 3), int(self.time_min(mode)[i, j])
 
 
 class OsrmTravel(TravelModel):
@@ -196,9 +192,9 @@ class OsrmTravel(TravelModel):
     без пробок. На проверке он выдал 9.8 км по центру Москвы за 13 минут —
     это 45 км/ч в рабочий день. План, построенный на таких временах, выглядел
     бы лучше, но был бы невыполним: инженер не успевал бы к клиенту в окно.
-    Наши профили (§PROFILES) закладывают городскую скорость, парковку
+    Профили предметной области закладывают городскую скорость, парковку
     и подход, а честные расстояния по дорогам делают их точнее, чем
-    оценка «прямая × 1.3».
+    оценка «прямая × коэффициент».
 
     Если сервис недоступен, отвечает ошибкой или присылает неполную матрицу,
     объект остаётся обычной офлайн-моделью: срывать построение плана из-за
@@ -206,22 +202,18 @@ class OsrmTravel(TravelModel):
     использовалось, видно в ``plan.params.travel_model``.
     """
 
-    #: Профиль дорожной сети. Пешеходные срезки и велодорожки дали бы свои
-    #: расстояния, но метрика пробега в ТЗ одна на план, поэтому берём
-    #: автомобильную сеть — она же определяет километраж в отчётности.
-    PROFILE = "driving"
-
     #: Ограничение публичного сервера на размер запроса.
     MAX_POINTS = 100
 
     def __init__(
         self,
         points: list[tuple[float, float]],
+        policy: TravelPolicy,
         base_url: str,
         timeout_s: float = 60.0,
         cache_dir: "Path | None" = None,
     ) -> None:
-        super().__init__(points)
+        super().__init__(points, policy)
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
         self.cache_dir = cache_dir or (CACHE_DIR / "osrm")
@@ -242,7 +234,7 @@ class OsrmTravel(TravelModel):
             [[round(lat, 6), round(lon, 6)] for lat, lon in self.points],
             separators=(",", ":"),
         )
-        digest = hashlib.sha256(f"{self.PROFILE}|{payload}".encode()).hexdigest()[:16]
+        digest = hashlib.sha256(f"{self.policy.osrm_profile}|{payload}".encode()).hexdigest()[:16]
         return self.cache_dir / f"{digest}.npz"
 
     def _load(self) -> None:
@@ -283,7 +275,7 @@ class OsrmTravel(TravelModel):
         import httpx
 
         coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in self.points)
-        url = f"{self.base_url}/table/v1/{self.PROFILE}/{coordinates}"
+        url = f"{self.base_url}/table/v1/{self.policy.osrm_profile}/{coordinates}"
         try:
             response = httpx.get(url, params={"annotations": "distance"}, timeout=self.timeout_s)
             response.raise_for_status()
@@ -310,24 +302,24 @@ class OsrmTravel(TravelModel):
 
 
 def build(
-    points: list[tuple[float, float]], osrm_url: str | None = None
+    points: list[tuple[float, float]], policy: TravelPolicy, osrm_url: str | None = None
 ) -> TravelModel:
     """Модель движения: OSRM, если он задан и отвечает, иначе офлайн-оценка."""
     url = osrm_url or os.environ.get("OSRM_URL")
     if not url:
-        return TravelModel(points)
-    model = OsrmTravel(points, url)
-    return model if model.connected else TravelModel(points)
+        return TravelModel(points, policy)
+    model = OsrmTravel(points, policy, url)
+    return model if model.connected else TravelModel(points, policy)
 
 
-def describe() -> str:
+def describe(policy: TravelPolicy) -> str:
     """Человекочитаемое описание модели — идёт в README и в объяснения плана."""
-    factors = ", ".join(f"{d:g} км — ×{f:g}" for d, f in DETOUR_CALIBRATION)
+    factors = ", ".join(f"{d:g} км — ×{f:g}" for d, f in policy.detour)
     lines = [
         "Расстояние: по прямой, умноженной на коэффициент извилистости дорог;"
         f" коэффициент откалиброван по реальной сети ({factors})."
     ]
-    for transport, profile in PROFILES.items():
+    for mode, profile in policy.profiles.items():
         parts = []
         previous = 0.0
         for segment in profile.segments:
@@ -335,5 +327,5 @@ def describe() -> str:
             parts.append(f"{bound} — {segment.speed_kmh:g} км/ч")
             previous = segment.upto_km
         overhead = f"+{profile.overhead_min:g} мин " if profile.overhead_min else ""
-        lines.append(f"  {transport.value}: {overhead}{'; '.join(parts)}")
+        lines.append(f"  {mode}: {overhead}{'; '.join(parts)}")
     return "\n".join(lines)

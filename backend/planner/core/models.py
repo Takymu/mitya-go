@@ -12,14 +12,27 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from .timeutil import hhmm_to_min
 
 HHMM = Annotated[str, Field(pattern=r"^\d{1,2}:\d{2}$")]
+
+
+def _plain_mode(value: Any) -> Any:
+    """Режим передвижения хранится строкой, даже если пришёл перечислением.
+
+    Предметная область вправе описывать свои режимы перечислением, но ядро
+    сравнивает их как строки: иначе исполнитель, собранный в коде, и тот же
+    исполнитель, прочитанный из JSON, различались бы при сравнении через `is`.
+    """
+    return value.value if isinstance(value, Enum) else value
+
+
+Mode = Annotated[str, BeforeValidator(_plain_mode)]
 
 
 class Skill(StrEnum):
@@ -162,7 +175,8 @@ class Worker(Base):
     id: str
     name: str
     skills: list[Skill] = Field(min_length=1, max_length=3)
-    mode: Transport
+    #: Режим передвижения — ключ профиля скорости в предметной области.
+    mode: Mode
     available_from: HHMM
     available_to: HHMM
     start: Point

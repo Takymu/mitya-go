@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Protocol, runtime_checkable
 
 from planner.core.models import Job, Worker
+from planner.core.travel import TravelPolicy
 
 
 @runtime_checkable
@@ -91,3 +92,6 @@ class DomainPlugin(Protocol):
     #: Порядок задаёт порядок размерностей в модели солвера, поэтому
     #: он должен быть стабилен между запусками.
     consumables: list[Consumable]
+
+    #: Режимы передвижения исполнителей и их скорости.
+    travel: TravelPolicy

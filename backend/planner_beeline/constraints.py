@@ -47,7 +47,7 @@ class TransportConstraint:
             return None
         return (
             f"заявке нужен транспорт «{job.required_transport.value}», "
-            f"у {worker.name} — «{worker.mode.value}»"
+            f"у {worker.name} — «{worker.mode}»"
         )
 
     def explain(self, worker: Worker, job: Job) -> str:

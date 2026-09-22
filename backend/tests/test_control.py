@@ -62,7 +62,7 @@ def test_brigade_profiles_are_deliberately_generous(scenarios):
     workers = control.brigade_workers(scenario, reference.brigades)
     for worker in workers:
         assert len(worker.skills) == 3
-        assert worker.mode is Transport.CAR
+        assert worker.mode == Transport.CAR
         assert worker.available_from <= "06:00" or worker.available_from == "06:00"
         assert worker.available_to >= "23:00"
 

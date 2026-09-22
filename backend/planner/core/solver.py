@@ -32,7 +32,6 @@ from planner.core.models import (
     PlanParams,
     Priority,
     Scenario,
-    Transport,
 )
 from planner.core.timeutil import min_to_hhmm
 from planner.core.validate import Geo, StartState, evaluate
@@ -132,11 +131,11 @@ def solve(
     source = geo.travel.distance_m()
     distance_m[:dummy_end, :dummy_end] = source[np.ix_(geo_nodes, geo_nodes)]
 
-    time_by_transport: dict[Transport, np.ndarray] = {}
-    for transport in {e.mode for e in workers}:
+    time_by_mode: dict[str, np.ndarray] = {}
+    for mode in {e.mode for e in workers}:
         matrix = np.zeros((total_nodes, total_nodes), dtype=np.int64)
-        matrix[:dummy_end, :dummy_end] = geo.travel.time_min(transport)[np.ix_(geo_nodes, geo_nodes)]
-        time_by_transport[transport] = matrix
+        matrix[:dummy_end, :dummy_end] = geo.travel.time_min(mode)[np.ix_(geo_nodes, geo_nodes)]
+        time_by_mode[mode] = matrix
 
     service_min = np.zeros(total_nodes, dtype=np.int64)
     for job in servable:
@@ -169,7 +168,7 @@ def solve(
         return callback
 
     def make_time_callback(vehicle: int):
-        matrix = time_by_transport[workers[vehicle].mode]
+        matrix = time_by_mode[workers[vehicle].mode]
 
         def callback(from_index: int, to_index: int) -> int:
             i = manager.IndexToNode(from_index)

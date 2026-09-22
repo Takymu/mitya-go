@@ -15,7 +15,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from planner.core.domain import Constraint, Consumable
+from planner.core.travel import TravelPolicy
 from planner_beeline import consumables
+from planner_beeline import travel as travel_policy
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
 
 
@@ -27,6 +29,7 @@ class BeelineDomain:
         default_factory=lambda: [SkillConstraint(), TransportConstraint()]
     )
     consumables: list[Consumable] = field(default_factory=consumables.load)
+    travel: TravelPolicy = travel_policy.POLICY
 
 
 DOMAIN = BeelineDomain()
