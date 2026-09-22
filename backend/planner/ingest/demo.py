@@ -20,17 +20,17 @@ from dataclasses import dataclass
 from planner.core import baseline as baseline_module
 from planner.core import solver
 from planner.core.models import (
-    CancelOrderEvent,
-    EngineerUnavailableEvent,
+    JobCancelledEvent,
+    WorkerUnavailableEvent,
     PlanParams,
     Scenario,
     Skill,
     Transport,
-    UrgentOrderEvent,
+    JobAddedEvent,
 )
-from planner.core.replan import make_urgent_order
+from planner.core.replan import make_urgent_job
 from planner.core.validate import Geo
-from planner.ingest import beeline, engineers as engineers_module
+from planner.ingest import beeline, workers as workers_module
 from planner.ingest import equipment as equipment_module
 
 #: Регион-основа: компактный, целиком в городе — на карте читается лучше,
@@ -41,7 +41,7 @@ DEMO_ID = "demo"
 DEMO_NAME = "Демонстрационный день"
 
 #: Бюджет солвера при подборе seed. На защите лимит больше — план только лучше.
-PROBE_PARAMS = PlanParams(objective="min_engineers", time_limit_s=4)
+PROBE_PARAMS = PlanParams(objective="min_workers", time_limit_s=4)
 
 
 @dataclass
@@ -54,9 +54,9 @@ class Requirement:
 def _max_concurrent(scenario: Scenario) -> int:
     """Наибольшее число заявок, окна которых накрывают один и тот же момент."""
     events: list[tuple[int, int]] = []
-    for order in scenario.orders:
-        events.append((order.window_start_min, 1))
-        events.append((order.window_end_min, -1))
+    for job in scenario.jobs:
+        events.append((job.window_start_min, 1))
+        events.append((job.window_end_min, -1))
     events.sort()
     current = peak = 0
     for _, delta in events:
@@ -67,14 +67,14 @@ def _max_concurrent(scenario: Scenario) -> int:
 
 def check_dataset(scenario: Scenario) -> list[Requirement]:
     """Требования ТЗ §6 к тестовому набору."""
-    skills = {order.skill for order in scenario.orders}
-    transports = {engineer.transport for engineer in scenario.engineers}
-    combinations = {tuple(engineer.skills) for engineer in scenario.engineers}
+    skills = {job.skill for job in scenario.jobs}
+    transports = {worker.mode for worker in scenario.workers}
+    combinations = {tuple(worker.skills) for worker in scenario.workers}
     # Окна считаются пересекающимися по заявкам, а не по различным слотам:
     # две заявки в одном слоте 10:00–12:00 пересекаются полностью, а соседние
     # слоты 10–12 и 12–14 лишь соприкасаются.
     peak = _max_concurrent(scenario)
-    required_transport = [o for o in scenario.orders if o.required_transport is not None]
+    required_transport = [o for o in scenario.jobs if o.required_transport is not None]
 
     return [
         Requirement("встречаются все три навыка", skills == set(Skill), ", ".join(sorted(s.value for s in skills))),
@@ -96,13 +96,13 @@ def check_conflict(scenario: Scenario, params: PlanParams | None = None) -> Requ
     base = baseline_module.plan(scenario, geo)
     better = (
         ours.metrics.assigned > base.metrics.assigned
-        or ours.metrics.engineers_used < base.metrics.engineers_used
+        or ours.metrics.workers_used < base.metrics.workers_used
     )
     return Requirement(
         "базовый вариант заметно хуже",
         better,
         f"назначено {ours.metrics.assigned} против {base.metrics.assigned}, "
-        f"инженеров {ours.metrics.engineers_used} против {base.metrics.engineers_used}",
+        f"инженеров {ours.metrics.workers_used} против {base.metrics.workers_used}",
     )
 
 
@@ -117,47 +117,47 @@ def build_events(scenario: Scenario, plan) -> list:
         default=None,
     )
     anchor = (
-        scenario.order(hotspot.stops[len(hotspot.stops) // 2].order_id)
+        scenario.job(hotspot.stops[len(hotspot.stops) // 2].job_id)
         if hotspot and hotspot.stops
-        else scenario.orders[0]
+        else scenario.jobs[0]
     )
-    urgent = make_urgent_order(
+    urgent = make_urgent_job(
         scenario,
         address=f"{anchor.address} (авария на ТКД)",
         lat=anchor.lat,
         lon=anchor.lon,
         skill=Skill.EMERGENCY,
         window=("12:30", "23:59"),
-        duration_min=80,
+        service_min=80,
         district=anchor.district,
     )
-    events.append(UrgentOrderEvent(time="12:30", order=urgent))
+    events.append(JobAddedEvent(time="12:30", job=urgent))
 
     # 2. Отмена заявки — берём ту, что и в реальности была отменена,
     #    и обязательно ещё не начатую к моменту события.
     cancelled = [
-        order
-        for order in beeline.cancelled_orders(scenario)
+        job
+        for job in beeline.cancelled_jobs(scenario)
         if any(
-            stop.order_id == order.id and stop.arrival > "11:10"
+            stop.job_id == job.id and stop.arrival > "11:10"
             for route in plan.routes
             for stop in route.stops
         )
     ]
     if not cancelled:
         cancelled = [
-            scenario.order(stop.order_id)
+            scenario.job(stop.job_id)
             for route in plan.routes
             for stop in route.stops
             if stop.arrival > "11:10"
         ]
     if cancelled:
-        events.append(CancelOrderEvent(time="11:10", order_id=cancelled[0].id))
+        events.append(JobCancelledEvent(time="11:10", job_id=cancelled[0].id))
 
     # 3. Недоступность инженера с самым длинным маршрутом — так перестроение заметнее.
     if plan.routes:
         longest = max(plan.routes, key=lambda route: route.distance_km)
-        events.append(EngineerUnavailableEvent(time="13:00", engineer_id=longest.engineer_id))
+        events.append(WorkerUnavailableEvent(time="13:00", worker_id=longest.worker_id))
 
     return events
 
@@ -172,7 +172,7 @@ def build(
     from planner.ingest import store
 
     source = store.load(base_region)
-    config = engineers_module.load_config(base_region)
+    config = workers_module.load_config(base_region)
 
     chosen: Scenario | None = None
     report: list[Requirement] = []
@@ -180,7 +180,7 @@ def build(
         candidate = source.model_copy(deep=True)
         candidate.id = DEMO_ID
         candidate.name = DEMO_NAME
-        engineers_module.populate(candidate, seed=seed, region_id=base_region)
+        workers_module.populate(candidate, seed=seed, region_id=base_region)
         equipment_module.populate(candidate)
 
         checks = check_dataset(candidate)

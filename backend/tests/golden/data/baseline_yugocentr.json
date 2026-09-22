@@ -1,7 +1,7 @@
 {
   "metrics": {
     "assigned": 27,
-    "distance_by_engineer": {
+    "distance_by_worker": {
       "E01": 12.18,
       "E02": 17.02,
       "E03": 22.74,
@@ -14,19 +14,17 @@
       "E10": 21.99,
       "E11": 17.27
     },
-    "distance_per_order_km": 6.11,
+    "distance_per_job_km": 6.11,
     "distance_total_km": 164.87,
-    "engineers_total": 11,
-    "engineers_used": 11,
-    "extra_engineers_needed": 5,
+    "extra_workers_needed": 5,
+    "jobs_total": 56,
     "late_risk": 0,
-    "orders_total": 56,
     "rescheduled": 0,
     "travel_min_total": 1042,
     "unassigned": 29,
     "urgent_assigned": 0,
     "urgent_total": 0,
-    "utilization_by_engineer": {
+    "utilization_by_worker": {
       "E01": 0.465,
       "E02": 0.43,
       "E03": 0.374,
@@ -40,20 +38,21 @@
       "E11": 0.593
     },
     "wait_min_total": 2925,
-    "work_min_total": 1430
+    "work_min_total": 1430,
+    "workers_total": 11,
+    "workers_used": 11
   },
   "routes": [
     {
       "distance_km": 12.18,
       "end_time": "17:55",
-      "engineer_id": "E01",
       "stops": [
         {
           "arrival": "09:31",
           "finish": "13:10",
+          "job_id": "YC-006",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-006",
           "seq": 1,
           "start": "12:00",
           "travel_km": 5.13,
@@ -63,9 +62,9 @@
         {
           "arrival": "13:45",
           "finish": "17:10",
+          "job_id": "YC-007",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-007",
           "seq": 2,
           "start": "16:00",
           "travel_km": 6.33,
@@ -75,9 +74,9 @@
         {
           "arrival": "17:25",
           "finish": "17:55",
+          "job_id": "YC-049",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-049",
           "seq": 3,
           "start": "17:25",
           "travel_km": 0.72,
@@ -87,19 +86,19 @@
       ],
       "travel_min": 81,
       "wait_min": 284,
-      "work_min": 170
+      "work_min": 170,
+      "worker_id": "E01"
     },
     {
       "distance_km": 17.02,
       "end_time": "18:00",
-      "engineer_id": "E02",
       "stops": [
         {
           "arrival": "09:19",
           "finish": "15:10",
+          "job_id": "YC-008",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-008",
           "seq": 1,
           "start": "14:00",
           "travel_km": 4.89,
@@ -109,9 +108,9 @@
         {
           "arrival": "15:33",
           "finish": "17:10",
+          "job_id": "YC-009",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-009",
           "seq": 2,
           "start": "16:00",
           "travel_km": 6.74,
@@ -121,9 +120,9 @@
         {
           "arrival": "17:30",
           "finish": "18:00",
+          "job_id": "YC-046",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-046",
           "seq": 3,
           "start": "17:30",
           "travel_km": 5.39,
@@ -133,19 +132,19 @@
       ],
       "travel_min": 62,
       "wait_min": 308,
-      "work_min": 170
+      "work_min": 170,
+      "worker_id": "E02"
     },
     {
       "distance_km": 22.74,
       "end_time": "17:23",
-      "engineer_id": "E03",
       "stops": [
         {
           "arrival": "09:11",
           "finish": "10:30",
+          "job_id": "YC-036",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-036",
           "seq": 1,
           "start": "10:00",
           "travel_km": 1.9,
@@ -155,9 +154,9 @@
         {
           "arrival": "10:58",
           "finish": "12:30",
+          "job_id": "YC-037",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-037",
           "seq": 2,
           "start": "12:00",
           "travel_km": 8.93,
@@ -167,9 +166,9 @@
         {
           "arrival": "12:50",
           "finish": "16:30",
+          "job_id": "YC-038",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-038",
           "seq": 3,
           "start": "16:00",
           "travel_km": 5.14,
@@ -179,9 +178,9 @@
         {
           "arrival": "16:53",
           "finish": "17:23",
+          "job_id": "YC-047",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-047",
           "seq": 4,
           "start": "16:53",
           "travel_km": 6.76,
@@ -191,19 +190,19 @@
       ],
       "travel_min": 82,
       "wait_min": 301,
-      "work_min": 120
+      "work_min": 120,
+      "worker_id": "E03"
     },
     {
       "distance_km": 4.46,
       "end_time": "17:10",
-      "engineer_id": "E04",
       "stops": [
         {
           "arrival": "09:29",
           "finish": "17:10",
+          "job_id": "YC-010",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-010",
           "seq": 1,
           "start": "16:00",
           "travel_km": 4.46,
@@ -213,19 +212,19 @@
       ],
       "travel_min": 29,
       "wait_min": 391,
-      "work_min": 70
+      "work_min": 70,
+      "worker_id": "E04"
     },
     {
       "distance_km": 3.86,
       "end_time": "17:10",
-      "engineer_id": "E05",
       "stops": [
         {
           "arrival": "09:51",
           "finish": "17:10",
+          "job_id": "YC-012",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-012",
           "seq": 1,
           "start": "16:00",
           "travel_km": 3.86,
@@ -235,19 +234,19 @@
       ],
       "travel_min": 51,
       "wait_min": 369,
-      "work_min": 70
+      "work_min": 70,
+      "worker_id": "E05"
     },
     {
       "distance_km": 15.99,
       "end_time": "17:10",
-      "engineer_id": "E06",
       "stops": [
         {
           "arrival": "09:27",
           "finish": "13:10",
+          "job_id": "YC-013",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-013",
           "seq": 1,
           "start": "12:00",
           "travel_km": 3.57,
@@ -257,9 +256,9 @@
         {
           "arrival": "14:03",
           "finish": "17:10",
+          "job_id": "YC-014",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-014",
           "seq": 2,
           "start": "16:00",
           "travel_km": 12.42,
@@ -269,19 +268,19 @@
       ],
       "travel_min": 80,
       "wait_min": 270,
-      "work_min": 140
+      "work_min": 140,
+      "worker_id": "E06"
     },
     {
       "distance_km": 21.01,
       "end_time": "22:35",
-      "engineer_id": "E07",
       "stops": [
         {
           "arrival": "14:44",
           "finish": "19:10",
+          "job_id": "YC-002",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-002",
           "seq": 1,
           "start": "18:00",
           "travel_km": 9.43,
@@ -291,9 +290,9 @@
         {
           "arrival": "19:32",
           "finish": "20:42",
+          "job_id": "YC-003",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-003",
           "seq": 2,
           "start": "19:32",
           "travel_km": 2.37,
@@ -303,9 +302,9 @@
         {
           "arrival": "21:25",
           "finish": "22:35",
+          "job_id": "YC-005",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-005",
           "seq": 3,
           "start": "21:25",
           "travel_km": 9.21,
@@ -315,19 +314,19 @@
       ],
       "travel_min": 109,
       "wait_min": 196,
-      "work_min": 210
+      "work_min": 210,
+      "worker_id": "E07"
     },
     {
       "distance_km": 13.21,
       "end_time": "21:27",
-      "engineer_id": "E08",
       "stops": [
         {
           "arrival": "14:59",
           "finish": "19:10",
+          "job_id": "YC-011",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-011",
           "seq": 1,
           "start": "18:00",
           "travel_km": 4.4,
@@ -337,9 +336,9 @@
         {
           "arrival": "21:07",
           "finish": "21:27",
+          "job_id": "YC-029",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-029",
           "seq": 2,
           "start": "21:07",
           "travel_km": 8.81,
@@ -349,19 +348,19 @@
       ],
       "travel_min": 176,
       "wait_min": 181,
-      "work_min": 90
+      "work_min": 90,
+      "worker_id": "E08"
     },
     {
       "distance_km": 15.14,
       "end_time": "20:20",
-      "engineer_id": "E09",
       "stops": [
         {
           "arrival": "14:36",
           "finish": "19:10",
+          "job_id": "YC-019",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-019",
           "seq": 1,
           "start": "18:00",
           "travel_km": 7.93,
@@ -371,9 +370,9 @@
         {
           "arrival": "19:43",
           "finish": "20:20",
+          "job_id": "YC-030",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-030",
           "seq": 2,
           "start": "20:00",
           "travel_km": 7.21,
@@ -383,19 +382,19 @@
       ],
       "travel_min": 69,
       "wait_min": 221,
-      "work_min": 90
+      "work_min": 90,
+      "worker_id": "E09"
     },
     {
       "distance_km": 21.99,
       "end_time": "22:46",
-      "engineer_id": "E10",
       "stops": [
         {
           "arrival": "14:26",
           "finish": "19:10",
+          "job_id": "YC-001",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-001",
           "seq": 1,
           "start": "18:00",
           "travel_km": 7.95,
@@ -405,9 +404,9 @@
         {
           "arrival": "19:31",
           "finish": "21:10",
+          "job_id": "YC-004",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-004",
           "seq": 2,
           "start": "20:00",
           "travel_km": 5.89,
@@ -417,9 +416,9 @@
         {
           "arrival": "21:36",
           "finish": "22:46",
+          "job_id": "YC-021",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-021",
           "seq": 3,
           "start": "21:36",
           "travel_km": 8.15,
@@ -429,19 +428,19 @@
       ],
       "travel_min": 73,
       "wait_min": 243,
-      "work_min": 210
+      "work_min": 210,
+      "worker_id": "E10"
     },
     {
       "distance_km": 17.27,
       "end_time": "22:01",
-      "engineer_id": "E11",
       "stops": [
         {
           "arrival": "15:19",
           "finish": "18:30",
+          "job_id": "YC-031",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-031",
           "seq": 1,
           "start": "18:00",
           "travel_km": 5.94,
@@ -451,9 +450,9 @@
         {
           "arrival": "20:10",
           "finish": "20:40",
+          "job_id": "YC-032",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-032",
           "seq": 2,
           "start": "20:10",
           "travel_km": 7.53,
@@ -463,9 +462,9 @@
         {
           "arrival": "21:31",
           "finish": "22:01",
+          "job_id": "YC-041",
           "late_min": 0,
           "locked": false,
-          "order_id": "YC-041",
           "seq": 3,
           "start": "21:31",
           "travel_km": 3.8,
@@ -475,154 +474,155 @@
       ],
       "travel_min": 230,
       "wait_min": 161,
-      "work_min": 90
+      "work_min": 90,
+      "worker_id": "E11"
     }
   ],
   "unassigned": [
     {
-      "order_id": "YC-015",
+      "job_id": "YC-015",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-016",
+      "job_id": "YC-016",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-017",
+      "job_id": "YC-017",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 01 освобождается в 17:55 — вставка сдвинула бы заявку YC-006: начало 14:01 позже конца окна 14:00 (опоздание 1 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-018",
+      "job_id": "YC-018",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-020",
+      "job_id": "YC-020",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-022",
+      "job_id": "YC-022",
       "reason": "все 9 инженеров с навыком «Подключение и дозаказы» заняты в окно 16:00–18:00: Инженер 01 освобождается в 17:55 — вставка сдвинула бы заявку YC-006: начало 17:47 позже конца окна 14:00 (опоздание 227 мин); Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-008: начало 17:20 позже конца окна 16:00 (опоздание 80 мин); Инженер 04 освобождается в 17:10 — вставка сдвинула бы заявку YC-010: окончание 18:39 выходит за смену 18:00 (на 39 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-023",
+      "job_id": "YC-023",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-024",
+      "job_id": "YC-024",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-025",
+      "job_id": "YC-025",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-026",
+      "job_id": "YC-026",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 01 освобождается в 17:55 — вставка сдвинула бы заявку YC-006: начало 14:05 позже конца окна 14:00 (опоздание 5 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-027",
+      "job_id": "YC-027",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 01 освобождается в 17:55 — вставка сдвинула бы заявку YC-006: начало 14:08 позже конца окна 14:00 (опоздание 8 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-028",
+      "job_id": "YC-028",
       "reason": "все 5 инженеров с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-033",
+      "job_id": "YC-033",
       "reason": "все 2 инженера с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 07 освобождается в 22:35 — вставка сдвинула бы заявку YC-003: начало 20:43 позже конца окна 20:00 (опоздание 43 мин); Инженер 11 освобождается в 22:01 — вставка сдвинула бы заявку YC-041: начало 22:14 позже конца окна 22:00 (опоздание 14 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-034",
+      "job_id": "YC-034",
       "reason": "все 2 инженера с навыком «Локальные работы» заняты в окно 20:00–22:00: Инженер 07 освобождается в 22:35 — вставка сдвинула бы заявку YC-002: начало 21:25 позже конца окна 20:00 (опоздание 85 мин); Инженер 11 освобождается в 22:01 — вставка сдвинула бы заявку YC-031: начало 22:11 позже конца окна 20:00 (опоздание 131 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-035",
+      "job_id": "YC-035",
       "reason": "все 2 инженера с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 07 освобождается в 22:35 — вставка сдвинула бы заявку YC-003: начало 20:53 позже конца окна 20:00 (опоздание 53 мин); Инженер 11 освобождается в 22:01 — вставка сдвинула бы заявку YC-031: начало 20:16 позже конца окна 20:00 (опоздание 16 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-039",
+      "job_id": "YC-039",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-040",
+      "job_id": "YC-040",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-042",
+      "job_id": "YC-042",
       "reason": "все 7 инженеров с навыком «Локальные работы» заняты в окно 14:00–16:00: Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-046: окончание 18:25 выходит за смену 18:00 (на 25 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-043",
+      "job_id": "YC-043",
       "reason": "все 2 инженера с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 07 освобождается в 22:35 — вставка сдвинула бы заявку YC-003: начало 20:38 позже конца окна 20:00 (опоздание 38 мин); Инженер 11 освобождается в 22:01 — вставка сдвинула бы заявку YC-041: начало 22:36 позже конца окна 22:00 (опоздание 36 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-044",
+      "job_id": "YC-044",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-045",
+      "job_id": "YC-045",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-048",
+      "job_id": "YC-048",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-050",
+      "job_id": "YC-050",
       "reason": "все 7 инженеров с навыком «Локальные работы» заняты в окно 14:00–16:00: Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-046: окончание 18:16 выходит за смену 18:00 (на 16 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-051",
+      "job_id": "YC-051",
       "reason": "все 2 инженера с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 07 освобождается в 22:35 — вставка сдвинула бы заявку YC-003: начало 20:51 позже конца окна 20:00 (опоздание 51 мин); Инженер 11 освобождается в 22:01 — вставка сдвинула бы заявку YC-031: начало 20:04 позже конца окна 20:00 (опоздание 4 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-052",
+      "job_id": "YC-052",
       "reason": "все 6 инженеров с навыком «Локальные работы» заняты в окно 14:00–16:00: Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-046: окончание 18:28 выходит за смену 18:00 (на 28 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-053",
+      "job_id": "YC-053",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-054",
+      "job_id": "YC-054",
       "reason": "все 7 инженеров с навыком «Локальные работы» заняты в окно 16:00–18:00: Инженер 01 освобождается в 17:55 — вставка сдвинула бы заявку YC-006: начало 17:00 позже конца окна 14:00 (опоздание 180 мин); Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-008: начало 16:53 позже конца окна 16:00 (опоздание 53 мин); Инженер 03 освобождается в 17:23 — вставка сдвинула бы заявку YC-036: начало 16:38 позже конца окна 12:00 (опоздание 278 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-055",
+      "job_id": "YC-055",
       "reason": "все 7 инженеров с навыком «Локальные работы» заняты в окно 14:00–16:00: Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-046: окончание 18:23 выходит за смену 18:00 (на 23 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "YC-056",
+      "job_id": "YC-056",
       "reason": "все 5 инженеров с навыком «Аварийные работы» заняты в окно 14:00–16:00: Инженер 02 освобождается в 18:00 — вставка сдвинула бы заявку YC-046: окончание 18:20 выходит за смену 18:00 (на 20 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     }
   ]
 }

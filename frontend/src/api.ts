@@ -1,6 +1,6 @@
 import type {
   Objective,
-  OrderExplanation,
+  JobExplanation,
   PlanEvent,
   PlanGeometry,
   PlanResponse,
@@ -39,8 +39,8 @@ export const api = {
     scenarioId: string,
     objective: Objective,
     timeLimit: number,
-    lunch: boolean,
-    engineerCount: number | null,
+    breaks: boolean,
+    workerCount: number | null,
     allowReschedule: boolean,
   ) =>
     request<PlanResponse>('/plans', {
@@ -50,10 +50,10 @@ export const api = {
         params: {
           objective,
           time_limit_s: timeLimit,
-          lunch,
+          breaks,
           allow_reschedule: allowReschedule,
         },
-        engineer_count: engineerCount,
+        worker_count: workerCount,
       }),
     }),
 
@@ -63,17 +63,17 @@ export const api = {
       body: JSON.stringify(event),
     }),
 
-  manual: (planId: string, orderId: string, engineerId: string | null) =>
+  manual: (planId: string, jobId: string, workerId: string | null) =>
     request<PlanResponse>(`/plans/${planId}/manual`, {
       method: 'POST',
-      body: JSON.stringify({ order_id: orderId, engineer_id: engineerId, position: 'best' }),
+      body: JSON.stringify({ job_id: jobId, worker_id: workerId, position: 'best' }),
     }),
 
   geometry: (planId: string) => request<PlanGeometry>(`/plans/${planId}/geometry`),
 
-  explain: (planId: string, orderId: string) =>
-    request<OrderExplanation & { assigned: boolean; reason?: string; reason_code?: string }>(
-      `/plans/${planId}/explain/${orderId}`,
+  explain: (planId: string, jobId: string) =>
+    request<JobExplanation & { assigned: boolean; reason?: string; reason_code?: string }>(
+      `/plans/${planId}/explain/${jobId}`,
     ),
 
   exportUrl: (planId: string) => `${BASE}/plans/${planId}/export`,

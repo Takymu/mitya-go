@@ -19,7 +19,7 @@ from typing import Callable, Iterable
 
 import httpx
 
-from planner.core.models import GeocodeQuality, Order, Scenario
+from planner.core.models import GeocodeQuality, Job, Scenario
 from planner.ingest.address import NormalizedAddress, normalize
 from planner.paths import CACHE_DIR, CONFIG_DIR, read_secret
 
@@ -320,18 +320,18 @@ def _jitter(lat: float, lon: float, key: str) -> tuple[float, float]:
 def _plausible(
     result: GeoResult,
     addr: NormalizedAddress,
-    office: tuple[float, float] | None,
+    base: tuple[float, float] | None,
     district_point: tuple[float, float] | None,
 ) -> str | None:
     """Возвращает причину отбраковки или None, если ответ правдоподобен."""
     lat_min, lon_min, lat_max, lon_max = MOSCOW_BBOX
     if not (lat_min <= result.lat <= lat_max and lon_min <= result.lon <= lon_max):
         return "вне Московского региона"
-    if office is not None:
+    if base is not None:
         limit = (
             MAX_KM_FROM_OFFICE_MOSCOW if addr.city == "Москва" else MAX_KM_FROM_OFFICE_REGION
         )
-        distance = haversine_km((result.lat, result.lon), office)
+        distance = haversine_km((result.lat, result.lon), base)
         if distance > limit:
             return f"{distance:.0f} км от офиса при пределе {limit:.0f}"
     if district_point is not None:
@@ -352,7 +352,7 @@ def geocode_one(
     providers: Providers,
     districts: Districts,
     cache: Cache,
-    office: tuple[float, float] | None = None,
+    base: tuple[float, float] | None = None,
     overrides: dict[str, tuple[float, float]] | None = None,
 ) -> tuple[GeoResult, list[str]]:
     """Прогоняет один адрес по лестнице. Возвращает результат и журнал отбраковок."""
@@ -381,7 +381,7 @@ def geocode_one(
         result = call(addr)
         if result is None:
             continue
-        reason = _plausible(result, addr, office, district_point)
+        reason = _plausible(result, addr, base, district_point)
         if reason:
             log.append(f"{name}: отброшен ({reason})")
             continue
@@ -403,15 +403,15 @@ def resolve_districts(
     """Заполняет центроиды районов, которых ещё нет в справочнике."""
     names: dict[str, str] = {}
     for scenario in scenarios:
-        for order in scenario.orders:
-            district = (order.district or "").strip()
+        for job in scenario.jobs:
+            district = (job.district or "").strip()
             if not district:
                 continue
             key = district.casefold()
             names[key] = district
             if districts.get(district) is not None:
                 continue
-            addr = normalize(order.address)
+            addr = normalize(job.address)
             # «GPON Даниловский» — техническое имя, ищем по содержательной части.
             query_name = district.replace("GPON", "").strip()
             city = addr.city if addr.city != "Москва" else "Москва"
@@ -436,25 +436,25 @@ def apply_to_scenario(
     cache: Cache,
     overrides: dict[str, tuple[float, float]] | None = None,
     progress: Callable[[str], None] | None = None,
-) -> list[tuple[Order, GeoResult, list[str]]]:
+) -> list[tuple[Job, GeoResult, list[str]]]:
     """Проставляет координаты офису и всем заявкам сценария."""
-    office_result, _ = geocode_one(
-        scenario.office.address, "", providers, districts, cache, None, overrides
+    base_result, _ = geocode_one(
+        scenario.base.address, "", providers, districts, cache, None, overrides
     )
-    scenario.office.lat, scenario.office.lon = office_result.lat, office_result.lon
-    office = (office_result.lat, office_result.lon)
+    scenario.base.lat, scenario.base.lon = base_result.lat, base_result.lon
+    base = (base_result.lat, base_result.lon)
 
-    report: list[tuple[Order, GeoResult, list[str]]] = []
-    for index, order in enumerate(scenario.orders, start=1):
+    report: list[tuple[Job, GeoResult, list[str]]] = []
+    for index, job in enumerate(scenario.jobs, start=1):
         result, log = geocode_one(
-            order.address, order.district, providers, districts, cache, office, overrides
+            job.address, job.district, providers, districts, cache, base, overrides
         )
-        order.lat, order.lon = result.lat, result.lon
-        order.geocode_quality = result.quality
-        order.address_normalized = normalize(order.address).query
-        report.append((order, result, log))
+        job.lat, job.lon = result.lat, result.lon
+        job.geocode_quality = result.quality
+        job.address_normalized = normalize(job.address).query
+        report.append((job, result, log))
         if progress:
-            progress(f"  [{index:>3}/{len(scenario.orders)}] {result.quality.value:<8} {order.address}")
+            progress(f"  [{index:>3}/{len(scenario.jobs)}] {result.quality.value:<8} {job.address}")
     providers_used = {r.provider for _, r, _ in report}
     scenario.meta.geocoder = "+".join(sorted(providers_used))
     return report

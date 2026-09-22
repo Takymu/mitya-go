@@ -103,18 +103,18 @@ def fetch_line(
     return line, None
 
 
-def route_points(geo: Geo, plan: Plan, engineer_id: str) -> list[tuple[float, float]]:
+def route_points(geo: Geo, plan: Plan, worker_id: str) -> list[tuple[float, float]]:
     """Точки маршрута: старт инженера, затем адреса визитов по порядку."""
-    route = next((r for r in plan.routes if r.engineer_id == engineer_id), None)
+    route = next((r for r in plan.routes if r.worker_id == worker_id), None)
     if route is None or not route.stops:
         return []
-    engineer = geo.engineers[engineer_id]
-    start = engineer.start if engineer.start.has_coords else geo.scenario.office
+    worker = geo.workers[worker_id]
+    start = worker.start if worker.start.has_coords else geo.scenario.base
     points = [start.coords]
     for stop in route.stops:
-        order = geo.orders.get(stop.order_id)
-        if order is not None and order.has_coords:
-            points.append(order.coords)
+        job = geo.jobs.get(stop.job_id)
+        if job is not None and job.has_coords:
+            points.append(job.coords)
     return points
 
 
@@ -122,11 +122,11 @@ def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
     """Геометрия всех маршрутов плана. Запросы идут параллельно."""
     url = base_url or os.environ.get("OSRM_URL") or PUBLIC_OSRM
     tasks = {
-        route.engineer_id: route_points(geo, plan, route.engineer_id)
+        route.worker_id: route_points(geo, plan, route.worker_id)
         for route in plan.routes
         if route.stops
     }
-    tasks = {engineer_id: points for engineer_id, points in tasks.items() if len(points) >= 2}
+    tasks = {worker_id: points for worker_id, points in tasks.items() if len(points) >= 2}
     if not tasks:
         return PlanGeometry(available=False, errors=["в плане нет маршрутов"])
 
@@ -139,11 +139,11 @@ def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
             )
         )
 
-    for engineer_id, (line, error) in fetched.items():
+    for worker_id, (line, error) in fetched.items():
         if line:
-            result.routes[engineer_id] = line
+            result.routes[worker_id] = line
         elif error:
-            result.errors.append(f"{engineer_id}: {error}")
+            result.errors.append(f"{worker_id}: {error}")
 
     result.available = bool(result.routes)
     return result

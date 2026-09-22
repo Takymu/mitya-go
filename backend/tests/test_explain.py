@@ -8,9 +8,9 @@ from planner.core import baseline, explain, reasons, solver
 from planner.core.models import PlanParams, ReasonCode, Skill, Transport
 from planner.core.validate import Geo
 from planner.ingest import store
-from tests.conftest import make_engineer, make_order, make_scenario
+from tests.conftest import make_worker, make_job, make_scenario
 
-FAST = PlanParams(objective="min_engineers", time_limit_s=2)
+FAST = PlanParams(objective="min_workers", time_limit_s=2)
 
 
 @pytest.fixture
@@ -20,8 +20,8 @@ def explained(toy, toy_geo):
     return plan
 
 
-def test_every_assigned_order_has_a_card(explained):
-    assigned = {s.order_id for r in explained.routes for s in r.stops}
+def test_every_assigned_job_has_a_card(explained):
+    assigned = {s.job_id for r in explained.routes for s in r.stops}
     assert set(explained.explanations) == assigned
 
 
@@ -40,8 +40,8 @@ def test_card_confirms_all_mandatory_constraints(explained):
 
 
 def test_card_mentions_times_from_the_plan(explained, toy_geo):
-    for order_id, card in explained.explanations.items():
-        stop = next(s for r in explained.routes for s in r.stops if s.order_id == order_id)
+    for job_id, card in explained.explanations.items():
+        stop = next(s for r in explained.routes for s in r.stops if s.job_id == job_id)
         assert stop.arrival in card["headline"]
         assert stop.start in card["headline"]
 
@@ -54,9 +54,9 @@ def test_card_has_travel_and_reason(explained):
 
 def test_alternatives_are_ranked_by_added_distance():
     """Главный ответ на вопрос ТЗ «почему именно этот инженер»."""
-    orders = [make_order("A", 1), make_order("B", 10)]
-    engineers = [make_engineer("E01"), make_engineer("E02"), make_engineer("E03")]
-    scenario = make_scenario(orders, engineers)
+    jobs = [make_job("A", 1), make_job("B", 10)]
+    workers = [make_worker("E01"), make_worker("E02"), make_worker("E03")]
+    scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FAST)
     explain.attach(geo, plan)
@@ -71,29 +71,29 @@ def test_alternatives_are_ranked_by_added_distance():
     assert added == sorted(added), "альтернативы идут от дешёвой к дорогой"
 
 
-def test_alternatives_count_engineers_without_the_skill():
-    orders = [make_order("C", 1, Skill.CONNECTION, duration=70)]
-    engineers = [
-        make_engineer("E01", [Skill.CONNECTION]),
-        make_engineer("E02", [Skill.LOCAL]),
-        make_engineer("E03", [Skill.LOCAL]),
+def test_alternatives_count_workers_without_the_skill():
+    jobs = [make_job("C", 1, Skill.CONNECTION, duration=70)]
+    workers = [
+        make_worker("E01", [Skill.CONNECTION]),
+        make_worker("E02", [Skill.LOCAL]),
+        make_worker("E03", [Skill.LOCAL]),
     ]
-    scenario = make_scenario(orders, engineers)
+    scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FAST)
     explain.attach(geo, plan)
     assert any("не подходят по навыку" in text for text in plan.explanations["C"]["alternatives"])
 
 
-def test_blocking_alternative_names_the_displaced_order():
+def test_blocking_alternative_names_the_displaced_job():
     """Если мешает не сама заявка, а соседняя, текст обязан это назвать."""
     window = ("10:00", "11:00")
-    orders = [
-        make_order("NEAR", 1, Skill.LOCAL, window, duration=50),
-        make_order("FAR", 25, Skill.LOCAL, window, duration=50),
+    jobs = [
+        make_job("NEAR", 1, Skill.LOCAL, window, duration=50),
+        make_job("FAR", 25, Skill.LOCAL, window, duration=50),
     ]
-    engineers = [make_engineer("E01"), make_engineer("E02")]
-    scenario = make_scenario(orders, engineers)
+    workers = [make_worker("E01"), make_worker("E02")]
+    scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FAST)
     explain.attach(geo, plan)
@@ -106,51 +106,51 @@ def test_blocking_alternative_names_the_displaced_order():
 
 
 def test_no_skill_reason():
-    orders = [make_order("C", 1, Skill.CONNECTION, duration=70)]
-    plan = baseline.plan(make_scenario(orders, [make_engineer("E01", [Skill.LOCAL])]))
+    jobs = [make_job("C", 1, Skill.CONNECTION, duration=70)]
+    plan = baseline.plan(make_scenario(jobs, [make_worker("E01", [Skill.LOCAL])]))
     assert plan.unassigned[0].reason_code is ReasonCode.NO_SKILL
     assert "навыка" in plan.unassigned[0].reason
 
 
 def test_no_transport_reason():
-    orders = [make_order("F", 1, required_transport=Transport.CAR)]
-    engineers = [make_engineer("E01", [Skill.LOCAL], Transport.FOOT)]
-    plan = baseline.plan(make_scenario(orders, engineers))
+    jobs = [make_job("F", 1, required_transport=Transport.CAR)]
+    workers = [make_worker("E01", [Skill.LOCAL], Transport.FOOT)]
+    plan = baseline.plan(make_scenario(jobs, workers))
     assert plan.unassigned[0].reason_code is ReasonCode.NO_TRANSPORT
     assert "транспорт" in plan.unassigned[0].reason
 
 
 def test_shift_mismatch_reason():
-    orders = [make_order("X", 1, Skill.LOCAL, ("20:00", "22:00"))]
-    engineers = [make_engineer("E01", [Skill.LOCAL], shift=("09:00", "18:00"))]
-    plan = baseline.plan(make_scenario(orders, engineers))
-    assert plan.unassigned[0].reason_code is ReasonCode.SHIFT_MISMATCH
+    jobs = [make_job("X", 1, Skill.LOCAL, ("20:00", "22:00"))]
+    workers = [make_worker("E01", [Skill.LOCAL], shift=("09:00", "18:00"))]
+    plan = baseline.plan(make_scenario(jobs, workers))
+    assert plan.unassigned[0].reason_code is ReasonCode.AVAILABILITY
     assert "смен" in plan.unassigned[0].reason
 
 
 def test_unreachable_reason():
     """Пешеход до точки в 60 км не дойдёт за время окна."""
-    orders = [make_order("X", 60, Skill.LOCAL, ("10:00", "12:00"))]
-    engineers = [make_engineer("E01", [Skill.LOCAL], Transport.FOOT, ("09:00", "23:00"))]
-    plan = baseline.plan(make_scenario(orders, engineers))
+    jobs = [make_job("X", 60, Skill.LOCAL, ("10:00", "12:00"))]
+    workers = [make_worker("E01", [Skill.LOCAL], Transport.FOOT, ("09:00", "23:00"))]
+    plan = baseline.plan(make_scenario(jobs, workers))
     assert plan.unassigned[0].reason_code is ReasonCode.UNREACHABLE
     assert "км" in plan.unassigned[0].reason
 
 
-def test_capacity_reason_uses_singular_for_one_engineer():
+def test_capacity_reason_uses_singular_for_one_worker():
     window = ("10:00", "11:00")
-    orders = [
-        make_order("A", 1, Skill.LOCAL, window, duration=55),
-        make_order("B", 12, Skill.LOCAL, window, duration=55),
+    jobs = [
+        make_job("A", 1, Skill.LOCAL, window, duration=55),
+        make_job("B", 12, Skill.LOCAL, window, duration=55),
     ]
-    plan = baseline.plan(make_scenario(orders, [make_engineer("E01")]))
-    assert plan.unassigned[0].reason_code is ReasonCode.CAPACITY
+    plan = baseline.plan(make_scenario(jobs, [make_worker("E01")]))
+    assert plan.unassigned[0].reason_code is ReasonCode.NO_SLOT
     assert plan.unassigned[0].reason.startswith("единственный инженер")
 
 
 def test_no_coords_reason(toy_geo):
-    order = toy_geo.orders["A"].model_copy(update={"lat": None, "lon": None})
-    result = reasons.diagnose(toy_geo, order)
+    job = toy_geo.jobs["A"].model_copy(update={"lat": None, "lon": None})
+    result = reasons.diagnose(toy_geo, job)
     assert result.reason_code is ReasonCode.NO_COORDS
 
 
@@ -160,7 +160,7 @@ def test_no_coords_reason(toy_geo):
 def test_plan_summary_mentions_key_numbers(explained):
     text = explained.plan_explanation
     m = explained.metrics
-    assert str(m.engineers_used) in text
+    assert str(m.workers_used) in text
     assert str(m.assigned) in text
     assert "км" in text
 
@@ -168,18 +168,18 @@ def test_plan_summary_mentions_key_numbers(explained):
 def test_plan_summary_suggests_extra_staff_when_needed():
     """Формулировка, которую постановщик назвал желаемой на сессии вопросов."""
     window = ("10:00", "11:00")
-    orders = [make_order(f"O{i}", i, Skill.LOCAL, window, duration=55) for i in range(1, 6)]
-    scenario = make_scenario(orders, [make_engineer("E01")])
+    jobs = [make_job(f"O{i}", i, Skill.LOCAL, window, duration=55) for i in range(1, 6)]
+    scenario = make_scenario(jobs, [make_worker("E01")])
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FAST)
     explain.attach(geo, plan)
-    assert plan.metrics.extra_engineers_needed > 0
+    assert plan.metrics.extra_workers_needed > 0
     assert "нужно ещё" in plan.plan_explanation
 
 
 def test_plan_summary_says_when_everything_fits(toy_geo):
-    orders = [make_order("A", 1), make_order("B", 2)]
-    scenario = make_scenario(orders, [make_engineer("E01")])
+    jobs = [make_job("A", 1), make_job("B", 2)]
+    scenario = make_scenario(jobs, [make_worker("E01")])
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FAST)
     explain.attach(geo, plan)
@@ -187,9 +187,9 @@ def test_plan_summary_says_when_everything_fits(toy_geo):
 
 
 def test_route_summary_is_short_and_factual(explained, toy_geo):
-    for engineer_id, text in explained.route_explanations.items():
-        route = next(r for r in explained.routes if r.engineer_id == engineer_id)
-        assert toy_geo.engineers[engineer_id].name in text
+    for worker_id, text in explained.route_explanations.items():
+        route = next(r for r in explained.routes if r.worker_id == worker_id)
+        assert toy_geo.workers[worker_id].name in text
         assert f"{route.distance_km:.1f} км" in text
         assert len(text) < 400, "маршрутная сводка не должна превращаться в портянку"
 
@@ -212,7 +212,7 @@ def test_explanations_on_real_region():
         pytest.skip("сценарии ещё не собраны")
     scenario = scenarios[0]
     geo = Geo(scenario)
-    plan = solver.plan(scenario, geo, PlanParams(objective="min_engineers", time_limit_s=5))
+    plan = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=5))
     explain.attach(geo, plan)
 
     assert plan.plan_explanation

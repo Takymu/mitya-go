@@ -55,7 +55,7 @@ class PlanRecord:
         Если такой объект переиспользовать, заявка выпадет из плана как
         неизвестная. Поэтому ключом кэша служит состав заявок сценария.
         """
-        key = tuple(order.id for order in self.scenario.orders)
+        key = tuple(job.id for job in self.scenario.jobs)
         if self._geo is None or self._geo_key != key:
             self._geo = Geo(self.scenario)
             self._geo_key = key

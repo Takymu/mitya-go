@@ -37,7 +37,7 @@ from planner.core.models import (
 from planner.core.reasons import diagnose
 from planner.core.validate import Geo, StartState, best_insertion, evaluate, first_blocking_violation
 from planner.ingest import beeline
-from planner.ingest import engineers as engineers_module
+from planner.ingest import engineers as workers_module
 from planner.ingest import store as scenario_store
 from planner.paths import ROOT
 
@@ -61,12 +61,12 @@ class ScenarioBrief(BaseModel):
     id: str
     name: str
     date: str
-    orders: int
-    engineers: int
+    jobs: int
+    workers: int
     #: Наименьшее число бригад, которое можно запросить для этого сценария.
-    engineers_min: int
+    workers_min: int
     events: int
-    office: str
+    base: str
 
 
 class PlanRequest(BaseModel):
@@ -75,7 +75,7 @@ class PlanRequest(BaseModel):
     #: Сколько бригад вывести на смену. Эксперты (п.12) разрешили определять
     #: это самостоятельно, взяв контроль лишь как ориентир. None — оставить
     #: состав сценария (по числу бригад в контрольном распределении).
-    engineer_count: int | None = None
+    worker_count: int | None = None
 
 
 class MetricRowOut(BaseModel):
@@ -93,7 +93,7 @@ class ControlReferenceOut(BaseModel):
     available: bool
     summary: str = ""
     brigades: int = 0
-    covered_orders: int = 0
+    covered_jobs: int = 0
     late_starts: int = 0
     rows: list[dict] = Field(default_factory=list)
 
@@ -113,8 +113,8 @@ class ReplanResponse(BaseModel):
 
 
 class ManualRequest(BaseModel):
-    order_id: str
-    engineer_id: str | None = None
+    job_id: str
+    worker_id: str | None = None
     position: int | Literal["best"] = "best"
 
 
@@ -144,7 +144,7 @@ def _control(scenario: Scenario, plan: Plan) -> ControlReferenceOut:
         available=True,
         summary=reference.summary(),
         brigades=len(reference.brigades),
-        covered_orders=reference.covered_orders,
+        covered_jobs=reference.covered_jobs,
         late_starts=reference.late_starts,
         rows=[
             {"title": title, "ours": ours, "control": fact}
@@ -193,13 +193,13 @@ def list_scenarios() -> list[ScenarioBrief]:
             id=s.id,
             name=s.name,
             date=s.date,
-            orders=len(s.orders),
-            engineers=len(s.engineers),
-            engineers_min=engineers_module.min_count(
-                engineers_module.load_config(_config_region(s.id))
+            jobs=len(s.jobs),
+            workers=len(s.workers),
+            workers_min=workers_module.min_count(
+                workers_module.load_config(_config_region(s.id))
             ),
             events=len(s.events),
-            office=s.office.address,
+            base=s.base.address,
         )
         for s in scenario_store.load_all()
     ]
@@ -270,7 +270,7 @@ async def upload_scenario(
             "python -m planner.cli build && python -m planner.cli geocode.",
         ) from None
 
-    engineers_module.populate(
+    workers_module.populate(
         scenario, seed=seed, region_id=scenario.id if scenario.id in {"vostok", "yugo-vostok", "yugocentr"} else "vostok"
     )
     scenario_store.save(scenario)
@@ -285,14 +285,14 @@ def create_plan(request: PlanRequest) -> PlanResponse:
     source = _load_scenario(request.scenario_id)
     working = source.model_copy(deep=True)
 
-    if request.engineer_count and request.engineer_count != len(working.engineers):
+    if request.worker_count and request.worker_count != len(working.workers):
         try:
-            engineers_module.resize(
+            workers_module.resize(
                 working,
-                request.engineer_count,
+                request.worker_count,
                 region_id=_config_region(working.id),
             )
-        except engineers_module.InvariantError as exc:
+        except workers_module.InvariantError as exc:
             raise HTTPException(422, str(exc)) from None
 
     geo = Geo(working)
@@ -353,60 +353,60 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
     """
     record = _record(plan_id)
     geo = record.geo
-    if request.order_id not in geo.orders:
-        raise HTTPException(404, f"Заявки {request.order_id} нет в сценарии")
+    if request.job_id not in geo.jobs:
+        raise HTTPException(404, f"Заявки {request.job_id} нет в сценарии")
 
-    assignment = {route.engineer_id: list(route.order_ids) for route in record.plan.routes}
-    for order_ids in assignment.values():
-        if request.order_id in order_ids:
-            order_ids.remove(request.order_id)
+    assignment = {route.worker_id: list(route.job_ids) for route in record.plan.routes}
+    for job_ids in assignment.values():
+        if request.job_id in job_ids:
+            job_ids.remove(request.job_id)
 
-    if request.engineer_id is not None:
-        if request.engineer_id not in geo.engineers:
-            raise HTTPException(404, f"Инженера {request.engineer_id} нет в сценарии")
-        engineer = geo.engineers[request.engineer_id]
-        current = assignment.setdefault(request.engineer_id, [])
+    if request.worker_id is not None:
+        if request.worker_id not in geo.workers:
+            raise HTTPException(404, f"Инженера {request.worker_id} нет в сценарии")
+        worker = geo.workers[request.worker_id]
+        current = assignment.setdefault(request.worker_id, [])
 
         if request.position == "best":
-            found = best_insertion(geo, engineer, current, request.order_id)
+            found = best_insertion(geo, worker, current, request.job_id)
             if found is None:
-                blocking = first_blocking_violation(geo, engineer, current, request.order_id)
+                blocking = first_blocking_violation(geo, worker, current, request.job_id)
                 raise HTTPException(
                     422,
                     blocking.text if blocking else
-                    f"{engineer.name} не может взять заявку {request.order_id}",
+                    f"{worker.name} не может взять заявку {request.job_id}",
                 )
-            current.insert(found[0], request.order_id)
+            current.insert(found[0], request.job_id)
         else:
             position = max(0, min(int(request.position), len(current)))
-            current.insert(position, request.order_id)
+            current.insert(position, request.job_id)
 
     routes, violations = evaluate(geo, assignment)
     if violations:
         raise HTTPException(422, "; ".join(v.text for v in violations[:3]))
 
-    assigned = {stop.order_id for route in routes for stop in route.stops}
+    assigned = {stop.job_id for route in routes for stop in route.stops}
     unassigned: list[Unassigned] = []
-    for order in record.scenario.orders:
-        if order.id in assigned:
+    for job in record.scenario.jobs:
+        if job.id in assigned:
             continue
-        if order.id == request.order_id and request.engineer_id is None:
+        if job.id == request.job_id and request.worker_id is None:
             unassigned.append(
                 Unassigned(
-                    order_id=order.id,
+                    job_id=job.id,
                     reason_code=ReasonCode.MANUAL,
                     reason="снята с маршрута вручную диспетчером",
                 )
             )
         else:
-            unassigned.append(diagnose(geo, order, routes))
+            unassigned.append(diagnose(geo, job, routes))
 
-    from planner.core.reasons import extra_engineers_needed
+    from planner.core.reasons import extra_workers_needed
 
     record.plan.routes = routes
     record.plan.unassigned = unassigned
     record.plan.metrics = metrics_module.compute(
-        record.scenario, routes, unassigned, extra_engineers_needed(geo, unassigned)
+        record.scenario, routes, unassigned, extra_workers_needed(geo, unassigned)
     )
     explain_module.attach(geo, record.plan)
     store.put(record)
@@ -421,21 +421,21 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
     )
 
 
-@app.get("/api/plans/{plan_id}/explain/{order_id}")
-def explain_order(plan_id: str, order_id: str) -> dict:
+@app.get("/api/plans/{plan_id}/explain/{job_id}")
+def explain_job(plan_id: str, job_id: str) -> dict:
     record = _record(plan_id)
-    card = record.plan.explanations.get(order_id)
+    card = record.plan.explanations.get(job_id)
     if card is not None:
         return {"assigned": True, **card}
     for unassigned in record.plan.unassigned:
-        if unassigned.order_id == order_id:
+        if unassigned.job_id == job_id:
             return {
                 "assigned": False,
-                "order_id": order_id,
+                "job_id": job_id,
                 "reason_code": unassigned.reason_code.value,
                 "reason": unassigned.reason,
             }
-    raise HTTPException(404, f"Заявки {order_id} нет в плане {plan_id}")
+    raise HTTPException(404, f"Заявки {job_id} нет в плане {plan_id}")
 
 
 @app.get("/api/plans/{plan_id}/geometry")
@@ -468,17 +468,17 @@ def export_plan(plan_id: str) -> dict:
         "дата": record.scenario.date,
         "исполнители": [
             {
-                "исполнитель": geo.engineers[route.engineer_id].name,
-                "транспорт": TRANSPORT_RU[geo.engineers[route.engineer_id].transport],
-                "смена": f"{geo.engineers[route.engineer_id].shift_start}–"
-                f"{geo.engineers[route.engineer_id].shift_end}",
+                "исполнитель": geo.workers[route.worker_id].name,
+                "транспорт": TRANSPORT_RU[geo.workers[route.worker_id].mode],
+                "смена": f"{geo.workers[route.worker_id].available_from}–"
+                f"{geo.workers[route.worker_id].available_to}",
                 "пробег_км": route.distance_km,
                 "заявки": [
                     {
-                        "заявка": stop.order_id,
-                        "адрес": geo.orders[stop.order_id].address,
-                        "окно": f"{geo.orders[stop.order_id].window_start}–"
-                        f"{geo.orders[stop.order_id].window_end}",
+                        "заявка": stop.job_id,
+                        "адрес": geo.jobs[stop.job_id].address,
+                        "окно": f"{geo.jobs[stop.job_id].window_start}–"
+                        f"{geo.jobs[stop.job_id].window_end}",
                         "прибытие": stop.arrival,
                         "начало_работ": stop.start,
                         "окончание": stop.finish,
@@ -492,15 +492,15 @@ def export_plan(plan_id: str) -> dict:
         ],
         "не_назначены": [
             {
-                "заявка": u.order_id,
-                "адрес": geo.orders[u.order_id].address if u.order_id in geo.orders else "",
+                "заявка": u.job_id,
+                "адрес": geo.jobs[u.job_id].address if u.job_id in geo.jobs else "",
                 "причина": u.reason,
             }
             for u in plan.unassigned
         ],
         "итого": {
-            "задействовано_исполнителей": plan.metrics.engineers_used,
-            "пробег_по_исполнителям_км": plan.metrics.distance_by_engineer,
+            "задействовано_исполнителей": plan.metrics.workers_used,
+            "пробег_по_исполнителям_км": plan.metrics.distance_by_worker,
             "суммарный_пробег_км": plan.metrics.distance_total_km,
             "назначено_заявок": plan.metrics.assigned,
             "не_назначено_заявок": plan.metrics.unassigned,

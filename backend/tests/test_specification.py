@@ -13,20 +13,20 @@ import pytest
 
 from planner.core import baseline, explain, metrics, replan, reasons, solver, travel
 from planner.core.models import (
-    CancelOrderEvent,
-    EngineerUnavailableEvent,
-    Order,
+    JobCancelledEvent,
+    WorkerUnavailableEvent,
+    Job,
     PlanParams,
     Priority,
     Skill,
     Transport,
-    UrgentOrderEvent,
+    JobAddedEvent,
 )
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
 
-FAST = PlanParams(objective="min_engineers", time_limit_s=4)
+FAST = PlanParams(objective="min_workers", time_limit_s=4)
 
 
 @pytest.fixture(scope="module")
@@ -57,22 +57,22 @@ def test_2_1_1_loads_prepared_data():
     assert {"vostok", "yugo-vostok", "yugocentr", "demo"} <= scenarios
 
 
-def test_2_1_2_distributes_orders_between_engineers(demo_plan):
+def test_2_1_2_distributes_jobs_between_workers(demo_plan):
     """2. Распределять заявки между инженерами."""
     assert demo_plan.metrics.assigned > 0
-    assert len({route.engineer_id for route in demo_plan.routes if route.stops}) > 1
+    assert len({route.worker_id for route in demo_plan.routes if route.stops}) > 1
 
 
-def test_2_1_3_defines_visit_order(demo_plan):
+def test_2_1_3_defines_visit_job(demo_plan):
     """3. Определять порядок посещения адресов для каждого инженера."""
     for route in demo_plan.routes:
         assert [stop.seq for stop in route.stops] == list(range(1, len(route.stops) + 1))
 
 
-def test_2_1_4_orders_have_coordinates_for_the_map(demo):
+def test_2_1_4_jobs_have_coordinates_for_the_map(demo):
     """4. Показывать маршруты и точки заявок на карте."""
-    assert demo.office.has_coords
-    assert all(order.has_coords for order in demo.orders)
+    assert demo.base.has_coords
+    assert all(job.has_coords for job in demo.jobs)
 
 
 def test_2_1_5_plan_says_who_where_when(demo_plan, demo):
@@ -84,31 +84,31 @@ def test_2_1_5_plan_says_who_where_when(demo_plan, demo):
         lines = explain.timeline_summary(geo, route)
         assert len(lines) == len(route.stops)
         for line, stop in zip(lines, route.stops):
-            assert stop.start in line and stop.order_id in line
+            assert stop.start in line and stop.job_id in line
 
 
 @pytest.mark.parametrize(
-    "event_type", ["urgent_order", "cancel_order", "engineer_unavailable"]
+    "event_type", ["job_added", "job_cancelled", "worker_unavailable"]
 )
 def test_2_1_6_replans_after_each_event(demo, demo_plan, event_type):
     """6. Перестраивать план после события (реализованы все три вида)."""
     working = demo.model_copy(deep=True)
     geo = Geo(working)
 
-    if event_type == "cancel_order":
+    if event_type == "job_cancelled":
         target = next(
-            s.order_id for r in demo_plan.routes for s in r.stops if s.arrival > "12:00"
+            s.job_id for r in demo_plan.routes for s in r.stops if s.arrival > "12:00"
         )
-        event = CancelOrderEvent(time="12:00", order_id=target)
-    elif event_type == "engineer_unavailable":
-        victim = max(demo_plan.routes, key=lambda r: len(r.stops)).engineer_id
-        event = EngineerUnavailableEvent(time="12:00", engineer_id=victim)
+        event = JobCancelledEvent(time="12:00", job_id=target)
+    elif event_type == "worker_unavailable":
+        victim = max(demo_plan.routes, key=lambda r: len(r.stops)).worker_id
+        event = WorkerUnavailableEvent(time="12:00", worker_id=victim)
     else:
-        anchor = working.orders[0]
-        order = replan.make_urgent_order(
+        anchor = working.jobs[0]
+        job = replan.make_urgent_job(
             working, "авария", anchor.lat, anchor.lon, Skill.EMERGENCY, ("12:00", "23:59"), 80
         )
-        event = UrgentOrderEvent(time="12:00", order=order)
+        event = JobAddedEvent(time="12:00", job=job)
 
     new_plan, diff = replan.replan(working, demo_plan, event, geo, FAST)
 
@@ -119,7 +119,7 @@ def test_2_1_6_replans_after_each_event(demo, demo_plan, event_type):
     frozen = replan.freeze(fresh, demo_plan, hhmm_to_min(event.time))
     replan.remap_starts(fresh, frozen)
     pending = {
-        route.engineer_id: [s.order_id for s in route.stops if not s.locked]
+        route.worker_id: [s.job_id for s in route.stops if not s.locked]
         for route in new_plan.routes
     }
     _, violations = evaluate(fresh, pending, frozen.starts)
@@ -141,40 +141,40 @@ def test_2_1_7_explains_every_assignment(demo_plan):
 
 def test_2_2_qualification_is_enforced(demo, demo_plan):
     """Требуемый навык заявки должен входить в список навыков инженера."""
-    engineers = demo.engineers_by_id
-    orders = demo.orders_by_id
+    workers = demo.workers_by_id
+    jobs = demo.jobs_by_id
     for route in demo_plan.routes:
         for stop in route.stops:
-            assert orders[stop.order_id].skill in engineers[route.engineer_id].skills
+            assert jobs[stop.job_id].skill in workers[route.worker_id].skills
 
 
 def test_2_2_time_is_enforced(demo, demo_plan):
     """Начало работ — в окне; работа с дорогой укладывается в смену."""
-    engineers = demo.engineers_by_id
-    orders = demo.orders_by_id
+    workers = demo.workers_by_id
+    jobs = demo.jobs_by_id
     for route in demo_plan.routes:
         for stop in route.stops:
-            order = orders[stop.order_id]
-            assert order.window_start <= stop.start <= order.window_end
+            job = jobs[stop.job_id]
+            assert job.window_start <= stop.start <= job.window_end
         if route.stops:
-            assert route.end_time <= engineers[route.engineer_id].shift_end
+            assert route.end_time <= workers[route.worker_id].available_to
 
 
 def test_2_2_resource_is_enforced(demo, demo_plan):
     """Если в заявке указан требуемый тип транспорта, он должен совпадать."""
-    engineers = demo.engineers_by_id
-    orders = demo.orders_by_id
+    workers = demo.workers_by_id
+    jobs = demo.jobs_by_id
     checked = 0
     for route in demo_plan.routes:
         for stop in route.stops:
-            required = orders[stop.order_id].required_transport
+            required = jobs[stop.job_id].required_transport
             if required is not None:
-                assert engineers[route.engineer_id].transport == required
+                assert workers[route.worker_id].mode == required
                 checked += 1
     assert checked > 0, "в наборе должны быть заявки с требуемым транспортом"
 
 
-def test_2_2_unassigned_orders_are_shown_with_a_reason(demo_plan):
+def test_2_2_unassigned_jobs_are_shown_with_a_reason(demo_plan):
     """Если выполнить все заявки невозможно — показать их явно и назвать причину."""
     for item in demo_plan.unassigned:
         assert item.reason_code
@@ -187,23 +187,23 @@ def test_2_2_unassigned_orders_are_shown_with_a_reason(demo_plan):
 def test_2_3_baseline_matches_the_specification_text():
     """Базовый вариант: по порядку поступления первому подходящему инженеру."""
     source = inspect.getsource(baseline.plan)
-    assert "for order in scenario.orders" in source
-    assert "for engineer in scenario.engineers" in source
+    assert "for job in scenario.jobs" in source
+    assert "for worker in scenario.workers" in source
     assert "can_append" in source
 
 
-def test_2_3_first_mandatory_metric_counts_unique_engineers(demo_plan):
+def test_2_3_first_mandatory_metric_counts_unique_workers(demo_plan):
     """Выполнение заявок наименьшим количеством персонала."""
-    used = {r.engineer_id for r in demo_plan.routes if r.stops}
-    assert demo_plan.metrics.engineers_used == len(used)
+    used = {r.worker_id for r in demo_plan.routes if r.stops}
+    assert demo_plan.metrics.workers_used == len(used)
 
 
-def test_2_3_second_mandatory_metric_is_per_engineer_and_total(demo_plan):
+def test_2_3_second_mandatory_metric_is_per_worker_and_total(demo_plan):
     """Пробег отображается по каждому исполнителю отдельно и суммарно."""
-    by_engineer = demo_plan.metrics.distance_by_engineer
-    assert by_engineer
+    by_worker = demo_plan.metrics.distance_by_worker
+    assert by_worker
     assert demo_plan.metrics.distance_total_km == pytest.approx(
-        sum(by_engineer.values()), abs=0.05
+        sum(by_worker.values()), abs=0.05
     )
 
 
@@ -211,22 +211,22 @@ def test_2_3_beats_baseline_on_both_mandatory_metrics(demo, demo_plan):
     """Сравнение с базовым вариантом — на демо-наборе выигрыш по обеим метрикам."""
     base = baseline.plan(demo, Geo(demo))
     assert demo_plan.metrics.assigned > base.metrics.assigned
-    assert demo_plan.metrics.engineers_used <= base.metrics.engineers_used
+    assert demo_plan.metrics.workers_used <= base.metrics.workers_used
     assert demo_plan.metrics.distance_total_km <= base.metrics.distance_total_km
 
 
 # ======================================================== ТЗ §2.4 «Формат данных»
 
 
-def test_2_4_order_has_all_minimal_fields(demo):
+def test_2_4_job_has_all_minimal_fields(demo):
     """Заявка: ID, координаты или адрес, длительность, окно, приоритет, навык, транспорт."""
-    fields = set(Order.model_fields)
+    fields = set(Job.model_fields)
     assert {
         "id",
         "address",
         "lat",
         "lon",
-        "duration_min",
+        "service_min",
         "window_start",
         "window_end",
         "priority",
@@ -235,14 +235,14 @@ def test_2_4_order_has_all_minimal_fields(demo):
     } <= fields
 
 
-def test_2_4_engineer_has_all_minimal_fields(demo):
+def test_2_4_worker_has_all_minimal_fields(demo):
     """Инженер: ID/имя, стартовая точка, границы смены, 1–3 навыка, транспорт."""
-    engineer = demo.engineers[0]
-    assert engineer.id and engineer.name
-    assert engineer.start.has_coords
-    assert engineer.shift_start and engineer.shift_end
-    assert 1 <= len(engineer.skills) <= 3
-    assert engineer.transport in set(Transport)
+    worker = demo.workers[0]
+    assert worker.id and worker.name
+    assert worker.start.has_coords
+    assert worker.available_from and worker.available_to
+    assert 1 <= len(worker.skills) <= 3
+    assert worker.mode in set(Transport)
 
 
 def test_2_4_no_return_to_start_required(demo, demo_plan):
@@ -264,9 +264,9 @@ def test_2_4_1_priority_dictionary_has_exactly_two_entries():
     assert {p.value for p in Priority} == {"normal", "urgent"}
 
 
-def test_2_4_1_every_order_has_exactly_one_skill(demo):
-    for order in demo.orders:
-        assert isinstance(order.skill, Skill)
+def test_2_4_1_every_job_has_exactly_one_skill(demo):
+    for job in demo.jobs:
+        assert isinstance(job.skill, Skill)
 
 
 def test_2_4_2_result_contains_everything_required(demo, demo_plan):
@@ -275,8 +275,8 @@ def test_2_4_2_result_contains_everything_required(demo, demo_plan):
         for stop in route.stops:
             assert stop.arrival and stop.start and stop.finish
             assert stop.travel_km >= 0
-    assert demo_plan.metrics.engineers_used >= 0
-    assert demo_plan.metrics.distance_by_engineer is not None
+    assert demo_plan.metrics.workers_used >= 0
+    assert demo_plan.metrics.distance_by_worker is not None
     assert demo_plan.plan_explanation
 
 
@@ -316,13 +316,13 @@ def test_3_2_no_database_required():
 def test_4_demo_scenario_exists_with_events(demo):
     """Сценарий защиты: набор с заготовленными событиями."""
     assert demo.events, "к демо-набору должны прилагаться события"
-    assert {event.type for event in demo.events} >= {"urgent_order", "cancel_order"}
+    assert {event.type for event in demo.events} >= {"job_added", "job_cancelled"}
 
 
 def test_4_7_comparison_table_lists_both_mandatory_metrics_first(demo, demo_plan):
     base = baseline.plan(demo, Geo(demo))
     rows = metrics.compare(demo_plan.metrics, base.metrics)
-    assert rows[0].key == "engineers_used"
+    assert rows[0].key == "workers_used"
     assert rows[1].key == "distance_total_km"
 
 
@@ -331,8 +331,8 @@ def test_4_7_comparison_table_lists_both_mandatory_metrics_first(demo, demo_plan
 
 def test_6_dataset_size_is_within_recommendation(demo):
     """10–15 инженеров и не более 100 заявок."""
-    assert 10 <= len(demo.engineers) <= 15
-    assert len(demo.orders) <= 100
+    assert 10 <= len(demo.workers) <= 15
+    assert len(demo.jobs) <= 100
 
 
 def test_6_dataset_covers_all_constraints(demo):
@@ -385,12 +385,12 @@ def test_5_data_documentation_describes_units():
 def test_8_1_constraints_are_actually_checked_not_just_declared(demo):
     """Валидатор обязан ловить нарушение каждой группы ограничений."""
     geo = Geo(demo)
-    engineer = demo.engineers[0]
+    worker = demo.workers[0]
     foreign = next(
-        (o for o in demo.orders if o.skill not in engineer.skills), None
+        (o for o in demo.jobs if o.skill not in worker.skills), None
     )
     assert foreign is not None
-    _, violations = evaluate(geo, {engineer.id: [foreign.id]})
+    _, violations = evaluate(geo, {worker.id: [foreign.id]})
     assert any(v.code == "NO_SKILL" for v in violations)
 
 
@@ -410,25 +410,25 @@ def test_8_1_reacts_correctly_to_intraday_change(demo, demo_plan):
     """Визиты, начатые до события, не должны измениться."""
     at = "13:00"
     before = {
-        stop.order_id: (route.engineer_id, stop.start)
+        stop.job_id: (route.worker_id, stop.start)
         for route in demo_plan.routes
         for stop in route.stops
         if stop.arrival <= at
     }
     working = demo.model_copy(deep=True)
     target = next(
-        s.order_id for r in demo_plan.routes for s in r.stops if s.arrival > at
+        s.job_id for r in demo_plan.routes for s in r.stops if s.arrival > at
     )
     new_plan, _ = replan.replan(
-        working, demo_plan, CancelOrderEvent(time=at, order_id=target), Geo(working), FAST
+        working, demo_plan, JobCancelledEvent(time=at, job_id=target), Geo(working), FAST
     )
     after = {
-        stop.order_id: (route.engineer_id, stop.start)
+        stop.job_id: (route.worker_id, stop.start)
         for route in new_plan.routes
         for stop in route.stops
     }
-    for order_id, value in before.items():
-        assert after[order_id] == value
+    for job_id, value in before.items():
+        assert after[job_id] == value
 
 
 def test_8_1_run_is_reproducible_from_readme():
@@ -437,40 +437,40 @@ def test_8_1_run_is_reproducible_from_readme():
     from planner.paths import ROOT
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
+    for command in ("build", "geocode", "workers", "demo", "plan", "serve"):
         assert f"planner.cli {command}" in readme, f"README не упоминает {command}"
         assert cli.main is not None
     parser_commands = inspect.getsource(cli.main)
-    for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
+    for command in ("build", "geocode", "workers", "demo", "plan", "serve"):
         assert f'"{command}"' in parser_commands
 
 
 # ======================================================== целостность плана
 
 
-def test_every_order_is_assigned_or_explained(demo, demo_plan):
-    covered = set(demo_plan.assignment) | {u.order_id for u in demo_plan.unassigned}
-    assert covered == {o.id for o in demo.orders}
+def test_every_job_is_assigned_or_explained(demo, demo_plan):
+    covered = set(demo_plan.assignment) | {u.job_id for u in demo_plan.unassigned}
+    assert covered == {o.id for o in demo.jobs}
 
 
-def test_no_order_is_assigned_twice(demo_plan):
-    assigned = [stop.order_id for route in demo_plan.routes for stop in route.stops]
+def test_no_job_is_assigned_twice(demo_plan):
+    assigned = [stop.job_id for route in demo_plan.routes for stop in route.stops]
     assert len(assigned) == len(set(assigned))
 
 
 def test_metrics_are_consistent_with_routes(demo, demo_plan):
     recomputed = metrics.compute(demo, demo_plan.routes, demo_plan.unassigned)
     assert recomputed.assigned == demo_plan.metrics.assigned
-    assert recomputed.engineers_used == demo_plan.metrics.engineers_used
+    assert recomputed.workers_used == demo_plan.metrics.workers_used
     assert recomputed.distance_total_km == pytest.approx(
         demo_plan.metrics.distance_total_km, abs=0.01
     )
 
 
-def test_extra_engineers_estimate_is_actionable(demo, demo_plan):
+def test_extra_workers_estimate_is_actionable(demo, demo_plan):
     """Формулировка «нужно ещё +N инженеров», о которой просил постановщик."""
     geo = Geo(demo)
-    needed = reasons.extra_engineers_needed(geo, demo_plan.unassigned)
+    needed = reasons.extra_workers_needed(geo, demo_plan.unassigned)
     assert needed >= 0
     if demo_plan.unassigned:
         assert needed <= len(demo_plan.unassigned)

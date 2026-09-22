@@ -27,17 +27,17 @@ def plan(
     params: PlanParams | None = None,
 ) -> Plan:
     geo = geo or Geo(scenario)
-    assignment: dict[str, list[str]] = {engineer.id: [] for engineer in scenario.engineers}
+    assignment: dict[str, list[str]] = {worker.id: [] for worker in scenario.workers}
     unassigned_ids: list[str] = []
 
     # Порядок заявок — как во входном файле; порядок инженеров — как в справочнике.
-    for order in scenario.orders:
-        for engineer in scenario.engineers:
-            if can_append(geo, engineer, assignment[engineer.id], order.id):
-                assignment[engineer.id].append(order.id)
+    for job in scenario.jobs:
+        for worker in scenario.workers:
+            if can_append(geo, worker, assignment[worker.id], job.id):
+                assignment[worker.id].append(job.id)
                 break
         else:
-            unassigned_ids.append(order.id)
+            unassigned_ids.append(job.id)
 
     routes, violations = evaluate(geo, assignment)
     if violations:
@@ -51,15 +51,15 @@ def plan(
         id=plan_id,
         scenario_id=scenario.id,
         kind="baseline",
-        params=params or PlanParams(objective="min_engineers"),
+        params=params or PlanParams(objective="min_workers"),
         planned_from=min(
-            (e.shift_start for e in scenario.engineers), default="00:00"
+            (e.available_from for e in scenario.workers), default="00:00"
         ),
         routes=routes,
         unassigned=unassigned,
     )
     result.metrics = metrics_module.compute(
-        scenario, routes, unassigned, reasons.extra_engineers_needed(geo, unassigned)
+        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned)
     )
     result.plan_explanation = (
         "Базовый вариант по ТЗ §2.3: заявки в порядке поступления, "

@@ -20,8 +20,8 @@ const PALETTE = [
   '#3f8a8a',
 ]
 
-export function engineerColor(engineerIds: string[], engineerId: string): string {
-  const index = engineerIds.indexOf(engineerId)
+export function workerColor(workerIds: string[], workerId: string): string {
+  const index = workerIds.indexOf(workerId)
   return PALETTE[(index < 0 ? 0 : index) % PALETTE.length]
 }
 

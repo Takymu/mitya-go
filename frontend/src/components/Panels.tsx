@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
 import { api } from '../api'
-import { engineerColor, formatMinutes } from '../colors'
+import { workerColor, formatMinutes } from '../colors'
 import type {
   ControlReference,
   Diff,
   MetricRow,
-  OrderExplanation,
+  JobExplanation,
   Plan,
   Scenario,
 } from '../types'
@@ -29,8 +29,8 @@ export function RoutesTable({
   onSelectOrder: (id: string) => void
   onSelectEngineer: (id: string | null) => void
 }) {
-  const engineerIds = scenario.engineers.map((e) => e.id)
-  const ordersById = Object.fromEntries(scenario.orders.map((o) => [o.id, o]))
+  const workerIds = scenario.workers.map((e) => e.id)
+  const jobsById = Object.fromEntries(scenario.jobs.map((o) => [o.id, o]))
   const routes = plan.routes.filter((r) => r.stops.length)
 
   if (!routes.length) return <p className="muted" style={{ padding: 12 }}>Маршрутов нет.</p>
@@ -38,23 +38,23 @@ export function RoutesTable({
   return (
     <div>
       {routes
-        .filter((r) => selectedEngineer === null || r.engineer_id === selectedEngineer)
+        .filter((r) => selectedEngineer === null || r.worker_id === selectedEngineer)
         .map((route) => {
-          const engineer = scenario.engineers.find((e) => e.id === route.engineer_id)!
-          const color = engineerColor(engineerIds, route.engineer_id)
+          const worker = scenario.workers.find((e) => e.id === route.worker_id)!
+          const color = workerColor(workerIds, route.worker_id)
           return (
-            <div key={route.engineer_id} style={{ marginBottom: 6 }}>
+            <div key={route.worker_id} style={{ marginBottom: 6 }}>
               <div
                 className="panel"
                 style={{ padding: '8px 12px', cursor: 'pointer', borderLeft: `4px solid ${color}` }}
                 onClick={() =>
-                  onSelectEngineer(selectedEngineer === route.engineer_id ? null : route.engineer_id)
+                  onSelectEngineer(selectedEngineer === route.worker_id ? null : route.worker_id)
                 }
               >
-                <b>{engineer.name}</b>{' '}
+                <b>{worker.name}</b>{' '}
                 <span className="muted small">
-                  {TRANSPORT_RU[engineer.transport]} · {engineer.shift_start}–{engineer.shift_end} ·{' '}
-                  {engineer.skills.map((s) => SKILL_RU[s]).join(', ')}
+                  {TRANSPORT_RU[worker.mode]} · {worker.available_from}–{worker.available_to} ·{' '}
+                  {worker.skills.map((s) => SKILL_RU[s]).join(', ')}
                 </span>
                 <div className="small muted mono">
                   {route.stops.length} визитов · {route.distance_km.toFixed(1)} км ·{' '}
@@ -64,12 +64,12 @@ export function RoutesTable({
               <table>
                 <tbody>
                   {route.stops.map((stop) => {
-                    const order = ordersById[stop.order_id]
+                    const job = jobsById[stop.job_id]
                     return (
                       <tr
-                        key={stop.order_id}
-                        className={`clickable${selectedOrder === stop.order_id ? ' selected' : ''}`}
-                        onClick={() => onSelectOrder(stop.order_id)}
+                        key={stop.job_id}
+                        className={`clickable${selectedOrder === stop.job_id ? ' selected' : ''}`}
+                        onClick={() => onSelectOrder(stop.job_id)}
                       >
                         <td className="mono muted" style={{ width: 22 }}>
                           {stop.seq}
@@ -92,10 +92,10 @@ export function RoutesTable({
                           )}
                         </td>
                         <td>
-                          <span className="mono">{order?.id}</span>{' '}
-                          {order?.priority === 'urgent' && <span className="badge urgent">срочная</span>}
+                          <span className="mono">{job?.id}</span>{' '}
+                          {job?.priority === 'urgent' && <span className="badge urgent">срочная</span>}
                           <div className="small muted">
-                            {order?.district}, {order?.address}
+                            {job?.district}, {job?.address}
                           </div>
                         </td>
                         <td className="mono muted small" style={{ width: 54, textAlign: 'right' }}>
@@ -118,9 +118,9 @@ export function RoutesTable({
 const REASON_TITLE: Record<string, string> = {
   NO_SKILL: 'нет навыка',
   NO_TRANSPORT: 'нет транспорта',
-  SHIFT_MISMATCH: 'окно вне смен',
+  AVAILABILITY: 'окно вне смен',
   UNREACHABLE: 'слишком далеко',
-  CAPACITY: 'не хватило мощности',
+  NO_SLOT: 'не хватило мощности',
   NO_COORDS: 'нет координат',
   MANUAL: 'снята вручную',
 }
@@ -136,7 +136,7 @@ export function UnassignedList({
   selectedOrder: string | null
   onSelectOrder: (id: string) => void
 }) {
-  const ordersById = Object.fromEntries(scenario.orders.map((o) => [o.id, o]))
+  const jobsById = Object.fromEntries(scenario.jobs.map((o) => [o.id, o]))
   if (!plan.unassigned.length) {
     return (
       <p className="muted" style={{ padding: 12 }}>
@@ -154,17 +154,17 @@ export function UnassignedList({
       </thead>
       <tbody>
         {plan.unassigned.map((item) => {
-          const order = ordersById[item.order_id]
+          const job = jobsById[item.job_id]
           return (
             <tr
-              key={item.order_id}
-              className={`clickable${selectedOrder === item.order_id ? ' selected' : ''}`}
-              onClick={() => onSelectOrder(item.order_id)}
+              key={item.job_id}
+              className={`clickable${selectedOrder === item.job_id ? ' selected' : ''}`}
+              onClick={() => onSelectOrder(item.job_id)}
             >
               <td style={{ width: 130 }}>
-                <span className="mono">{item.order_id}</span>
+                <span className="mono">{item.job_id}</span>
                 <div className="small muted">
-                  {order && `${SKILL_RU[order.skill]}, ${order.window_start}–${order.window_end}`}
+                  {job && `${SKILL_RU[job.skill]}, ${job.window_start}–${job.window_end}`}
                 </div>
               </td>
               <td>
@@ -198,16 +198,16 @@ export function MetricsPanel({
           <div className="value">
             {m.assigned}
             <span className="muted" style={{ fontSize: 14 }}>
-              /{m.orders_total}
+              /{m.jobs_total}
             </span>
           </div>
           <div className="label">назначено заявок</div>
         </div>
         <div className="stat">
           <div className="value">
-            {m.engineers_used}
+            {m.workers_used}
             <span className="muted" style={{ fontSize: 14 }}>
-              /{m.engineers_total}
+              /{m.workers_total}
             </span>
           </div>
           <div className="label">задействовано инженеров</div>
@@ -217,7 +217,7 @@ export function MetricsPanel({
           <div className="label">пробег, км</div>
         </div>
         <div className="stat">
-          <div className="value">{m.distance_per_order_km.toFixed(1)}</div>
+          <div className="value">{m.distance_per_job_km.toFixed(1)}</div>
           <div className="label">км на заявку</div>
         </div>
       </div>
@@ -323,7 +323,7 @@ export function MetricsPanel({
       <h2 style={{ fontSize: 12, color: 'var(--muted)', marginTop: 16 }}>Пробег по инженерам</h2>
       <table>
         <tbody>
-          {Object.entries(m.distance_by_engineer)
+          {Object.entries(m.distance_by_worker)
             .sort((a, b) => b[1] - a[1])
             .map(([id, km]) => (
               <tr key={id}>
@@ -332,7 +332,7 @@ export function MetricsPanel({
                   {km.toFixed(1)} км
                 </td>
                 <td className="mono muted" style={{ textAlign: 'right', width: 60 }}>
-                  {Math.round((m.utilization_by_engineer[id] ?? 0) * 100)}%
+                  {Math.round((m.utilization_by_worker[id] ?? 0) * 100)}%
                 </td>
               </tr>
             ))}
@@ -354,7 +354,7 @@ export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scen
     )
   }
   const name = (id: string | null) =>
-    scenario.engineers.find((e) => e.id === id)?.name ?? id ?? '—'
+    scenario.workers.find((e) => e.id === id)?.name ?? id ?? '—'
 
   return (
     <div>
@@ -376,14 +376,14 @@ export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scen
               </thead>
               <tbody>
                 {diff.changed.map((change) => (
-                  <tr key={change.order_id}>
-                    <td className="mono">{change.order_id}</td>
+                  <tr key={change.job_id}>
+                    <td className="mono">{change.job_id}</td>
                     <td className="small">
-                      {name(change.from_engineer)}
+                      {name(change.from_worker)}
                       <div className="mono muted">{change.from_start}</div>
                     </td>
                     <td className="small">
-                      {name(change.to_engineer)}
+                      {name(change.to_worker)}
                       <div className="mono muted">{change.to_start}</div>
                     </td>
                   </tr>
@@ -411,53 +411,53 @@ export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scen
 
 /* ---------------------------------------------------- карточка заявки */
 
-export function OrderCard({
+export function JobCard({
   planId,
   scenario,
-  orderId,
+  jobId,
   onClose,
   onManual,
 }: {
   planId: string
   scenario: Scenario
-  orderId: string
+  jobId: string
   onClose: () => void
-  onManual: (orderId: string, engineerId: string | null) => void
+  onManual: (jobId: string, workerId: string | null) => void
 }) {
   const [card, setCard] = useState<
-    (OrderExplanation & { assigned: boolean; reason?: string; reason_code?: string }) | null
+    (JobExplanation & { assigned: boolean; reason?: string; reason_code?: string }) | null
   >(null)
   const [error, setError] = useState<string | null>(null)
-  const order = scenario.orders.find((o) => o.id === orderId)
+  const job = scenario.jobs.find((o) => o.id === jobId)
 
   useEffect(() => {
     setCard(null)
     setError(null)
     api
-      .explain(planId, orderId)
+      .explain(planId, jobId)
       .then(setCard)
       .catch((e) => setError(e.message))
-  }, [planId, orderId])
+  }, [planId, jobId])
 
-  if (!order) return null
+  if (!job) return null
 
   return (
     <div className="card">
       <div className="row">
         <h3 className="grow">
-          {order.id}{' '}
-          {order.priority === 'urgent' && <span className="badge urgent">срочная</span>}
+          {job.id}{' '}
+          {job.priority === 'urgent' && <span className="badge urgent">срочная</span>}
         </h3>
         <button onClick={onClose}>×</button>
       </div>
       <div className="small muted" style={{ marginBottom: 8 }}>
-        {order.work_type} / {order.description}
+        {job.work_type} / {job.description}
         <br />
-        {SKILL_RU[order.skill]} · {order.duration_min} мин · окно {order.window_start}–
-        {order.window_end}
-        {order.required_transport && ` · требуется ${TRANSPORT_RU[order.required_transport]}`}
+        {SKILL_RU[job.skill]} · {job.service_min} мин · окно {job.window_start}–
+        {job.window_end}
+        {job.required_transport && ` · требуется ${TRANSPORT_RU[job.required_transport]}`}
         <br />
-        {order.district}, {order.address}
+        {job.district}, {job.address}
       </div>
 
       {error && <div className="error">{error}</div>}
@@ -510,15 +510,15 @@ export function OrderCard({
           defaultValue=""
           onChange={(event) => {
             const value = event.target.value
-            if (value) onManual(orderId, value === '__none__' ? null : value)
+            if (value) onManual(jobId, value === '__none__' ? null : value)
             event.target.value = ''
           }}
         >
           <option value="">Переназначить вручную…</option>
           <option value="__none__">— снять с маршрута —</option>
-          {scenario.engineers.map((engineer) => (
-            <option key={engineer.id} value={engineer.id}>
-              {engineer.name} ({TRANSPORT_RU[engineer.transport]})
+          {scenario.workers.map((worker) => (
+            <option key={worker.id} value={worker.id}>
+              {worker.name} ({TRANSPORT_RU[worker.mode]})
             </option>
           ))}
         </select>

@@ -11,7 +11,7 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-import { engineerColor } from '../colors'
+import { workerColor } from '../colors'
 import type { Diff, Plan, Scenario } from '../types'
 import { SKILL_RU } from '../types'
 
@@ -37,11 +37,11 @@ const baseIcon = L.divIcon({
 function FitBounds({ scenario }: { scenario: Scenario }) {
   const map = useMap()
   useEffect(() => {
-    const points: [number, number][] = scenario.orders
+    const points: [number, number][] = scenario.jobs
       .filter((o) => o.lat !== null && o.lon !== null)
       .map((o) => [o.lat as number, o.lon as number])
-    if (scenario.office.lat !== null && scenario.office.lon !== null) {
-      points.push([scenario.office.lat, scenario.office.lon])
+    if (scenario.base.lat !== null && scenario.base.lon !== null) {
+      points.push([scenario.base.lat, scenario.base.lon])
     }
     if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [30, 30] })
   }, [scenario.id, map])
@@ -56,7 +56,7 @@ interface Props {
   geometry: Record<string, [number, number][]> | null
   selectedOrder: string | null
   selectedEngineer: string | null
-  onSelectOrder: (orderId: string | null) => void
+  onSelectOrder: (jobId: string | null) => void
 }
 
 export function MapView({
@@ -68,18 +68,18 @@ export function MapView({
   selectedEngineer,
   onSelectOrder,
 }: Props) {
-  const engineerIds = useMemo(() => scenario.engineers.map((e) => e.id), [scenario])
-  const ordersById = useMemo(
-    () => Object.fromEntries(scenario.orders.map((o) => [o.id, o])),
+  const workerIds = useMemo(() => scenario.workers.map((e) => e.id), [scenario])
+  const jobsById = useMemo(
+    () => Object.fromEntries(scenario.jobs.map((o) => [o.id, o])),
     [scenario],
   )
   const assignment = useMemo(() => {
-    const map: Record<string, { engineerId: string; seq: number; start: string; locked: boolean }> =
+    const map: Record<string, { workerId: string; seq: number; start: string; locked: boolean }> =
       {}
     for (const route of plan.routes) {
       for (const stop of route.stops) {
-        map[stop.order_id] = {
-          engineerId: route.engineer_id,
+        map[stop.job_id] = {
+          workerId: route.worker_id,
           seq: stop.seq,
           start: stop.start,
           locked: stop.locked,
@@ -90,17 +90,17 @@ export function MapView({
   }, [plan])
 
   const changedOrders = useMemo(
-    () => new Set(diff ? diff.changed.map((c) => c.order_id).concat(diff.added) : []),
+    () => new Set(diff ? diff.changed.map((c) => c.job_id).concat(diff.added) : []),
     [diff],
   )
 
   const center: [number, number] = [
-    scenario.office.lat ?? 55.75,
-    scenario.office.lon ?? 37.62,
+    scenario.base.lat ?? 55.75,
+    scenario.base.lon ?? 37.62,
   ]
 
-  const visible = (engineerId: string) =>
-    selectedEngineer === null || selectedEngineer === engineerId
+  const visible = (workerId: string) =>
+    selectedEngineer === null || selectedEngineer === workerId
 
   return (
     <MapContainer center={center} zoom={11} className="leaflet-container" preferCanvas>
@@ -111,77 +111,77 @@ export function MapView({
       <FitBounds scenario={scenario} />
 
       {plan.routes
-        .filter((route) => route.stops.length && visible(route.engineer_id))
+        .filter((route) => route.stops.length && visible(route.worker_id))
         .map((route) => {
-          const color = engineerColor(engineerIds, route.engineer_id)
+          const color = workerColor(workerIds, route.worker_id)
           // Если пришла геометрия по дорогам — рисуем её, иначе прямые отрезки
           // между точками. Вид линии одинаков, отличается только достоверность.
-          const road = geometry?.[route.engineer_id]
+          const road = geometry?.[route.worker_id]
           const path: [number, number][] = road ? road : []
           if (!road) {
             // Маршрут начинается в стартовой точке инженера, а не обязательно
             // в офисе: у части исполнителей Юго-Востока это выездная база
             // в Домодедове или Кашире (ТЗ §2.4).
             const start =
-              scenario.engineers.find((e) => e.id === route.engineer_id)?.start ?? scenario.office
+              scenario.workers.find((e) => e.id === route.worker_id)?.start ?? scenario.base
             if (start.lat != null && start.lon != null) {
               path.push([start.lat, start.lon])
             }
             for (const stop of route.stops) {
-              const order = ordersById[stop.order_id]
-              if (order?.lat != null && order.lon != null) path.push([order.lat, order.lon])
+              const job = jobsById[stop.job_id]
+              if (job?.lat != null && job.lon != null) path.push([job.lat, job.lon])
             }
           }
           return (
             <Polyline
-              key={route.engineer_id}
+              key={route.worker_id}
               positions={path}
               pathOptions={{
                 color,
-                weight: selectedEngineer === route.engineer_id ? 4 : 2.5,
+                weight: selectedEngineer === route.worker_id ? 4 : 2.5,
                 opacity: 0.75,
               }}
             />
           )
         })}
 
-      {scenario.orders
-        .filter((order) => order.lat != null && order.lon != null)
-        .map((order) => {
-          const info = assignment[order.id]
+      {scenario.jobs
+        .filter((job) => job.lat != null && job.lon != null)
+        .map((job) => {
+          const info = assignment[job.id]
           const assigned = Boolean(info)
-          if (assigned && !visible(info.engineerId)) return null
-          const color = assigned ? engineerColor(engineerIds, info.engineerId) : '#ffffff'
-          const changed = changedOrders.has(order.id)
+          if (assigned && !visible(info.workerId)) return null
+          const color = assigned ? workerColor(workerIds, info.workerId) : '#ffffff'
+          const changed = changedOrders.has(job.id)
           return (
             <CircleMarker
-              key={order.id}
-              center={[order.lat as number, order.lon as number]}
-              radius={selectedOrder === order.id ? 9 : order.priority === 'urgent' ? 7 : 5.5}
+              key={job.id}
+              center={[job.lat as number, job.lon as number]}
+              radius={selectedOrder === job.id ? 9 : job.priority === 'urgent' ? 7 : 5.5}
               pathOptions={{
                 color: changed ? '#f0a500' : assigned ? '#ffffff' : '#c9513e',
-                weight: changed ? 3 : selectedOrder === order.id ? 3 : 1.5,
+                weight: changed ? 3 : selectedOrder === job.id ? 3 : 1.5,
                 fillColor: color,
                 fillOpacity: info?.locked ? 0.45 : 0.95,
-                dashArray: order.geocode_quality === 'district' ? '3 3' : undefined,
+                dashArray: job.geocode_quality === 'district' ? '3 3' : undefined,
               }}
-              eventHandlers={{ click: () => onSelectOrder(order.id) }}
+              eventHandlers={{ click: () => onSelectOrder(job.id) }}
             >
               <Tooltip direction="top" offset={[0, -6]}>
                 <div style={{ maxWidth: 260 }}>
-                  <b>{order.id}</b>
-                  {order.priority === 'urgent' && ' · срочная'}
+                  <b>{job.id}</b>
+                  {job.priority === 'urgent' && ' · срочная'}
                   <br />
-                  {SKILL_RU[order.skill]} · {order.duration_min} мин
+                  {SKILL_RU[job.skill]} · {job.service_min} мин
                   <br />
-                  окно {order.window_start}–{order.window_end}
+                  окно {job.window_start}–{job.window_end}
                   <br />
-                  {order.address}
+                  {job.address}
                   <br />
                   {assigned ? (
                     <>
                       <b>
-                        {scenario.engineers.find((e) => e.id === info.engineerId)?.name}
+                        {scenario.workers.find((e) => e.id === info.workerId)?.name}
                       </b>
                       , визит №{info.seq}, начало {info.start}
                     </>
@@ -194,10 +194,10 @@ export function MapView({
           )
         })}
 
-      {scenario.office.lat != null && scenario.office.lon != null && (
-        <Marker position={[scenario.office.lat, scenario.office.lon]} icon={officeIcon}>
+      {scenario.base.lat != null && scenario.base.lon != null && (
+        <Marker position={[scenario.base.lat, scenario.base.lon]} icon={officeIcon}>
           <Tooltip direction="top" offset={[0, -10]}>
-            Офис участка: {scenario.office.address}
+            Офис участка: {scenario.base.address}
           </Tooltip>
         </Marker>
       )}
@@ -205,23 +205,23 @@ export function MapView({
       {/* Выездные базы: инженеры, начинающие день не в офисе участка. */}
       {Array.from(
         new Map(
-          scenario.engineers
+          scenario.workers
             .filter(
               (e) =>
                 e.start.lat != null &&
                 e.start.lon != null &&
-                (e.start.lat !== scenario.office.lat || e.start.lon !== scenario.office.lon),
+                (e.start.lat !== scenario.base.lat || e.start.lon !== scenario.base.lon),
             )
             .map((e) => [`${e.start.lat},${e.start.lon}`, e]),
         ).values(),
-      ).map((engineer) => (
+      ).map((worker) => (
         <Marker
-          key={`base-${engineer.id}`}
-          position={[engineer.start.lat as number, engineer.start.lon as number]}
+          key={`base-${worker.id}`}
+          position={[worker.start.lat as number, worker.start.lon as number]}
           icon={baseIcon}
         >
           <Tooltip direction="top" offset={[0, -10]}>
-            {engineer.start.address}
+            {worker.start.address}
           </Tooltip>
         </Marker>
       ))}

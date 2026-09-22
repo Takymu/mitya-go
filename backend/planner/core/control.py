@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 from planner.core import metrics as metrics_module
 from planner.core.models import (
-    Engineer,
+    Worker,
     Metrics,
     Plan,
     PlanParams,
@@ -49,7 +49,7 @@ class ControlReference:
     metrics: Metrics
     violations: list[Violation]
     brigades: list[str]
-    covered_orders: int
+    covered_jobs: int
 
     @property
     def late_starts(self) -> int:
@@ -66,7 +66,7 @@ class ControlReference:
         text = (
             f"Фактически заявки выполняли {count} {word}, "
             f"суммарный пробег около {self.metrics.distance_total_km:.0f} км "
-            f"({self.metrics.distance_per_order_km:.1f} км на заявку)."
+            f"({self.metrics.distance_per_job_km:.1f} км на заявку)."
         )
         if self.late_starts:
             visits = _plural(self.late_starts, "визит", "визита", "визитов")
@@ -79,23 +79,23 @@ class ControlReference:
 
 
 def has_control(scenario: Scenario) -> bool:
-    return any(order.attributes.get(CONTROL_ATTRIBUTE) for order in scenario.orders)
+    return any(job.attributes.get(CONTROL_ATTRIBUTE) for job in scenario.jobs)
 
 
-def brigade_engineers(scenario: Scenario, names: list[str]) -> list[Engineer]:
+def brigade_workers(scenario: Scenario, names: list[str]) -> list[Worker]:
     """Синтетические профили для реальных бригад — щедрые, чтобы не завышать нарушения."""
     return [
-        Engineer(
+        Worker(
             id=f"C{index + 1:02d}",
             name=name,
             skills=list(Skill),
-            transport=Transport.CAR,
-            shift_start=CONTROL_SHIFT[0],
-            shift_end=CONTROL_SHIFT[1],
+            mode=Transport.CAR,
+            available_from=CONTROL_SHIFT[0],
+            available_to=CONTROL_SHIFT[1],
             start=Point(
-                address=scenario.office.address,
-                lat=scenario.office.lat,
-                lon=scenario.office.lon,
+                address=scenario.base.address,
+                lat=scenario.base.lat,
+                lon=scenario.base.lon,
             ),
         )
         for index, name in enumerate(names)
@@ -111,25 +111,25 @@ def build(scenario: Scenario) -> ControlReference:
         empty = Plan(id="control", scenario_id=scenario.id, kind="baseline")
         return ControlReference(empty, Metrics(), [], [], 0)
 
-    engineers = brigade_engineers(scenario, names)
-    by_name = {engineer.name: engineer.id for engineer in engineers}
+    workers = brigade_workers(scenario, names)
+    by_name = {worker.name: worker.id for worker in workers}
 
     # Сценарий с бригадами вместо наших инженеров — только для этого расчёта.
-    reference_scenario = scenario.model_copy(update={"engineers": engineers})
+    reference_scenario = scenario.model_copy(update={"workers": workers})
     geo = Geo(reference_scenario)
 
-    assignment: dict[str, list[str]] = {engineer.id: [] for engineer in engineers}
+    assignment: dict[str, list[str]] = {worker.id: [] for worker in workers}
     covered = 0
-    for order in scenario.orders:
-        brigade = order.attributes.get(CONTROL_ATTRIBUTE)
+    for job in scenario.jobs:
+        brigade = job.attributes.get(CONTROL_ATTRIBUTE)
         if isinstance(brigade, str) and brigade in by_name:
-            assignment[by_name[brigade]].append(order.id)
+            assignment[by_name[brigade]].append(job.id)
             covered += 1
 
     # Порядок визитов в выгрузке не задан — восстанавливаем по началу окна.
-    for engineer_id, order_ids in assignment.items():
-        assignment[engineer_id] = sorted(
-            order_ids, key=lambda oid: (geo.orders[oid].window_start_min, oid)
+    for worker_id, job_ids in assignment.items():
+        assignment[worker_id] = sorted(
+            job_ids, key=lambda oid: (geo.jobs[oid].window_start_min, oid)
         )
 
     routes, violations = evaluate(geo, assignment)
@@ -137,7 +137,7 @@ def build(scenario: Scenario) -> ControlReference:
         id="control",
         scenario_id=scenario.id,
         kind="baseline",
-        params=PlanParams(objective="min_engineers", time_limit_s=0),
+        params=PlanParams(objective="min_workers", time_limit_s=0),
         routes=routes,
         unassigned=[],
         plan_explanation="Фактическое распределение из контрольного файла выгрузки.",
@@ -148,14 +148,14 @@ def build(scenario: Scenario) -> ControlReference:
         metrics=plan.metrics,
         violations=violations,
         brigades=names,
-        covered_orders=covered,
+        covered_jobs=covered,
     )
 
 
 def comparison_rows(ours: Metrics, control: Metrics) -> list[tuple[str, float, float]]:
     """Три сопоставимых показателя. Остальные метрики для факта не определены."""
     return [
-        ("Задействовано исполнителей", float(ours.engineers_used), float(control.engineers_used)),
+        ("Задействовано исполнителей", float(ours.workers_used), float(control.workers_used)),
         ("Суммарный пробег, км", ours.distance_total_km, control.distance_total_km),
-        ("Пробег на заявку, км", ours.distance_per_order_km, control.distance_per_order_km),
+        ("Пробег на заявку, км", ours.distance_per_job_km, control.distance_per_job_km),
     ]

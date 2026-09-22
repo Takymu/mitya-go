@@ -26,13 +26,13 @@ def test_control_is_available_for_every_region(scenarios, region):
 
 
 def test_scenario_without_control_is_handled():
-    from tests.conftest import make_engineer, make_order, make_scenario
+    from tests.conftest import make_worker, make_job, make_scenario
 
-    scenario = make_scenario([make_order("A", 1)], [make_engineer("E01")])
+    scenario = make_scenario([make_job("A", 1)], [make_worker("E01")])
     assert not control.has_control(scenario)
     reference = control.build(scenario)
     assert reference.brigades == []
-    assert reference.covered_orders == 0
+    assert reference.covered_jobs == 0
     assert "нет контрольного распределения" in reference.summary()
 
 
@@ -42,16 +42,16 @@ def test_brigades_match_the_control_file(scenarios, region):
 
     reference = control.build(scenarios[region])
     assert reference.brigades == control_brigades(scenarios[region])
-    assert reference.metrics.engineers_used == len(reference.brigades)
+    assert reference.metrics.workers_used == len(reference.brigades)
 
 
 @pytest.mark.parametrize("region", REGIONS)
-def test_every_control_order_is_placed(scenarios, region):
+def test_every_control_job_is_placed(scenarios, region):
     scenario = scenarios[region]
     reference = control.build(scenario)
-    expected = sum(1 for o in scenario.orders if o.attributes.get("control_engineer"))
-    assert reference.covered_orders == expected
-    assigned = {stop.order_id for route in reference.plan.routes for stop in route.stops}
+    expected = sum(1 for o in scenario.jobs if o.attributes.get("control_engineer"))
+    assert reference.covered_jobs == expected
+    assigned = {stop.job_id for route in reference.plan.routes for stop in route.stops}
     assert len(assigned) == expected
 
 
@@ -59,12 +59,12 @@ def test_brigade_profiles_are_deliberately_generous(scenarios):
     """Нарушение, найденное при щедром профиле, тем более было в реальности."""
     scenario = scenarios["vostok"]
     reference = control.build(scenario)
-    engineers = control.brigade_engineers(scenario, reference.brigades)
-    for engineer in engineers:
-        assert len(engineer.skills) == 3
-        assert engineer.transport is Transport.CAR
-        assert engineer.shift_start <= "06:00" or engineer.shift_start == "06:00"
-        assert engineer.shift_end >= "23:00"
+    workers = control.brigade_workers(scenario, reference.brigades)
+    for worker in workers:
+        assert len(worker.skills) == 3
+        assert worker.mode is Transport.CAR
+        assert worker.available_from <= "06:00" or worker.available_from == "06:00"
+        assert worker.available_to >= "23:00"
 
 
 def test_manual_distribution_misses_windows(scenarios):
@@ -78,12 +78,12 @@ def test_our_plan_never_misses_a_window(scenarios, region):
     """В отличие от факта, наш план не нарушает окон ни разу."""
     scenario = scenarios[region]
     geo = Geo(scenario)
-    plan = solver.plan(scenario, geo, PlanParams(objective="min_engineers", time_limit_s=4))
-    orders = scenario.orders_by_id
+    plan = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=4))
+    jobs = scenario.jobs_by_id
     for route in plan.routes:
         for stop in route.stops:
-            order = orders[stop.order_id]
-            assert order.window_start <= stop.start <= order.window_end
+            job = jobs[stop.job_id]
+            assert job.window_start <= stop.start <= job.window_end
 
 
 @pytest.mark.parametrize("region", ["vostok", "yugocentr"])
@@ -93,7 +93,7 @@ def test_compact_regions_beat_the_manual_plan_on_mileage(scenarios, region):
     geo = Geo(scenario)
     ours = solver.plan(scenario, geo, PlanParams(time_limit_s=20))
     reference = control.build(scenario)
-    assert ours.metrics.distance_per_order_km < reference.metrics.distance_per_order_km
+    assert ours.metrics.distance_per_job_km < reference.metrics.distance_per_job_km
 
 
 def test_yugo_vostok_pays_for_stricter_constraints(scenarios):
@@ -115,17 +115,17 @@ def test_yugo_vostok_pays_for_stricter_constraints(scenarios):
     reference = control.build(scenario)
 
     assert reference.late_starts >= 5, "факт нарушает окна, мы — нет"
-    orders = scenario.orders_by_id
+    jobs = scenario.jobs_by_id
     for route in ours.routes:
         for stop in route.stops:
-            assert stop.start <= orders[stop.order_id].window_end
+            assert stop.start <= jobs[stop.job_id].window_end
 
     served = set(ours.assignment)
     fact_km = sum(
         stop.travel_km
         for route in reference.plan.routes
         for stop in route.stops
-        if stop.order_id in served
+        if stop.job_id in served
     )
     overhead = ours.metrics.distance_total_km / max(fact_km, 1e-6)
     assert overhead < 1.3, (
@@ -137,11 +137,11 @@ def test_yugo_vostok_pays_for_stricter_constraints(scenarios):
 def test_our_plan_breaks_no_windows_unlike_the_manual_one(scenarios):
     scenario = scenarios["yugo-vostok"]
     geo = Geo(scenario)
-    ours = solver.plan(scenario, geo, PlanParams(objective="min_engineers", time_limit_s=6))
-    orders = scenario.orders_by_id
+    ours = solver.plan(scenario, geo, PlanParams(objective="min_workers", time_limit_s=6))
+    jobs = scenario.jobs_by_id
     for route in ours.routes:
         for stop in route.stops:
-            assert stop.start <= orders[stop.order_id].window_end
+            assert stop.start <= jobs[stop.job_id].window_end
 
 
 def test_comparison_rows_are_limited_to_comparable_metrics(scenarios):

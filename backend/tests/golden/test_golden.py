@@ -90,8 +90,8 @@ def test_geo_indexes_points_the_same_way(scenarios, scenario_id):
     """
     scenario = scenarios[scenario_id]
     geo = Geo(scenario)
-    assert geo.order_ids == [o.id for o in scenario.orders]
-    assert geo.office_index == len(scenario.orders)
+    assert geo.job_ids == [o.id for o in scenario.jobs]
+    assert geo.base_index == len(scenario.jobs)
     assert geo.travel.size == capture.read(f"travel_{scenario_id}")["size"]
 
 
@@ -107,7 +107,7 @@ def test_optimizer_stays_within_the_corridor(scenarios, scenario_id):
     for objective, bounds in corridors.items():
         got = actual[objective]
         assert got["assigned_min"] >= bounds["assigned_min"], f"{objective}: стали назначать меньше"
-        assert got["engineers_used_max"] <= bounds["engineers_used_max"], (
+        assert got["workers_used_max"] <= bounds["workers_used_max"], (
             f"{objective}: стали занимать больше инженеров"
         )
         assert got["distance_total_km_max"] <= bounds["distance_total_km_max"] * 1.03, (

@@ -113,27 +113,27 @@ def scenarios():
     return data
 
 
-def test_every_order_has_coordinates(scenarios):
+def test_every_job_has_coordinates(scenarios):
     for scenario in scenarios.values():
-        assert scenario.office.has_coords, scenario.id
-        for order in scenario.orders:
-            assert order.has_coords, f"{scenario.id}/{order.id}"
-            assert order.geocode_quality is not GeocodeQuality.NONE
+        assert scenario.base.has_coords, scenario.id
+        for job in scenario.jobs:
+            assert job.has_coords, f"{scenario.id}/{job.id}"
+            assert job.geocode_quality is not GeocodeQuality.NONE
 
 
 def test_coordinates_are_in_moscow_region(scenarios):
     for scenario in scenarios.values():
-        for order in scenario.orders:
-            assert 54.2 <= order.lat <= 56.95, f"{order.id}: {order.lat}"
-            assert 35.1 <= order.lon <= 40.3, f"{order.id}: {order.lon}"
+        for job in scenario.jobs:
+            assert 54.2 <= job.lat <= 56.95, f"{job.id}: {job.lat}"
+            assert 35.1 <= job.lon <= 40.3, f"{job.id}: {job.lon}"
 
 
 def test_geocoding_quality_is_high(scenarios):
-    orders = [o for s in scenarios.values() for o in s.orders]
+    jobs = [o for s in scenarios.values() for o in s.jobs]
     exact = sum(
-        1 for o in orders if o.geocode_quality in (GeocodeQuality.EXACT, GeocodeQuality.MANUAL)
+        1 for o in jobs if o.geocode_quality in (GeocodeQuality.EXACT, GeocodeQuality.MANUAL)
     )
-    assert exact / len(orders) >= 0.90, f"точных только {exact}/{len(orders)}"
+    assert exact / len(jobs) >= 0.90, f"точных только {exact}/{len(jobs)}"
 
 
 def test_moscow_regions_are_compact(scenarios):
@@ -142,14 +142,14 @@ def test_moscow_regions_are_compact(scenarios):
         scenario = scenarios[region]
         far = [
             o
-            for o in scenario.orders
-            if haversine_km(o.coords, scenario.office.coords) > 25
+            for o in scenario.jobs
+            if haversine_km(o.coords, scenario.base.coords) > 25
         ]
         assert not far, f"{region}: {[o.id for o in far]}"
 
 
-def test_yugo_vostok_has_distant_orders(scenarios):
+def test_yugo_vostok_has_distant_jobs(scenarios):
     """У Юго-Востока есть Домодедово, Кашира и Ступино — это влияет на достижимость."""
     scenario = scenarios["yugo-vostok"]
-    far = [o for o in scenario.orders if haversine_km(o.coords, scenario.office.coords) > 25]
+    far = [o for o in scenario.jobs if haversine_km(o.coords, scenario.base.coords) > 25]
     assert len(far) >= 15

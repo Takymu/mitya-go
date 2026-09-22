@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from planner.core.models import (
-    Order,
+    Job,
     Point,
     Priority,
     Scenario,
@@ -104,18 +104,18 @@ def _cell(row: list[str], index: int | None) -> str:
     return row[index].strip()
 
 
-def _split_orders_and_office(rows: list[list[str]]) -> tuple[list[list[str]], str | None]:
+def _split_jobs_and_office(rows: list[list[str]]) -> tuple[list[list[str]], str | None]:
     """Строки заявок (первая ячейка — число) и адрес офиса из служебной строки."""
-    orders: list[list[str]] = []
-    office: str | None = None
+    jobs: list[list[str]] = []
+    base: str | None = None
     for row in rows:
         first = row[0].strip() if row else ""
         if first.casefold().startswith(OFFICE_PREFIX):
-            office = _cell(row, 1) or None
+            base = _cell(row, 1) or None
             continue
         if first.isdigit():
-            orders.append(row)
-    return orders, office
+            jobs.append(row)
+    return jobs, base
 
 
 def load_region(
@@ -127,8 +127,8 @@ def load_region(
     """Собирает Scenario без координат и без инженеров — их добавляют следующие шаги."""
     spec = spec or _guess_spec(synthetic_csv)
     header, rows = _read_rows(synthetic_csv)
-    order_rows, office_address = _split_orders_and_office(rows)
-    if not order_rows:
+    job_rows, office_address = _split_jobs_and_office(rows)
+    if not job_rows:
         raise IngestError(f"в файле нет строк заявок: {synthetic_csv}")
     if not office_address:
         raise IngestError(
@@ -150,9 +150,9 @@ def load_region(
         if idx[required] is None:
             raise IngestError(f"в {synthetic_csv.name} нет обязательной колонки «{required}»")
 
-    orders: list[Order] = []
+    jobs: list[Job] = []
     date: str | None = None
-    for number, row in enumerate(order_rows, start=1):
+    for number, row in enumerate(job_rows, start=1):
         work_type = _cell(row, idx["work_type"])
         hd_type = _cell(row, idx["hd_type"])
         norm = classify(work_type, hd_type)
@@ -173,8 +173,8 @@ def load_region(
             attributes["gigabit"] = gigabit.casefold() == "да"
         attributes["normative"] = norm.name
 
-        orders.append(
-            Order(
+        jobs.append(
+            Job(
                 id=f"{spec.code}-{number:03d}",
                 external_id=_cell(row, idx["external_id"]),
                 address=_cell(row, idx["address"]),
@@ -182,7 +182,7 @@ def load_region(
                 skill=norm.skill,
                 work_type=work_type,
                 description=hd_type,
-                duration_min=norm.duration_min,
+                service_min=norm.service_min,
                 window_start=min_to_hhmm(window_start),
                 window_end=min_to_hhmm(window_end),
                 priority=norm.priority,
@@ -195,8 +195,8 @@ def load_region(
         id=spec.id,
         name=spec.name,
         date=date or "",
-        office=Point(address=office_address),
-        orders=orders,
+        base=Point(address=office_address),
+        jobs=jobs,
         meta=ScenarioMeta(source="beeline", notes=f"синтетика: {synthetic_csv.name}"),
     )
 
@@ -215,7 +215,7 @@ def attach_control(scenario: Scenario, control_csv: Path) -> int:
     при расхождении строка пропускается, и возвращённое число будет меньше.
     """
     header, rows = _read_rows(control_csv)
-    control_rows, _ = _split_orders_and_office(rows)
+    control_rows, _ = _split_jobs_and_office(rows)
     idx = {
         "work_type": _column_index(header, "Тип заявки BK"),
         "start": _column_index(header, "Начало"),
@@ -224,21 +224,21 @@ def attach_control(scenario: Scenario, control_csv: Path) -> int:
         "external_id": _column_index(header, "Заявка"),
     }
     matched = 0
-    for order, row in zip(scenario.orders, control_rows, strict=False):
-        if _cell(row, idx["work_type"]) != order.work_type:
+    for job, row in zip(scenario.jobs, control_rows, strict=False):
+        if _cell(row, idx["work_type"]) != job.work_type:
             continue
         _, window_start = parse_ru_datetime(_cell(row, idx["start"]))
-        if min_to_hhmm(window_start) != order.window_start:
+        if min_to_hhmm(window_start) != job.window_start:
             continue
         status = _cell(row, idx["status"])
         brigade = _cell(row, idx["brigade"])
         if status:
-            order.attributes["control_status"] = status
+            job.attributes["control_status"] = status
         if brigade:
-            order.attributes["control_engineer"] = brigade
+            job.attributes["control_engineer"] = brigade
         control_id = _cell(row, idx["external_id"])
         if control_id:
-            order.attributes["control_id"] = control_id
+            job.attributes["control_id"] = control_id
         matched += 1
     scenario.meta.notes += f"; контроль: {control_csv.name} ({matched} строк)"
     return matched
@@ -258,30 +258,30 @@ def assign_incident_times(scenario: Scenario, seed: int = 42) -> int:
 
     low, high = INCIDENT_HOURS
     marked = 0
-    for order in scenario.orders:
-        span = order.window_end_min - order.window_start_min
-        if order.priority is not Priority.URGENT or span < FULL_DAY_WINDOW_MIN:
+    for job in scenario.jobs:
+        span = job.window_end_min - job.window_start_min
+        if job.priority is not Priority.URGENT or span < FULL_DAY_WINDOW_MIN:
             continue
-        digest = hashlib.sha256(f"{seed}|{order.id}".encode()).digest()
+        digest = hashlib.sha256(f"{seed}|{job.id}".encode()).digest()
         reported = low + int.from_bytes(digest[:4], "big") % max(1, high - low)
         reported -= reported % 5  # ровные пять минут читаются лучше
-        order.window_start = min_to_hhmm(reported)
-        order.attributes["reported_at"] = order.window_start
-        order.attributes["incident_window"] = "сутки от поступления"
+        job.window_start = min_to_hhmm(reported)
+        job.attributes["reported_at"] = job.window_start
+        job.attributes["incident_window"] = "сутки от поступления"
         marked += 1
     return marked
 
 
-def cancelled_orders(scenario: Scenario) -> list[Order]:
+def cancelled_jobs(scenario: Scenario) -> list[Job]:
     """Заявки, отменённые в контрольном распределении, — кандидаты на событие «отмена»."""
-    return [o for o in scenario.orders if o.attributes.get("control_status") == "Отменена"]
+    return [o for o in scenario.jobs if o.attributes.get("control_status") == "Отменена"]
 
 
 def control_brigades(scenario: Scenario) -> list[str]:
     """Бригады из контроля в порядке появления — ориентир для числа инженеров."""
     seen: list[str] = []
-    for order in scenario.orders:
-        brigade = order.attributes.get("control_engineer")
+    for job in scenario.jobs:
+        brigade = job.attributes.get("control_engineer")
         if isinstance(brigade, str) and brigade and brigade not in seen:
             seen.append(brigade)
     return seen

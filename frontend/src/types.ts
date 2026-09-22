@@ -3,7 +3,7 @@
 export type Skill = 'local' | 'connection' | 'emergency'
 export type Transport = 'car' | 'foot' | 'bike' | 'public'
 export type Priority = 'normal' | 'urgent'
-export type Objective = 'auto' | 'min_engineers' | 'min_distance'
+export type Objective = 'auto' | 'min_workers' | 'min_distance'
 
 export interface Point {
   address: string
@@ -11,7 +11,7 @@ export interface Point {
   lon: number | null
 }
 
-export interface Order {
+export interface Job {
   id: string
   external_id: string
   address: string
@@ -23,7 +23,7 @@ export interface Order {
   skill: Skill
   work_type: string
   description: string
-  duration_min: number
+  service_min: number
   window_start: string
   window_end: string
   priority: Priority
@@ -31,18 +31,18 @@ export interface Order {
   attributes: Record<string, unknown>
 }
 
-export interface Engineer {
+export interface Worker {
   id: string
   name: string
   skills: Skill[]
-  transport: Transport
-  shift_start: string
-  shift_end: string
+  mode: Transport
+  available_from: string
+  available_to: string
   start: Point
 }
 
 export interface Stop {
-  order_id: string
+  job_id: string
   seq: number
   travel_km: number
   travel_min: number
@@ -56,7 +56,7 @@ export interface Stop {
 }
 
 export interface Route {
-  engineer_id: string
+  worker_id: string
   stops: Stop[]
   distance_km: number
   travel_min: number
@@ -66,27 +66,27 @@ export interface Route {
 }
 
 export interface Unassigned {
-  order_id: string
+  job_id: string
   reason_code: string
   reason: string
 }
 
 export interface Metrics {
-  orders_total: number
+  jobs_total: number
   assigned: number
   unassigned: number
   urgent_total: number
   urgent_assigned: number
-  engineers_total: number
-  engineers_used: number
+  workers_total: number
+  workers_used: number
   distance_total_km: number
-  distance_per_order_km: number
-  distance_by_engineer: Record<string, number>
+  distance_per_job_km: number
+  distance_by_worker: Record<string, number>
   travel_min_total: number
   work_min_total: number
   wait_min_total: number
-  utilization_by_engineer: Record<string, number>
-  extra_engineers_needed: number
+  utilization_by_worker: Record<string, number>
+  extra_workers_needed: number
   late_risk: number
   /** Сколько визитов перенесено за пределы обещанного окна. */
   rescheduled: number
@@ -97,9 +97,9 @@ export interface Check {
   text: string
 }
 
-export interface OrderExplanation {
-  order_id: string
-  engineer_id: string
+export interface JobExplanation {
+  job_id: string
+  worker_id: string
   headline: string
   checks: Check[]
   travel: string
@@ -108,9 +108,9 @@ export interface OrderExplanation {
 }
 
 export type PlanEvent =
-  | { type: 'urgent_order'; time: string; order: Partial<Order> & { id: string } }
-  | { type: 'cancel_order'; time: string; order_id: string }
-  | { type: 'engineer_unavailable'; time: string; engineer_id: string }
+  | { type: 'job_added'; time: string; job: Partial<Job> & { id: string } }
+  | { type: 'job_cancelled'; time: string; job_id: string }
+  | { type: 'worker_unavailable'; time: string; worker_id: string }
 
 export interface Plan {
   id: string
@@ -123,7 +123,7 @@ export interface Plan {
   routes: Route[]
   unassigned: Unassigned[]
   metrics: Metrics
-  explanations: Record<string, OrderExplanation>
+  explanations: Record<string, JobExplanation>
   route_explanations: Record<string, string>
   plan_explanation: string
 }
@@ -132,9 +132,9 @@ export interface Scenario {
   id: string
   name: string
   date: string
-  office: Point
-  orders: Order[]
-  engineers: Engineer[]
+  base: Point
+  jobs: Job[]
+  workers: Worker[]
   events: PlanEvent[]
   meta: { source: string; generator_seed: number | null; geocoder: string; notes: string }
 }
@@ -143,12 +143,12 @@ export interface ScenarioBrief {
   id: string
   name: string
   date: string
-  orders: number
-  engineers: number
+  jobs: number
+  workers: number
   /** Наименьшее число бригад, которое можно запросить для сценария. */
-  engineers_min: number
+  workers_min: number
   events: number
-  office: string
+  base: string
 }
 
 export interface MetricRow {
@@ -171,7 +171,7 @@ export interface ControlReference {
   available: boolean
   summary: string
   brigades: number
-  covered_orders: number
+  covered_jobs: number
   late_starts: number
   rows: ControlRow[]
 }
@@ -185,9 +185,9 @@ export interface PlanResponse {
 }
 
 export interface Change {
-  order_id: string
-  from_engineer: string | null
-  to_engineer: string | null
+  job_id: string
+  from_worker: string | null
+  to_worker: string | null
   from_seq: number | null
   to_seq: number | null
   from_start: string | null

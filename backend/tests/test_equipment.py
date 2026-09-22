@@ -14,15 +14,15 @@ from planner.core.models import PlanParams, ReasonCode, Skill
 from planner.core.reasons import diagnose
 from planner.core.validate import Geo, evaluate, evaluate_route
 from planner.ingest import equipment, store
-from tests.conftest import make_engineer, make_order, make_scenario
+from tests.conftest import make_worker, make_job, make_scenario
 
-FAST = PlanParams(objective="min_engineers", time_limit_s=3)
+FAST = PlanParams(objective="min_workers", time_limit_s=3)
 
 
-def with_equipment(order_id: str, east_km: float, items: dict[str, int], **kwargs):
-    order = make_order(order_id, east_km, **kwargs)
-    order.attributes["equipment"] = items
-    return order
+def with_equipment(job_id: str, east_km: float, items: dict[str, int], **kwargs):
+    job = make_job(job_id, east_km, **kwargs)
+    job.attributes["equipment"] = items
+    return job
 
 
 # ------------------------------------------------------------ справочник
@@ -63,18 +63,18 @@ def test_describe_needs_is_readable():
 def test_route_cannot_exceed_the_morning_stock():
     """Запас выдаётся утром и не пополняется — пятая заявка с роутером не влезет."""
     stock = equipment.load().stock["router"]
-    orders = [
+    jobs = [
         with_equipment(f"O{i}", i * 0.5, {"router": 1}, skill=Skill.CONNECTION, duration=30)
         for i in range(1, stock + 2)
     ]
-    scenario = make_scenario(orders, [make_engineer("E01", [Skill.CONNECTION])])
+    scenario = make_scenario(jobs, [make_worker("E01", [Skill.CONNECTION])])
     geo = Geo(scenario)
 
-    fits, violations = evaluate_route(geo, scenario.engineers[0], [o.id for o in orders[:stock]])
+    fits, violations = evaluate_route(geo, scenario.workers[0], [o.id for o in jobs[:stock]])
     assert not violations, "ровно запас должен помещаться"
     assert len(fits.stops) == stock
 
-    _, violations = evaluate_route(geo, scenario.engineers[0], [o.id for o in orders])
+    _, violations = evaluate_route(geo, scenario.workers[0], [o.id for o in jobs])
     codes = [v.code for v in violations]
     assert "NO_EQUIPMENT" in codes
     assert any("не хватает оборудования" in v.text for v in violations)
@@ -82,41 +82,41 @@ def test_route_cannot_exceed_the_morning_stock():
 
 def test_solver_respects_the_stock():
     stock = equipment.load().stock["router"]
-    orders = [
+    jobs = [
         with_equipment(f"O{i}", i * 0.4, {"router": 1}, skill=Skill.CONNECTION, duration=20)
         for i in range(1, stock + 3)
     ]
-    engineers = [make_engineer(f"E{i:02d}", [Skill.CONNECTION]) for i in (1, 2)]
-    scenario = make_scenario(orders, engineers)
+    workers = [make_worker(f"E{i:02d}", [Skill.CONNECTION]) for i in (1, 2)]
+    scenario = make_scenario(jobs, workers)
     geo = Geo(scenario)
 
     plan = solver.plan(scenario, geo, FAST)
-    _, violations = evaluate(geo, {r.engineer_id: r.order_ids for r in plan.routes})
+    _, violations = evaluate(geo, {r.worker_id: r.job_ids for r in plan.routes})
     assert not violations
 
     for route in plan.routes:
-        used = sum(geo.equipment_needs(s.order_id).get("router", 0) for s in route.stops)
-        assert used <= stock, f"{route.engineer_id} везёт {used} роутеров при запасе {stock}"
+        used = sum(geo.equipment_needs(s.job_id).get("router", 0) for s in route.stops)
+        assert used <= stock, f"{route.worker_id} везёт {used} роутеров при запасе {stock}"
 
 
 def test_stock_is_shared_across_the_whole_day_not_per_visit():
     """Две заявки подряд расходуют два роутера, а не по одному каждая заново."""
-    orders = [
+    jobs = [
         with_equipment("A", 1, {"router": 1}, skill=Skill.CONNECTION, duration=20),
         with_equipment("B", 2, {"router": 1}, skill=Skill.CONNECTION, duration=20),
     ]
-    scenario = make_scenario(orders, [make_engineer("E01", [Skill.CONNECTION])])
+    scenario = make_scenario(jobs, [make_worker("E01", [Skill.CONNECTION])])
     geo = Geo(scenario)
-    route, violations = evaluate_route(geo, scenario.engineers[0], ["A", "B"])
+    route, violations = evaluate_route(geo, scenario.workers[0], ["A", "B"])
     assert not violations
-    total = sum(geo.equipment_needs(s.order_id)["router"] for s in route.stops)
+    total = sum(geo.equipment_needs(s.job_id)["router"] for s in route.stops)
     assert total == 2
 
 
-def test_order_beyond_any_stock_is_explained():
+def test_job_beyond_any_stock_is_explained():
     """Если заявке нужно больше, чем бригада вообще берёт, это отдельная причина."""
     huge = with_equipment("HUGE", 1, {"router": 99}, skill=Skill.CONNECTION, duration=20)
-    scenario = make_scenario([huge], [make_engineer("E01", [Skill.CONNECTION])])
+    scenario = make_scenario([huge], [make_worker("E01", [Skill.CONNECTION])])
     geo = Geo(scenario)
     result = diagnose(geo, huge)
     assert result.reason_code is ReasonCode.NO_EQUIPMENT
@@ -135,11 +135,11 @@ def demo():
     return scenarios[0]
 
 
-def test_real_orders_carry_their_needs(demo):
-    marked = [o for o in demo.orders if o.attributes.get("equipment")]
+def test_real_jobs_carry_their_needs(demo):
+    marked = [o for o in demo.jobs if o.attributes.get("equipment")]
     assert marked, "подключениям нужен роутер — потребность должна быть проставлена"
-    for order in marked:
-        assert all(count > 0 for count in order.attributes["equipment"].values())
+    for job in marked:
+        assert all(count > 0 for count in job.attributes["equipment"].values())
 
 
 def test_real_plan_never_exceeds_the_stock(demo):
@@ -148,23 +148,23 @@ def test_real_plan_never_exceeds_the_stock(demo):
     for route in plan.routes:
         used: dict[str, int] = {}
         for stop in route.stops:
-            for kind, count in geo.equipment_needs(stop.order_id).items():
+            for kind, count in geo.equipment_needs(stop.job_id).items():
                 used[kind] = used.get(kind, 0) + count
-        stock = geo.equipment_stock(route.engineer_id)
+        stock = geo.equipment_stock(route.worker_id)
         for kind, count in used.items():
-            assert count <= stock.get(kind, 0), f"{route.engineer_id}: {kind} {count} > {stock}"
+            assert count <= stock.get(kind, 0), f"{route.worker_id}: {kind} {count} > {stock}"
 
 
 def test_constraint_actually_binds(demo):
     """Ограничение должно работать, а не украшать: хоть у кого-то запас исчерпан."""
     geo = Geo(demo)
-    plan = solver.plan(demo, geo, PlanParams(objective="min_engineers", time_limit_s=8))
+    plan = solver.plan(demo, geo, PlanParams(objective="min_workers", time_limit_s=8))
     stock = equipment.load().stock
     at_limit = 0
     for route in plan.routes:
         used: dict[str, int] = {}
         for stop in route.stops:
-            for kind, count in geo.equipment_needs(stop.order_id).items():
+            for kind, count in geo.equipment_needs(stop.job_id).items():
                 used[kind] = used.get(kind, 0) + count
         if any(used.get(kind, 0) >= stock[kind] for kind in stock):
             at_limit += 1

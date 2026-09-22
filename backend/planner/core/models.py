@@ -60,12 +60,12 @@ class ReasonCode(StrEnum):
     NO_SKILL = "NO_SKILL"
     NO_TRANSPORT = "NO_TRANSPORT"
     NO_EQUIPMENT = "NO_EQUIPMENT"
-    SHIFT_MISMATCH = "SHIFT_MISMATCH"
+    AVAILABILITY = "AVAILABILITY"
     UNREACHABLE = "UNREACHABLE"
-    CAPACITY = "CAPACITY"
+    NO_SLOT = "NO_SLOT"
     NO_COORDS = "NO_COORDS"
     CANCELLED = "CANCELLED"
-    ENGINEER_UNAVAILABLE = "ENGINEER_UNAVAILABLE"
+    WORKER_UNAVAILABLE = "WORKER_UNAVAILABLE"
     MANUAL = "MANUAL"
 
 
@@ -108,7 +108,7 @@ class Point(Base):
         return self.lat, self.lon
 
 
-class Order(Base):
+class Job(Base):
     """Заявка на выезд (ТЗ §2.4 «Минимальные поля»)."""
 
     id: str
@@ -123,7 +123,7 @@ class Order(Base):
     skill: Skill
     work_type: str = ""  # «Тип заявки BK» как в выгрузке
     description: str = ""  # «Тип заявки HD» как в выгрузке
-    duration_min: int = Field(gt=0)
+    service_min: int = Field(gt=0)
     window_start: HHMM
     window_end: HHMM
     priority: Priority = Priority.NORMAL
@@ -156,29 +156,29 @@ class Order(Base):
         return f"{self.id} ({self.address})"
 
 
-class Engineer(Base):
+class Worker(Base):
     """Исполнитель. В терминах заказчика — «бригада», но это один человек (Q&A блок 1)."""
 
     id: str
     name: str
     skills: list[Skill] = Field(min_length=1, max_length=3)
-    transport: Transport
-    shift_start: HHMM
-    shift_end: HHMM
+    mode: Transport
+    available_from: HHMM
+    available_to: HHMM
     start: Point
 
     @property
-    def shift_start_min(self) -> int:
-        return hhmm_to_min(self.shift_start)
+    def available_from_min(self) -> int:
+        return hhmm_to_min(self.available_from)
 
     @property
-    def shift_end_min(self) -> int:
-        return hhmm_to_min(self.shift_end)
+    def available_to_min(self) -> int:
+        return hhmm_to_min(self.available_to)
 
-    def can_do(self, order: Order) -> bool:
-        if order.skill not in self.skills:
+    def can_do(self, job: Job) -> bool:
+        if job.skill not in self.skills:
             return False
-        if order.required_transport is not None and order.required_transport != self.transport:
+        if job.required_transport is not None and job.required_transport != self.mode:
             return False
         return True
 
@@ -187,26 +187,26 @@ class Engineer(Base):
         return ", ".join(SKILL_RU[s].lower() for s in self.skills)
 
 
-class UrgentOrderEvent(Base):
-    type: Literal["urgent_order"] = "urgent_order"
+class JobAddedEvent(Base):
+    type: Literal["job_added"] = "job_added"
     time: HHMM
-    order: Order
+    job: Job
 
 
-class CancelOrderEvent(Base):
-    type: Literal["cancel_order"] = "cancel_order"
+class JobCancelledEvent(Base):
+    type: Literal["job_cancelled"] = "job_cancelled"
     time: HHMM
-    order_id: str
+    job_id: str
 
 
-class EngineerUnavailableEvent(Base):
-    type: Literal["engineer_unavailable"] = "engineer_unavailable"
+class WorkerUnavailableEvent(Base):
+    type: Literal["worker_unavailable"] = "worker_unavailable"
     time: HHMM
-    engineer_id: str
+    worker_id: str
 
 
 Event = Annotated[
-    UrgentOrderEvent | CancelOrderEvent | EngineerUnavailableEvent,
+    JobAddedEvent | JobCancelledEvent | WorkerUnavailableEvent,
     Field(discriminator="type"),
 ]
 
@@ -224,37 +224,37 @@ class Scenario(Base):
     id: str
     name: str
     date: str
-    office: Point
-    orders: list[Order] = Field(default_factory=list)
-    engineers: list[Engineer] = Field(default_factory=list)
+    base: Point
+    jobs: list[Job] = Field(default_factory=list)
+    workers: list[Worker] = Field(default_factory=list)
     events: list[Event] = Field(default_factory=list)
     meta: ScenarioMeta = Field(default_factory=ScenarioMeta)
 
-    def order(self, order_id: str) -> Order:
-        for o in self.orders:
-            if o.id == order_id:
+    def job(self, job_id: str) -> Job:
+        for o in self.jobs:
+            if o.id == job_id:
                 return o
-        raise KeyError(f"нет заявки {order_id}")
+        raise KeyError(f"нет заявки {job_id}")
 
-    def engineer(self, engineer_id: str) -> Engineer:
-        for e in self.engineers:
-            if e.id == engineer_id:
+    def worker(self, worker_id: str) -> Worker:
+        for e in self.workers:
+            if e.id == worker_id:
                 return e
-        raise KeyError(f"нет инженера {engineer_id}")
+        raise KeyError(f"нет инженера {worker_id}")
 
     @property
-    def orders_by_id(self) -> dict[str, Order]:
-        return {o.id: o for o in self.orders}
+    def jobs_by_id(self) -> dict[str, Job]:
+        return {o.id: o for o in self.jobs}
 
     @property
-    def engineers_by_id(self) -> dict[str, Engineer]:
-        return {e.id: e for e in self.engineers}
+    def workers_by_id(self) -> dict[str, Worker]:
+        return {e.id: e for e in self.workers}
 
 
 class Stop(Base):
     """Одна остановка маршрута: заявка с рассчитанными временами."""
 
-    order_id: str
+    job_id: str
     seq: int
     travel_km: float
     travel_min: int
@@ -270,7 +270,7 @@ class Stop(Base):
 
 
 class Route(Base):
-    engineer_id: str
+    worker_id: str
     stops: list[Stop] = Field(default_factory=list)
     distance_km: float = 0.0
     travel_min: int = 0
@@ -279,35 +279,35 @@ class Route(Base):
     end_time: HHMM = "00:00"
 
     @property
-    def order_ids(self) -> list[str]:
-        return [s.order_id for s in self.stops]
+    def job_ids(self) -> list[str]:
+        return [s.job_id for s in self.stops]
 
 
 class Unassigned(Base):
-    order_id: str
+    job_id: str
     reason_code: ReasonCode
     reason: str
 
 
 class Metrics(Base):
-    orders_total: int = 0
+    jobs_total: int = 0
     assigned: int = 0
     unassigned: int = 0
     urgent_total: int = 0
     urgent_assigned: int = 0
-    engineers_total: int = 0
-    engineers_used: int = 0
+    workers_total: int = 0
+    workers_used: int = 0
     distance_total_km: float = 0.0
     # Пробег на одну выполненную заявку. Без него сравнение с базовым вариантом
     # вводит в заблуждение: план, который везёт на 28 заявок больше, неизбежно
     # накатывает больше километров, хотя работает эффективнее.
-    distance_per_order_km: float = 0.0
-    distance_by_engineer: dict[str, float] = Field(default_factory=dict)
+    distance_per_job_km: float = 0.0
+    distance_by_worker: dict[str, float] = Field(default_factory=dict)
     travel_min_total: int = 0
     work_min_total: int = 0
     wait_min_total: int = 0
-    utilization_by_engineer: dict[str, float] = Field(default_factory=dict)
-    extra_engineers_needed: int = 0
+    utilization_by_worker: dict[str, float] = Field(default_factory=dict)
+    extra_workers_needed: int = 0
     late_risk: int = 0
     #: Сколько визитов перенесено за пределы обещанного окна (эксперты, п.2).
     rescheduled: int = 0
@@ -317,7 +317,7 @@ class PlanParams(Base):
     # «auto» — посчитать обоими способами и выбрать лучший по лексикографике
     # (заявки → инженеры → пробег). Нужен потому, что плата за выход инженера
     # на смену бесполезно искажает поиск, когда сократить штат всё равно нельзя.
-    objective: Literal["auto", "min_engineers", "min_distance"] = "auto"
+    objective: Literal["auto", "min_workers", "min_distance"] = "auto"
     # Режим «auto» делит бюджет пополам между двумя прогонами, поэтому
     # значение ниже 20 с означает менее 10 с на попытку. На самом крупном
     # участке (Юго-Восток, 83 заявки и три удалённых кластера) этого мало:
@@ -325,7 +325,7 @@ class PlanParams(Base):
     time_limit_s: int = 20
     seed: int = 42
     stability_weight_m: int = 0
-    lunch: bool = False
+    breaks: bool = False
     #: Разрешить при перепланировании сдвинуть обещанное клиенту время.
     #: Эксперты (п.2): «при изменении расписания ранее озвученное клиенту
     #: время может быть скорректировано; коммуникация с клиентом в этом
@@ -351,28 +351,28 @@ class Plan(Base):
     plan_explanation: str = ""
 
     @property
-    def routes_by_engineer(self) -> dict[str, Route]:
-        return {r.engineer_id: r for r in self.routes}
+    def routes_by_worker(self) -> dict[str, Route]:
+        return {r.worker_id: r for r in self.routes}
 
     @property
     def assignment(self) -> dict[str, str]:
-        """order_id -> engineer_id для всех назначенных заявок."""
-        return {s.order_id: r.engineer_id for r in self.routes for s in r.stops}
+        """job_id -> worker_id для всех назначенных заявок."""
+        return {s.job_id: r.worker_id for r in self.routes for s in r.stops}
 
 
 class Violation(Base):
     """Нарушение ограничения, найденное валидатором (DESIGN.md §8)."""
 
-    engineer_id: str | None
-    order_id: str | None
+    worker_id: str | None
+    job_id: str | None
     code: str
     text: str
 
 
 class Change(Base):
-    order_id: str
-    from_engineer: str | None
-    to_engineer: str | None
+    job_id: str
+    from_worker: str | None
+    to_worker: str | None
     from_seq: int | None = None
     to_seq: int | None = None
     from_start: HHMM | None = None

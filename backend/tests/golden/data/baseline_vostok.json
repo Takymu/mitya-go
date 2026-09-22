@@ -1,7 +1,7 @@
 {
   "metrics": {
     "assigned": 34,
-    "distance_by_engineer": {
+    "distance_by_worker": {
       "E01": 32.6,
       "E02": 35.57,
       "E03": 1.76,
@@ -15,19 +15,17 @@
       "E11": 18.31,
       "E12": 23.94
     },
-    "distance_per_order_km": 6.28,
+    "distance_per_job_km": 6.28,
     "distance_total_km": 213.64,
-    "engineers_total": 12,
-    "engineers_used": 12,
-    "extra_engineers_needed": 6,
+    "extra_workers_needed": 6,
+    "jobs_total": 66,
     "late_risk": 2,
-    "orders_total": 66,
     "rescheduled": 0,
     "travel_min_total": 1331,
     "unassigned": 32,
     "urgent_assigned": 0,
     "urgent_total": 3,
-    "utilization_by_engineer": {
+    "utilization_by_worker": {
       "E01": 0.6,
       "E02": 0.415,
       "E03": 0.167,
@@ -42,20 +40,21 @@
       "E12": 0.502
     },
     "wait_min_total": 2449,
-    "work_min_total": 1590
+    "work_min_total": 1590,
+    "workers_total": 12,
+    "workers_used": 12
   },
   "routes": [
     {
       "distance_km": 32.6,
       "end_time": "16:39",
-      "engineer_id": "E01",
       "stops": [
         {
           "arrival": "09:45",
           "finish": "12:30",
+          "job_id": "V-045",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-045",
           "seq": 1,
           "start": "12:00",
           "travel_km": 9.66,
@@ -65,9 +64,9 @@
         {
           "arrival": "13:14",
           "finish": "13:44",
+          "job_id": "V-046",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-046",
           "seq": 2,
           "start": "13:14",
           "travel_km": 9.4,
@@ -77,9 +76,9 @@
         {
           "arrival": "14:04",
           "finish": "14:34",
+          "job_id": "V-047",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-047",
           "seq": 3,
           "start": "14:04",
           "travel_km": 1.91,
@@ -89,9 +88,9 @@
         {
           "arrival": "15:18",
           "finish": "15:48",
+          "job_id": "V-053",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-053",
           "seq": 4,
           "start": "15:18",
           "travel_km": 9.43,
@@ -101,9 +100,9 @@
         {
           "arrival": "16:09",
           "finish": "16:39",
+          "job_id": "V-054",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-054",
           "seq": 5,
           "start": "16:09",
           "travel_km": 2.2,
@@ -113,19 +112,19 @@
       ],
       "travel_min": 174,
       "wait_min": 135,
-      "work_min": 150
+      "work_min": 150,
+      "worker_id": "E01"
     },
     {
       "distance_km": 35.57,
       "end_time": "15:22",
-      "engineer_id": "E02",
       "stops": [
         {
           "arrival": "09:22",
           "finish": "12:30",
+          "job_id": "V-048",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-048",
           "seq": 1,
           "start": "12:00",
           "travel_km": 6.08,
@@ -135,9 +134,9 @@
         {
           "arrival": "13:09",
           "finish": "13:39",
+          "job_id": "V-049",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-049",
           "seq": 2,
           "start": "13:09",
           "travel_km": 17.0,
@@ -147,9 +146,9 @@
         {
           "arrival": "13:56",
           "finish": "14:26",
+          "job_id": "V-055",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-055",
           "seq": 3,
           "start": "13:56",
           "travel_km": 4.16,
@@ -159,9 +158,9 @@
         {
           "arrival": "14:52",
           "finish": "15:22",
+          "job_id": "V-058",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-058",
           "seq": 4,
           "start": "14:52",
           "travel_km": 8.34,
@@ -171,19 +170,19 @@
       ],
       "travel_min": 104,
       "wait_min": 158,
-      "work_min": 120
+      "work_min": 120,
+      "worker_id": "E02"
     },
     {
       "distance_km": 1.76,
       "end_time": "17:10",
-      "engineer_id": "E03",
       "stops": [
         {
           "arrival": "09:20",
           "finish": "17:10",
+          "job_id": "V-008",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-008",
           "seq": 1,
           "start": "16:00",
           "travel_km": 1.76,
@@ -193,19 +192,19 @@
       ],
       "travel_min": 20,
       "wait_min": 400,
-      "work_min": 70
+      "work_min": 70,
+      "worker_id": "E03"
     },
     {
       "distance_km": 19.36,
       "end_time": "17:10",
-      "engineer_id": "E04",
       "stops": [
         {
           "arrival": "09:29",
           "finish": "11:10",
+          "job_id": "V-009",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-009",
           "seq": 1,
           "start": "10:00",
           "travel_km": 9.71,
@@ -215,9 +214,9 @@
         {
           "arrival": "11:17",
           "finish": "13:10",
+          "job_id": "V-010",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-010",
           "seq": 2,
           "start": "12:00",
           "travel_km": 0.58,
@@ -227,9 +226,9 @@
         {
           "arrival": "13:38",
           "finish": "17:10",
+          "job_id": "V-011",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-011",
           "seq": 3,
           "start": "16:00",
           "travel_km": 9.07,
@@ -239,19 +238,19 @@
       ],
       "travel_min": 64,
       "wait_min": 216,
-      "work_min": 210
+      "work_min": 210,
+      "worker_id": "E04"
     },
     {
       "distance_km": 7.08,
       "end_time": "17:12",
-      "engineer_id": "E05",
       "stops": [
         {
           "arrival": "09:19",
           "finish": "16:30",
+          "job_id": "V-059",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-059",
           "seq": 1,
           "start": "16:00",
           "travel_km": 4.94,
@@ -261,9 +260,9 @@
         {
           "arrival": "16:42",
           "finish": "17:12",
+          "job_id": "V-060",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-060",
           "seq": 2,
           "start": "16:42",
           "travel_km": 2.15,
@@ -273,19 +272,19 @@
       ],
       "travel_min": 31,
       "wait_min": 401,
-      "work_min": 60
+      "work_min": 60,
+      "worker_id": "E05"
     },
     {
       "distance_km": 6.07,
       "end_time": "15:10",
-      "engineer_id": "E06",
       "stops": [
         {
           "arrival": "10:02",
           "finish": "13:10",
+          "job_id": "V-012",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-012",
           "seq": 1,
           "start": "12:00",
           "travel_km": 4.63,
@@ -295,9 +294,9 @@
         {
           "arrival": "13:29",
           "finish": "15:10",
+          "job_id": "V-013",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-013",
           "seq": 2,
           "start": "14:00",
           "travel_km": 1.44,
@@ -307,19 +306,19 @@
       ],
       "travel_min": 81,
       "wait_min": 149,
-      "work_min": 140
+      "work_min": 140,
+      "worker_id": "E06"
     },
     {
       "distance_km": 6.88,
       "end_time": "22:50",
-      "engineer_id": "E07",
       "stops": [
         {
           "arrival": "14:21",
           "finish": "21:10",
+          "job_id": "V-001",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-001",
           "seq": 1,
           "start": "20:00",
           "travel_km": 2.07,
@@ -329,9 +328,9 @@
         {
           "arrival": "21:40",
           "finish": "22:50",
+          "job_id": "V-004",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-004",
           "seq": 2,
           "start": "21:40",
           "travel_km": 4.81,
@@ -341,19 +340,19 @@
       ],
       "travel_min": 51,
       "wait_min": 339,
-      "work_min": 140
+      "work_min": 140,
+      "worker_id": "E07"
     },
     {
       "distance_km": 21.77,
       "end_time": "22:42",
-      "engineer_id": "E08",
       "stops": [
         {
           "arrival": "16:28",
           "finish": "19:10",
+          "job_id": "V-002",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-002",
           "seq": 1,
           "start": "18:00",
           "travel_km": 11.09,
@@ -363,9 +362,9 @@
         {
           "arrival": "21:32",
           "finish": "22:42",
+          "job_id": "V-007",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-007",
           "seq": 2,
           "start": "21:32",
           "travel_km": 10.68,
@@ -375,19 +374,19 @@
       ],
       "travel_min": 290,
       "wait_min": 92,
-      "work_min": 140
+      "work_min": 140,
+      "worker_id": "E08"
     },
     {
       "distance_km": 9.73,
       "end_time": "21:56",
-      "engineer_id": "E09",
       "stops": [
         {
           "arrival": "14:29",
           "finish": "19:10",
+          "job_id": "V-005",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-005",
           "seq": 1,
           "start": "18:00",
           "travel_km": 4.22,
@@ -397,9 +396,9 @@
         {
           "arrival": "19:29",
           "finish": "20:39",
+          "job_id": "V-006",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-006",
           "seq": 2,
           "start": "19:29",
           "travel_km": 1.63,
@@ -409,9 +408,9 @@
         {
           "arrival": "21:06",
           "finish": "21:26",
+          "job_id": "V-033",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-033",
           "seq": 3,
           "start": "21:06",
           "travel_km": 3.88,
@@ -421,9 +420,9 @@
         {
           "arrival": "21:26",
           "finish": "21:56",
+          "job_id": "V-043",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-043",
           "seq": 4,
           "start": "21:26",
           "travel_km": 0.0,
@@ -433,19 +432,19 @@
       ],
       "travel_min": 75,
       "wait_min": 211,
-      "work_min": 190
+      "work_min": 190,
+      "worker_id": "E09"
     },
     {
       "distance_km": 30.57,
       "end_time": "21:08",
-      "engineer_id": "E10",
       "stops": [
         {
           "arrival": "14:18",
           "finish": "19:10",
+          "job_id": "V-003",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-003",
           "seq": 1,
           "start": "18:00",
           "travel_km": 4.31,
@@ -455,9 +454,9 @@
         {
           "arrival": "19:38",
           "finish": "19:58",
+          "job_id": "V-032",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-032",
           "seq": 2,
           "start": "19:38",
           "travel_km": 9.05,
@@ -467,9 +466,9 @@
         {
           "arrival": "20:38",
           "finish": "21:08",
+          "job_id": "V-039",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-039",
           "seq": 3,
           "start": "20:38",
           "travel_km": 17.21,
@@ -479,19 +478,19 @@
       ],
       "travel_min": 86,
       "wait_min": 222,
-      "work_min": 120
+      "work_min": 120,
+      "worker_id": "E10"
     },
     {
       "distance_km": 18.31,
       "end_time": "19:47",
-      "engineer_id": "E11",
       "stops": [
         {
           "arrival": "15:47",
           "finish": "17:10",
+          "job_id": "V-014",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-014",
           "seq": 1,
           "start": "16:00",
           "travel_km": 8.0,
@@ -501,9 +500,9 @@
         {
           "arrival": "19:27",
           "finish": "19:47",
+          "job_id": "V-036",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-036",
           "seq": 2,
           "start": "19:27",
           "travel_km": 10.31,
@@ -513,19 +512,19 @@
       ],
       "travel_min": 244,
       "wait_min": 13,
-      "work_min": 90
+      "work_min": 90,
+      "worker_id": "E11"
     },
     {
       "distance_km": 23.94,
       "end_time": "20:24",
-      "engineer_id": "E12",
       "stops": [
         {
           "arrival": "14:43",
           "finish": "15:53",
+          "job_id": "V-015",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-015",
           "seq": 1,
           "start": "14:43",
           "travel_km": 9.54,
@@ -535,9 +534,9 @@
         {
           "arrival": "16:07",
           "finish": "18:30",
+          "job_id": "V-038",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-038",
           "seq": 2,
           "start": "18:00",
           "travel_km": 2.73,
@@ -547,9 +546,9 @@
         {
           "arrival": "19:11",
           "finish": "19:41",
+          "job_id": "V-040",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-040",
           "seq": 3,
           "start": "19:11",
           "travel_km": 9.05,
@@ -559,9 +558,9 @@
         {
           "arrival": "19:54",
           "finish": "20:24",
+          "job_id": "V-044",
           "late_min": 0,
           "locked": false,
-          "order_id": "V-044",
           "seq": 4,
           "start": "19:54",
           "travel_km": 2.61,
@@ -571,169 +570,170 @@
       ],
       "travel_min": 111,
       "wait_min": 113,
-      "work_min": 160
+      "work_min": 160,
+      "worker_id": "E12"
     }
   ],
   "unassigned": [
     {
-      "order_id": "V-016",
+      "job_id": "V-016",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 15:34 позже конца окна 14:00 (опоздание 94 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-017",
+      "job_id": "V-017",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 14:47 позже конца окна 14:00 (опоздание 47 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-018",
+      "job_id": "V-018",
       "reason": "все 9 инженеров с навыком «Подключение и дозаказы» заняты в окно 14:00–16:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 16:38 позже конца окна 14:00 (опоздание 158 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-019",
+      "job_id": "V-019",
       "reason": "единственный инженер с навыком «Подключение и дозаказы» занят в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-020",
+      "job_id": "V-020",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-021",
+      "job_id": "V-021",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 15:05 позже конца окна 14:00 (опоздание 65 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-022",
+      "job_id": "V-022",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-023",
+      "job_id": "V-023",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-024",
+      "job_id": "V-024",
       "reason": "все 9 инженеров с навыком «Подключение и дозаказы» заняты в окно 14:00–16:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 16:20 позже конца окна 14:00 (опоздание 140 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-025",
+      "job_id": "V-025",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-026",
+      "job_id": "V-026",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 14:58 позже конца окна 14:00 (опоздание 58 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-027",
+      "job_id": "V-027",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 14:45 позже конца окна 14:00 (опоздание 45 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-028",
+      "job_id": "V-028",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-029",
+      "job_id": "V-029",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 14:35 позже конца окна 14:00 (опоздание 35 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-030",
+      "job_id": "V-030",
       "reason": "все 2 инженера с навыком «Подключение и дозаказы» заняты в окно 14:00–16:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-031",
+      "job_id": "V-031",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 12:00–14:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-034",
+      "job_id": "V-034",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 14:12 позже конца окна 14:00 (опоздание 12 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-035",
+      "job_id": "V-035",
       "reason": "все 7 инженеров с навыком «Подключение и дозаказы» заняты в окно 14:00–16:00: Инженер 06 освобождается в 15:10 — вставка сдвинула бы заявку V-012: начало 16:43 позже конца окна 14:00 (опоздание 163 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-037",
+      "job_id": "V-037",
       "reason": "все 3 инженера с навыком «Подключение и дозаказы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-041",
+      "job_id": "V-041",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 08 освобождается в 22:42 — вставка сдвинула бы заявку V-002: начало 21:12 позже конца окна 20:00 (опоздание 72 мин); Инженер 09 освобождается в 21:56 — вставка сдвинула бы заявку V-006: начало 20:16 позже конца окна 20:00 (опоздание 16 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-042",
+      "job_id": "V-042",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 08 освобождается в 22:42 — вставка сдвинула бы заявку V-007: начало 22:39 позже конца окна 22:00 (опоздание 39 мин); Инженер 09 освобождается в 21:56 — вставка сдвинула бы заявку V-006: начало 20:42 позже конца окна 20:00 (опоздание 42 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-050",
+      "job_id": "V-050",
       "reason": "все 4 инженера с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-051",
+      "job_id": "V-051",
       "reason": "все 4 инженера с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-052",
+      "job_id": "V-052",
       "reason": "все 4 инженера с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-056",
+      "job_id": "V-056",
       "reason": "все 5 инженеров с навыком «Локальные работы» заняты в окно 18:00–20:00: Инженер 08 освобождается в 22:42 — вставка сдвинула бы заявку V-007: начало 22:48 позже конца окна 22:00 (опоздание 48 мин); Инженер 09 освобождается в 21:56 — вставка сдвинула бы заявку V-006: начало 20:41 позже конца окна 20:00 (опоздание 41 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-057",
+      "job_id": "V-057",
       "reason": "все 4 инженера с навыком «Локальные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-061",
+      "job_id": "V-061",
       "reason": "все 4 инженера с навыком «Аварийные работы» заняты в окно 14:00–16:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-062",
+      "job_id": "V-062",
       "reason": "все 2 инженера с навыком «Аварийные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-063",
+      "job_id": "V-063",
       "reason": "все 3 инженера с навыком «Аварийные работы» заняты в окно 20:00–22:00: Инженер 07 освобождается в 22:50 — вставка сдвинула бы заявку V-004: начало 23:30 позже конца окна 22:00 (опоздание 90 мин); Инженер 08 освобождается в 22:42 — вставка сдвинула бы заявку V-002: начало 23:13 позже конца окна 20:00 (опоздание 193 мин); Инженер 09 освобождается в 21:56 — вставка сдвинула бы заявку V-005: начало 21:49 позже конца окна 20:00 (опоздание 109 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-064",
+      "job_id": "V-064",
       "reason": "все 2 инженера с навыком «Аварийные работы» заняты в окно 10:00–12:00",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-065",
+      "job_id": "V-065",
       "reason": "все 5 инженеров с навыком «Аварийные работы» заняты в окно 16:00–18:00: Инженер 03 освобождается в 17:10 — вставка сдвинула бы заявку V-008: окончание 18:37 выходит за смену 18:00 (на 37 мин); Инженер 05 освобождается в 17:12 — вставка сдвинула бы заявку V-060: окончание 18:19 выходит за смену 18:00 (на 19 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     },
     {
-      "order_id": "V-066",
+      "job_id": "V-066",
       "reason": "все 3 инженера с навыком «Аварийные работы» заняты в окно 20:00–22:00: Инженер 07 освобождается в 22:50 — вставка сдвинула бы заявку V-004: начало 23:13 позже конца окна 22:00 (опоздание 73 мин); Инженер 08 освобождается в 22:42 — вставка сдвинула бы заявку V-002: начало 24:04 позже конца окна 20:00 (опоздание 244 мин); Инженер 09 освобождается в 21:56 — вставка сдвинула бы заявку V-005: начало 21:46 позже конца окна 20:00 (опоздание 106 мин)",
-      "reason_code": "CAPACITY"
+      "reason_code": "NO_SLOT"
     }
   ]
 }

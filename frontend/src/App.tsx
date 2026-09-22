@@ -7,7 +7,7 @@ import { EventPanel } from './components/EventPanel'
 import {
   DiffView,
   MetricsPanel,
-  OrderCard,
+  JobCard,
   RoutesTable,
   UnassignedList,
 } from './components/Panels'
@@ -31,9 +31,9 @@ export default function App() {
   const [scenarioId, setScenarioId] = useState('demo')
   const [objective, setObjective] = useState<Objective>('auto')
   const [timeLimit, setTimeLimit] = useState(30)
-  const [lunch, setLunch] = useState(false)
+  const [breaks, setLunch] = useState(false)
   // Эксперты (п.12): число бригад команда определяет сама, контроль — ориентир.
-  const [engineerCount, setEngineerCount] = useState<number | null>(null)
+  const [workerCount, setEngineerCount] = useState<number | null>(null)
   // Эксперты (п.2): при перепланировании обещанное клиенту время можно сдвинуть,
   // предупреждает служба поддержки. При первичном расчёте окно всегда жёсткое.
   const [allowReschedule, setAllowReschedule] = useState(false)
@@ -79,7 +79,7 @@ export default function App() {
     setSelectedOrder(null)
     try {
       const response = await api.plan(
-        scenarioId, objective, timeLimit, lunch, engineerCount, allowReschedule,
+        scenarioId, objective, timeLimit, breaks, workerCount, allowReschedule,
       )
       setPlan(response.optimized)
       setComparison(response.comparison)
@@ -91,7 +91,7 @@ export default function App() {
     } finally {
       setBusy(false)
     }
-  }, [scenarioId, objective, timeLimit, lunch, engineerCount, allowReschedule])
+  }, [scenarioId, objective, timeLimit, breaks, workerCount, allowReschedule])
 
   const applyEvent = useCallback(
     async (event: PlanEvent) => {
@@ -114,12 +114,12 @@ export default function App() {
   )
 
   const manual = useCallback(
-    async (orderId: string, engineerId: string | null) => {
+    async (jobId: string, workerId: string | null) => {
       if (!plan) return
       setBusy(true)
       setError(null)
       try {
-        const response = await api.manual(plan.id, orderId, engineerId)
+        const response = await api.manual(plan.id, jobId, workerId)
         setPlan(response.optimized)
         setComparison(response.comparison)
         setControl(response.control)
@@ -177,9 +177,9 @@ export default function App() {
           </div>
           {brief && (
             <p className="small muted" style={{ marginTop: -4 }}>
-              {brief.date} · {brief.orders} заявок · {brief.engineers} инженеров
+              {brief.date} · {brief.jobs} заявок · {brief.workers} инженеров
               <br />
-              офис: {brief.office}
+              офис: {brief.base}
             </p>
           )}
 
@@ -187,7 +187,7 @@ export default function App() {
             <label>Что важнее</label>
             <select value={objective} onChange={(e) => setObjective(e.target.value as Objective)}>
               <option value="auto">Выбрать лучшее автоматически</option>
-              <option value="min_engineers">Меньше задействованных инженеров</option>
+              <option value="min_workers">Меньше задействованных инженеров</option>
               <option value="min_distance">Меньше пробега</option>
             </select>
           </div>
@@ -203,17 +203,17 @@ export default function App() {
           </div>
           <div className="field">
             <label>
-              Бригад на смене: {engineerCount ?? brief?.engineers ?? '—'}
-              {engineerCount === null && ' (как в контроле)'}
+              Бригад на смене: {workerCount ?? brief?.workers ?? '—'}
+              {workerCount === null && ' (как в контроле)'}
             </label>
             <input
               type="range"
-              min={brief?.engineers_min ?? 6}
+              min={brief?.workers_min ?? 6}
               max={20}
-              value={engineerCount ?? brief?.engineers ?? 12}
+              value={workerCount ?? brief?.workers ?? 12}
               onChange={(e) => setEngineerCount(Number(e.target.value))}
             />
-            {engineerCount !== null && (
+            {workerCount !== null && (
               <button
                 style={{ fontSize: 11, padding: '2px 6px', marginTop: 4 }}
                 onClick={() => setEngineerCount(null)}
@@ -227,7 +227,7 @@ export default function App() {
             <input
               type="checkbox"
               style={{ width: 'auto' }}
-              checked={lunch}
+              checked={breaks}
               onChange={(e) => setLunch(e.target.checked)}
             />
             <span>учитывать обеденный перерыв</span>
@@ -368,7 +368,7 @@ export default function App() {
                   setSelectedOrder(null)
                 }}
               >
-                Маршруты<span className="count">{plan.metrics.engineers_used}</span>
+                Маршруты<span className="count">{plan.metrics.workers_used}</span>
               </button>
               <button
                 className={tab === 'unassigned' ? 'active' : ''}
@@ -400,10 +400,10 @@ export default function App() {
             </div>
 
             {selectedOrder && (
-              <OrderCard
+              <JobCard
                 planId={plan.id}
                 scenario={scenario}
-                orderId={selectedOrder}
+                jobId={selectedOrder}
                 onClose={() => setSelectedOrder(null)}
                 onManual={manual}
               />

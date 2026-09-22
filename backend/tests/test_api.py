@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from planner.api.app import app
 from planner.ingest import store as scenario_store
 
-FAST = {"objective": "min_engineers", "time_limit_s": 3}
+FAST = {"objective": "min_workers", "time_limit_s": 3}
 
 
 @pytest.fixture(scope="module")
@@ -35,15 +35,15 @@ def test_scenarios_list_puts_demo_first(client):
     body = client.get("/api/scenarios").json()
     assert body[0]["id"] == "demo", "с демо начинается защита"
     for item in body:
-        assert item["orders"] > 0 and item["engineers"] > 0
-        assert item["office"]
+        assert item["jobs"] > 0 and item["workers"] > 0
+        assert item["base"]
 
 
-def test_scenario_has_coordinates_and_engineers(client):
+def test_scenario_has_coordinates_and_workers(client):
     scenario = client.get("/api/scenarios/demo").json()
-    assert scenario["office"]["lat"] and scenario["office"]["lon"]
-    assert all(order["lat"] and order["lon"] for order in scenario["orders"])
-    assert len(scenario["engineers"]) >= 10
+    assert scenario["base"]["lat"] and scenario["base"]["lon"]
+    assert all(job["lat"] and job["lon"] for job in scenario["jobs"])
+    assert len(scenario["workers"]) >= 10
     assert scenario["events"], "у демо-сценария должны быть заготовки событий"
 
 
@@ -75,7 +75,7 @@ def test_plan_returns_both_variants_and_comparison(plan):
     assert plan["baseline"]["kind"] == "baseline"
     keys = [row["key"] for row in plan["comparison"]]
     # Две обязательные метрики ТЗ §2.3 идут первыми.
-    assert keys[:2] == ["engineers_used", "distance_total_km"]
+    assert keys[:2] == ["workers_used", "distance_total_km"]
 
 
 def test_plan_beats_baseline_on_demo(plan):
@@ -83,8 +83,8 @@ def test_plan_beats_baseline_on_demo(plan):
     ours = plan["optimized"]["metrics"]
     base = plan["baseline"]["metrics"]
     assert ours["assigned"] > base["assigned"]
-    assert ours["engineers_used"] <= base["engineers_used"]
-    assert ours["distance_per_order_km"] < base["distance_per_order_km"]
+    assert ours["workers_used"] <= base["workers_used"]
+    assert ours["distance_per_job_km"] < base["distance_per_job_km"]
 
 
 def test_plan_has_explanations(plan):
@@ -94,12 +94,12 @@ def test_plan_has_explanations(plan):
     assert optimized["route_explanations"]
 
 
-def test_every_order_is_assigned_or_explained(plan):
+def test_every_job_is_assigned_or_explained(plan):
     optimized = plan["optimized"]
-    assigned = {s["order_id"] for r in optimized["routes"] for s in r["stops"]}
-    explained = {u["order_id"] for u in optimized["unassigned"]}
-    all_orders = {o["id"] for o in plan["scenario"]["orders"]}
-    assert assigned | explained == all_orders
+    assigned = {s["job_id"] for r in optimized["routes"] for s in r["stops"]}
+    explained = {u["job_id"] for u in optimized["unassigned"]}
+    all_jobs = {o["id"] for o in plan["scenario"]["jobs"]}
+    assert assigned | explained == all_jobs
 
 
 def test_plan_can_be_fetched_again(client, plan):
@@ -125,14 +125,14 @@ def test_unknown_scenario_in_plan_request(client):
 def test_cancel_event_produces_diff(client, plan):
     plan_id = plan["optimized"]["id"]
     target = next(
-        s["order_id"]
+        s["job_id"]
         for r in plan["optimized"]["routes"]
         for s in r["stops"]
         if s["arrival"] > "11:10"
     )
     response = client.post(
         f"/api/plans/{plan_id}/events",
-        json={"type": "cancel_order", "time": "11:10", "order_id": target},
+        json={"type": "job_cancelled", "time": "11:10", "job_id": target},
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -145,17 +145,17 @@ def test_cancel_event_produces_diff(client, plan):
 
 def test_urgent_event_is_scheduled(client, plan):
     plan_id = plan["optimized"]["id"]
-    anchor = plan["scenario"]["orders"][0]
+    anchor = plan["scenario"]["jobs"][0]
     payload = {
-        "type": "urgent_order",
+        "type": "job_added",
         "time": "12:30",
-        "order": {
+        "job": {
             "id": "API-SOS-1",
             "address": "тестовая авария",
             "lat": anchor["lat"],
             "lon": anchor["lon"],
             "skill": "emergency",
-            "duration_min": 80,
+            "service_min": 80,
             "window_start": "12:30",
             "window_end": "23:59",
             "priority": "urgent",
@@ -167,7 +167,7 @@ def test_urgent_event_is_scheduled(client, plan):
     assert "API-SOS-1" in body["diff"]["added"]
 
 
-def test_urgent_order_stays_usable_after_replanning(client):
+def test_urgent_job_stays_usable_after_replanning(client):
     """Регрессия: заявка, добавленная событием, должна быть полноценной.
 
     Индексация точек строится по составу сценария; если переиспользовать
@@ -176,17 +176,17 @@ def test_urgent_order_stays_usable_after_replanning(client):
     """
     created = client.post("/api/plans", json={"scenario_id": "demo", "params": FAST}).json()
     plan_id = created["optimized"]["id"]
-    anchor = created["scenario"]["orders"][0]
+    anchor = created["scenario"]["jobs"][0]
     payload = {
-        "type": "urgent_order",
+        "type": "job_added",
         "time": "12:30",
-        "order": {
+        "job": {
             "id": "REGRESS-1",
             "address": "авария после события",
             "lat": anchor["lat"],
             "lon": anchor["lon"],
             "skill": "emergency",
-            "duration_min": 80,
+            "service_min": 80,
             "window_start": "12:30",
             "window_end": "23:59",
             "priority": "urgent",
@@ -197,35 +197,35 @@ def test_urgent_order_stays_usable_after_replanning(client):
     new_plan = replanned.json()["plan"]
     new_id = new_plan["id"]
 
-    assigned = {s["order_id"] for r in new_plan["routes"] for s in r["stops"]}
-    explained = {u["order_id"] for u in new_plan["unassigned"]}
+    assigned = {s["job_id"] for r in new_plan["routes"] for s in r["stops"]}
+    explained = {u["job_id"] for u in new_plan["unassigned"]}
     assert "REGRESS-1" in assigned | explained, "новая заявка не должна пропадать из плана"
 
     card = client.get(f"/api/plans/{new_id}/explain/REGRESS-1")
     assert card.status_code == 200, card.text
 
     response = client.post(
-        f"/api/plans/{new_id}/manual", json={"order_id": "REGRESS-1", "engineer_id": None}
+        f"/api/plans/{new_id}/manual", json={"job_id": "REGRESS-1", "worker_id": None}
     )
     assert response.status_code == 200, response.text
     body = response.json()["optimized"]
-    assert any(u["order_id"] == "REGRESS-1" for u in body["unassigned"])
-    covered = {s["order_id"] for r in body["routes"] for s in r["stops"]} | {
-        u["order_id"] for u in body["unassigned"]
+    assert any(u["job_id"] == "REGRESS-1" for u in body["unassigned"])
+    covered = {s["job_id"] for r in body["routes"] for s in r["stops"]} | {
+        u["job_id"] for u in body["unassigned"]
     }
-    assert len(covered) == len(response.json()["scenario"]["orders"])
+    assert len(covered) == len(response.json()["scenario"]["jobs"])
 
 
-def test_engineer_unavailable_event(client, plan):
+def test_worker_unavailable_event(client, plan):
     plan_id = plan["optimized"]["id"]
-    victim = max(plan["optimized"]["routes"], key=lambda r: len(r["stops"]))["engineer_id"]
+    victim = max(plan["optimized"]["routes"], key=lambda r: len(r["stops"]))["worker_id"]
     response = client.post(
         f"/api/plans/{plan_id}/events",
-        json={"type": "engineer_unavailable", "time": "13:00", "engineer_id": victim},
+        json={"type": "worker_unavailable", "time": "13:00", "worker_id": victim},
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    route = next((r for r in body["plan"]["routes"] if r["engineer_id"] == victim), None)
+    route = next((r for r in body["plan"]["routes"] if r["worker_id"] == victim), None)
     if route:
         assert all(stop["arrival"] <= "13:00" for stop in route["stops"])
 
@@ -233,14 +233,14 @@ def test_engineer_unavailable_event(client, plan):
 def test_impossible_event_gives_conflict(client, plan):
     plan_id = plan["optimized"]["id"]
     started = next(
-        s["order_id"]
+        s["job_id"]
         for r in plan["optimized"]["routes"]
         for s in r["stops"]
         if s["arrival"] <= "11:10"
     )
     response = client.post(
         f"/api/plans/{plan_id}/events",
-        json={"type": "cancel_order", "time": "11:10", "order_id": started},
+        json={"type": "job_cancelled", "time": "11:10", "job_id": started},
     )
     assert response.status_code == 409
     assert "уже выполняется" in response.json()["detail"]
@@ -249,17 +249,17 @@ def test_impossible_event_gives_conflict(client, plan):
 # ------------------------------------------------ ручное переназначение
 
 
-def test_manual_move_to_another_engineer(client):
+def test_manual_move_to_another_worker(client):
     created = client.post("/api/plans", json={"scenario_id": "demo", "params": FAST}).json()
     plan_id = created["optimized"]["id"]
     route = next(r for r in created["optimized"]["routes"] if r["stops"])
-    order_id = route["stops"][0]["order_id"]
-    card = client.get(f"/api/plans/{plan_id}/explain/{order_id}").json()
+    job_id = route["stops"][0]["job_id"]
+    card = client.get(f"/api/plans/{plan_id}/explain/{job_id}").json()
     alternative = next(
         (
-            engineer["id"]
-            for engineer in created["scenario"]["engineers"]
-            if engineer["name"] in " ".join(card["alternatives"]) and "+" in " ".join(card["alternatives"])
+            worker["id"]
+            for worker in created["scenario"]["workers"]
+            if worker["name"] in " ".join(card["alternatives"]) and "+" in " ".join(card["alternatives"])
         ),
         None,
     )
@@ -268,25 +268,25 @@ def test_manual_move_to_another_engineer(client):
 
     response = client.post(
         f"/api/plans/{plan_id}/manual",
-        json={"order_id": order_id, "engineer_id": alternative, "position": "best"},
+        json={"job_id": job_id, "worker_id": alternative, "position": "best"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["optimized"]["metrics"]["assigned"] >= 1
 
 
-def test_manual_move_to_unsuitable_engineer_is_refused(client, plan):
+def test_manual_move_to_unsuitable_worker_is_refused(client, plan):
     plan_id = plan["optimized"]["id"]
     scenario = plan["scenario"]
-    order = next(o for o in scenario["orders"] if o["skill"] == "emergency")
+    job = next(o for o in scenario["jobs"] if o["skill"] == "emergency")
     wrong = next(
-        (e for e in scenario["engineers"] if "emergency" not in e["skills"]),
+        (e for e in scenario["workers"] if "emergency" not in e["skills"]),
         None,
     )
     if wrong is None:
         pytest.skip("все инженеры умеют аварийные работы")
     response = client.post(
         f"/api/plans/{plan_id}/manual",
-        json={"order_id": order["id"], "engineer_id": wrong["id"], "position": "best"},
+        json={"job_id": job["id"], "worker_id": wrong["id"], "position": "best"},
     )
     assert response.status_code == 422
     assert response.json()["detail"]
@@ -295,23 +295,23 @@ def test_manual_move_to_unsuitable_engineer_is_refused(client, plan):
 def test_manual_unassign(client):
     created = client.post("/api/plans", json={"scenario_id": "demo", "params": FAST}).json()
     plan_id = created["optimized"]["id"]
-    order_id = next(r for r in created["optimized"]["routes"] if r["stops"])["stops"][0]["order_id"]
+    job_id = next(r for r in created["optimized"]["routes"] if r["stops"])["stops"][0]["job_id"]
     response = client.post(
-        f"/api/plans/{plan_id}/manual", json={"order_id": order_id, "engineer_id": None}
+        f"/api/plans/{plan_id}/manual", json={"job_id": job_id, "worker_id": None}
     )
     assert response.status_code == 200, response.text
     body = response.json()["optimized"]
-    assert order_id not in {s["order_id"] for r in body["routes"] for s in r["stops"]}
-    removed = next(u for u in body["unassigned"] if u["order_id"] == order_id)
+    assert job_id not in {s["job_id"] for r in body["routes"] for s in r["stops"]}
+    removed = next(u for u in body["unassigned"] if u["job_id"] == job_id)
     assert removed["reason_code"] == "MANUAL"
 
 
 def test_manual_unknown_ids(client, plan):
     plan_id = plan["optimized"]["id"]
-    assert client.post(f"/api/plans/{plan_id}/manual", json={"order_id": "ZZZ"}).status_code == 404
-    order_id = next(r for r in plan["optimized"]["routes"] if r["stops"])["stops"][0]["order_id"]
+    assert client.post(f"/api/plans/{plan_id}/manual", json={"job_id": "ZZZ"}).status_code == 404
+    job_id = next(r for r in plan["optimized"]["routes"] if r["stops"])["stops"][0]["job_id"]
     response = client.post(
-        f"/api/plans/{plan_id}/manual", json={"order_id": order_id, "engineer_id": "E99"}
+        f"/api/plans/{plan_id}/manual", json={"job_id": job_id, "worker_id": "E99"}
     )
     assert response.status_code == 404
 
@@ -321,19 +321,19 @@ def test_manual_unknown_ids(client, plan):
 
 def test_explain_assigned_and_unassigned(client, plan):
     plan_id = plan["optimized"]["id"]
-    assigned_id = next(r for r in plan["optimized"]["routes"] if r["stops"])["stops"][0]["order_id"]
+    assigned_id = next(r for r in plan["optimized"]["routes"] if r["stops"])["stops"][0]["job_id"]
     card = client.get(f"/api/plans/{plan_id}/explain/{assigned_id}").json()
     assert card["assigned"] is True
     assert card["checks"] and card["why"]
 
     if plan["optimized"]["unassigned"]:
-        missing_id = plan["optimized"]["unassigned"][0]["order_id"]
+        missing_id = plan["optimized"]["unassigned"][0]["job_id"]
         card = client.get(f"/api/plans/{plan_id}/explain/{missing_id}").json()
         assert card["assigned"] is False
         assert card["reason"]
 
 
-def test_explain_unknown_order(client, plan):
+def test_explain_unknown_job(client, plan):
     plan_id = plan["optimized"]["id"]
     assert client.get(f"/api/plans/{plan_id}/explain/ZZZ").status_code == 404
 
@@ -366,34 +366,34 @@ def test_export_matches_the_specification_format(client, plan):
 
 def test_scenarios_report_the_minimum_brigade_count(client):
     body = {item["id"]: item for item in client.get("/api/scenarios").json()}
-    assert body["demo"]["engineers_min"] == 6
-    assert body["yugo-vostok"]["engineers_min"] > body["vostok"]["engineers_min"]
+    assert body["demo"]["workers_min"] == 6
+    assert body["yugo-vostok"]["workers_min"] > body["vostok"]["workers_min"]
     for item in body.values():
-        assert item["engineers_min"] <= item["engineers"]
+        assert item["workers_min"] <= item["workers"]
 
 
 def test_plan_with_custom_brigade_count(client):
     response = client.post(
-        "/api/plans", json={"scenario_id": "demo", "params": FAST, "engineer_count": 8}
+        "/api/plans", json={"scenario_id": "demo", "params": FAST, "worker_count": 8}
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert len(body["scenario"]["engineers"]) == 8
-    assert body["optimized"]["metrics"]["engineers_total"] == 8
-    assert body["baseline"]["metrics"]["engineers_total"] == 8, "сравнение на одном составе"
-    assert body["optimized"]["metrics"]["engineers_used"] <= 8
+    assert len(body["scenario"]["workers"]) == 8
+    assert body["optimized"]["metrics"]["workers_total"] == 8
+    assert body["baseline"]["metrics"]["workers_total"] == 8, "сравнение на одном составе"
+    assert body["optimized"]["metrics"]["workers_used"] <= 8
 
 
 def test_custom_brigade_count_does_not_change_the_saved_scenario(client):
     before = client.get("/api/scenarios/demo").json()
-    client.post("/api/plans", json={"scenario_id": "demo", "params": FAST, "engineer_count": 7})
+    client.post("/api/plans", json={"scenario_id": "demo", "params": FAST, "worker_count": 7})
     after = client.get("/api/scenarios/demo").json()
-    assert len(after["engineers"]) == len(before["engineers"])
+    assert len(after["workers"]) == len(before["workers"])
 
 
 def test_too_few_brigades_is_a_readable_error(client):
     response = client.post(
-        "/api/plans", json={"scenario_id": "yugo-vostok", "params": FAST, "engineer_count": 7}
+        "/api/plans", json={"scenario_id": "yugo-vostok", "params": FAST, "worker_count": 7}
     )
     assert response.status_code == 422
     assert "не меньше 9" in response.json()["detail"]

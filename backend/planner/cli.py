@@ -36,21 +36,21 @@ def cmd_build(args: argparse.Namespace) -> int:
         equipment.populate(scenario)
         path = store.save(scenario)
         brigades = beeline.control_brigades(scenario)
-        cancelled = beeline.cancelled_orders(scenario)
-        needs_equipment = sum(1 for o in scenario.orders if o.attributes.get("equipment"))
+        cancelled = beeline.cancelled_jobs(scenario)
+        needs_equipment = sum(1 for o in scenario.jobs if o.attributes.get("equipment"))
         print(
-            f"{scenario.name:<12} заявок {len(scenario.orders):>3}"
+            f"{scenario.name:<12} заявок {len(scenario.jobs):>3}"
             f"  бригад в контроле {len(brigades):>2}"
             f"  отменённых {len(cancelled):>2}"
             f"  дата {scenario.date}"
             f"  -> {path.relative_to(path.parents[2])}"
         )
-        print(f"{'':<12} офис: {scenario.office.address}")
+        print(f"{'':<12} офис: {scenario.base.address}")
         print(f"{'':<12} заявок с оборудованием: {needs_equipment}; {equipment.summary(scenario)}")
     return 0
 
 
-def cmd_engineers(args: argparse.Namespace) -> int:
+def cmd_workers(args: argparse.Namespace) -> int:
     from planner.ingest import engineers as gen
 
     ensure_dirs()
@@ -58,14 +58,14 @@ def cmd_engineers(args: argparse.Namespace) -> int:
         scenario = store.load(spec.id)
         gen.populate(scenario, seed=args.seed)
         store.save(scenario)
-        required = sum(1 for o in scenario.orders if o.required_transport is not None)
-        print(f"{scenario.name:<12} инженеров {len(scenario.engineers):>2}  seed {scenario.meta.generator_seed}")
-        print(f"{'':<12} {gen.summary(scenario.engineers)}")
+        required = sum(1 for o in scenario.jobs if o.required_transport is not None)
+        print(f"{scenario.name:<12} инженеров {len(scenario.workers):>2}  seed {scenario.meta.generator_seed}")
+        print(f"{'':<12} {gen.summary(scenario.workers)}")
         print(f"{'':<12} заявок с требуемым транспортом: {required}")
         if args.verbose:
-            for e in scenario.engineers:
+            for e in scenario.workers:
                 print(
-                    f"{'':<14} {e.id} {e.transport.value:<7} {e.shift_start}–{e.shift_end} "
+                    f"{'':<14} {e.id} {e.mode.value:<7} {e.available_from}–{e.available_to} "
                     f"[{', '.join(s.value for s in e.skills)}]"
                 )
     return 0
@@ -79,15 +79,15 @@ def cmd_demo(args: argparse.Namespace) -> int:
     scenario, report = demo.build(args.base, verbose=args.verbose)
     path = store.save(scenario)
 
-    print(f"\n{scenario.name}: {len(scenario.orders)} заявок, {len(scenario.engineers)} инженеров")
+    print(f"\n{scenario.name}: {len(scenario.jobs)} заявок, {len(scenario.workers)} инженеров")
     for requirement in report:
         mark = "+" if requirement.ok else "-"
         print(f"  [{mark}] {requirement.title}" + (f" — {requirement.detail}" if requirement.detail else ""))
     print(f"\n  события для демонстрации:")
     for event in scenario.events:
-        target = getattr(event, "order_id", None) or getattr(event, "engineer_id", None)
+        target = getattr(event, "job_id", None) or getattr(event, "worker_id", None)
         if target is None:
-            target = event.order.id
+            target = event.job.id
         print(f"    {event.time}  {event.type:<22} {target}")
     print(f"\n  -> {path}")
     return 0
@@ -97,22 +97,22 @@ def cmd_show(args: argparse.Namespace) -> int:
     for spec in _specs(args.region):
         scenario = store.load(spec.id)
         print(f"\n=== {scenario.name} ({scenario.id}), {scenario.date} ===")
-        print(f"офис: {scenario.office.address}")
-        print(f"заявок: {len(scenario.orders)}, инженеров: {len(scenario.engineers)}")
+        print(f"офис: {scenario.base.address}")
+        print(f"заявок: {len(scenario.jobs)}, инженеров: {len(scenario.workers)}")
 
-        by_skill = collections.Counter(o.skill.value for o in scenario.orders)
-        by_priority = collections.Counter(o.priority.value for o in scenario.orders)
+        by_skill = collections.Counter(o.skill.value for o in scenario.jobs)
+        by_priority = collections.Counter(o.priority.value for o in scenario.jobs)
         by_window = collections.Counter(
-            f"{o.window_start}–{o.window_end}" for o in scenario.orders
+            f"{o.window_start}–{o.window_end}" for o in scenario.jobs
         )
-        by_duration = collections.Counter(o.duration_min for o in scenario.orders)
-        no_coords = sum(1 for o in scenario.orders if not o.has_coords)
+        by_duration = collections.Counter(o.service_min for o in scenario.jobs)
+        no_coords = sum(1 for o in scenario.jobs if not o.has_coords)
 
         print("навыки:     ", dict(by_skill))
         print("приоритеты: ", dict(by_priority))
         print("длительности:", dict(sorted(by_duration.items())))
         print("окна:       ", dict(sorted(by_window.items())))
-        print("районов:    ", len({o.district for o in scenario.orders}))
+        print("районов:    ", len({o.district for o in scenario.jobs}))
         print("без координат:", no_coords)
         if scenario.events:
             print(f"заготовок событий: {len(scenario.events)}")
@@ -143,7 +143,7 @@ def cmd_geocode(args: argparse.Namespace) -> int:
     lines: list[str] = ["# Отчёт геокодирования", ""]
     totals: collections.Counter[str] = collections.Counter()
     for scenario in scenarios:
-        print(f"\n{scenario.name}: {len(scenario.orders)} заявок")
+        print(f"\n{scenario.name}: {len(scenario.jobs)} заявок")
         report = geocode.apply_to_scenario(
             scenario, providers, districts, cache, overrides,
             progress=(print if args.verbose else None),
@@ -153,16 +153,16 @@ def cmd_geocode(args: argparse.Namespace) -> int:
 
         lines.append(f"## {scenario.name} ({scenario.id})")
         lines.append("")
-        lines.append(f"офис: {scenario.office.address} -> {scenario.office.lat:.5f}, {scenario.office.lon:.5f}")
+        lines.append(f"офис: {scenario.base.address} -> {scenario.base.lat:.5f}, {scenario.base.lon:.5f}")
         lines.append("")
         lines.append("| заявка | адрес | качество | провайдер | координаты |")
         lines.append("|---|---|---|---|---|")
         counts: collections.Counter[str] = collections.Counter()
-        for order, result, log in report:
+        for job, result, log in report:
             counts[result.quality.value] += 1
             totals[result.quality.value] += 1
             lines.append(
-                f"| {order.id} | {order.address} | {result.quality.value} | "
+                f"| {job.id} | {job.address} | {result.quality.value} | "
                 f"{result.provider} | {result.lat:.5f}, {result.lon:.5f} |"
             )
             for entry in log:
@@ -193,7 +193,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
             scenario = store.load(spec_id)
         except FileNotFoundError:
             continue
-        if not scenario.engineers:
+        if not scenario.workers:
             print(f"{spec_id}: нет инженеров, запустите «engineers»")
             continue
 
@@ -209,13 +209,13 @@ def cmd_plan(args: argparse.Namespace) -> int:
         if args.verbose:
             for route in plan.routes:
                 if route.stops:
-                    print("\n" + plan.route_explanations[route.engineer_id])
+                    print("\n" + plan.route_explanations[route.worker_id])
                     for line in explain.timeline_summary(geo, route):
                         print("   " + line)
             if plan.unassigned:
                 print("\nНе назначены:")
                 for item in plan.unassigned:
-                    print(f"   {item.order_id}: {item.reason}")
+                    print(f"   {item.job_id}: {item.reason}")
     return 0
 
 
@@ -235,7 +235,7 @@ def cmd_control(args: argparse.Namespace) -> int:
 
         print(f"\n=== {scenario.name} ===")
         print(" ", reference.summary())
-        print(f"  покрыто контролем: {reference.covered_orders} из {len(scenario.orders)} заявок")
+        print(f"  покрыто контролем: {reference.covered_jobs} из {len(scenario.jobs)} заявок")
         print()
         print(f"  {'показатель':<30}{'наш план':>12}{'факт':>12}")
         print("  " + "-" * 54)
@@ -259,7 +259,7 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     pairs: list[tuple[float, float, float]] = []
     for spec in _specs(args.region):
         scenario = store.load(spec.id)
-        points = [o.coords for o in scenario.orders] + [scenario.office.coords]
+        points = [o.coords for o in scenario.jobs] + [scenario.base.coords]
         if len(points) > OsrmTravel.MAX_POINTS:
             points = points[: OsrmTravel.MAX_POINTS]
         road_model = OsrmTravel(points, args.osrm)
@@ -320,11 +320,11 @@ def main(argv: list[str] | None = None) -> int:
     geocode_cmd.add_argument("--verbose", action="store_true", help="печатать каждый адрес")
     geocode_cmd.set_defaults(func=cmd_geocode)
 
-    engineers_cmd = sub.add_parser("engineers", help="сгенерировать справочник инженеров")
-    engineers_cmd.add_argument("--region", default="all")
-    engineers_cmd.add_argument("--seed", type=int, default=42)
-    engineers_cmd.add_argument("--verbose", action="store_true")
-    engineers_cmd.set_defaults(func=cmd_engineers)
+    workers_cmd = sub.add_parser("engineers", help="сгенерировать справочник инженеров")
+    workers_cmd.add_argument("--region", default="all")
+    workers_cmd.add_argument("--seed", type=int, default=42)
+    workers_cmd.add_argument("--verbose", action="store_true")
+    workers_cmd.set_defaults(func=cmd_workers)
 
     demo_cmd = sub.add_parser("demo", help="собрать демонстрационный сценарий с событиями")
     demo_cmd.add_argument("--base", default="vostok", help="регион-основа")
@@ -338,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     plan_cmd = sub.add_parser("plan", help="построить план и сравнить с базовым вариантом")
     plan_cmd.add_argument("--region", default="demo")
     plan_cmd.add_argument("--objective", default="auto",
-                          choices=["auto", "min_engineers", "min_distance"])
+                          choices=["auto", "min_workers", "min_distance"])
     plan_cmd.add_argument("--time-limit", type=int, default=15, dest="time_limit")
     plan_cmd.add_argument("--verbose", action="store_true", help="печатать маршруты и отказы")
     plan_cmd.set_defaults(func=cmd_plan)

@@ -50,12 +50,12 @@ DATA_DIR = Path(__file__).parent / "data"
 EXPLANATIONS_PER_SCENARIO = 5
 
 #: Бюджет солвера при снятии назначения для точного эталона.
-FIXED_ASSIGNMENT_PARAMS = PlanParams(objective="min_engineers", time_limit_s=20, seed=42)
+FIXED_ASSIGNMENT_PARAMS = PlanParams(objective="min_workers", time_limit_s=20, seed=42)
 
 #: Параметры прогонов для коридоров (§9).
 CORRIDOR_TIME_LIMIT_S = 20
 CORRIDOR_RUNS = 3
-CORRIDOR_OBJECTIVES = ("min_engineers", "min_distance")
+CORRIDOR_OBJECTIVES = ("min_workers", "min_distance")
 
 
 def _json(value: Any) -> Any:
@@ -115,7 +115,7 @@ def capture_fixed(scenario) -> dict:
     """
     geo = Geo(scenario)
     plan = solver.plan(scenario, geo, FIXED_ASSIGNMENT_PARAMS)
-    assignment = {route.engineer_id: list(route.order_ids) for route in plan.routes}
+    assignment = {route.worker_id: list(route.job_ids) for route in plan.routes}
     return {"assignment": assignment, **replay(scenario, assignment)}
 
 
@@ -123,11 +123,11 @@ def replay(scenario, assignment: dict[str, list[str]]) -> dict:
     """Что текущий код считает по готовому назначению. Общее место для снятия и сверки."""
     geo = Geo(scenario)
     routes, violations = evaluate(geo, assignment)
-    assigned = {stop.order_id for route in routes for stop in route.stops}
-    unassigned_ids = [o.id for o in scenario.orders if o.id not in assigned]
+    assigned = {stop.job_id for route in routes for stop in route.stops}
+    unassigned_ids = [o.id for o in scenario.jobs if o.id not in assigned]
     unassigned = reasons.diagnose_all(geo, unassigned_ids, routes)
     metrics = metrics_module.compute(
-        scenario, routes, unassigned, reasons.extra_engineers_needed(geo, unassigned)
+        scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned)
     )
 
     from planner.core.models import Plan
@@ -135,8 +135,8 @@ def replay(scenario, assignment: dict[str, list[str]]) -> dict:
     plan = Plan(id="golden", scenario_id=scenario.id, routes=routes, unassigned=unassigned)
     plan.metrics = metrics
     explanations = {
-        order_id: _json(explain_module.explain_order(geo, plan, order_id))
-        for order_id in sorted(assigned)[:EXPLANATIONS_PER_SCENARIO]
+        job_id: _json(explain_module.explain_job(geo, plan, job_id))
+        for job_id in sorted(assigned)[:EXPLANATIONS_PER_SCENARIO]
     }
 
     return {
@@ -147,7 +147,7 @@ def replay(scenario, assignment: dict[str, list[str]]) -> dict:
         "explanations": explanations,
         "plan_explanation": explain_module.explain_plan(geo, plan),
         "route_explanations": {
-            route.engineer_id: explain_module.explain_route(geo, route)
+            route.worker_id: explain_module.explain_route(geo, route)
             for route in routes
             if route.stops
         },
@@ -182,12 +182,12 @@ def capture_corridor(scenario) -> dict:
             runs.append(plan.metrics)
         result[objective] = {
             "assigned_min": min(m.assigned for m in runs),
-            "engineers_used_max": max(m.engineers_used for m in runs),
+            "workers_used_max": max(m.workers_used for m in runs),
             "distance_total_km_max": round(max(m.distance_total_km for m in runs), 2),
             "runs": [
                 {
                     "assigned": m.assigned,
-                    "engineers_used": m.engineers_used,
+                    "workers_used": m.workers_used,
                     "distance_total_km": m.distance_total_km,
                 }
                 for m in runs

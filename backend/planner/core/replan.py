@@ -21,18 +21,18 @@ from dataclasses import dataclass
 from planner.core import explain as explain_module
 from planner.core import solver
 from planner.core.models import (
-    CancelOrderEvent,
+    JobCancelledEvent,
     Change,
     Diff,
-    EngineerUnavailableEvent,
+    WorkerUnavailableEvent,
     Event,
-    Order,
+    Job,
     Plan,
     PlanParams,
     Priority,
     Scenario,
     Stop,
-    UrgentOrderEvent,
+    JobAddedEvent,
 )
 from planner.core.timeutil import hhmm_to_min, min_to_hhmm
 from planner.core.validate import Geo, StartState
@@ -62,8 +62,8 @@ def freeze(geo: Geo, plan: Plan, at_min: int) -> Frozen:
     pool: list[str] = []
     locked_count = 0
 
-    for engineer in geo.scenario.engineers:
-        route = next((r for r in plan.routes if r.engineer_id == engineer.id), None)
+    for worker in geo.scenario.workers:
+        route = next((r for r in plan.routes if r.worker_id == worker.id), None)
         locked: list[Stop] = []
         if route is not None:
             for stop in route.stops:
@@ -71,28 +71,28 @@ def freeze(geo: Geo, plan: Plan, at_min: int) -> Frozen:
                 if hhmm_to_min(stop.arrival) <= at_min:
                     locked.append(stop.model_copy(update={"locked": True, "seq": len(locked) + 1}))
                 else:
-                    pool.append(stop.order_id)
+                    pool.append(stop.job_id)
 
         locked_count += len(locked)
         if locked:
             last = locked[-1]
-            starts[engineer.id] = StartState(
-                node=geo.node(last.order_id),
+            starts[worker.id] = StartState(
+                node=geo.node(last.job_id),
                 available_min=hhmm_to_min(last.finish),
                 locked_stops=locked,
                 distance_km=round(sum(s.travel_km for s in locked), 3),
                 travel_min=sum(s.travel_min for s in locked),
-                work_min=sum(geo.orders[s.order_id].duration_min for s in locked),
+                work_min=sum(geo.jobs[s.job_id].service_min for s in locked),
                 wait_min=sum(s.wait_min for s in locked),
             )
         else:
-            starts[engineer.id] = StartState(
-                node=geo.start_node(engineer),
-                available_min=max(at_min, engineer.shift_start_min),
+            starts[worker.id] = StartState(
+                node=geo.start_node(worker),
+                available_min=max(at_min, worker.available_from_min),
             )
 
-    assigned = {s.order_id for r in plan.routes for s in r.stops}
-    pool.extend(u.order_id for u in plan.unassigned if u.order_id not in assigned)
+    assigned = {s.job_id for r in plan.routes for s in r.stops}
+    pool.extend(u.job_id for u in plan.unassigned if u.job_id not in assigned)
     return Frozen(starts=starts, pool=pool, locked_count=locked_count)
 
 
@@ -104,11 +104,11 @@ def remap_starts(geo: Geo, frozen: Frozen) -> None:
     сдвигает их индексы. Место инженера задаётся не числом, а смыслом:
     точка последнего выполненного визита либо его собственная стартовая точка.
     """
-    for engineer_id, state in frozen.starts.items():
+    for worker_id, state in frozen.starts.items():
         if state.locked_stops:
-            state.node = geo.node(state.locked_stops[-1].order_id)
-        elif engineer_id in geo.engineers:
-            state.node = geo.start_node(geo.engineers[engineer_id])
+            state.node = geo.node(state.locked_stops[-1].job_id)
+        elif worker_id in geo.workers:
+            state.node = geo.start_node(geo.workers[worker_id])
 
 
 def apply_event(
@@ -117,44 +117,44 @@ def apply_event(
     """Меняет сценарий по событию. Возвращает (geo, пул, подпись события)."""
     pool = list(frozen.pool)
 
-    if isinstance(event, UrgentOrderEvent):
-        order = event.order.model_copy(update={"priority": Priority.URGENT})
-        if order.window_end_min < at_min:
+    if isinstance(event, JobAddedEvent):
+        job = event.job.model_copy(update={"priority": Priority.URGENT})
+        if job.window_end_min < at_min:
             raise ReplanError(
-                f"окно заявки {order.window_start}–{order.window_end} уже закрылось "
+                f"окно заявки {job.window_start}–{job.window_end} уже закрылось "
                 f"к моменту события {event.time}"
             )
-        if any(o.id == order.id for o in scenario.orders):
-            raise ReplanError(f"заявка {order.id} уже есть в сценарии")
-        scenario.orders.append(order)
+        if any(o.id == job.id for o in scenario.jobs):
+            raise ReplanError(f"заявка {job.id} уже есть в сценарии")
+        scenario.jobs.append(job)
         geo = Geo(scenario)  # индексы точек изменились — матрицу надо пересобрать
-        pool.append(order.id)
-        return geo, pool, f"срочная заявка {order.id} ({order.address})"
+        pool.append(job.id)
+        return geo, pool, f"срочная заявка {job.id} ({job.address})"
 
-    if isinstance(event, CancelOrderEvent):
-        if event.order_id not in geo.orders:
-            raise ReplanError(f"в сценарии нет заявки {event.order_id}")
+    if isinstance(event, JobCancelledEvent):
+        if event.job_id not in geo.jobs:
+            raise ReplanError(f"в сценарии нет заявки {event.job_id}")
         locked_ids = {
-            stop.order_id for state in frozen.starts.values() for stop in state.locked_stops
+            stop.job_id for state in frozen.starts.values() for stop in state.locked_stops
         }
-        if event.order_id in locked_ids:
+        if event.job_id in locked_ids:
             raise ReplanError(
-                f"заявка {event.order_id} к {event.time} уже выполняется или выполнена — "
+                f"заявка {event.job_id} к {event.time} уже выполняется или выполнена — "
                 "отменять нечего"
             )
-        pool = [order_id for order_id in pool if order_id != event.order_id]
-        return geo, pool, f"отмена заявки {event.order_id}"
+        pool = [job_id for job_id in pool if job_id != event.job_id]
+        return geo, pool, f"отмена заявки {event.job_id}"
 
-    if isinstance(event, EngineerUnavailableEvent):
-        if event.engineer_id not in geo.engineers:
-            raise ReplanError(f"в сценарии нет инженера {event.engineer_id}")
+    if isinstance(event, WorkerUnavailableEvent):
+        if event.worker_id not in geo.workers:
+            raise ReplanError(f"в сценарии нет инженера {event.worker_id}")
         # Начатую заявку инженер доводит до конца, всё остальное уже в пуле.
         # Инженер остаётся в плане как «закрытый»: новых заявок не получит,
         # но выполненные визиты обязаны остаться видимыми диспетчеру.
-        state = frozen.starts.get(event.engineer_id)
+        state = frozen.starts.get(event.worker_id)
         if state is not None:
             state.closed = True
-        name = geo.engineers[event.engineer_id].name
+        name = geo.workers[event.worker_id].name
         return geo, pool, f"{name} недоступен с {event.time}"
 
     raise ReplanError(f"неизвестный тип события: {event!r}")
@@ -189,7 +189,7 @@ def replan(
         params,
         plan_id=plan_id or f"{plan.id}+{event.type}",
         starts=frozen.starts,
-        order_ids=pool,
+        job_ids=pool,
         previous=previous,
     )
     new_plan.parent_plan_id = plan.id
@@ -206,30 +206,30 @@ def build_diff(before: Plan, after: Plan, event: Event, locked: int, caption: st
     """Что именно изменилось — ТЗ §2.4.2 требует показать это наглядно."""
     before_assignment = before.assignment
     after_assignment = after.assignment
-    before_stops = {s.order_id: s for r in before.routes for s in r.stops}
-    after_stops = {s.order_id: s for r in after.routes for s in r.stops}
+    before_stops = {s.job_id: s for r in before.routes for s in r.stops}
+    after_stops = {s.job_id: s for r in after.routes for s in r.stops}
 
-    added = [order_id for order_id in after_assignment if order_id not in before_stops]
+    added = [job_id for job_id in after_assignment if job_id not in before_stops]
     removed = [
-        order_id
-        for order_id in before_assignment
-        if order_id not in after_assignment
-        and order_id not in {u.order_id for u in after.unassigned}
+        job_id
+        for job_id in before_assignment
+        if job_id not in after_assignment
+        and job_id not in {u.job_id for u in after.unassigned}
     ]
 
     changed: list[Change] = []
-    for order_id, engineer_id in after_assignment.items():
-        old_engineer = before_assignment.get(order_id)
-        old_stop = before_stops.get(order_id)
-        new_stop = after_stops[order_id]
-        if old_engineer is None:
+    for job_id, worker_id in after_assignment.items():
+        old_worker = before_assignment.get(job_id)
+        old_stop = before_stops.get(job_id)
+        new_stop = after_stops[job_id]
+        if old_worker is None:
             continue
-        if old_engineer != engineer_id or (old_stop and old_stop.start != new_stop.start):
+        if old_worker != worker_id or (old_stop and old_stop.start != new_stop.start):
             changed.append(
                 Change(
-                    order_id=order_id,
-                    from_engineer=old_engineer,
-                    to_engineer=engineer_id,
+                    job_id=job_id,
+                    from_worker=old_worker,
+                    to_worker=worker_id,
                     from_seq=old_stop.seq if old_stop else None,
                     to_seq=new_stop.seq,
                     from_start=old_stop.start if old_stop else None,
@@ -237,14 +237,14 @@ def build_diff(before: Plan, after: Plan, event: Event, locked: int, caption: st
                 )
             )
 
-    before_unassigned = {u.order_id for u in before.unassigned}
-    after_unassigned = {u.order_id for u in after.unassigned}
+    before_unassigned = {u.job_id for u in before.unassigned}
+    after_unassigned = {u.job_id for u in after.unassigned}
     newly_assigned = sorted(before_unassigned - after_unassigned - set(removed))
     newly_unassigned = sorted(after_unassigned - before_unassigned)
 
     routes_changed = sorted(
-        {change.from_engineer for change in changed if change.from_engineer}
-        | {change.to_engineer for change in changed if change.to_engineer}
+        {change.from_worker for change in changed if change.from_worker}
+        | {change.to_worker for change in changed if change.to_worker}
         | {after_assignment[o] for o in added if o in after_assignment}
         | {before_assignment[o] for o in removed if o in before_assignment}
     )
@@ -283,14 +283,14 @@ def _summary(
         f"{_plural(locked, 'визит', 'визита', 'визитов')}, начатых до события."
     )
 
-    moved = [c for c in changed if c.from_engineer != c.to_engineer]
-    shifted = [c for c in changed if c.from_engineer == c.to_engineer]
+    moved = [c for c in changed if c.from_worker != c.to_worker]
+    shifted = [c for c in changed if c.from_worker == c.to_worker]
     if moved:
         first = moved[0]
         parts.append(
             f"Переназначено {len(moved)} "
             f"{_plural(len(moved), 'заявка', 'заявки', 'заявок')} "
-            f"(например, {first.order_id}: {first.from_engineer} → {first.to_engineer}, "
+            f"(например, {first.job_id}: {first.from_worker} → {first.to_worker}, "
             f"начало {first.from_start} → {first.to_start})."
         )
     if shifted:
@@ -320,36 +320,36 @@ def _summary(
         )
 
     delta_distance = round(after.metrics.distance_total_km - before.metrics.distance_total_km, 1)
-    delta_engineers = after.metrics.engineers_used - before.metrics.engineers_used
+    delta_workers = after.metrics.workers_used - before.metrics.workers_used
     parts.append(
-        f"Пробег {delta_distance:+.1f} км, инженеров {delta_engineers:+d} "
-        f"(стало {after.metrics.engineers_used})."
+        f"Пробег {delta_distance:+.1f} км, инженеров {delta_workers:+d} "
+        f"(стало {after.metrics.workers_used})."
     )
     return " ".join(parts)
 
 
-def make_urgent_order(
+def make_urgent_job(
     scenario: Scenario,
     address: str,
     lat: float,
     lon: float,
     skill,
     window: tuple[str, str],
-    duration_min: int,
+    service_min: int,
     district: str = "",
-    order_id: str | None = None,
-) -> Order:
+    job_id: str | None = None,
+) -> Job:
     """Заготовка срочной заявки для формы диспетчера."""
     from planner.core.models import GeocodeQuality
 
-    existing = {o.id for o in scenario.orders}
-    index = len(scenario.orders) + 1
-    candidate = order_id or f"SOS-{index:03d}"
+    existing = {o.id for o in scenario.jobs}
+    index = len(scenario.jobs) + 1
+    candidate = job_id or f"SOS-{index:03d}"
     while candidate in existing:
         index += 1
         candidate = f"SOS-{index:03d}"
 
-    return Order(
+    return Job(
         id=candidate,
         address=address,
         district=district,
@@ -359,7 +359,7 @@ def make_urgent_order(
         skill=skill,
         work_type="Глобальная проблема",
         description="Авария",
-        duration_min=duration_min,
+        service_min=service_min,
         window_start=window[0],
         window_end=window[1],
         priority=Priority.URGENT,

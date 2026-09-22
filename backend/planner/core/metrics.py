@@ -24,53 +24,53 @@ def compute(
     scenario: Scenario,
     routes: list[Route],
     unassigned: list[Unassigned],
-    extra_engineers_needed: int = 0,
+    extra_workers_needed: int = 0,
 ) -> Metrics:
-    orders = scenario.orders_by_id
-    engineers = scenario.engineers_by_id
-    assigned_ids = {stop.order_id for route in routes for stop in route.stops}
+    jobs = scenario.jobs_by_id
+    workers = scenario.workers_by_id
+    assigned_ids = {stop.job_id for route in routes for stop in route.stops}
 
     used = [route for route in routes if route.stops]
-    distance_by_engineer = {route.engineer_id: round(route.distance_km, 2) for route in used}
+    distance_by_worker = {route.worker_id: round(route.distance_km, 2) for route in used}
 
     utilization: dict[str, float] = {}
     for route in used:
-        engineer = engineers.get(route.engineer_id)
-        if engineer is None:
+        worker = workers.get(route.worker_id)
+        if worker is None:
             continue
-        shift = max(engineer.shift_end_min - engineer.shift_start_min, 1)
-        utilization[route.engineer_id] = round((route.work_min + route.travel_min) / shift, 3)
+        shift = max(worker.available_to_min - worker.available_from_min, 1)
+        utilization[route.worker_id] = round((route.work_min + route.travel_min) / shift, 3)
 
     late_risk = 0
     for route in routes:
         for stop in route.stops:
-            order = orders.get(stop.order_id)
-            if order is None:
+            job = jobs.get(stop.job_id)
+            if job is None:
                 continue
-            if order.window_end_min - hhmm_to_min(stop.start) < LATE_RISK_MARGIN_MIN:
+            if job.window_end_min - hhmm_to_min(stop.start) < LATE_RISK_MARGIN_MIN:
                 late_risk += 1
 
     rescheduled = sum(1 for route in routes for stop in route.stops if stop.late_min > 0)
-    urgent = [o for o in scenario.orders if o.priority is Priority.URGENT]
+    urgent = [o for o in scenario.jobs if o.priority is Priority.URGENT]
     total_km = sum(route.distance_km for route in used)
-    per_order = round(total_km / len(assigned_ids), 2) if assigned_ids else 0.0
+    per_job = round(total_km / len(assigned_ids), 2) if assigned_ids else 0.0
 
     return Metrics(
-        orders_total=len(scenario.orders),
+        jobs_total=len(scenario.jobs),
         assigned=len(assigned_ids),
         unassigned=len(unassigned),
         urgent_total=len(urgent),
         urgent_assigned=sum(1 for o in urgent if o.id in assigned_ids),
-        engineers_total=len(scenario.engineers),
-        engineers_used=len(used),
+        workers_total=len(scenario.workers),
+        workers_used=len(used),
         distance_total_km=round(total_km, 2),
-        distance_per_order_km=per_order,
-        distance_by_engineer=distance_by_engineer,
+        distance_per_job_km=per_job,
+        distance_by_worker=distance_by_worker,
         travel_min_total=sum(route.travel_min for route in used),
         work_min_total=sum(route.work_min for route in used),
         wait_min_total=sum(route.wait_min for route in used),
-        utilization_by_engineer=utilization,
-        extra_engineers_needed=extra_engineers_needed,
+        utilization_by_worker=utilization,
+        extra_workers_needed=extra_workers_needed,
         late_risk=late_risk,
         rescheduled=rescheduled,
     )
@@ -89,9 +89,9 @@ class MetricRow:
 
 #: Порядок строк в таблице сравнения; первые две — обязательные метрики ТЗ.
 COMPARISON_ROWS: tuple[tuple[str, str, bool], ...] = (
-    ("engineers_used", "Задействовано инженеров", False),
+    ("workers_used", "Задействовано инженеров", False),
     ("distance_total_km", "Суммарный пробег, км", False),
-    ("distance_per_order_km", "Пробег на заявку, км", False),
+    ("distance_per_job_km", "Пробег на заявку, км", False),
     ("assigned", "Назначено заявок", True),
     ("unassigned", "Не назначено заявок", False),
     ("urgent_assigned", "Назначено срочных", True),
@@ -144,11 +144,11 @@ def is_better(ours: Metrics, baseline: Metrics) -> bool:
     """Лексикографика целевой функции (DESIGN.md §6.1): заявки → инженеры → пробег."""
     if ours.assigned != baseline.assigned:
         return ours.assigned > baseline.assigned
-    if ours.engineers_used != baseline.engineers_used:
-        return ours.engineers_used < baseline.engineers_used
+    if ours.workers_used != baseline.workers_used:
+        return ours.workers_used < baseline.workers_used
     return ours.distance_total_km < baseline.distance_total_km
 
 
-def attach(plan: Plan, scenario: Scenario, extra_engineers_needed: int = 0) -> Plan:
-    plan.metrics = compute(scenario, plan.routes, plan.unassigned, extra_engineers_needed)
+def attach(plan: Plan, scenario: Scenario, extra_workers_needed: int = 0) -> Plan:
+    plan.metrics = compute(scenario, plan.routes, plan.unassigned, extra_workers_needed)
     return plan

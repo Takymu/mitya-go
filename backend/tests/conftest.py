@@ -9,8 +9,8 @@ from __future__ import annotations
 import pytest
 
 from planner.core.models import (
-    Engineer,
-    Order,
+    Worker,
+    Job,
     Point,
     Priority,
     Scenario,
@@ -28,23 +28,23 @@ def at_km(east_km: float) -> tuple[float, float]:
     return BASE_LAT, BASE_LON + east_km * KM_IN_DEGREES_LON
 
 
-def make_order(
-    order_id: str,
+def make_job(
+    job_id: str,
     east_km: float,
     skill: Skill = Skill.LOCAL,
     window: tuple[str, str] = ("10:00", "18:00"),
     duration: int = 30,
     priority: Priority = Priority.NORMAL,
     required_transport: Transport | None = None,
-) -> Order:
+) -> Job:
     lat, lon = at_km(east_km)
-    return Order(
-        id=order_id,
+    return Job(
+        id=job_id,
         address=f"точка {east_km} км",
         lat=lat,
         lon=lon,
         skill=skill,
-        duration_min=duration,
+        service_min=duration,
         window_start=window[0],
         window_end=window[1],
         priority=priority,
@@ -52,53 +52,53 @@ def make_order(
     )
 
 
-def make_engineer(
-    engineer_id: str,
+def make_worker(
+    worker_id: str,
     skills: list[Skill] | None = None,
     transport: Transport = Transport.CAR,
     shift: tuple[str, str] = ("09:00", "18:00"),
-) -> Engineer:
+) -> Worker:
     lat, lon = at_km(0)
-    return Engineer(
-        id=engineer_id,
-        name=f"Инженер {engineer_id}",
+    return Worker(
+        id=worker_id,
+        name=f"Инженер {worker_id}",
         skills=skills or [Skill.LOCAL],
-        transport=transport,
-        shift_start=shift[0],
-        shift_end=shift[1],
+        mode=transport,
+        available_from=shift[0],
+        available_to=shift[1],
         start=Point(address="офис", lat=lat, lon=lon),
     )
 
 
-def make_scenario(orders: list[Order], engineers: list[Engineer]) -> Scenario:
+def make_scenario(jobs: list[Job], workers: list[Worker]) -> Scenario:
     lat, lon = at_km(0)
     return Scenario(
         id="toy",
         name="Игрушечный",
         date="2026-08-17",
-        office=Point(address="офис", lat=lat, lon=lon),
-        orders=orders,
-        engineers=engineers,
+        base=Point(address="офис", lat=lat, lon=lon),
+        jobs=jobs,
+        workers=workers,
     )
 
 
 @pytest.fixture
 def toy() -> Scenario:
     """Шесть заявок, три инженера с разными навыками и транспортом."""
-    orders = [
-        make_order("A", 1, Skill.LOCAL, ("10:00", "12:00")),
-        make_order("B", 2, Skill.LOCAL, ("10:00", "12:00")),
-        make_order("C", 3, Skill.CONNECTION, ("12:00", "14:00"), duration=70),
-        make_order("D", 4, Skill.CONNECTION, ("12:00", "14:00"), duration=70),
-        make_order("E", 5, Skill.EMERGENCY, ("10:00", "16:00"), duration=80, priority=Priority.URGENT),
-        make_order("F", 6, Skill.LOCAL, ("14:00", "16:00"), required_transport=Transport.CAR),
+    jobs = [
+        make_job("A", 1, Skill.LOCAL, ("10:00", "12:00")),
+        make_job("B", 2, Skill.LOCAL, ("10:00", "12:00")),
+        make_job("C", 3, Skill.CONNECTION, ("12:00", "14:00"), duration=70),
+        make_job("D", 4, Skill.CONNECTION, ("12:00", "14:00"), duration=70),
+        make_job("E", 5, Skill.EMERGENCY, ("10:00", "16:00"), duration=80, priority=Priority.URGENT),
+        make_job("F", 6, Skill.LOCAL, ("14:00", "16:00"), required_transport=Transport.CAR),
     ]
-    engineers = [
-        make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION], Transport.FOOT),
-        make_engineer("E02", [Skill.CONNECTION, Skill.EMERGENCY], Transport.CAR),
-        make_engineer("E03", [Skill.LOCAL], Transport.CAR),
+    workers = [
+        make_worker("E01", [Skill.LOCAL, Skill.CONNECTION], Transport.FOOT),
+        make_worker("E02", [Skill.CONNECTION, Skill.EMERGENCY], Transport.CAR),
+        make_worker("E03", [Skill.LOCAL], Transport.CAR),
     ]
-    return make_scenario(orders, engineers)
+    return make_scenario(jobs, workers)
 
 
 @pytest.fixture

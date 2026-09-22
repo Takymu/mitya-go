@@ -15,7 +15,7 @@ from planner.core import geometry, solver
 from planner.core.models import PlanParams, Point
 from planner.core.validate import Geo
 
-FAST = PlanParams(objective="min_engineers", time_limit_s=2)
+FAST = PlanParams(objective="min_workers", time_limit_s=2)
 
 UNREACHABLE = "http://127.0.0.1:1"
 
@@ -25,35 +25,35 @@ def plan(toy, toy_geo):
     return solver.plan(toy, toy_geo, FAST)
 
 
-def test_route_points_start_from_the_engineers_own_point(toy, toy_geo, plan):
+def test_route_points_start_from_the_workers_own_point(toy, toy_geo, plan):
     """Линия начинается там же, где начинается маршрут, — у инженера, не у офиса."""
     route = next(r for r in plan.routes if r.stops)
-    points = geometry.route_points(toy_geo, plan, route.engineer_id)
+    points = geometry.route_points(toy_geo, plan, route.worker_id)
 
-    engineer = toy_geo.engineers[route.engineer_id]
-    assert points[0] == engineer.start.coords
+    worker = toy_geo.workers[route.worker_id]
+    assert points[0] == worker.start.coords
     assert len(points) == len(route.stops) + 1
     for point, stop in zip(points[1:], route.stops):
-        assert point == toy_geo.orders[stop.order_id].coords
+        assert point == toy_geo.jobs[stop.job_id].coords
 
 
 def test_route_points_respect_a_remote_base(toy, plan):
-    remote = toy.engineers[0].model_copy(
+    remote = toy.workers[0].model_copy(
         update={"start": Point(address="выездная база", lat=55.9, lon=37.9)}
     )
-    scenario = toy.model_copy(update={"engineers": [remote, *toy.engineers[1:]]})
+    scenario = toy.model_copy(update={"workers": [remote, *toy.workers[1:]]})
     geo = Geo(scenario)
     rebuilt = solver.plan(scenario, geo, FAST)
-    route = next((r for r in rebuilt.routes if r.engineer_id == remote.id and r.stops), None)
+    route = next((r for r in rebuilt.routes if r.worker_id == remote.id and r.stops), None)
     if route is None:
         pytest.skip("этому инженеру не досталось заявок")
     assert geometry.route_points(geo, rebuilt, remote.id)[0] == (55.9, 37.9)
 
 
-def test_engineer_without_stops_has_no_line(toy_geo, plan):
-    idle = [r.engineer_id for r in plan.routes if not r.stops]
-    for engineer_id in idle:
-        assert geometry.route_points(toy_geo, plan, engineer_id) == []
+def test_worker_without_stops_has_no_line(toy_geo, plan):
+    idle = [r.worker_id for r in plan.routes if not r.stops]
+    for worker_id in idle:
+        assert geometry.route_points(toy_geo, plan, worker_id) == []
 
 
 def test_single_point_gives_no_line():
@@ -113,7 +113,7 @@ def test_build_degrades_gracefully(toy_geo, plan):
 
 
 def test_build_reports_nothing_to_draw(toy, toy_geo):
-    empty = solver.plan(toy, toy_geo, FAST, order_ids=[])
+    empty = solver.plan(toy, toy_geo, FAST, job_ids=[])
     result = geometry.build(toy_geo, empty, UNREACHABLE)
     assert result.available is False
     assert "нет маршрутов" in " ".join(result.errors)
@@ -126,7 +126,7 @@ def test_geometry_never_touches_the_plan(toy_geo, plan):
     assert plan.model_dump() == before
 
 
-def test_coordinates_are_returned_in_map_order(monkeypatch, tmp_path):
+def test_coordinates_are_returned_in_map_job(monkeypatch, tmp_path):
     """OSRM отдаёт «долгота, широта»; карте нужен обратный порядок."""
     import httpx
 

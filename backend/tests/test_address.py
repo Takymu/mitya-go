@@ -85,8 +85,8 @@ def test_all_real_addresses_parse():
     if not RAW_DIR.is_dir():
         pytest.skip("нет data/raw")
     for scenario in beeline.load_all():
-        for order in scenario.orders:
-            result = normalize(order.address)
-            assert result.street, order.address
-            assert result.house, order.address
-            assert result.city in ("Москва", "Домодедово", "Кашира", "Ступино"), order.address
+        for job in scenario.jobs:
+            result = normalize(job.address)
+            assert result.street, job.address
+            assert result.house, job.address
+            assert result.city in ("Москва", "Домодедово", "Кашира", "Ступино"), job.address

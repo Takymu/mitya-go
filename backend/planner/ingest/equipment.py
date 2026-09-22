@@ -22,7 +22,7 @@ from pathlib import Path
 
 import yaml
 
-from planner.core.models import Order, Scenario
+from planner.core.models import Job, Scenario
 from planner.paths import CONFIG_DIR
 
 
@@ -82,30 +82,30 @@ def needs_for(work_type: str, hd_type: str, config: EquipmentConfig | None = Non
     return {}
 
 
-def order_needs(order: Order, config: EquipmentConfig | None = None) -> dict[str, int]:
+def job_needs(job: Job, config: EquipmentConfig | None = None) -> dict[str, int]:
     """Потребность заявки: из атрибутов, если уже посчитана, иначе по правилам."""
-    stored = order.attributes.get("equipment")
+    stored = job.attributes.get("equipment")
     if isinstance(stored, dict):
         return {str(k): int(v) for k, v in stored.items() if int(v) > 0}
-    return {k: v for k, v in needs_for(order.work_type, order.description, config).items() if v > 0}
+    return {k: v for k, v in needs_for(job.work_type, job.description, config).items() if v > 0}
 
 
 def populate(scenario: Scenario, config: EquipmentConfig | None = None) -> int:
     """Проставляет потребность в оборудовании всем заявкам сценария."""
     config = config or load()
     marked = 0
-    for order in scenario.orders:
-        items = needs_for(order.work_type, order.description, config)
+    for job in scenario.jobs:
+        items = needs_for(job.work_type, job.description, config)
         items = {k: v for k, v in items.items() if v > 0}
         if items:
-            order.attributes["equipment"] = items
+            job.attributes["equipment"] = items
             marked += 1
         else:
-            order.attributes.pop("equipment", None)
+            job.attributes.pop("equipment", None)
     return marked
 
 
-def stock_for(engineer_id: str, config: EquipmentConfig | None = None) -> dict[str, int]:
+def stock_for(worker_id: str, config: EquipmentConfig | None = None) -> dict[str, int]:
     """Что бригада взяла в офисе утром. Одинаково для всех: состава в данных нет."""
     config = config or load()
     return dict(config.stock)
@@ -124,8 +124,8 @@ def describe_needs(items: dict[str, int], config: EquipmentConfig | None = None)
 def summary(scenario: Scenario, config: EquipmentConfig | None = None) -> str:
     config = config or load()
     totals: dict[str, int] = {}
-    for order in scenario.orders:
-        for kind, count in order_needs(order, config).items():
+    for job in scenario.jobs:
+        for kind, count in job_needs(job, config).items():
             totals[kind] = totals.get(kind, 0) + count
     if not totals:
         return "оборудование заявкам не требуется"

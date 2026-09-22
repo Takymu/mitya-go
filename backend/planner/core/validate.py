@@ -17,8 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from planner.core.models import (
-    Engineer,
-    Order,
+    Worker,
+    Job,
     Route,
     Scenario,
     Stop,
@@ -42,58 +42,58 @@ class Geo:
 
     def __init__(self, scenario: Scenario, travel: TravelModel | None = None) -> None:
         self.scenario = scenario
-        missing = [o.id for o in scenario.orders if not o.has_coords]
+        missing = [o.id for o in scenario.jobs if not o.has_coords]
         if missing:
             raise ValueError(f"нет координат у заявок: {', '.join(missing[:5])}")
-        if not scenario.office.has_coords:
+        if not scenario.base.has_coords:
             raise ValueError("нет координат у офиса")
 
-        self.order_ids = [o.id for o in scenario.orders]
-        self.order_index = {order_id: i for i, order_id in enumerate(self.order_ids)}
-        points = [o.coords for o in scenario.orders]
+        self.job_ids = [o.id for o in scenario.jobs]
+        self.job_index = {job_id: i for i, job_id in enumerate(self.job_ids)}
+        points = [o.coords for o in scenario.jobs]
 
-        self.office_index = len(points)
-        points.append(scenario.office.coords)
+        self.base_index = len(points)
+        points.append(scenario.base.coords)
 
         # Уникальные стартовые точки инженеров сверх офиса.
         self._start_index: dict[str, int] = {}
-        extra: dict[tuple[float, float], int] = {scenario.office.coords: self.office_index}
-        for engineer in scenario.engineers:
-            if not engineer.start.has_coords:
-                self._start_index[engineer.id] = self.office_index
+        extra: dict[tuple[float, float], int] = {scenario.base.coords: self.base_index}
+        for worker in scenario.workers:
+            if not worker.start.has_coords:
+                self._start_index[worker.id] = self.base_index
                 continue
-            coords = engineer.start.coords
+            coords = worker.start.coords
             index = extra.get(coords)
             if index is None:
                 index = len(points)
                 points.append(coords)
                 extra[coords] = index
-            self._start_index[engineer.id] = index
+            self._start_index[worker.id] = index
 
         # build() подключает OSRM, если он задан переменной окружения OSRM_URL
         # и отвечает; иначе возвращает офлайн-модель (DESIGN.md §5).
         self.travel = travel or build_travel(points)
-        self.orders = scenario.orders_by_id
-        self.engineers = scenario.engineers_by_id
+        self.jobs = scenario.jobs_by_id
+        self.workers = scenario.workers_by_id
         self.equipment = equipment_module.load()
 
-    def node(self, order_id: str) -> int:
-        return self.order_index[order_id]
+    def node(self, job_id: str) -> int:
+        return self.job_index[job_id]
 
-    def start_node(self, engineer: Engineer) -> int:
+    def start_node(self, worker: Worker) -> int:
         """Стартовая точка инженера: его собственная либо офис участка (ТЗ §2.4)."""
-        return self._start_index.get(engineer.id, self.office_index)
+        return self._start_index.get(worker.id, self.base_index)
 
-    def leg(self, engineer: Engineer, from_node: int, to_node: int) -> tuple[float, int]:
-        return self.travel.travel(engineer.transport, from_node, to_node)
+    def leg(self, worker: Worker, from_node: int, to_node: int) -> tuple[float, int]:
+        return self.travel.travel(worker.mode, from_node, to_node)
 
-    def equipment_needs(self, order_id: str) -> dict[str, int]:
+    def equipment_needs(self, job_id: str) -> dict[str, int]:
         """Что нужно везти к этой заявке (ответ экспертов, п.4)."""
-        return equipment_module.order_needs(self.orders[order_id], self.equipment)
+        return equipment_module.job_needs(self.jobs[job_id], self.equipment)
 
-    def equipment_stock(self, engineer_id: str) -> dict[str, int]:
+    def equipment_stock(self, worker_id: str) -> dict[str, int]:
         """Что бригада взяла в офисе утром — на весь день, без пополнения."""
-        return equipment_module.stock_for(engineer_id, self.equipment)
+        return equipment_module.stock_for(worker_id, self.equipment)
 
 
 @dataclass
@@ -115,23 +115,23 @@ class StartState:
     closed: bool = False
 
 
-def check_static(engineer: Engineer, order: Order) -> Violation | None:
+def check_static(worker: Worker, job: Job) -> Violation | None:
     """Ограничения, не зависящие от времени: квалификация и ресурс."""
-    if order.skill not in engineer.skills:
+    if job.skill not in worker.skills:
         return Violation(
-            engineer_id=engineer.id,
-            order_id=order.id,
+            worker_id=worker.id,
+            job_id=job.id,
             code="NO_SKILL",
-            text=f"{engineer.name} не владеет навыком «{order.skill.value}»",
+            text=f"{worker.name} не владеет навыком «{job.skill.value}»",
         )
-    if order.required_transport is not None and order.required_transport != engineer.transport:
+    if job.required_transport is not None and job.required_transport != worker.mode:
         return Violation(
-            engineer_id=engineer.id,
-            order_id=order.id,
+            worker_id=worker.id,
+            job_id=job.id,
             code="NO_TRANSPORT",
             text=(
-                f"заявке нужен транспорт «{order.required_transport.value}», "
-                f"у {engineer.name} — «{engineer.transport.value}»"
+                f"заявке нужен транспорт «{job.required_transport.value}», "
+                f"у {worker.name} — «{worker.mode.value}»"
             ),
         )
     return None
@@ -139,8 +139,8 @@ def check_static(engineer: Engineer, order: Order) -> Violation | None:
 
 def evaluate_route(
     geo: Geo,
-    engineer: Engineer,
-    order_ids: list[str],
+    worker: Worker,
+    job_ids: list[str],
     start: StartState | None = None,
     allow_late: bool = False,
 ) -> tuple[Route, list[Violation]]:
@@ -152,7 +152,7 @@ def evaluate_route(
     звонка клиенту от службы поддержки. Конец смены остаётся жёстким
     в любом случае: за инженера решать нельзя.
     """
-    start = start or StartState(node=geo.start_node(engineer), available_min=engineer.shift_start_min)
+    start = start or StartState(node=geo.start_node(worker), available_min=worker.available_from_min)
     violations: list[Violation] = []
 
     stops: list[Stop] = list(start.locked_stops)
@@ -161,29 +161,29 @@ def evaluate_route(
     # Оборудование выдаётся утром на весь день и не пополняется (эксперты, п.4),
     # поэтому считаем израсходованное нарастающим итогом по всему маршруту,
     # включая уже выполненные до события визиты.
-    stock = geo.equipment_stock(engineer.id)
+    stock = geo.equipment_stock(worker.id)
     used: dict[str, int] = {}
     for locked in start.locked_stops:
-        for kind, count in geo.equipment_needs(locked.order_id).items():
+        for kind, count in geo.equipment_needs(locked.job_id).items():
             used[kind] = used.get(kind, 0) + count
     distance_km = start.distance_km
     travel_min = start.travel_min
     work_min = start.work_min
     wait_min = start.wait_min
 
-    for seq, order_id in enumerate(order_ids, start=len(stops) + 1):
-        order = geo.orders[order_id]
-        static = check_static(engineer, order)
+    for seq, job_id in enumerate(job_ids, start=len(stops) + 1):
+        job = geo.jobs[job_id]
+        static = check_static(worker, job)
         if static is not None:
             violations.append(static)
 
-        for kind, count in geo.equipment_needs(order_id).items():
+        for kind, count in geo.equipment_needs(job_id).items():
             used[kind] = used.get(kind, 0) + count
             if used[kind] > stock.get(kind, 0):
                 violations.append(
                     Violation(
-                        engineer_id=engineer.id,
-                        order_id=order_id,
+                        worker_id=worker.id,
+                        job_id=job_id,
                         code="NO_EQUIPMENT",
                         text=(
                             f"не хватает оборудования: "
@@ -193,42 +193,42 @@ def evaluate_route(
                     )
                 )
 
-        leg_km, leg_min = geo.leg(engineer, node, geo.node(order_id))
+        leg_km, leg_min = geo.leg(worker, node, geo.node(job_id))
         arrival = clock + leg_min
         # Приехать раньше окна можно, начать работу — нет (Q&A, блок 5).
-        begin = max(arrival, order.window_start_min)
+        begin = max(arrival, job.window_start_min)
         wait = begin - arrival
-        finish = begin + order.duration_min
+        finish = begin + job.service_min
 
-        late = max(0, begin - order.window_end_min)
+        late = max(0, begin - job.window_end_min)
         if late and not allow_late:
             violations.append(
                 Violation(
-                    engineer_id=engineer.id,
-                    order_id=order_id,
+                    worker_id=worker.id,
+                    job_id=job_id,
                     code="WINDOW",
                     text=(
                         f"начало {min_to_hhmm(begin)} позже конца окна "
-                        f"{order.window_end} (опоздание {late} мин)"
+                        f"{job.window_end} (опоздание {late} мин)"
                     ),
                 )
             )
-        if finish > engineer.shift_end_min:
+        if finish > worker.available_to_min:
             violations.append(
                 Violation(
-                    engineer_id=engineer.id,
-                    order_id=order_id,
+                    worker_id=worker.id,
+                    job_id=job_id,
                     code="SHIFT",
                     text=(
                         f"окончание {min_to_hhmm(finish)} выходит за смену "
-                        f"{engineer.shift_end} (на {finish - engineer.shift_end_min} мин)"
+                        f"{worker.available_to} (на {finish - worker.available_to_min} мин)"
                     ),
                 )
             )
 
         stops.append(
             Stop(
-                order_id=order_id,
+                job_id=job_id,
                 seq=seq,
                 travel_km=round(leg_km, 2),
                 travel_min=leg_min,
@@ -244,12 +244,12 @@ def evaluate_route(
         distance_km += leg_km
         travel_min += leg_min
         wait_min += wait
-        work_min += order.duration_min
-        node = geo.node(order_id)
+        work_min += job.service_min
+        node = geo.node(job_id)
         clock = finish
 
     route = Route(
-        engineer_id=engineer.id,
+        worker_id=worker.id,
         stops=stops,
         distance_km=round(distance_km, 2),
         travel_min=travel_min,
@@ -272,49 +272,49 @@ def evaluate(
     violations: list[Violation] = []
 
     seen: dict[str, str] = {}
-    for engineer_id, order_ids in assignment.items():
-        if engineer_id not in geo.engineers:
+    for worker_id, job_ids in assignment.items():
+        if worker_id not in geo.workers:
             violations.append(
                 Violation(
-                    engineer_id=engineer_id,
-                    order_id=None,
-                    code="NO_ENGINEER",
-                    text=f"в сценарии нет инженера {engineer_id}",
+                    worker_id=worker_id,
+                    job_id=None,
+                    code="NO_WORKER",
+                    text=f"в сценарии нет инженера {worker_id}",
                 )
             )
             continue
-        engineer = geo.engineers[engineer_id]
-        for order_id in order_ids:
-            if order_id not in geo.orders:
+        worker = geo.workers[worker_id]
+        for job_id in job_ids:
+            if job_id not in geo.jobs:
                 violations.append(
                     Violation(
-                        engineer_id=engineer_id,
-                        order_id=order_id,
-                        code="NO_ORDER",
-                        text=f"в сценарии нет заявки {order_id}",
+                        worker_id=worker_id,
+                        job_id=job_id,
+                        code="NO_JOB",
+                        text=f"в сценарии нет заявки {job_id}",
                     )
                 )
-            elif order_id in seen:
+            elif job_id in seen:
                 violations.append(
                     Violation(
-                        engineer_id=engineer_id,
-                        order_id=order_id,
+                        worker_id=worker_id,
+                        job_id=job_id,
                         code="DUPLICATE",
-                        text=f"заявка {order_id} назначена дважды: {seen[order_id]} и {engineer_id}",
+                        text=f"заявка {job_id} назначена дважды: {seen[job_id]} и {worker_id}",
                     )
                 )
             else:
-                seen[order_id] = engineer_id
+                seen[job_id] = worker_id
 
-        known = [o for o in order_ids if o in geo.orders]
+        known = [o for o in job_ids if o in geo.jobs]
         route, route_violations = evaluate_route(
-            geo, engineer, known, starts.get(engineer_id), allow_late
+            geo, worker, known, starts.get(worker_id), allow_late
         )
         routes.append(route)
         violations.extend(route_violations)
 
-    order_by_id = {r.engineer_id: r for r in routes}
-    routes = [order_by_id[e.id] for e in geo.scenario.engineers if e.id in order_by_id]
+    job_by_id = {r.worker_id: r for r in routes}
+    routes = [job_by_id[e.id] for e in geo.scenario.workers if e.id in job_by_id]
     return routes, violations
 
 
@@ -322,17 +322,17 @@ def evaluate(
 
 
 def can_append(
-    geo: Geo, engineer: Engineer, order_ids: list[str], candidate: str, start: StartState | None = None
+    geo: Geo, worker: Worker, job_ids: list[str], candidate: str, start: StartState | None = None
 ) -> bool:
     """Помещается ли заявка в конец маршрута — быстрая проверка для базового варианта."""
-    _, violations = evaluate_route(geo, engineer, [*order_ids, candidate], start)
+    _, violations = evaluate_route(geo, worker, [*job_ids, candidate], start)
     return not violations
 
 
 def best_insertion(
     geo: Geo,
-    engineer: Engineer,
-    order_ids: list[str],
+    worker: Worker,
+    job_ids: list[str],
     candidate: str,
     start: StartState | None = None,
 ) -> tuple[int, float] | None:
@@ -341,16 +341,16 @@ def best_insertion(
     Используется объяснениями («на сколько дороже было бы у другого инженера»)
     и ручным переназначением в режиме «вставить в лучшую позицию».
     """
-    if check_static(engineer, geo.orders[candidate]) is not None:
+    if check_static(worker, geo.jobs[candidate]) is not None:
         return None
-    base, base_violations = evaluate_route(geo, engineer, order_ids, start)
+    base, base_violations = evaluate_route(geo, worker, job_ids, start)
     if base_violations:
         return None
 
     best: tuple[int, float] | None = None
-    for position in range(len(order_ids) + 1):
-        trial = [*order_ids[:position], candidate, *order_ids[position:]]
-        route, violations = evaluate_route(geo, engineer, trial, start)
+    for position in range(len(job_ids) + 1):
+        trial = [*job_ids[:position], candidate, *job_ids[position:]]
+        route, violations = evaluate_route(geo, worker, trial, start)
         if violations:
             continue
         delta = round(route.distance_km - base.distance_km, 3)
@@ -361,28 +361,28 @@ def best_insertion(
 
 def first_blocking_violation(
     geo: Geo,
-    engineer: Engineer,
-    order_ids: list[str],
+    worker: Worker,
+    job_ids: list[str],
     candidate: str,
     start: StartState | None = None,
 ) -> Violation | None:
     """Что именно мешает поставить заявку этому инженеру — для текста причины."""
-    static = check_static(engineer, geo.orders[candidate])
+    static = check_static(worker, geo.jobs[candidate])
     if static is not None:
         return static
     blocking: Violation | None = None
-    for position in range(len(order_ids) + 1):
-        trial = [*order_ids[:position], candidate, *order_ids[position:]]
-        _, violations = evaluate_route(geo, engineer, trial, start)
+    for position in range(len(job_ids) + 1):
+        trial = [*job_ids[:position], candidate, *job_ids[position:]]
+        _, violations = evaluate_route(geo, worker, trial, start)
         if not violations:
             return None
         # Мешать может как сама заявка, так и соседняя, которую сдвинула бы вставка;
         # во втором случае это нужно назвать явно, иначе текст вводит в заблуждение.
-        own = [v for v in violations if v.order_id == candidate]
+        own = [v for v in violations if v.job_id == candidate]
         found = own[0] if own else violations[0]
-        if not own and found.order_id:
+        if not own and found.job_id:
             found = found.model_copy(
-                update={"text": f"вставка сдвинула бы заявку {found.order_id}: {found.text}"}
+                update={"text": f"вставка сдвинула бы заявку {found.job_id}: {found.text}"}
             )
         if blocking is None:
             blocking = found

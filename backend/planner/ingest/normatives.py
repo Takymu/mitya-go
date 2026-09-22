@@ -29,7 +29,7 @@ class Norm:
     name: str
 
     @property
-    def duration_min(self) -> int:
+    def service_min(self) -> int:
         return self.tech_min + self.docs_min
 
 
