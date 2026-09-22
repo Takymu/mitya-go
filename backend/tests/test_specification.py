@@ -25,6 +25,7 @@ from planner.core.models import (
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
+from planner_beeline.events import make_incident
 
 FAST = PlanParams(objective="min_workers", time_limit_s=4)
 
@@ -107,7 +108,7 @@ def test_2_1_6_replans_after_each_event(demo, demo_plan, event_type):
         event = WorkerUnavailableEvent(time="12:00", worker_id=victim)
     else:
         anchor = working.jobs[0]
-        job = replan.make_urgent_job(
+        job = make_incident(
             working, "авария", anchor.lat, anchor.lon, Skill.EMERGENCY, ("12:00", "23:59"), 80
         )
         event = JobAddedEvent(time="12:00", job=job)

@@ -315,6 +315,33 @@ class Texts:
             f"{each} — {first} {self.worker.dat}, без оптимизации маршрута."
         )
 
+    def event_job_added(self, job_id: str, address: str, urgent: bool) -> str:
+        if urgent:
+            kind = self.job.agree("срочный", "срочная", "срочное")
+        else:
+            kind = self.job.agree("новый", "новая", "новое")
+        return f"{kind} {self.job.nom} {job_id} ({address})"
+
+    def event_job_cancelled(self, job_id: str) -> str:
+        return f"отмена {self.job.gen} {job_id}"
+
+    def event_worker_unavailable(self, name: str, time: str) -> str:
+        unavailable = self.worker.agree("недоступен", "недоступна", "недоступно")
+        return f"{name} {unavailable} с {time}"
+
+    def window_closed(self, window_start: str, window_end: str, time: str) -> str:
+        return (
+            f"окно {self.job.gen} {window_start}–{window_end} уже закрылось "
+            f"к моменту события {time}"
+        )
+
+    def job_exists(self, job_id: str) -> str:
+        return f"{self.job.nom} {job_id} уже есть в сценарии"
+
+    def already_started(self, job_id: str, time: str) -> str:
+        done = self.job.agree("выполнен", "выполнена", "выполнено")
+        return f"{self.job.nom} {job_id} к {time} уже выполняется или {done} — отменять нечего"
+
     def metric_title(self, key: str) -> str:
         """Подписи строк сравнения с базовым вариантом."""
         return {

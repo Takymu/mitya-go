@@ -28,10 +28,8 @@ from planner.core.models import (
     Diff,
     WorkerUnavailableEvent,
     Event,
-    Job,
     Plan,
     PlanParams,
-    Priority,
     Scenario,
     Stop,
     JobAddedEvent,
@@ -119,39 +117,37 @@ def apply_event(
     """Меняет сценарий по событию. Возвращает (geo, пул, подпись события)."""
     pool = list(frozen.pool)
 
+    texts = geo.texts
     if isinstance(event, JobAddedEvent):
-        job = event.job.model_copy(update={"priority": Priority.URGENT})
+        # Срочность новому заданию ядро не назначает: её определяет класс
+        # очерёдности предметной области по полям, которые заполнил диспетчер.
+        job = event.job
         if job.window_end_min < at_min:
-            raise ReplanError(
-                f"окно заявки {job.window_start}–{job.window_end} уже закрылось "
-                f"к моменту события {event.time}"
-            )
+            raise ReplanError(texts.window_closed(job.window_start, job.window_end, event.time))
         if any(o.id == job.id for o in scenario.jobs):
-            raise ReplanError(f"заявка {job.id} уже есть в сценарии")
+            raise ReplanError(texts.job_exists(job.id))
         scenario.jobs.append(job)
         # Индексы точек изменились — матрицу надо пересобрать. Предметную
         # область берём прежнюю: сценарий тот же, изменился только состав заданий.
         geo = Geo(scenario, domain=geo.domain)
         pool.append(job.id)
-        return geo, pool, f"срочная заявка {job.id} ({job.address})"
+        urgent = geo.domain.priority.of(job).asap
+        return geo, pool, texts.event_job_added(job.id, job.address, urgent)
 
     if isinstance(event, JobCancelledEvent):
         if event.job_id not in geo.jobs:
-            raise ReplanError(f"в сценарии нет заявки {event.job_id}")
+            raise ReplanError(texts.no_job(event.job_id))
         locked_ids = {
             stop.job_id for state in frozen.starts.values() for stop in state.locked_stops
         }
         if event.job_id in locked_ids:
-            raise ReplanError(
-                f"заявка {event.job_id} к {event.time} уже выполняется или выполнена — "
-                "отменять нечего"
-            )
+            raise ReplanError(texts.already_started(event.job_id, event.time))
         pool = [job_id for job_id in pool if job_id != event.job_id]
-        return geo, pool, f"отмена заявки {event.job_id}"
+        return geo, pool, texts.event_job_cancelled(event.job_id)
 
     if isinstance(event, WorkerUnavailableEvent):
         if event.worker_id not in geo.workers:
-            raise ReplanError(f"в сценарии нет инженера {event.worker_id}")
+            raise ReplanError(texts.no_worker(event.worker_id))
         # Начатую заявку инженер доводит до конца, всё остальное уже в пуле.
         # Инженер остаётся в плане как «закрытый»: новых заявок не получит,
         # но выполненные визиты обязаны остаться видимыми диспетчеру.
@@ -159,7 +155,7 @@ def apply_event(
         if state is not None:
             state.closed = True
         name = geo.workers[event.worker_id].name
-        return geo, pool, f"{name} недоступен с {event.time}"
+        return geo, pool, texts.event_worker_unavailable(name, event.time)
 
     raise ReplanError(f"неизвестный тип события: {event!r}")
 
@@ -328,41 +324,3 @@ def _summary(
     delta_workers = after.metrics.workers_used - before.metrics.workers_used
     parts.append(texts.replan_totals(delta_distance, delta_workers, after.metrics.workers_used))
     return " ".join(parts)
-
-
-def make_urgent_job(
-    scenario: Scenario,
-    address: str,
-    lat: float,
-    lon: float,
-    skill,
-    window: tuple[str, str],
-    service_min: int,
-    district: str = "",
-    job_id: str | None = None,
-) -> Job:
-    """Заготовка срочной заявки для формы диспетчера."""
-    from planner.core.models import GeocodeQuality
-
-    existing = {o.id for o in scenario.jobs}
-    index = len(scenario.jobs) + 1
-    candidate = job_id or f"SOS-{index:03d}"
-    while candidate in existing:
-        index += 1
-        candidate = f"SOS-{index:03d}"
-
-    return Job(
-        id=candidate,
-        address=address,
-        district=district,
-        lat=lat,
-        lon=lon,
-        geocode_quality=GeocodeQuality.MANUAL,
-        skill=skill,
-        work_type="Глобальная проблема",
-        description="Авария",
-        service_min=service_min,
-        window_start=window[0],
-        window_end=window[1],
-        priority=Priority.URGENT,
-    )

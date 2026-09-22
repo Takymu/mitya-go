@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from planner.core import replan, solver
+from planner_beeline.events import make_incident
 from planner.core.models import (
     JobCancelledEvent,
     WorkerUnavailableEvent,
@@ -97,7 +98,7 @@ def test_unassigned_jobs_get_another_chance(day, day_plan):
 def test_urgent_job_is_added_and_scheduled(day, day_plan):
     scenario = day.model_copy(deep=True)
     lat, lon = at_km(3)
-    job = replan.make_urgent_job(
+    job = make_incident(
         scenario, "авария", lat, lon, Skill.EMERGENCY, ("12:00", "20:00"), 60
     )
     event = JobAddedEvent(time="12:00", job=job)
@@ -108,6 +109,31 @@ def test_urgent_job_is_added_and_scheduled(day, day_plan):
     assert job.id in diff.added
     assert new_plan.event == event
     assert new_plan.parent_plan_id == day_plan.id
+
+
+def test_urgency_of_an_added_job_is_decided_by_the_domain(day, day_plan):
+    """Ядро не делает добавленное задание срочным само (docs/REFACTORING.md §3.7).
+
+    Срочность — это класс очерёдности предметной области, и определяется он
+    по полям задания, которые заполнил диспетчер. Обычная заявка, пришедшая
+    событием, остаётся обычной.
+    """
+    lat, lon = at_km(3)
+    ordinary = make_job("NEW-1", 3, Skill.LOCAL, ("12:00", "20:00"))
+    incident = make_incident(day, "авария", lat, lon, Skill.EMERGENCY, ("12:00", "20:00"), 60)
+
+    captions = {}
+    for job in (ordinary, incident):
+        scenario = day.model_copy(deep=True)
+        _, diff = replan.replan(
+            scenario, day_plan, JobAddedEvent(time="12:00", job=job), Geo(scenario), FAST
+        )
+        added = next(o for o in scenario.jobs if o.id == job.id)
+        assert added.priority == job.priority, "ядро не должно менять срочность"
+        captions[job.id] = diff.summary
+
+    assert f"новая заявка {ordinary.id}" in captions[ordinary.id]
+    assert f"срочная заявка {incident.id}" in captions[incident.id]
 
 
 def test_urgent_job_does_not_shift_workers_start_points(day, day_plan):
@@ -126,7 +152,7 @@ def test_urgent_job_does_not_shift_workers_start_points(day, day_plan):
     assert idle, "к началу смены никто не должен быть в работе"
 
     lat, lon = at_km(3)
-    job = replan.make_urgent_job(
+    job = make_incident(
         scenario, "авария", lat, lon, Skill.EMERGENCY, ("09:00", "20:00"), 60
     )
     after, _, _ = replan.apply_event(
@@ -143,7 +169,7 @@ def test_urgent_job_does_not_shift_workers_start_points(day, day_plan):
 def test_urgent_job_with_closed_window_is_rejected(day, day_plan):
     scenario = day.model_copy(deep=True)
     lat, lon = at_km(3)
-    job = replan.make_urgent_job(
+    job = make_incident(
         scenario, "поздно", lat, lon, Skill.EMERGENCY, ("09:00", "10:00"), 60
     )
     with pytest.raises(replan.ReplanError, match="закрылось"):
@@ -155,7 +181,7 @@ def test_urgent_job_with_closed_window_is_rejected(day, day_plan):
 def test_urgent_job_keeps_its_priority(day, day_plan):
     scenario = day.model_copy(deep=True)
     lat, lon = at_km(3)
-    job = replan.make_urgent_job(
+    job = make_incident(
         scenario, "авария", lat, lon, Skill.EMERGENCY, ("12:00", "20:00"), 60
     )
     replan.replan(scenario, day_plan, JobAddedEvent(time="12:00", job=job), Geo(scenario), FAST)

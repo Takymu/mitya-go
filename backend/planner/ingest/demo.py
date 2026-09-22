@@ -28,7 +28,7 @@ from planner.core.models import (
     Transport,
     JobAddedEvent,
 )
-from planner.core.replan import make_urgent_job
+from planner_beeline.events import make_incident
 from planner.core.validate import Geo
 from planner.ingest import beeline, engineers as workers_module
 from planner.ingest import equipment as equipment_module
@@ -121,7 +121,7 @@ def build_events(scenario: Scenario, plan) -> list:
         if hotspot and hotspot.stops
         else scenario.jobs[0]
     )
-    urgent = make_urgent_job(
+    urgent = make_incident(
         scenario,
         address=f"{anchor.address} (авария на ТКД)",
         lat=anchor.lat,
