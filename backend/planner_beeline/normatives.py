@@ -1,6 +1,6 @@
 """Справочник нормативов: «Тип заявки BK» + «Тип заявки HD» -> навык, длительность, приоритет.
 
-Таблица лежит в data/config/normatives.csv, а не в коде: постановщик может
+Таблица лежит в data/beeline/config/normatives.csv, а не в коде: постановщик может
 прислать уточнённые нормативы, и их правка не должна требовать релиза.
 """
 
@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from planner_beeline.models import Priority, Skill
-from planner.paths import CONFIG_DIR
+from planner_beeline.paths import CONFIG_DIR
 
 
 @dataclass(frozen=True)

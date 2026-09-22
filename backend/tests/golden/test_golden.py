@@ -15,7 +15,7 @@ import os
 import pytest
 
 from planner.core.validate import Geo
-from planner.ingest import store as scenario_store
+from planner.infra import scenario_store
 from tests.golden import capture
 
 

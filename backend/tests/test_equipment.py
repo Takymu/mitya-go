@@ -14,7 +14,8 @@ from planner.core.models import PlanParams, ReasonCode
 from planner_beeline.models import Skill
 from planner.core.reasons import diagnose
 from planner.core.validate import Geo, evaluate, evaluate_route
-from planner.ingest import equipment, store
+from planner_beeline import equipment
+from planner.infra import scenario_store as store
 from tests.conftest import make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=3)

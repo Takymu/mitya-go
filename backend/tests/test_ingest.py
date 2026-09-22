@@ -1,4 +1,4 @@
-"""Проверки адаптера выгрузки на реальных файлах из data/raw (DESIGN.md §16, шаг 1)."""
+"""Проверки адаптера выгрузки на реальных файлах из data/beeline/raw (DESIGN.md §16, шаг 1)."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import collections
 import pytest
 
 from planner_beeline.models import Priority, Skill
-from planner.ingest import beeline
-from planner.ingest.normatives import classify
-from planner.paths import RAW_DIR
+from planner_beeline import ingest as beeline
+from planner_beeline.normatives import classify
+from planner_beeline.paths import RAW_DIR
 
 EXPECTED = {
     "vostok": {"jobs": 66, "brigades": 12, "cancelled": 6},
@@ -21,7 +21,7 @@ EXPECTED = {
 @pytest.fixture(scope="module")
 def scenarios():
     if not RAW_DIR.is_dir():
-        pytest.skip("нет data/raw с выгрузкой билайна")
+        pytest.skip("нет data/beeline/raw с выгрузкой билайна")
     return {s.id: s for s in beeline.load_all()}
 
 
@@ -97,7 +97,7 @@ def test_incidents_get_an_arrival_time(scenarios):
 
 def test_incident_times_are_reproducible():
     """Демонстрация должна повторяться: время поступления не случайно от запуска."""
-    from planner.ingest.beeline import REGION_BY_ID, find_region_files, load_region
+    from planner_beeline.ingest import REGION_BY_ID, find_region_files, load_region
 
     spec = REGION_BY_ID["yugo-vostok"]
     synthetic, control = find_region_files(spec)

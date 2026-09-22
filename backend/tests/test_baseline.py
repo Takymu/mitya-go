@@ -8,7 +8,7 @@ from planner.core import baseline, metrics
 from planner.core.models import ReasonCode
 from planner_beeline.models import Skill, Transport
 from planner.core.validate import Geo, evaluate
-from planner.ingest import store
+from planner.infra import scenario_store as store
 from tests.conftest import make_worker, make_job, make_scenario
 
 

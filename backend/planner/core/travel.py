@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from planner.paths import CACHE_DIR
+from planner.infra.paths import CACHE_DIR
 
 EARTH_RADIUS_KM = 6371.0088
 

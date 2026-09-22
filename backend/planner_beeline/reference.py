@@ -103,7 +103,7 @@ def brigade_workers(scenario: Scenario, names: list[str]) -> list[Worker]:
 
 def build(scenario: Scenario) -> ControlReference:
     """Восстанавливает фактические маршруты бригад и считает их метрики."""
-    from planner.ingest.beeline import control_brigades
+    from planner_beeline.ingest import control_brigades
 
     names = control_brigades(scenario)
     if not names:

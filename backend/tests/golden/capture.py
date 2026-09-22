@@ -41,7 +41,7 @@ from planner.core import reasons, solver
 from planner.core.models import PlanParams
 from planner_beeline.models import Transport
 from planner.core.validate import Geo, evaluate
-from planner.ingest import store as scenario_store
+from planner.infra import scenario_store
 
 DATA_DIR = Path(__file__).parent / "data"
 

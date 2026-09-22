@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from planner.core.models import GeocodeQuality
-from planner.ingest import store
-from planner.ingest.address import normalize
-from planner.ingest.geocode import (
+from planner.infra import scenario_store as store
+from planner.infra.address import normalize
+from planner.infra.geocode import (
     Cache,
     Districts,
     GeoResult,

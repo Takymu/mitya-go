@@ -145,12 +145,14 @@ export interface Scenario {
 
 export interface ScenarioBrief {
   id: string
+  /** Предметная область сценария. */
+  domain: string
   name: string
   date: string
   jobs: number
   workers: number
-  /** Наименьшее число бригад, которое можно запросить для сценария. */
-  workers_min: number
+  /** Наименьшее число исполнителей; null — область не умеет менять состав. */
+  workers_min: number | null
   events: number
   base: string
 }

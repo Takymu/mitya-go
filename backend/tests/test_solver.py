@@ -8,7 +8,7 @@ from planner.core import baseline, metrics, solver
 from planner.core.models import PlanParams
 from planner_beeline.models import Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
-from planner.ingest import store
+from planner.infra import scenario_store as store
 from tests.conftest import make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=2)
@@ -219,7 +219,7 @@ def test_priority_job_is_emergency_then_connection_then_the_rest():
     он уступает подключению.
     """
     from planner.core.solver import _drop_penalty
-    from planner.ingest.normatives import classify
+    from planner_beeline.normatives import classify
 
     penalties = {}
     for label, (work_type, hd) in {

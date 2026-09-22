@@ -29,8 +29,9 @@ from planner.core.models import (
 from planner_beeline.models import Skill, Transport
 from planner_beeline.events import make_incident
 from planner.core.validate import Geo
-from planner.ingest import beeline, engineers as workers_module
-from planner.ingest import equipment as equipment_module
+from planner_beeline import ingest as beeline
+from planner_beeline import workforce as workers_module
+from planner_beeline import equipment as equipment_module
 
 #: Регион-основа: компактный, целиком в городе — на карте читается лучше,
 #: чем Юго-Восток с вылетами в Каширу за 90 км.
@@ -168,7 +169,7 @@ def build(
     verbose: bool = False,
 ) -> tuple[Scenario, list[Requirement]]:
     """Собирает демо-сценарий и подбирает seed, при котором он показателен."""
-    from planner.ingest import store
+    from planner.infra import scenario_store as store
 
     source = store.load(base_region)
     config = workers_module.load_config(base_region)
@@ -200,7 +201,7 @@ def build(
     if chosen is None:
         raise RuntimeError(
             f"не удалось подобрать демо-набор за {len(seeds)} попыток; "
-            "проверьте data/config/engineers.yaml"
+            "проверьте data/beeline/config/engineers.yaml"
         )
 
     geo = Geo(chosen)

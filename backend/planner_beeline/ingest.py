@@ -28,8 +28,8 @@ from planner.core.models import (
 )
 from planner_beeline.models import BeelineJob, Priority
 from planner.core.timeutil import min_to_hhmm, parse_ru_datetime
-from planner.ingest.normatives import classify
-from planner.paths import RAW_DIR
+from planner_beeline.normatives import classify
+from planner_beeline.paths import RAW_DIR
 
 ENCODING = "cp1251"
 DELIMITER = ";"

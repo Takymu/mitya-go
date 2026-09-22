@@ -2,7 +2,7 @@
 
 В выгрузке его нет — есть только фамилии бригад в контрольном распределении.
 ТЗ разрешает создать такие данные самостоятельно «по тем же правилам»
-и описать допущения; правила заданы в data/config/engineers.yaml.
+и описать допущения; правила заданы в data/beeline/config/engineers.yaml.
 
 Генерация детерминирована: одинаковый seed даёт одинаковый справочник.
 После генерации проверяются инварианты (см. check_invariants); при нарушении
@@ -26,7 +26,7 @@ from planner.core.models import (
 )
 from planner_beeline.models import BeelineWorker, Skill, Transport
 from planner.core.timeutil import hhmm_to_min
-from planner.paths import CONFIG_DIR
+from planner_beeline.paths import CONFIG_DIR
 
 MAX_ATTEMPTS = 100
 

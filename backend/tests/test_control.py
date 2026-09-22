@@ -1,14 +1,15 @@
-"""Справочное сопоставление с фактическим ручным распределением (core/control.py)."""
+"""Справочное сопоставление с фактическим ручным распределением (planner_beeline/reference.py)."""
 
 from __future__ import annotations
 
 import pytest
 
-from planner.core import control, solver
+from planner.core import solver
+from planner_beeline import reference as control
 from planner.core.models import PlanParams
 from planner_beeline.models import Transport
 from planner.core.validate import Geo
-from planner.ingest import store
+from planner.infra import scenario_store as store
 
 REGIONS = ("vostok", "yugo-vostok", "yugocentr")
 
@@ -39,7 +40,7 @@ def test_scenario_without_control_is_handled():
 
 @pytest.mark.parametrize("region", REGIONS)
 def test_brigades_match_the_control_file(scenarios, region):
-    from planner.ingest.beeline import control_brigades
+    from planner_beeline.ingest import control_brigades
 
     reference = control.build(scenarios[region])
     assert reference.brigades == control_brigades(scenarios[region])

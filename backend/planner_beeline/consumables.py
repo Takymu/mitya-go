@@ -6,7 +6,7 @@
 и сумма потребностей по маршруту не может его превысить.
 
 Какое оборудование нужно заявке и сколько его берут с собой, задаётся
-в data/config/equipment.yaml; разбор этого файла — `planner.ingest.equipment`.
+в data/beeline/config/equipment.yaml; разбор этого файла — `planner_beeline.equipment`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from planner.core.models import Job, Worker
-from planner.ingest import equipment as equipment_module
+from planner_beeline import equipment as equipment_module
 
 
 @dataclass(eq=False)

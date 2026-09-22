@@ -22,7 +22,7 @@ from planner.core.models import (
 from planner_beeline.models import Priority, Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
-from planner.ingest import store
+from planner.infra import scenario_store as store
 from planner_beeline.events import make_incident
 
 FAST = PlanParams(objective="min_workers", time_limit_s=4)
@@ -49,7 +49,7 @@ def demo_plan(demo):
 
 def test_2_1_1_loads_prepared_data():
     """1. Загружать готовые тестовые данные из CSV или JSON либо встроенный набор."""
-    from planner.ingest import beeline
+    from planner_beeline import ingest as beeline
 
     assert callable(beeline.load_region)
     scenarios = {s.id for s in store.load_all()}
@@ -312,7 +312,7 @@ def test_3_2_solution_runs_without_network(demo, monkeypatch):
 
 
 def test_3_2_no_database_required():
-    from planner.api import store as plan_store
+    from planner.infra import plan_store
 
     assert "sqlite" not in inspect.getsource(plan_store).lower()
 
@@ -344,14 +344,14 @@ def test_6_dataset_size_is_within_recommendation(demo):
 
 def test_6_dataset_covers_all_constraints(demo):
     """В наборе встречаются все навыки, комбинации, транспорт и пересечения окон."""
-    from planner.ingest import demo as demo_module
+    from planner_beeline import demo as demo_module
 
     for requirement in demo_module.check_dataset(demo):
         assert requirement.ok, requirement.title
 
 
 def test_6_assumptions_are_documented():
-    from planner.paths import ROOT
+    from planner.infra.paths import ROOT
 
     text = (ROOT / "docs" / "ASSUMPTIONS.md").read_text(encoding="utf-8")
     for topic in ("норматив", "синтетич", "транспорт", "окно", "контрольн"):
@@ -373,13 +373,13 @@ def test_6_assumptions_are_documented():
     ],
 )
 def test_5_readme_has_required_sections(section):
-    from planner.paths import ROOT
+    from planner.infra.paths import ROOT
 
     assert section in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_5_data_documentation_describes_units():
-    from planner.paths import ROOT
+    from planner.infra.paths import ROOT
 
     text = (ROOT / "docs" / "DATA.md").read_text(encoding="utf-8")
     for topic in ("единиц", "справочник", "мин", "километр"):
@@ -441,7 +441,7 @@ def test_8_1_reacts_correctly_to_intraday_change(demo, demo_plan):
 def test_8_1_run_is_reproducible_from_readme():
     """Команды из README должны существовать в интерфейсе командной строки."""
     from planner import cli
-    from planner.paths import ROOT
+    from planner.infra.paths import ROOT
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):

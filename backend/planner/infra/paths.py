@@ -1,22 +1,34 @@
-"""Пути проекта. Единственное место, где зашита структура каталогов."""
+"""Пути проекта. Единственное место, где зашита структура каталогов.
+
+Данные каждой предметной области лежат в `data/<домен>/`: настройки,
+исходные выгрузки и собранные сценарии. Общие для всех кэши — геокодер,
+OSRM, геометрия маршрутов — в `data/cache/`: адрес и дорога одинаковы
+для инженера связи и для сантехника.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 DATA_DIR = ROOT / "data"
-RAW_DIR = DATA_DIR / "raw"
-CONFIG_DIR = DATA_DIR / "config"
 CACHE_DIR = DATA_DIR / "cache"
-SCENARIOS_DIR = DATA_DIR / "scenarios"
 RUNTIME_DIR = ROOT / "runtime"
 PLANS_DIR = RUNTIME_DIR / "plans"
 
 
+def domain_dir(domain_id: str) -> Path:
+    """Данные предметной области: `data/<домен>/`."""
+    return DATA_DIR / domain_id
+
+
+def scenarios_dir(domain_id: str) -> Path:
+    return domain_dir(domain_id) / "scenarios"
+
+
 def ensure_dirs() -> None:
-    for path in (CACHE_DIR, SCENARIOS_DIR, PLANS_DIR, CACHE_DIR / "matrices"):
+    for path in (CACHE_DIR, PLANS_DIR):
         path.mkdir(parents=True, exist_ok=True)
 
 

@@ -2,6 +2,12 @@
 
 Все тексты ошибок — по-русски: их показывает диспетчеру интерфейс,
 а не разработчик читает в логе.
+
+API ядра не знает о предметных областях. То, что есть только у некоторых
+из них, — сопоставление с фактом, настраиваемое число исполнителей,
+выгрузка в формате заказчика, загрузка исходных файлов — ядро спрашивает
+через необязательные хуки плагина (docs/REFACTORING.md §3.8). Хука нет —
+возможности нет, и `/api/domains/{id}` так и сообщает интерфейсу.
 """
 
 from __future__ import annotations
@@ -16,9 +22,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from planner.api.store import PlanRecord, next_plan_id, store
 from planner.core import baseline as baseline_module
-from planner.core import control as control_module
 from planner.core import explain as explain_module
 from planner.core import geometry as geometry_module
 from planner.core import metrics as metrics_module
@@ -33,18 +37,16 @@ from planner.core.models import (
     Scenario,
     Unassigned,
 )
-from planner_beeline.models import SKILL_RU, TRANSPORT_RU
 from planner.core.reasons import diagnose
 from planner.core.texts import Texts
 from planner.core.validate import Geo, StartState, best_insertion, evaluate, first_blocking_violation
-from planner.ingest import beeline
-from planner.ingest import engineers as workers_module
-from planner.ingest import store as scenario_store
-from planner.paths import ROOT
+from planner.infra import scenario_store
+from planner.infra.paths import ROOT
+from planner.infra.plan_store import PlanRecord, next_plan_id, store
 
 app = FastAPI(
-    title="Планирование маршрутов инженеров",
-    description="ЛЦТ 2026, задача №3 «билайн бизнес»",
+    title="Планирование выездных работ",
+    description="Распределение заданий между исполнителями и маршруты с учётом окон",
     version="1.0",
 )
 app.add_middleware(
@@ -60,12 +62,14 @@ app.add_middleware(
 
 class ScenarioBrief(BaseModel):
     id: str
+    domain: str
     name: str
     date: str
     jobs: int
     workers: int
-    #: Наименьшее число бригад, которое можно запросить для этого сценария.
-    workers_min: int
+    #: Наименьшее число исполнителей, которое можно запросить для сценария;
+    #: None — предметная область не умеет менять состав.
+    workers_min: int | None = None
     events: int
     base: str
 
@@ -137,28 +141,16 @@ def _comparison(ours: Plan, base: Plan, texts: Texts) -> list[MetricRowOut]:
 
 
 def _control(scenario: Scenario, plan: Plan) -> ControlReferenceOut:
-    """Как эти же заявки распределили вручную. Строго справочно, в оптимизации не участвует."""
-    if not control_module.has_control(scenario):
+    """Сопоставление с фактом, если предметная область его умеет. Строго справочно."""
+    hook = getattr(registry.resolve(scenario), "reference", None)
+    data = hook(scenario, plan) if hook is not None else None
+    if data is None:
         return ControlReferenceOut(available=False)
-    reference = control_module.build(scenario)
-    return ControlReferenceOut(
-        available=True,
-        summary=reference.summary(),
-        brigades=len(reference.brigades),
-        covered_jobs=reference.covered_jobs,
-        late_starts=reference.late_starts,
-        rows=[
-            {"title": title, "ours": ours, "control": fact}
-            for title, ours, fact in control_module.comparison_rows(
-                plan.metrics, reference.metrics
-            )
-        ],
-    )
+    return ControlReferenceOut(available=True, **data)
 
 
-#: У демо-набора нет собственной записи в engineers.yaml — он собран из Востока.
-def _config_region(scenario_id: str) -> str:
-    return scenario_id if scenario_id in {"vostok", "yugo-vostok", "yugocentr"} else "vostok"
+def _hook(scenario: Scenario, name: str):
+    return getattr(registry.resolve(scenario), name, None)
 
 
 def _record(plan_id: str) -> PlanRecord:
@@ -189,23 +181,24 @@ def health() -> dict:
 
 @app.get("/api/scenarios", response_model=list[ScenarioBrief])
 def list_scenarios() -> list[ScenarioBrief]:
-    briefs = [
-        ScenarioBrief(
-            id=s.id,
-            name=s.name,
-            date=s.date,
-            jobs=len(s.jobs),
-            workers=len(s.workers),
-            workers_min=workers_module.min_count(
-                workers_module.load_config(_config_region(s.id))
-            ),
-            events=len(s.events),
-            base=s.base.address,
+    briefs = []
+    for s in scenario_store.load_all():
+        min_workers = _hook(s, "min_workers")
+        briefs.append(
+            ScenarioBrief(
+                id=s.id,
+                domain=s.domain,
+                name=s.name,
+                date=s.date,
+                jobs=len(s.jobs),
+                workers=len(s.workers),
+                workers_min=min_workers(s) if min_workers else None,
+                events=len(s.events),
+                base=s.base.address,
+            )
         )
-        for s in scenario_store.load_all()
-    ]
-    # Демонстрационный сценарий первым — с него начинается защита.
-    briefs.sort(key=lambda b: (b.id != "demo", b.name))
+    # Сценарии с заготовками событий — первыми: с них удобно начинать показ.
+    briefs.sort(key=lambda b: (b.events == 0, b.domain, b.name))
     return briefs
 
 
@@ -214,15 +207,45 @@ def get_scenario(scenario_id: str) -> Scenario:
     return _load_scenario(scenario_id)
 
 
-@app.get("/api/reference")
-def reference() -> dict:
-    """Справочники и допущения — чтобы интерфейс не хранил их копию."""
+def _domain_info(domain) -> dict:
+    """Что интерфейсу нужно знать о предметной области."""
+    from planner.core import texts as texts_module
+
+    vocabulary = texts_module.for_domain(domain).vocabulary
     return {
-        "skills": {key.value: value for key, value in SKILL_RU.items()},
-        "transports": {key.value: value for key, value in TRANSPORT_RU.items()},
-        "reason_codes": [code.value for code in ReasonCode],
-        "travel_model": travel.describe(registry.default().travel),
+        "id": domain.id,
+        "title": domain.title,
+        "vocabulary": {
+            "job": vocabulary.job.__dict__,
+            "worker": vocabulary.worker.__dict__,
+            "shift": vocabulary.shift.__dict__,
+            "resources": vocabulary.resources.__dict__,
+            "base": vocabulary.base,
+        },
+        "modes": {mode: domain.travel.title(mode) for mode in domain.travel.profiles},
+        "priority_classes": [
+            {"code": c.code, "title": c.title, "asap": c.asap} for c in domain.priority.classes
+        ],
+        "travel_model": travel.describe(domain.travel),
+        "features": {
+            name: getattr(domain, name, None) is not None
+            for name in ("reference", "resize_workers", "export", "import_upload")
+        },
     }
+
+
+@app.get("/api/domains")
+def list_domains() -> list[dict]:
+    """Предметные области, которые нашло ядро."""
+    return [_domain_info(domain) for _, domain in sorted(registry.all_domains().items())]
+
+
+@app.get("/api/domains/{domain_id}")
+def get_domain(domain_id: str) -> dict:
+    try:
+        return _domain_info(registry.get(domain_id))
+    except registry.DomainError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @app.post("/api/scenarios/upload", response_model=Scenario)
@@ -230,10 +253,10 @@ async def upload_scenario(
     synthetic: UploadFile,
     control: UploadFile | None = None,
     seed: int = 42,
+    domain: str = "",
 ) -> Scenario:
-    """Загрузка своих данных: CSV в формате выгрузки билайна либо готовый JSON-сценарий."""
-    import tempfile
-
+    """Загрузка своих данных: готовый JSON-сценарий любой предметной области
+    либо исходные файлы в формате той области, что умеет их читать."""
     raw = await synthetic.read()
     name = synthetic.filename or "upload.csv"
 
@@ -243,37 +266,25 @@ async def upload_scenario(
         except Exception as exc:
             raise HTTPException(422, f"Не удалось разобрать JSON-сценарий: {exc}") from None
 
-    with tempfile.TemporaryDirectory() as tmp:
-        synthetic_path = Path(tmp) / name
-        synthetic_path.write_bytes(raw)
-        control_path = None
-        if control is not None:
-            control_path = Path(tmp) / (control.filename or "control.csv")
-            control_path.write_bytes(await control.read())
-        try:
-            scenario = beeline.load_region(synthetic_path, control_path)
-        except beeline.IngestError as exc:
-            raise HTTPException(422, f"Не удалось прочитать выгрузку: {exc}") from None
-
-    from planner.ingest import geocode as geocode_module
-
-    providers = geocode_module.Providers()
-    districts = geocode_module.Districts()
-    cache = geocode_module.Cache()
     try:
-        geocode_module.apply_to_scenario(scenario, providers, districts, cache)
-        cache.save()
-    except Exception as exc:
+        target = registry.get(domain) if domain else registry.default()
+    except registry.DomainError as exc:
+        raise HTTPException(422, str(exc)) from None
+    importer = getattr(target, "import_upload", None)
+    if importer is None:
         raise HTTPException(
-            422,
-            "Не удалось определить координаты адресов: "
-            f"{exc}. Проверьте формат файла или соберите сценарий командой "
-            "python -m planner.cli build && python -m planner.cli geocode.",
-        ) from None
-
-    workers_module.populate(
-        scenario, seed=seed, region_id=scenario.id if scenario.id in {"vostok", "yugo-vostok", "yugocentr"} else "vostok"
-    )
+            422, f"Предметная область «{target.id}» принимает только JSON-сценарии"
+        )
+    try:
+        scenario = importer(
+            raw,
+            name,
+            await control.read() if control is not None else None,
+            control.filename if control is not None else None,
+            seed,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
     scenario_store.save(scenario)
     return scenario
 
@@ -287,13 +298,14 @@ def create_plan(request: PlanRequest) -> PlanResponse:
     working = source.model_copy(deep=True)
 
     if request.worker_count and request.worker_count != len(working.workers):
-        try:
-            workers_module.resize(
-                working,
-                request.worker_count,
-                region_id=_config_region(working.id),
+        resize = _hook(working, "resize_workers")
+        if resize is None:
+            raise HTTPException(
+                422, "Предметная область сценария не умеет менять число исполнителей"
             )
-        except workers_module.InvariantError as exc:
+        try:
+            resize(working, request.worker_count)
+        except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
     geo = Geo(working)
@@ -471,67 +483,20 @@ def plan_geometry(plan_id: str) -> dict:
 
 @app.get("/api/plans/{plan_id}/export")
 def export_plan(plan_id: str) -> dict:
-    """Результат в терминах ТЗ §2.4.2."""
+    """Результат в формате предметной области, если она его задала, иначе — план как есть."""
     record = _record(plan_id)
-    plan, geo = record.plan, record.geo
-    base = record.baseline
-
+    export = getattr(record.geo.domain, "export", None)
+    if export is not None:
+        return export(record.plan, record.geo, record.baseline)
     return {
-        "сценарий": record.scenario.name,
-        "дата": record.scenario.date,
-        "исполнители": [
-            {
-                "исполнитель": geo.workers[route.worker_id].name,
-                "транспорт": TRANSPORT_RU[geo.workers[route.worker_id].mode],
-                "смена": f"{geo.workers[route.worker_id].available_from}–"
-                f"{geo.workers[route.worker_id].available_to}",
-                "пробег_км": route.distance_km,
-                "заявки": [
-                    {
-                        "заявка": stop.job_id,
-                        "адрес": geo.jobs[stop.job_id].address,
-                        "окно": f"{geo.jobs[stop.job_id].window_start}–"
-                        f"{geo.jobs[stop.job_id].window_end}",
-                        "прибытие": stop.arrival,
-                        "начало_работ": stop.start,
-                        "окончание": stop.finish,
-                        "пробег_км": stop.travel_km,
-                    }
-                    for stop in route.stops
-                ],
-            }
-            for route in plan.routes
-            if route.stops
-        ],
-        "не_назначены": [
-            {
-                "заявка": u.job_id,
-                "адрес": geo.jobs[u.job_id].address if u.job_id in geo.jobs else "",
-                "причина": u.reason,
-            }
-            for u in plan.unassigned
-        ],
-        "итого": {
-            "задействовано_исполнителей": plan.metrics.workers_used,
-            "пробег_по_исполнителям_км": plan.metrics.distance_by_worker,
-            "суммарный_пробег_км": plan.metrics.distance_total_km,
-            "назначено_заявок": plan.metrics.assigned,
-            "не_назначено_заявок": plan.metrics.unassigned,
-        },
-        "сравнение_с_базовым_вариантом": (
-            [
-                {
-                    "показатель": row.title,
-                    "наш_план": row.ours,
-                    "базовый": row.baseline,
-                    "разница": row.delta,
-                }
-                for row in metrics_module.compare(plan.metrics, base.metrics, geo.texts)
-            ]
-            if base
+        "plan": record.plan.model_dump(mode="json"),
+        "comparison": (
+            [row.__dict__ for row in metrics_module.compare(
+                record.plan.metrics, record.baseline.metrics, record.geo.texts
+            )]
+            if record.baseline
             else []
         ),
-        "объяснение": plan.plan_explanation,
     }
 
 

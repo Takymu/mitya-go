@@ -15,7 +15,7 @@ from planner.core.models import (
 from planner_beeline.models import Priority, Skill
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
-from planner.ingest import store
+from planner.infra import scenario_store as store
 from tests.conftest import at_km, make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=2)

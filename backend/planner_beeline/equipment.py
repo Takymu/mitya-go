@@ -6,7 +6,7 @@
 
 В выгрузке состава оборудования нет — есть только тип работ и уточняющее
 описание из HelpDesk. Поэтому потребность выводится правилами из
-data/config/equipment.yaml, а запас задаётся там же. Для алгоритма это
+data/beeline/config/equipment.yaml, а запас задаётся там же. Для алгоритма это
 обычное ограничение вместимости: сумма потребностей по маршруту не может
 превысить то, что инженер взял утром.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 import yaml
 
 from planner.core.models import Job, Scenario
-from planner.paths import CONFIG_DIR
+from planner_beeline.paths import CONFIG_DIR
 
 
 @dataclass(frozen=True)

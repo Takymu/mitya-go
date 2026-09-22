@@ -1,14 +1,8 @@
 {
   "id": "yugo-vostok",
+  "domain": "beeline",
   "name": "Юго-Восток",
   "date": "2026-08-17",
-  "events": [],
-  "meta": {
-    "source": "beeline",
-    "generator_seed": 42,
-    "geocoder": "dadata+district+nominatim",
-    "notes": "синтетика: Юго-восток Синтетические данные.csv; контроль: Юго-восток Контрольное распределение.csv (72 строк)"
-  },
   "base": {
     "address": "г. Москва, ул Бирюлёвская, д 1с1",
     "lat": 55.590704,
@@ -24,15 +18,9 @@
       "lat": 55.440662,
       "lon": 37.770042,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -42,7 +30,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-002",
@@ -53,15 +47,9 @@
       "lat": 55.607066,
       "lon": 37.753236,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": "car",
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -72,7 +60,13 @@
           "router": 1
         },
         "required_transport_synthetic": true
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car"
     },
     {
       "id": "YV-003",
@@ -83,15 +77,9 @@
       "lat": 55.618883,
       "lon": 37.751601,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -101,7 +89,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-004",
@@ -112,15 +106,9 @@
       "lat": 55.599611,
       "lon": 37.721885,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -130,7 +118,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-005",
@@ -141,15 +135,9 @@
       "lat": 55.425109,
       "lon": 37.7700594,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -159,7 +147,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-006",
@@ -170,15 +164,9 @@
       "lat": 55.643404,
       "lon": 37.654772,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -188,7 +176,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-007",
@@ -199,15 +193,9 @@
       "lat": 55.57809,
       "lon": 37.67747,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -217,7 +205,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-008",
@@ -228,15 +222,9 @@
       "lat": 55.604692,
       "lon": 37.661105,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": "car",
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -247,7 +235,13 @@
           "router": 1
         },
         "required_transport_synthetic": true
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car"
     },
     {
       "id": "YV-009",
@@ -258,15 +252,9 @@
       "lat": 55.588191,
       "lon": 37.665731,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -276,7 +264,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-010",
@@ -287,15 +281,9 @@
       "lat": 54.838634,
       "lon": 38.193482,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -305,7 +293,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-011",
@@ -316,15 +310,9 @@
       "lat": 55.636204,
       "lon": 37.769208,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -334,7 +322,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-012",
@@ -345,15 +339,9 @@
       "lat": 55.614983,
       "lon": 37.735449,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -363,7 +351,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-013",
@@ -374,15 +368,9 @@
       "lat": 55.614983,
       "lon": 37.735449,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -392,7 +380,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-014",
@@ -403,15 +397,9 @@
       "lat": 55.63938,
       "lon": 37.654324,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -421,7 +409,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-015",
@@ -432,15 +426,9 @@
       "lat": 55.422578,
       "lon": 37.778057,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -450,7 +438,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-016",
@@ -461,15 +455,9 @@
       "lat": 55.425394,
       "lon": 37.778371,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": "car",
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -480,7 +468,13 @@
           "router": 1
         },
         "required_transport_synthetic": true
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car"
     },
     {
       "id": "YV-017",
@@ -491,15 +485,9 @@
       "lat": 55.425109,
       "lon": 37.7700594,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -509,7 +497,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-018",
@@ -520,15 +514,9 @@
       "lat": 55.629572,
       "lon": 37.6789,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": "car",
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -539,7 +527,13 @@
           "router": 1
         },
         "required_transport_synthetic": true
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car"
     },
     {
       "id": "YV-019",
@@ -550,15 +544,9 @@
       "lat": 55.623468,
       "lon": 37.653882,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -568,7 +556,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-020",
@@ -579,15 +573,9 @@
       "lat": 55.603747,
       "lon": 37.653182,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -597,7 +585,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-021",
@@ -608,15 +602,9 @@
       "lat": 55.57809,
       "lon": 37.67747,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -626,7 +614,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-022",
@@ -637,15 +631,9 @@
       "lat": 54.842361,
       "lon": 38.245387,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -655,7 +643,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-023",
@@ -666,15 +660,9 @@
       "lat": 54.850018,
       "lon": 38.244345,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -684,7 +672,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-024",
@@ -695,15 +689,9 @@
       "lat": 55.63697,
       "lon": 37.763046,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заявка на подключение",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -713,7 +701,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-025",
@@ -724,15 +718,9 @@
       "lat": 55.634334,
       "lon": 37.76601,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -742,7 +730,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-026",
@@ -753,15 +747,9 @@
       "lat": 55.638125,
       "lon": 37.751682,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заявка на подключение",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -771,7 +759,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-027",
@@ -782,15 +776,9 @@
       "lat": 54.840085,
       "lon": 38.249555,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -800,7 +788,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-028",
@@ -811,15 +805,9 @@
       "lat": 54.8445,
       "lon": 38.239304,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -829,7 +817,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-029",
@@ -840,15 +834,9 @@
       "lat": 55.609767,
       "lon": 37.706056,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заявка на подключение",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -858,7 +846,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-030",
@@ -869,15 +863,9 @@
       "lat": 55.614948,
       "lon": 37.713692,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -887,7 +875,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-031",
@@ -898,15 +892,9 @@
       "lat": 55.610901,
       "lon": 37.71274,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -916,7 +904,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-032",
@@ -927,15 +921,9 @@
       "lat": 55.614516,
       "lon": 37.724005,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Заявка на подключение",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -945,7 +933,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-033",
@@ -956,15 +950,9 @@
       "lat": 55.61652,
       "lon": 37.73067,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -974,7 +962,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-034",
@@ -985,15 +979,9 @@
       "lat": 55.410648,
       "lon": 37.83774,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -1003,7 +991,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-035",
@@ -1014,15 +1008,9 @@
       "lat": 54.841931,
       "lon": 38.248082,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -1032,7 +1020,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-036",
@@ -1043,15 +1037,9 @@
       "lat": 55.617775,
       "lon": 37.754177,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Подключение",
-      "description": "Конвергенция абонента",
       "service_min": 70,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 2,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Подключение клиентов Базовая",
@@ -1061,7 +1049,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null
     },
     {
       "id": "YV-037",
@@ -1072,15 +1066,9 @@
       "lat": 55.634334,
       "lon": 37.65355,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Дозаказ",
-      "description": "Дозаказ оборудования",
       "service_min": 20,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Дозаказ оборудования",
@@ -1090,7 +1078,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-038",
@@ -1101,15 +1095,9 @@
       "lat": 55.638125,
       "lon": 37.751682,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Дозаказ",
-      "description": "Заказ подключения/Дозаказ оборудования",
       "service_min": 20,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Дозаказ оборудования",
@@ -1119,7 +1107,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-039",
@@ -1130,15 +1124,9 @@
       "lat": 54.839702,
       "lon": 38.239907,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Дозаказ",
-      "description": "Конвергенция абонента",
       "service_min": 20,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Дозаказ оборудования",
@@ -1148,7 +1136,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Конвергенция абонента",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-040",
@@ -1159,15 +1153,9 @@
       "lat": 55.58992,
       "lon": 37.64843,
       "geocode_quality": "exact",
-      "skill": "connection",
-      "work_type": "Дозаказ",
-      "description": "Дозаказ оборудования",
       "service_min": 20,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Дозаказ оборудования",
@@ -1177,7 +1165,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Дозаказ оборудования",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-041",
@@ -1188,22 +1182,22 @@
       "lat": 55.434615,
       "lon": 37.716558,
       "geocode_quality": "street",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Паршин",
         "control_id": "305885735"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-042",
@@ -1214,22 +1208,22 @@
       "lat": 55.454586,
       "lon": 37.744504,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Паршин",
         "control_id": "305891720"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-043",
@@ -1240,22 +1234,22 @@
       "lat": 55.641493,
       "lon": 37.774481,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Работа с кабелем",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Макаров",
         "control_id": "305892630"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Работа с кабелем",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-044",
@@ -1266,22 +1260,22 @@
       "lat": 54.891815,
       "lon": 38.0692,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Работа с кабелем",
       "service_min": 30,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Козырь",
         "control_id": "305930735"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Работа с кабелем",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-045",
@@ -1292,22 +1286,22 @@
       "lat": 55.605999,
       "lon": 37.706685,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Низкая скорость",
       "service_min": 30,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Андреев",
         "control_id": "305886181"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-046",
@@ -1318,22 +1312,22 @@
       "lat": 55.57603,
       "lon": 37.64607,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Белоновский",
         "control_id": "305922404"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-047",
@@ -1344,22 +1338,22 @@
       "lat": 55.580635,
       "lon": 37.668076,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "В пути",
         "control_engineer": "Бригада Бузань",
         "control_id": "305757793"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-048",
@@ -1370,22 +1364,22 @@
       "lat": 55.603943,
       "lon": 37.716026,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Низкая скорость",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "В пути",
         "control_engineer": "Бригада Андреев",
         "control_id": "305896567"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-049",
@@ -1396,22 +1390,22 @@
       "lat": 55.62355,
       "lon": 37.663128,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Рост ошибок на порту",
       "service_min": 30,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отменена",
         "control_engineer": "Бригада Горбанев",
         "control_id": "305898293"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Рост ошибок на порту",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-050",
@@ -1422,22 +1416,22 @@
       "lat": 54.891815,
       "lon": 38.0692,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Работа с кабелем",
       "service_min": 30,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Отменена",
         "control_engineer": "Бригада Козырь",
         "control_id": "305776375"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Работа с кабелем",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-051",
@@ -1448,22 +1442,22 @@
       "lat": 55.4144868,
       "lon": 37.8424755,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "В работе",
         "control_engineer": "Бригада Паршин",
         "control_id": "305882231"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-052",
@@ -1474,15 +1468,9 @@
       "lat": 55.576887,
       "lon": 37.649171,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Роутер. Замена техническим специалистом",
       "service_min": 30,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
@@ -1492,7 +1480,13 @@
         "equipment": {
           "router": 1
         }
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Роутер. Замена техническим специалистом",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-053",
@@ -1503,22 +1497,22 @@
       "lat": 55.423325,
       "lon": 37.777625,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Паршин",
         "control_id": "305856595"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-054",
@@ -1529,22 +1523,22 @@
       "lat": 55.624281,
       "lon": 37.664958,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Переключение на Гбит/с",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Горбанев",
         "control_id": "305893760"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-055",
@@ -1555,15 +1549,9 @@
       "lat": 55.627783,
       "lon": 37.664482,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "TVE/ENT. Замена приставки техником",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
@@ -1573,7 +1561,13 @@
         "equipment": {
           "stb": 1
         }
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "TVE/ENT. Замена приставки техником",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-056",
@@ -1584,22 +1578,22 @@
       "lat": 55.62355,
       "lon": 37.663128,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Рост ошибок на порту",
       "service_min": 30,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Горбанев",
         "control_id": "305898293"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Рост ошибок на порту",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-057",
@@ -1610,22 +1604,22 @@
       "lat": 55.628418,
       "lon": 37.663881,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "IP-адрес 169...",
       "service_min": 30,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Горбанев",
         "control_id": "305921286"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-058",
@@ -1636,22 +1630,22 @@
       "lat": 55.635127,
       "lon": 37.67731,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Низкая скорость",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Горбанев",
         "control_id": "305921900"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-059",
@@ -1662,22 +1656,22 @@
       "lat": 55.574207,
       "lon": 37.666171,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Низкая скорость",
       "service_min": 30,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Бузань",
         "control_id": "305893190"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-060",
@@ -1688,22 +1682,22 @@
       "lat": 55.620133,
       "lon": 37.69622,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Переключение на Гбит/с",
       "service_min": 30,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Рыбин",
         "control_id": "305838459"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-061",
@@ -1714,22 +1708,22 @@
       "lat": 55.607204,
       "lon": 37.726143,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Рыбин",
         "control_id": "305885125"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-062",
@@ -1740,22 +1734,22 @@
       "lat": 55.620611,
       "lon": 37.723762,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "IP-адрес 169...",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Рыбин",
         "control_id": "305896728"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-063",
@@ -1766,15 +1760,9 @@
       "lat": 55.60712,
       "lon": 37.7502,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "TVE/ENT. Замена приставки техником",
       "service_min": 30,
       "window_start": "16:00",
       "window_end": "18:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
@@ -1784,7 +1772,13 @@
         "equipment": {
           "stb": 1
         }
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "TVE/ENT. Замена приставки техником",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-064",
@@ -1795,22 +1789,22 @@
       "lat": 55.614516,
       "lon": 37.724005,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Рост ошибок на порту",
       "service_min": 30,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Андреев",
         "control_id": "305855061"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Рост ошибок на порту",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-065",
@@ -1821,22 +1815,22 @@
       "lat": 55.622812,
       "lon": 37.731371,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "18:00",
       "window_end": "20:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Андреев",
         "control_id": "305861749"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-066",
@@ -1847,22 +1841,22 @@
       "lat": 55.581226,
       "lon": 37.64747,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Разрывы",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Демин",
         "control_id": "305868866"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Разрывы",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-067",
@@ -1873,22 +1867,22 @@
       "lat": 55.616661,
       "lon": 37.757826,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "10:00",
       "window_end": "12:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Выполнена",
         "control_engineer": "Бригада Белоновский",
         "control_id": "305747919"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-068",
@@ -1899,22 +1893,22 @@
       "lat": 55.4371874,
       "lon": 37.7619456,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Просрочена",
         "control_engineer": "Бригада Паршин",
         "control_id": "305833431"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-069",
@@ -1925,22 +1919,22 @@
       "lat": 54.842906,
       "lon": 38.190787,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Нет линка",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Просрочена",
         "control_engineer": "Бригада Саламатин",
         "control_id": "305814399"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-070",
@@ -1951,22 +1945,22 @@
       "lat": 54.840946,
       "lon": 38.189826,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "Рост ошибок на порту",
       "service_min": 30,
       "window_start": "14:00",
       "window_end": "16:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Просрочена",
         "control_engineer": "Бригада Козырь",
         "control_id": "305895719"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Рост ошибок на порту",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-071",
@@ -1977,22 +1971,22 @@
       "lat": 55.627361,
       "lon": 37.743687,
       "geocode_quality": "exact",
-      "skill": "local",
-      "work_type": "Локальная заявка",
-      "description": "IP-адрес 169...",
       "service_min": 30,
       "window_start": "12:00",
       "window_end": "14:00",
-      "priority": "normal",
-      "priority_tier": 3,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Локальная заявка/ремонт у клиента",
         "control_status": "Просрочена",
         "control_engineer": "Бригада Белоновский",
         "control_id": "305670451"
-      }
+      },
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null
     },
     {
       "id": "YV-072",
@@ -2003,22 +1997,22 @@
       "lat": 55.44251102139416,
       "lon": 37.772544840087825,
       "geocode_quality": "district",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "20:00",
       "window_end": "22:00",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "control_status": "Отправлена",
         "control_engineer": "Бригада Паршин",
         "control_id": "305909984"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-073",
@@ -2029,21 +2023,21 @@
       "lat": 54.842133,
       "lon": 38.239755,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "15:00",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "15:00",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-074",
@@ -2054,21 +2048,21 @@
       "lat": 54.839712,
       "lon": 38.239422,
       "geocode_quality": "street",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "14:15",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "14:15",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-075",
@@ -2079,21 +2073,21 @@
       "lat": 54.839883,
       "lon": 38.241641,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "16:40",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "16:40",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-076",
@@ -2104,21 +2098,21 @@
       "lat": 54.839712,
       "lon": 38.239422,
       "geocode_quality": "street",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "18:55",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "18:55",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-077",
@@ -2129,21 +2123,21 @@
       "lat": 54.839712,
       "lon": 38.239422,
       "geocode_quality": "street",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "17:50",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "17:50",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-078",
@@ -2154,21 +2148,21 @@
       "lat": 54.839712,
       "lon": 38.239422,
       "geocode_quality": "street",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "14:35",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "14:35",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-079",
@@ -2179,21 +2173,21 @@
       "lat": 54.88582,
       "lon": 38.082146,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "12:55",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "12:55",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-080",
@@ -2204,21 +2198,21 @@
       "lat": 54.885777,
       "lon": 38.08299,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "12:05",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "12:05",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-081",
@@ -2229,21 +2223,21 @@
       "lat": 54.842211,
       "lon": 38.240491,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "10:50",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "10:50",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-082",
@@ -2254,21 +2248,21 @@
       "lat": 55.5865199,
       "lon": 37.6646465,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "15:30",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "15:30",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     },
     {
       "id": "YV-083",
@@ -2279,32 +2273,27 @@
       "lat": 55.5936117,
       "lon": 37.6513869,
       "geocode_quality": "exact",
-      "skill": "emergency",
-      "work_type": "Глобальная проблема",
-      "description": "Авария",
       "service_min": 80,
       "window_start": "10:50",
       "window_end": "23:59",
-      "priority": "urgent",
-      "priority_tier": 1,
-      "required_transport": null,
       "attributes": {
         "gigabit": false,
         "normative": "Аварий на ТКД",
         "reported_at": "10:50",
         "incident_window": "сутки от поступления"
-      }
+      },
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null
     }
   ],
   "workers": [
     {
       "id": "E01",
       "name": "Инженер 01",
-      "skills": [
-        "local",
-        "connection",
-        "emergency"
-      ],
       "mode": "foot",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2312,15 +2301,16 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ]
     },
     {
       "id": "E02",
       "name": "Инженер 02 (Домодедово)",
-      "skills": [
-        "local",
-        "connection"
-      ],
       "mode": "car",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2328,14 +2318,15 @@
         "address": "выездная база: Домодедово",
         "lat": 55.42968426844951,
         "lon": 37.77666514500732
-      }
+      },
+      "skills": [
+        "local",
+        "connection"
+      ]
     },
     {
       "id": "E03",
       "name": "Инженер 03 (Кашира)",
-      "skills": [
-        "emergency"
-      ],
       "mode": "car",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2343,15 +2334,14 @@
         "address": "выездная база: Кашира, Ступино",
         "lat": 54.850969250000006,
         "lon": 38.201189299999996
-      }
+      },
+      "skills": [
+        "emergency"
+      ]
     },
     {
       "id": "E04",
       "name": "Инженер 04",
-      "skills": [
-        "connection",
-        "emergency"
-      ],
       "mode": "public",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2359,15 +2349,15 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "connection",
+        "emergency"
+      ]
     },
     {
       "id": "E05",
       "name": "Инженер 05",
-      "skills": [
-        "local",
-        "connection"
-      ],
       "mode": "public",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2375,16 +2365,15 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local",
+        "connection"
+      ]
     },
     {
       "id": "E06",
       "name": "Инженер 06 (Кашира)",
-      "skills": [
-        "local",
-        "connection",
-        "emergency"
-      ],
       "mode": "car",
       "available_from": "09:00",
       "available_to": "18:00",
@@ -2392,16 +2381,16 @@
         "address": "выездная база: Кашира, Ступино",
         "lat": 54.850969250000006,
         "lon": 38.201189299999996
-      }
-    },
-    {
-      "id": "E07",
-      "name": "Инженер 07",
+      },
       "skills": [
         "local",
         "connection",
         "emergency"
-      ],
+      ]
+    },
+    {
+      "id": "E07",
+      "name": "Инженер 07",
       "mode": "foot",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2409,15 +2398,16 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ]
     },
     {
       "id": "E08",
       "name": "Инженер 08",
-      "skills": [
-        "local",
-        "connection"
-      ],
       "mode": "car",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2425,14 +2415,15 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local",
+        "connection"
+      ]
     },
     {
       "id": "E09",
       "name": "Инженер 09",
-      "skills": [
-        "connection"
-      ],
       "mode": "car",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2440,14 +2431,14 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "connection"
+      ]
     },
     {
       "id": "E10",
       "name": "Инженер 10",
-      "skills": [
-        "connection"
-      ],
       "mode": "bike",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2455,15 +2446,14 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "connection"
+      ]
     },
     {
       "id": "E11",
       "name": "Инженер 11",
-      "skills": [
-        "local",
-        "connection"
-      ],
       "mode": "car",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2471,14 +2461,15 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local",
+        "connection"
+      ]
     },
     {
       "id": "E12",
       "name": "Инженер 12",
-      "skills": [
-        "local"
-      ],
       "mode": "public",
       "available_from": "14:00",
       "available_to": "23:00",
@@ -2486,7 +2477,17 @@
         "address": "г. Москва, ул Бирюлёвская, д 1с1",
         "lat": 55.590704,
         "lon": 37.664141
-      }
+      },
+      "skills": [
+        "local"
+      ]
     }
-  ]
+  ],
+  "events": [],
+  "meta": {
+    "source": "beeline",
+    "generator_seed": 42,
+    "geocoder": "dadata+district+nominatim",
+    "notes": "синтетика: Юго-восток Синтетические данные.csv; контроль: Юго-восток Контрольное распределение.csv (72 строк)"
+  }
 }

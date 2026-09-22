@@ -43,6 +43,51 @@ class BeelineDomain:
     vocabulary: Vocabulary = VOCABULARY
     texts: Texts = field(default_factory=lambda: TEXTS)
 
+    # ---------------------------------------------- необязательные возможности
+    # Ядро спрашивает их через getattr: есть — пользуется, нет — обходится.
+    # Реализации лежат в отдельных модулях и импортируются лениво: им нужны
+    # модели плагина, а плагин к этому моменту ещё только загружается.
+
+    def reference(self, scenario: Scenario, plan):
+        from planner_beeline import service
+
+        return service.reference(scenario, plan)
+
+    def min_workers(self, scenario: Scenario) -> int:
+        from planner_beeline import service
+
+        return service.min_workers(scenario)
+
+    def resize_workers(self, scenario: Scenario, count: int) -> Scenario:
+        from planner_beeline import service
+
+        return service.resize_workers(scenario, count)
+
+    def export(self, plan, geo, baseline) -> dict:
+        from planner_beeline import service
+
+        return service.export(plan, geo, baseline)
+
+    def import_upload(self, synthetic, name, control=None, control_name=None, seed=42):
+        from planner_beeline import service
+
+        return service.import_upload(synthetic, name, control, control_name, seed)
+
+    def register_cli(self, sub) -> None:
+        from planner_beeline import cli
+
+        cli.register(sub)
+
+    def describe(self, scenario: Scenario) -> list[str]:
+        from planner_beeline import cli
+
+        return cli.describe(scenario)
+
+    def route_lines(self, geo, route) -> list[str]:
+        from planner_beeline import report
+
+        return report.timeline_summary(geo, route)
+
     def universal_worker(self, scenario: Scenario) -> Worker:
         """Универсал на автомобиле, работающий от самого раннего начала смены
         до самого позднего конца, — ему подходит любая заявка участка."""

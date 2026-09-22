@@ -8,8 +8,8 @@ import pytest
 
 from planner.core.models import Point
 from planner_beeline.models import Skill, Transport
-from planner.ingest import engineers as gen
-from planner.ingest import store
+from planner_beeline import workforce as gen
+from planner.infra import scenario_store as store
 
 REGIONS = ("vostok", "yugo-vostok", "yugocentr")
 EXPECTED_COUNT = {"vostok": 12, "yugo-vostok": 12, "yugocentr": 11}

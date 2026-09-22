@@ -2,7 +2,7 @@
 
 import pytest
 
-from planner.ingest.address import normalize
+from planner.infra.address import normalize
 
 
 @pytest.mark.parametrize(
@@ -79,11 +79,11 @@ def test_query_contains_everything():
 
 def test_all_real_addresses_parse():
     """На всей выгрузке у каждого адреса должны определиться улица и дом."""
-    from planner.ingest import beeline
-    from planner.paths import RAW_DIR
+    from planner_beeline import ingest as beeline
+    from planner_beeline.paths import RAW_DIR
 
     if not RAW_DIR.is_dir():
-        pytest.skip("нет data/raw")
+        pytest.skip("нет data/beeline/raw")
     for scenario in beeline.load_all():
         for job in scenario.jobs:
             result = normalize(job.address)

@@ -20,7 +20,7 @@ from datetime import datetime
 
 from planner.core.models import Diff, Plan, Scenario
 from planner.core.validate import Geo
-from planner.paths import PLANS_DIR
+from planner.infra.paths import PLANS_DIR
 
 _counter = itertools.count(1)
 _lock = threading.Lock()

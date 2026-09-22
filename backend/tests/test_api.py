@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from planner.api.app import app
-from planner.ingest import store as scenario_store
+from planner.infra import scenario_store
 
 FAST = {"objective": "min_workers", "time_limit_s": 3}
 
@@ -60,11 +60,24 @@ def test_unknown_api_path_is_not_swallowed_by_the_spa(client):
     assert "application/json" in response.headers.get("content-type", "")
 
 
-def test_reference_lists_dictionaries(client):
-    body = client.get("/api/reference").json()
-    assert set(body["skills"]) == {"local", "connection", "emergency"}
-    assert set(body["transports"]) == {"car", "foot", "bike", "public"}
-    assert "км/ч" in body["travel_model"]
+def test_domains_describe_what_the_core_found(client):
+    """Ядро перечисляет предметные области и их возможности, не зная о них заранее."""
+    domains = {item["id"]: item for item in client.get("/api/domains").json()}
+    beeline = domains["beeline"]
+    assert beeline["modes"] == {
+        "car": "автомобиль",
+        "bike": "велосипед",
+        "foot": "пешком",
+        "public": "общественный транспорт",
+    }
+    assert beeline["vocabulary"]["job"]["nom"] == "заявка"
+    assert [c["code"] for c in beeline["priority_classes"] if c["asap"]] == ["emergency"]
+    assert all(beeline["features"].values()), "у билайна есть все необязательные возможности"
+    assert "км/ч" in beeline["travel_model"]
+
+    assert client.get("/api/domains/beeline").json()["id"] == "beeline"
+    missing = client.get("/api/domains/плиточники")
+    assert missing.status_code == 404 and "нет предметной области" in missing.json()["detail"]
 
 
 # ---------------------------------------------------------------- планы

@@ -20,8 +20,8 @@ from typing import Callable, Iterable
 import httpx
 
 from planner.core.models import GeocodeQuality, Job, Scenario
-from planner.ingest.address import NormalizedAddress, normalize
-from planner.paths import CACHE_DIR, CONFIG_DIR, read_secret
+from planner.infra.address import NormalizedAddress, normalize
+from planner.infra.paths import CACHE_DIR, read_secret
 
 USER_AGENT = "lct2026-task3-routing/0.1 (hackathon prototype)"
 
@@ -270,8 +270,8 @@ class Providers:
 class Districts:
     """Центроиды районов — последняя ступень лестницы и проверка правдоподобия."""
 
-    def __init__(self, path: Path | None = None) -> None:
-        self.path = path or CONFIG_DIR / "districts.csv"
+    def __init__(self, path: Path) -> None:
+        self.path = path
         self.points: dict[str, tuple[float, float]] = {}
         if self.path.is_file():
             import csv
@@ -460,8 +460,7 @@ def apply_to_scenario(
     return report
 
 
-def load_overrides(path: Path | None = None) -> dict[str, tuple[float, float]]:
-    path = path or CONFIG_DIR / "geocode_overrides.csv"
+def load_overrides(path: Path) -> dict[str, tuple[float, float]]:
     if not path.is_file():
         return {}
     import csv

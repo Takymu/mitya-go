@@ -23,7 +23,7 @@ from pathlib import Path
 
 from planner.core.models import Plan
 from planner.core.validate import Geo
-from planner.paths import CACHE_DIR
+from planner.infra.paths import CACHE_DIR
 
 #: Публичный сервер OSRM. Используется только для рисования и только если
 #: свой экземпляр не задан переменной окружения OSRM_URL.
