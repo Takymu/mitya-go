@@ -437,11 +437,11 @@ def test_8_1_run_is_reproducible_from_readme():
     from planner.paths import ROOT
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for command in ("build", "geocode", "workers", "demo", "plan", "serve"):
+    for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
         assert f"planner.cli {command}" in readme, f"README не упоминает {command}"
         assert cli.main is not None
     parser_commands = inspect.getsource(cli.main)
-    for command in ("build", "geocode", "workers", "demo", "plan", "serve"):
+    for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
         assert f'"{command}"' in parser_commands
 
 

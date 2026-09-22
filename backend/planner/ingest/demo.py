@@ -30,7 +30,7 @@ from planner.core.models import (
 )
 from planner.core.replan import make_urgent_job
 from planner.core.validate import Geo
-from planner.ingest import beeline, workers as workers_module
+from planner.ingest import beeline, engineers as workers_module
 from planner.ingest import equipment as equipment_module
 
 #: Регион-основа: компактный, целиком в городе — на карте читается лучше,

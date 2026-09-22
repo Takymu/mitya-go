@@ -63,9 +63,9 @@ regions:
     # моделируем это, а не заставляем всех выезжать из офиса участка.
     remote_bases:
       - districts: ["Домодедово"]
-        engineers: 1
+        workers: 1
       - districts: ["Кашира", "Ступино"]
-        engineers: 2
+        workers: 2
 
   yugocentr:
     count: 11
