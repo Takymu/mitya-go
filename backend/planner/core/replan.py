@@ -127,7 +127,9 @@ def apply_event(
         if any(o.id == job.id for o in scenario.jobs):
             raise ReplanError(f"заявка {job.id} уже есть в сценарии")
         scenario.jobs.append(job)
-        geo = Geo(scenario)  # индексы точек изменились — матрицу надо пересобрать
+        # Индексы точек изменились — матрицу надо пересобрать. Предметную
+        # область берём прежнюю: сценарий тот же, изменился только состав заданий.
+        geo = Geo(scenario, domain=geo.domain)
         pool.append(job.id)
         return geo, pool, f"срочная заявка {job.id} ({job.address})"
 

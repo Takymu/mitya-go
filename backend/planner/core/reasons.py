@@ -37,10 +37,9 @@ def can_serve_alone(geo: Geo, worker: Worker, job: Job) -> ReasonCode | None:
     если и в одиночку не получается, виноваты навык, транспорт, смена
     или расстояние, а не загрузка.
     """
-    if job.skill not in worker.skills:
-        return ReasonCode.NO_SKILL
-    if job.required_transport is not None and job.required_transport != worker.mode:
-        return ReasonCode.NO_TRANSPORT
+    incompatible = geo.rejection(worker, job)
+    if incompatible is not None:
+        return ReasonCode(incompatible.code)
 
     # Оборудование выдаётся утром на весь день (эксперты, п.4): если заявке
     # нужно больше, чем бригада вообще берёт с собой, она невыполнима в принципе.
@@ -86,15 +85,23 @@ def diagnose(
     capable = [e for e in workers if verdicts[e.id] is None]
 
     if not capable:
-        with_skill = [e for e in workers if job.skill in e.skills]
-        if not with_skill:
-            return Unassigned(
-                job_id=job.id,
-                reason_code=ReasonCode.NO_SKILL,
-                reason=f"ни у одного инженера нет навыка «{skill_ru}»",
-            )
+        # Совместимость проверяют ограничения предметной области, в том
+        # порядке, в каком она их объявила: от самого общего к частному.
+        # Как только очередное отсекает всех, кто до него дошёл, это и есть
+        # причина — и формулирует её сама предметная область, потому что
+        # «нет навыка» и «нет допуска к газу» диспетчеру объясняют по-разному.
+        candidates = list(workers)
+        for constraint in geo.domain.constraints:
+            passed = [w for w in candidates if constraint.reject(w, job) is None]
+            if not passed:
+                return Unassigned(
+                    job_id=job.id,
+                    reason_code=ReasonCode(constraint.code),
+                    reason=constraint.nobody(job, candidates),
+                )
+            candidates = passed
 
-        blocked = [verdicts[e.id] for e in with_skill]
+        blocked = [verdicts[e.id] for e in candidates]
         if all(code is ReasonCode.NO_EQUIPMENT for code in blocked):
             from planner.ingest.equipment import describe_needs
 
@@ -107,22 +114,9 @@ def diagnose(
                 ),
             )
 
-        if all(code is ReasonCode.NO_TRANSPORT for code in blocked):
-            required = TRANSPORT_RU[job.required_transport] if job.required_transport else "—"
-            have = ", ".join(sorted({TRANSPORT_RU[e.mode] for e in with_skill}))
-            return Unassigned(
-                job_id=job.id,
-                reason_code=ReasonCode.NO_TRANSPORT,
-                reason=(
-                    f"заявке нужен транспорт «{required}», "
-                    f"а инженеры с навыком «{skill_ru}» передвигаются так: {have}"
-                ),
-            )
-
-        suitable = [e for e in with_skill if verdicts[e.id] is not ReasonCode.NO_TRANSPORT]
-        if suitable and all(verdicts[e.id] is ReasonCode.UNREACHABLE for e in suitable):
+        if all(verdicts[e.id] is ReasonCode.UNREACHABLE for e in candidates):
             nearest = min(
-                suitable,
+                candidates,
                 key=lambda e: geo.leg(e, geo.start_node(e), geo.node(job.id))[1],
             )
             km, minutes = geo.leg(nearest, geo.start_node(nearest), geo.node(job.id))
@@ -136,7 +130,7 @@ def diagnose(
                 ),
             )
 
-        shifts = sorted({f"{e.available_from}–{e.available_to}" for e in suitable or with_skill})
+        shifts = sorted({f"{e.available_from}–{e.available_to}" for e in candidates})
         return Unassigned(
             job_id=job.id,
             reason_code=ReasonCode.AVAILABILITY,

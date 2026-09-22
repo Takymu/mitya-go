@@ -92,11 +92,9 @@ def explain_job(
         equipment_text = "Оборудование — не требуется"
 
     checks = [
-        Check(True, f"Навык «{SKILL_RU[job.skill]}» — есть (навыки инженера: {worker.skills_ru})"),
-        Check(
-            True,
-            f"Транспорт — {_transport_check(job, worker)}",
-        ),
+        # Проверки совместимости формулирует предметная область: она знает,
+        # что именно проверяет и как это назвать понятным пользователю языком.
+        *(Check(True, constraint.explain(worker, job)) for constraint in geo.domain.constraints),
         Check(
             True,
             f"Окно {job.window_start}–{job.window_end}: прибытие {stop.arrival}"
@@ -132,15 +130,6 @@ def explain_job(
     )
 
 
-def _transport_check(job: Job, worker: Worker) -> str:
-    if job.required_transport is None:
-        return f"ограничения нет (инженер: {TRANSPORT_RU[worker.mode]})"
-    return (
-        f"заявке нужен «{TRANSPORT_RU[job.required_transport]}», "
-        f"у инженера он и есть"
-    )
-
-
 def _alternatives(
     geo: Geo,
     plan: Plan,
@@ -157,15 +146,13 @@ def _alternatives(
     routes = {route.worker_id: route for route in plan.routes}
     cheaper: list[tuple[float, str]] = []
     blocked: list[str] = []
-    no_skill = 0
+    incompatible = 0
 
     for worker in geo.scenario.workers:
         if worker.id == chosen.id:
             continue
-        if job.skill not in worker.skills or (
-            job.required_transport is not None and job.required_transport != worker.mode
-        ):
-            no_skill += 1
+        if geo.rejection(worker, job) is not None:
+            incompatible += 1
             continue
 
         current = routes.get(worker.id)
@@ -182,9 +169,9 @@ def _alternatives(
     cheaper.sort(key=lambda item: item[0])
     lines = [text for _, text in cheaper[:MAX_ALTERNATIVES]]
     lines += blocked[: max(0, MAX_ALTERNATIVES - len(lines))]
-    if no_skill:
-        word = _plural(no_skill, "инженер", "инженера", "инженеров")
-        lines.append(f"ещё {no_skill} {word} — не подходят по навыку или транспорту")
+    if incompatible:
+        word = _plural(incompatible, "инженер", "инженера", "инженеров")
+        lines.append(f"ещё {incompatible} {word} — не подходят по навыку или транспорту")
 
     if cheaper:
         best_delta = cheaper[0][0]

@@ -1,0 +1,124 @@
+"""Контракт предметной области и её поиск (docs/REFACTORING.md §3).
+
+Проверяем то, на чём держится вся затея: ядро находит плагин, не зная
+о нём ничего, а плагин отвечает на вопросы ядра текстами своей предметной
+области.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from planner.core import registry
+from planner.core.domain import Constraint
+from planner.core.models import Skill, Transport
+from tests.conftest import make_job, make_worker
+
+
+@pytest.fixture(scope="module")
+def domain():
+    return registry.get("beeline")
+
+
+def test_registry_finds_the_plugin_without_importing_it():
+    """Ядро не знает про билайн — оно обходит пакеты planner_* и спрашивает DOMAIN."""
+    domains = registry.all_domains()
+    assert "beeline" in domains
+    assert domains["beeline"].title
+
+
+def test_unknown_domain_is_a_readable_error():
+    with pytest.raises(registry.DomainError, match="нет предметной области"):
+        registry.get("плиточники")
+
+
+def test_domain_declares_its_constraints(domain):
+    assert domain.constraints, "без ограничений совместимости планировать нечего"
+    for constraint in domain.constraints:
+        assert isinstance(constraint, Constraint)
+        assert constraint.code and constraint.title
+
+
+def test_skill_constraint_speaks_the_language_of_the_domain(domain):
+    skill_constraint = next(c for c in domain.constraints if c.code == "NO_SKILL")
+    worker = make_worker("E01", [Skill.LOCAL])
+    ok = make_job("A", 1, Skill.LOCAL)
+    wrong = make_job("B", 1, Skill.EMERGENCY)
+
+    assert skill_constraint.reject(worker, ok) is None
+    assert "не владеет навыком" in skill_constraint.reject(worker, wrong)
+    assert "Локальные работы" in skill_constraint.explain(worker, ok)
+    assert "ни у одного инженера" in skill_constraint.nobody(wrong, [worker])
+
+
+def test_transport_constraint_only_bites_when_the_job_demands_it(domain):
+    transport_constraint = next(c for c in domain.constraints if c.code == "NO_TRANSPORT")
+    walker = make_worker("E01", [Skill.CONNECTION], Transport.FOOT)
+    free = make_job("A", 1, Skill.CONNECTION)
+    needs_car = make_job("B", 1, Skill.CONNECTION, required_transport=Transport.CAR)
+
+    assert transport_constraint.reject(walker, free) is None
+    assert "нужен транспорт" in transport_constraint.reject(walker, needs_car)
+    assert "ограничения нет" in transport_constraint.explain(walker, free)
+    assert "передвигаются так: пешком" in transport_constraint.nobody(needs_car, [walker])
+
+
+# ------------------------------------------- ядро действительно спрашивает плагин
+
+
+class OnlyListed:
+    """Ограничение чужой предметной области: задание может взять только тот,
+    кто указан в его атрибуте `allowed`. Ядро о таком правиле знать не может."""
+
+    code = "NO_SKILL"  # до этапа 2e коды причин ещё общие с ядром
+    title = "Допуск"
+
+    def reject(self, worker, job):
+        allowed = job.attributes.get("allowed")
+        if allowed is None or worker.id in allowed:
+            return None
+        return f"{worker.name} не допущен к {job.id}"
+
+    def explain(self, worker, job):
+        return f"Допуск к {job.id} — есть"
+
+    def nobody(self, job, workers):
+        return f"к {job.id} никто не допущен"
+
+
+class ForeignDomain:
+    id = "foreign"
+    title = "Чужая предметная область"
+    constraints = [OnlyListed()]
+
+
+@pytest.fixture
+def foreign_scenario():
+    from tests.conftest import make_scenario
+
+    jobs = [make_job("A", 1), make_job("B", 2)]
+    jobs[0].attributes["allowed"] = ["E02"]
+    workers = [make_worker("E01"), make_worker("E02")]
+    return make_scenario(jobs, workers)
+
+
+def test_compatibility_comes_from_the_plugin(foreign_scenario):
+    from planner.core.validate import Geo
+
+    geo = Geo(foreign_scenario, domain=ForeignDomain())
+    assert [w.id for w in geo.capable(geo.jobs["A"])] == ["E02"]
+    assert geo.rejection(geo.workers["E01"], geo.jobs["A"]).text == "Инженер E01 не допущен к A"
+    assert len(geo.capable(geo.jobs["B"])) == 2
+
+
+def test_solver_obeys_a_constraint_it_has_never_heard_of(foreign_scenario):
+    from planner.core import explain, solver
+    from planner.core.models import PlanParams
+    from planner.core.validate import Geo
+
+    geo = Geo(foreign_scenario, domain=ForeignDomain())
+    plan = solver.plan(foreign_scenario, geo, PlanParams(objective="min_distance", time_limit_s=2))
+    assert plan.assignment["A"] == "E02"
+
+    card = explain.explain_job(geo, plan, "A")
+    assert card.checks[0].text == "Допуск к A — есть"

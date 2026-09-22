@@ -11,7 +11,6 @@ from planner.core.validate import (
     StartState,
     best_insertion,
     can_append,
-    check_static,
     evaluate,
     evaluate_route,
     first_blocking_violation,
@@ -191,9 +190,23 @@ def test_geo_requires_coordinates():
         Geo(scenario)
 
 
-def test_check_static_passes_for_suitable_worker(toy_geo):
-    assert check_static(toy_geo.workers["E02"], toy_geo.jobs["E"]) is None
-    assert check_static(toy_geo.workers["E03"], toy_geo.jobs["F"]) is None
+def test_compatible_worker_is_not_rejected(toy_geo):
+    assert toy_geo.rejection(toy_geo.workers["E02"], toy_geo.jobs["E"]) is None
+    assert toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["F"]) is None
+
+
+def test_rejection_names_the_constraint_that_bit(toy_geo):
+    """Причина приходит из предметной области, а ядро только передаёт её дальше."""
+    no_skill = toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["E"])
+    assert no_skill is not None and no_skill.code == "NO_SKILL"
+
+    on_foot = toy_geo.rejection(toy_geo.workers["E01"], toy_geo.jobs["F"])
+    assert on_foot is not None and on_foot.code == "NO_TRANSPORT"
+
+
+def test_capable_lists_only_compatible_workers(toy_geo):
+    capable = {w.id for w in toy_geo.capable(toy_geo.jobs["E"])}
+    assert capable == {"E02"}, "аварийный навык есть только у E02"
 
 
 def test_personal_start_point_gets_its_own_node(toy):

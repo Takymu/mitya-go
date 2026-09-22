@@ -1,0 +1,30 @@
+"""Предметная область «билайн бизнес»: выездные инженеры связи.
+
+Плагин к ядру планирования (docs/REFACTORING.md). Здесь живёт всё, что
+относится к задаче ЛЦТ 2026 №3 и не имеет смысла для других областей:
+навыки и транспорт из справочников ТЗ §2.4.1, нормативы длительности,
+оборудование бригады, ярусы очерёдности, адаптер выгрузки, генератор
+справочника инженеров и сопоставление с контрольным распределением.
+
+Ядро находит плагин по объекту `DOMAIN` (см. `planner.core.registry`).
+Состав объекта растёт по мере переноса: сейчас — ограничения совместимости.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from planner.core.domain import Constraint
+from planner_beeline.constraints import SkillConstraint, TransportConstraint
+
+
+@dataclass(frozen=True)
+class BeelineDomain:
+    id: str = "beeline"
+    title: str = "Билайн Бизнес — выездные инженеры"
+    constraints: list[Constraint] = field(
+        default_factory=lambda: [SkillConstraint(), TransportConstraint()]
+    )
+
+
+DOMAIN = BeelineDomain()

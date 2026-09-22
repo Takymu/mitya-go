@@ -35,7 +35,7 @@ from planner.core.models import (
     Transport,
 )
 from planner.core.timeutil import min_to_hhmm
-from planner.core.validate import Geo, StartState, check_static, evaluate
+from planner.core.validate import Geo, StartState, evaluate
 
 #: Штраф за пропуск заявки по ярусу приоритета, метры. Больше любого мыслимого
 #: пробега и платы за инженера, поэтому выполнение заявок всегда важнее экономии.
@@ -80,10 +80,6 @@ def _drop_penalty(job) -> int:
     return DROP_PENALTY_BY_TIER.get(tier, DROP_PENALTY_BY_TIER[3])
 
 
-def _capable(scenario: Scenario, job) -> list[Worker]:
-    return [e for e in scenario.workers if check_static(e, job) is None]
-
-
 def solve(
     scenario: Scenario,
     geo: Geo | None = None,
@@ -113,7 +109,7 @@ def solve(
 
     # Заявки, которые не может взять ни один инженер, в модель не попадают:
     # их причина определяется диагностикой, а не солвером.
-    servable = [o for o in pool if _capable(scenario, o)]
+    servable = [o for o in pool if geo.capable(o)]
     prefiltered = [o.id for o in pool if o not in servable]
     if not servable or not workers:
         return SolveResult({e.id: [] for e in workers}, [o.id for o in pool], prefiltered, "EMPTY")
@@ -229,15 +225,17 @@ def solve(
         time_dim.CumulVar(start_index).SetRange(available, available)
         time_dim.CumulVar(routing.End(vehicle)).SetMax(worker.available_to_min)
 
-    # ---- квалификация и транспорт: список допустимых исполнителей по заявке.
+    # ---- совместимость: список допустимых исполнителей по заданию.
+    # Кто кому подходит, решает предметная область (у билайна — квалификация
+    # и требуемый транспорт), ядро лишь переносит её ответ в модель.
     # Задаём через VehicleVar, а не SetAllowedVehiclesForIndex: в ortools 9.15
     # обёртка последнего не принимает списки Python. Значение -1 оставляет
-    # заявке возможность остаться невыполненной (её цену задаёт дизъюнкция).
+    # заданию возможность остаться невыполненным (его цену задаёт дизъюнкция).
     for job in servable:
         allowed = [
             vehicle
             for vehicle, worker in enumerate(workers)
-            if check_static(worker, job) is None
+            if geo.rejection(worker, job) is None
         ]
         index = manager.NodeToIndex(node_of_job[job.id])
         routing.VehicleVar(index).SetValues([-1, *allowed])

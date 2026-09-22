@@ -6,16 +6,23 @@
 Это защищает от расхождения между тем, что показано пользователю,
 и тем, что на самом деле посчитал оптимизатор.
 
-Три группы обязательных ограничений (ТЗ §2.2):
-  Квалификация — требуемый навык заявки входит в навыки инженера;
-  Время       — начало работ попадает в окно, окончание укладывается в смену;
-  Ресурс      — если у заявки задан требуемый транспорт, он совпадает с транспортом инженера.
+Ограничения двух сортов:
+
+* **совместимость** — подходит ли исполнитель заданию вообще. Это знает
+  предметная область: у билайна это квалификация и требуемый транспорт
+  (ТЗ §2.2), у другой области будет что-то своё. Ядро спрашивает плагин
+  и кэширует ответ (`Geo.rejection`);
+* **время** — начало работ попадает в окно, окончание укладывается
+  в доступность исполнителя. Это одинаково для любой предметной области,
+  и считается здесь.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from planner.core import registry
+from planner.core.domain import DomainPlugin
 from planner.core.models import (
     Worker,
     Job,
@@ -40,8 +47,14 @@ class Geo:
     и расчёт занижал бы его маршрут на десятки километров.
     """
 
-    def __init__(self, scenario: Scenario, travel: TravelModel | None = None) -> None:
+    def __init__(
+        self,
+        scenario: Scenario,
+        travel: TravelModel | None = None,
+        domain: DomainPlugin | None = None,
+    ) -> None:
         self.scenario = scenario
+        self.domain = domain or registry.resolve(scenario)
         missing = [o.id for o in scenario.jobs if not o.has_coords]
         if missing:
             raise ValueError(f"нет координат у заявок: {', '.join(missing[:5])}")
@@ -76,9 +89,36 @@ class Geo:
         self.jobs = scenario.jobs_by_id
         self.workers = scenario.workers_by_id
         self.equipment = equipment_module.load()
+        self._rejection: dict[tuple[str, str], Violation | None] = {}
 
     def node(self, job_id: str) -> int:
         return self.job_index[job_id]
+
+    def rejection(self, worker: Worker, job: Job) -> Violation | None:
+        """Почему исполнитель не может взять задание; None — может.
+
+        Спрашивает ограничения предметной области по порядку и возвращает
+        первое сработавшее: диспетчеру нужна одна понятная причина, а не
+        список. Ответ кэшируется — объяснения перебирают вставки заявки
+        во все маршруты, и один и тот же вопрос задаётся сотни раз.
+        """
+        key = (worker.id, job.id)
+        if key not in self._rejection:
+            self._rejection[key] = self._reject(worker, job)
+        return self._rejection[key]
+
+    def _reject(self, worker: Worker, job: Job) -> Violation | None:
+        for constraint in self.domain.constraints:
+            text = constraint.reject(worker, job)
+            if text is not None:
+                return Violation(
+                    worker_id=worker.id, job_id=job.id, code=constraint.code, text=text
+                )
+        return None
+
+    def capable(self, job: Job) -> list[Worker]:
+        """Кому задание подходит по совместимости — без учёта времени и загрузки."""
+        return [w for w in self.scenario.workers if self.rejection(w, job) is None]
 
     def start_node(self, worker: Worker) -> int:
         """Стартовая точка инженера: его собственная либо офис участка (ТЗ §2.4)."""
@@ -113,28 +153,6 @@ class StartState:
     work_min: int = 0
     wait_min: int = 0
     closed: bool = False
-
-
-def check_static(worker: Worker, job: Job) -> Violation | None:
-    """Ограничения, не зависящие от времени: квалификация и ресурс."""
-    if job.skill not in worker.skills:
-        return Violation(
-            worker_id=worker.id,
-            job_id=job.id,
-            code="NO_SKILL",
-            text=f"{worker.name} не владеет навыком «{job.skill.value}»",
-        )
-    if job.required_transport is not None and job.required_transport != worker.mode:
-        return Violation(
-            worker_id=worker.id,
-            job_id=job.id,
-            code="NO_TRANSPORT",
-            text=(
-                f"заявке нужен транспорт «{job.required_transport.value}», "
-                f"у {worker.name} — «{worker.mode.value}»"
-            ),
-        )
-    return None
 
 
 def evaluate_route(
@@ -173,9 +191,9 @@ def evaluate_route(
 
     for seq, job_id in enumerate(job_ids, start=len(stops) + 1):
         job = geo.jobs[job_id]
-        static = check_static(worker, job)
-        if static is not None:
-            violations.append(static)
+        incompatible = geo.rejection(worker, job)
+        if incompatible is not None:
+            violations.append(incompatible)
 
         for kind, count in geo.equipment_needs(job_id).items():
             used[kind] = used.get(kind, 0) + count
@@ -341,7 +359,7 @@ def best_insertion(
     Используется объяснениями («на сколько дороже было бы у другого инженера»)
     и ручным переназначением в режиме «вставить в лучшую позицию».
     """
-    if check_static(worker, geo.jobs[candidate]) is not None:
+    if geo.rejection(worker, geo.jobs[candidate]) is not None:
         return None
     base, base_violations = evaluate_route(geo, worker, job_ids, start)
     if base_violations:
@@ -367,9 +385,9 @@ def first_blocking_violation(
     start: StartState | None = None,
 ) -> Violation | None:
     """Что именно мешает поставить заявку этому инженеру — для текста причины."""
-    static = check_static(worker, geo.jobs[candidate])
-    if static is not None:
-        return static
+    incompatible = geo.rejection(worker, geo.jobs[candidate])
+    if incompatible is not None:
+        return incompatible
     blocking: Violation | None = None
     for position in range(len(job_ids) + 1):
         trial = [*job_ids[:position], candidate, *job_ids[position:]]
