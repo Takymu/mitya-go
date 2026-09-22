@@ -60,11 +60,9 @@ def get(domain_id: str) -> DomainPlugin:
 
 
 def resolve(scenario: Scenario) -> DomainPlugin:
-    """Предметная область сценария.
-
-    Поле `Scenario.domain` появится на этапе 2g; пока областей ровно одна,
-    и сценарий принадлежит ей по умолчанию.
-    """
+    """Предметная область сценария — по полю `Scenario.domain`."""
+    if scenario.domain:
+        return get(scenario.domain)
     return default(f"сценарий «{scenario.id}» не говорит, к какой относится")
 
 

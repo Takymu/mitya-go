@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from planner.core.models import SKILL_RU
+from planner_beeline.models import SKILL_RU
 from planner.core.texts import Noun, Texts, Vocabulary
 
 VOCABULARY = Vocabulary(

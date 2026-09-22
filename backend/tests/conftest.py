@@ -12,11 +12,9 @@ from planner.core.models import (
     Worker,
     Job,
     Point,
-    Priority,
     Scenario,
-    Skill,
-    Transport,
 )
+from planner_beeline.models import BeelineJob, BeelineWorker, Priority, Skill, Transport
 from planner.core.validate import Geo
 
 BASE_LAT = 55.700
@@ -38,7 +36,7 @@ def make_job(
     required_transport: Transport | None = None,
 ) -> Job:
     lat, lon = at_km(east_km)
-    return Job(
+    return BeelineJob(
         id=job_id,
         address=f"точка {east_km} км",
         lat=lat,
@@ -59,7 +57,7 @@ def make_worker(
     shift: tuple[str, str] = ("09:00", "18:00"),
 ) -> Worker:
     lat, lon = at_km(0)
-    return Worker(
+    return BeelineWorker(
         id=worker_id,
         name=f"Инженер {worker_id}",
         skills=skills or [Skill.LOCAL],
@@ -74,6 +72,7 @@ def make_scenario(jobs: list[Job], workers: list[Worker]) -> Scenario:
     lat, lon = at_km(0)
     return Scenario(
         id="toy",
+        domain="beeline",
         name="Игрушечный",
         date="2026-08-17",
         base=Point(address="офис", lat=lat, lon=lon),

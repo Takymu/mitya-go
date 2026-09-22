@@ -10,10 +10,9 @@ from planner.core.models import (
     JobCancelledEvent,
     WorkerUnavailableEvent,
     PlanParams,
-    Priority,
-    Skill,
     JobAddedEvent,
 )
+from planner_beeline.models import Priority, Skill
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store

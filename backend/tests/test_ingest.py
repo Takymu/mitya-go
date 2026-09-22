@@ -6,7 +6,7 @@ import collections
 
 import pytest
 
-from planner.core.models import Priority, Skill
+from planner_beeline.models import Priority, Skill
 from planner.ingest import beeline
 from planner.ingest.normatives import classify
 from planner.paths import RAW_DIR

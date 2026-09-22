@@ -14,7 +14,7 @@ from fastapi import Body, FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from planner.api.store import PlanRecord, next_plan_id, store
 from planner.core import baseline as baseline_module
@@ -25,15 +25,15 @@ from planner.core import metrics as metrics_module
 from planner.core import replan as replan_module
 from planner.core import registry, solver, travel
 from planner.core.models import (
-    SKILL_RU,
-    TRANSPORT_RU,
     Event,
+    parse_event,
     Plan,
     PlanParams,
     ReasonCode,
     Scenario,
     Unassigned,
 )
+from planner_beeline.models import SKILL_RU, TRANSPORT_RU
 from planner.core.reasons import diagnose
 from planner.core.texts import Texts
 from planner.core.validate import Geo, StartState, best_insertion, evaluate, first_blocking_violation
@@ -327,10 +327,16 @@ def get_plan(plan_id: str) -> PlanResponse:
 
 
 @app.post("/api/plans/{plan_id}/events", response_model=ReplanResponse)
-def apply_event(plan_id: str, event: Annotated[Event, Body()]) -> ReplanResponse:
+def apply_event(plan_id: str, payload: Annotated[dict, Body()]) -> ReplanResponse:
     record = _record(plan_id)
     working = record.scenario.model_copy(deep=True)
     geo = Geo(working)
+    # Новое задание разбирается моделью предметной области сценария: у заявки
+    # билайна есть навык и требуемый транспорт, базовая модель их не знает.
+    try:
+        event = parse_event(payload, geo.domain.job_model)
+    except ValidationError as exc:
+        raise HTTPException(422, f"Не удалось разобрать событие: {exc}") from None
     new_id = next_plan_id()
     try:
         new_plan, diff = replan_module.replan(

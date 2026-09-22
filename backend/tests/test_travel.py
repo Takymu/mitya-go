@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from planner.core.models import Transport
+from planner_beeline.models import Transport
 from planner.core.travel import (
     DETOUR_CALIBRATION,
     TravelModel,

@@ -11,7 +11,8 @@
 
 from __future__ import annotations
 
-from planner.core.models import SKILL_RU, TRANSPORT_RU, Job, Worker
+from planner.core.models import Job, Worker
+from planner_beeline.models import SKILL_RU, TRANSPORT_RU
 
 
 class SkillConstraint:

@@ -6,7 +6,8 @@ import collections
 
 import pytest
 
-from planner.core.models import Point, Skill, Transport
+from planner.core.models import Point
+from planner_beeline.models import Skill, Transport
 from planner.ingest import engineers as gen
 from planner.ingest import store
 
@@ -156,7 +157,7 @@ def test_remote_bases_sit_inside_their_clusters(scenarios):
 
 def test_remote_bases_go_to_drivers(scenarios):
     """На выездную базу отправляем автомобилиста: иначе он оттуда не уедет."""
-    from planner.core.models import Transport
+    from planner_beeline.models import Transport
 
     scenario = scenarios["yugo-vostok"]
     config = gen.load_config("yugo-vostok")

@@ -136,6 +136,12 @@ class DomainPlugin(Protocol):
 
     id: str
     title: str
+
+    #: Модели задания и исполнителя — наследники `Job` и `Worker` ядра
+    #: с полями предметной области.
+    job_model: type[Job]
+    worker_model: type[Worker]
+
     constraints: list[Constraint]
 
     #: Порядок задаёт порядок размерностей в модели солвера, поэтому

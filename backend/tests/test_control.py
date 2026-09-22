@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from planner.core import control, solver
-from planner.core.models import PlanParams, Transport
+from planner.core.models import PlanParams
+from planner_beeline.models import Transport
 from planner.core.validate import Geo
 from planner.ingest import store
 

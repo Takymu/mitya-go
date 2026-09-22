@@ -10,7 +10,8 @@ from __future__ import annotations
 import pytest
 
 from planner.core import solver
-from planner.core.models import PlanParams, ReasonCode, Skill
+from planner.core.models import PlanParams, ReasonCode
+from planner_beeline.models import Skill
 from planner.core.reasons import diagnose
 from planner.core.validate import Geo, evaluate, evaluate_route
 from planner.ingest import equipment, store

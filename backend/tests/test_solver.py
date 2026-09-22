@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from planner.core import baseline, metrics, solver
-from planner.core.models import PlanParams, Priority, Skill, Transport
+from planner.core.models import PlanParams
+from planner_beeline.models import Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
 from tests.conftest import make_worker, make_job, make_scenario

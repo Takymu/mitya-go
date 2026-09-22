@@ -17,11 +17,9 @@ from planner.core.models import (
     WorkerUnavailableEvent,
     Job,
     PlanParams,
-    Priority,
-    Skill,
-    Transport,
     JobAddedEvent,
 )
+from planner_beeline.models import Priority, Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store

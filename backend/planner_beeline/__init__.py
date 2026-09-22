@@ -15,7 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from planner.core.domain import BreakPolicy, Constraint, Consumable, PriorityPolicy
-from planner.core.models import Point, Scenario, Skill, Transport, Worker
+from planner.core.models import Job, Point, Scenario, Worker
+from planner_beeline.models import BeelineJob, BeelineWorker, Skill, Transport
 from planner.core.texts import Texts, Vocabulary
 from planner.core.timeutil import min_to_hhmm
 from planner.core.travel import TravelPolicy
@@ -30,6 +31,8 @@ from planner_beeline.texts import TEXTS, VOCABULARY
 class BeelineDomain:
     id: str = "beeline"
     title: str = "Билайн Бизнес — выездные инженеры"
+    job_model: type[Job] = BeelineJob
+    worker_model: type[Worker] = BeelineWorker
     constraints: list[Constraint] = field(
         default_factory=lambda: [SkillConstraint(), TransportConstraint()]
     )
@@ -46,7 +49,7 @@ class BeelineDomain:
         workers = scenario.workers
         available_from = min((w.available_from_min for w in workers), default=540)
         available_to = max((w.available_to_min for w in workers), default=1380)
-        return Worker(
+        return BeelineWorker(
             id="virtual",
             name="дополнительный инженер",
             skills=list(Skill),

@@ -18,7 +18,13 @@ from typing import Any
 
 import yaml
 
-from planner.core.models import Worker, Job, Point, Scenario, Skill, Transport
+from planner.core.models import (
+    Worker,
+    Job,
+    Point,
+    Scenario,
+)
+from planner_beeline.models import BeelineWorker, Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.paths import CONFIG_DIR
 
@@ -241,7 +247,7 @@ def _generate_once(
     for index in range(config.count):
         shift = shifts[index]
         workers.append(
-            Worker(
+            BeelineWorker(
                 id=f"E{index + 1:02d}",
                 name=f"Инженер {index + 1:02d}",
                 skills=_pick_skills(rng, demand, skill_counts[index]),

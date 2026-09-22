@@ -13,7 +13,8 @@
 from __future__ import annotations
 
 from planner.core.domain import Break, PriorityClass
-from planner.core.models import Job, Priority, Worker
+from planner.core.models import Job, Worker
+from planner_beeline.models import Priority
 
 EMERGENCY = PriorityClass("emergency", "авария", drop_penalty=10_000_000, asap=True)
 CONNECTION = PriorityClass("connection", "подключение", drop_penalty=2_000_000)

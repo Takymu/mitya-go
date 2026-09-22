@@ -11,7 +11,7 @@ import pytest
 
 from planner.core import registry
 from planner.core.domain import Constraint
-from planner.core.models import Skill, Transport
+from planner_beeline.models import Skill, Transport
 from planner.core.domain import Break, PriorityClass
 from planner.core.texts import Noun, Vocabulary
 from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile

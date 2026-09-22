@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from planner.core.models import Priority, Skill
+from planner_beeline.models import Priority, Skill
 from planner.paths import CONFIG_DIR
 
 

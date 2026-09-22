@@ -15,7 +15,7 @@ from __future__ import annotations
 from enum import Enum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SerializeAsAny, TypeAdapter, model_validator
 
 from .timeutil import hhmm_to_min
 
@@ -33,30 +33,6 @@ def _plain_mode(value: Any) -> Any:
 
 
 Mode = Annotated[str, BeforeValidator(_plain_mode)]
-
-
-class Skill(StrEnum):
-    """Справочник навыков (ТЗ §2.4.1). Заявка требует ровно один, инженер имеет 1–3."""
-
-    LOCAL = "local"
-    CONNECTION = "connection"
-    EMERGENCY = "emergency"
-
-
-class Transport(StrEnum):
-    """Справочник типов транспорта (ТЗ §2.4.1). У инженера ровно один."""
-
-    CAR = "car"
-    FOOT = "foot"
-    BIKE = "bike"
-    PUBLIC = "public"
-
-
-class Priority(StrEnum):
-    """Приоритет заявки (ТЗ §2.4.1)."""
-
-    NORMAL = "normal"
-    URGENT = "urgent"
 
 
 class GeocodeQuality(StrEnum):
@@ -84,25 +60,6 @@ class ReasonCode(StrEnum):
     MANUAL = "MANUAL"
 
 
-SKILL_RU: dict[Skill, str] = {
-    Skill.LOCAL: "Локальные работы",
-    Skill.CONNECTION: "Подключение и дозаказы",
-    Skill.EMERGENCY: "Аварийные работы",
-}
-
-TRANSPORT_RU: dict[Transport, str] = {
-    Transport.CAR: "автомобиль",
-    Transport.FOOT: "пешком",
-    Transport.BIKE: "велосипед",
-    Transport.PUBLIC: "общественный транспорт",
-}
-
-PRIORITY_RU: dict[Priority, str] = {
-    Priority.NORMAL: "обычная",
-    Priority.URGENT: "срочная",
-}
-
-
 class Base(BaseModel):
     model_config = ConfigDict(use_enum_values=False, extra="forbid")
 
@@ -124,7 +81,10 @@ class Point(Base):
 
 
 class Job(Base):
-    """Заявка на выезд (ТЗ §2.4 «Минимальные поля»)."""
+    """Задание на выезд: адрес, окно, длительность работ.
+
+    Предметная область наследует модель и добавляет свои поля (`job_model`).
+    """
 
     id: str
     external_id: str = ""
@@ -135,17 +95,9 @@ class Job(Base):
     lon: float | None = None
     geocode_quality: GeocodeQuality = GeocodeQuality.NONE
 
-    skill: Skill
-    work_type: str = ""  # «Тип заявки BK» как в выгрузке
-    description: str = ""  # «Тип заявки HD» как в выгрузке
     service_min: int = Field(gt=0)
     window_start: HHMM
     window_end: HHMM
-    priority: Priority = Priority.NORMAL
-    #: Очерёдность при нехватке ресурсов (ответ экспертов, п.15):
-    #: 1 — авария, 2 — подключение, 3 — ремонт и дозаказ.
-    priority_tier: int = 3
-    required_transport: Transport | None = None
     attributes: dict[str, Any] = Field(default_factory=dict)
 
     @property
@@ -172,11 +124,13 @@ class Job(Base):
 
 
 class Worker(Base):
-    """Исполнитель. В терминах заказчика — «бригада», но это один человек (Q&A блок 1)."""
+    """Исполнитель: стартовая точка, доступность и режим передвижения.
+
+    Предметная область наследует модель и добавляет свои поля (`worker_model`).
+    """
 
     id: str
     name: str
-    skills: list[Skill] = Field(min_length=1, max_length=3)
     #: Режим передвижения — ключ профиля скорости в предметной области.
     mode: Mode
     available_from: HHMM
@@ -191,22 +145,12 @@ class Worker(Base):
     def available_to_min(self) -> int:
         return hhmm_to_min(self.available_to)
 
-    def can_do(self, job: Job) -> bool:
-        if job.skill not in self.skills:
-            return False
-        if job.required_transport is not None and job.required_transport != self.mode:
-            return False
-        return True
-
-    @property
-    def skills_ru(self) -> str:
-        return ", ".join(SKILL_RU[s].lower() for s in self.skills)
-
 
 class JobAddedEvent(Base):
     type: Literal["job_added"] = "job_added"
     time: HHMM
-    job: Job
+    #: Задание того типа, что у предметной области сценария (`job_model`).
+    job: SerializeAsAny[Job]
 
 
 class JobCancelledEvent(Base):
@@ -221,6 +165,17 @@ class WorkerUnavailableEvent(Base):
     worker_id: str
 
 
+def _event_job(event: Any, job_model: type[Job]) -> Any:
+    if isinstance(event, dict) and event.get("type") == "job_added" and isinstance(event.get("job"), dict):
+        return {**event, "job": job_model.model_validate(event["job"])}
+    return event
+
+
+def parse_event(data: dict, job_model: type[Job]) -> "Event":
+    """Событие из JSON: новое задание — моделью предметной области."""
+    return TypeAdapter(Event).validate_python(_event_job(data, job_model))
+
+
 Event = Annotated[
     JobAddedEvent | JobCancelledEvent | WorkerUnavailableEvent,
     Field(discriminator="type"),
@@ -228,7 +183,7 @@ Event = Annotated[
 
 
 class ScenarioMeta(Base):
-    source: str = "beeline"
+    source: str = ""
     generator_seed: int | None = None
     geocoder: str = ""
     notes: str = ""
@@ -238,13 +193,44 @@ class Scenario(Base):
     """Входные данные одного рабочего дня одного региона."""
 
     id: str
+    #: Предметная область; пусто — единственная доступная.
+    domain: str = ""
     name: str
     date: str
     base: Point
-    jobs: list[Job] = Field(default_factory=list)
-    workers: list[Worker] = Field(default_factory=list)
+    jobs: list[SerializeAsAny[Job]] = Field(default_factory=list)
+    workers: list[SerializeAsAny[Worker]] = Field(default_factory=list)
     events: list[Event] = Field(default_factory=list)
     meta: ScenarioMeta = Field(default_factory=ScenarioMeta)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _domain_models(cls, data: Any) -> Any:
+        """Задания и исполнители — моделями предметной области сценария.
+
+        В JSON у заявки билайна есть навык и требуемый транспорт; базовая
+        модель ядра таких полей не знает и отвергла бы их. Поэтому словари
+        разбираются моделями плагина, чей идентификатор записан в `domain`.
+        """
+        if not isinstance(data, dict):
+            return data
+        from planner.core import registry
+
+        domain = registry.get(data["domain"]) if data.get("domain") else registry.default()
+        data = dict(data)
+        data["domain"] = domain.id
+        data["jobs"] = [
+            domain.job_model.model_validate(job) if isinstance(job, dict) else job
+            for job in data.get("jobs", [])
+        ]
+        data["workers"] = [
+            domain.worker_model.model_validate(worker) if isinstance(worker, dict) else worker
+            for worker in data.get("workers", [])
+        ]
+        data["events"] = [
+            _event_job(event, domain.job_model) for event in data.get("events", [])
+        ]
+        return data
 
     def job(self, job_id: str) -> Job:
         for o in self.jobs:

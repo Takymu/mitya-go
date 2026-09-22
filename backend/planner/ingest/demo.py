@@ -24,10 +24,9 @@ from planner.core.models import (
     WorkerUnavailableEvent,
     PlanParams,
     Scenario,
-    Skill,
-    Transport,
     JobAddedEvent,
 )
+from planner_beeline.models import Skill, Transport
 from planner_beeline.events import make_incident
 from planner.core.validate import Geo
 from planner.ingest import beeline, engineers as workers_module

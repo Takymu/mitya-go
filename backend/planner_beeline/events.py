@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-from planner.core.models import GeocodeQuality, Job, Priority, Scenario
+from planner.core.models import GeocodeQuality, Job, Scenario
+from planner_beeline.models import BeelineJob, Priority
 
 
 def make_incident(
@@ -30,7 +31,7 @@ def make_incident(
         index += 1
         candidate = f"SOS-{index:03d}"
 
-    return Job(
+    return BeelineJob(
         id=candidate,
         address=address,
         district=district,

@@ -6,7 +6,8 @@
 
 from __future__ import annotations
 
-from planner.core.models import PRIORITY_RU, SKILL_RU, Job, Route
+from planner.core.models import Job, Route
+from planner_beeline.models import PRIORITY_RU, SKILL_RU
 from planner.core.validate import Geo
 
 

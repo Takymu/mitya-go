@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from planner.core.models import TRANSPORT_RU, Transport
+from planner_beeline.models import TRANSPORT_RU, Transport
 from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile
 
 PROFILES: dict[str, TravelProfile] = {

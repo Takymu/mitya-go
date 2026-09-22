@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from planner.core.models import Skill, Transport
+from planner_beeline.models import Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import (
     Geo,

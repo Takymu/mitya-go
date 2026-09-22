@@ -31,10 +31,9 @@ from planner.core.models import (
     PlanParams,
     Point,
     Scenario,
-    Skill,
-    Transport,
     Violation,
 )
+from planner_beeline.models import BeelineWorker, Skill, Transport
 from planner.core.validate import Geo, evaluate
 
 CONTROL_ATTRIBUTE = "control_engineer"
@@ -85,7 +84,7 @@ def has_control(scenario: Scenario) -> bool:
 def brigade_workers(scenario: Scenario, names: list[str]) -> list[Worker]:
     """Синтетические профили для реальных бригад — щедрые, чтобы не завышать нарушения."""
     return [
-        Worker(
+        BeelineWorker(
             id=f"C{index + 1:02d}",
             name=name,
             skills=list(Skill),

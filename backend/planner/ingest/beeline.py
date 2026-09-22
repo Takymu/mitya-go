@@ -23,10 +23,10 @@ from pathlib import Path
 from planner.core.models import (
     Job,
     Point,
-    Priority,
     Scenario,
     ScenarioMeta,
 )
+from planner_beeline.models import BeelineJob, Priority
 from planner.core.timeutil import min_to_hhmm, parse_ru_datetime
 from planner.ingest.normatives import classify
 from planner.paths import RAW_DIR
@@ -174,7 +174,7 @@ def load_region(
         attributes["normative"] = norm.name
 
         jobs.append(
-            Job(
+            BeelineJob(
                 id=f"{spec.code}-{number:03d}",
                 external_id=_cell(row, idx["external_id"]),
                 address=_cell(row, idx["address"]),

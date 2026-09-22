@@ -38,7 +38,8 @@ from planner.core import baseline as baseline_module
 from planner.core import explain as explain_module
 from planner.core import metrics as metrics_module
 from planner.core import reasons, solver
-from planner.core.models import PlanParams, Transport
+from planner.core.models import PlanParams
+from planner_beeline.models import Transport
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store as scenario_store
 
