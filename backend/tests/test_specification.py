@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import argparse
 import inspect
 
 import pytest
@@ -328,7 +329,7 @@ def test_4_demo_scenario_exists_with_events(demo):
 
 def test_4_7_comparison_table_lists_both_mandatory_metrics_first(demo, demo_plan):
     base = baseline.plan(demo, Geo(demo))
-    rows = metrics.compare(demo_plan.metrics, base.metrics)
+    rows = metrics.compare(demo_plan.metrics, base.metrics, Geo(demo).texts)
     assert rows[0].key == "workers_used"
     assert rows[1].key == "distance_total_km"
 
@@ -444,12 +445,13 @@ def test_8_1_run_is_reproducible_from_readme():
     from planner.infra.paths import ROOT
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    parser = cli.build_parser()
+    subcommands = next(
+        action for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+    )
     for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
         assert f"planner.cli {command}" in readme, f"README не упоминает {command}"
-        assert cli.main is not None
-    parser_commands = inspect.getsource(cli.main)
-    for command in ("build", "geocode", "engineers", "demo", "plan", "serve"):
-        assert f'"{command}"' in parser_commands
+        assert command in subcommands.choices, f"нет команды {command}"
 
 
 # ======================================================== целостность плана

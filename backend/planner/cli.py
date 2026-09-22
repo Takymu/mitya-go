@@ -175,7 +175,8 @@ def cmd_domains(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """Разбор аргументов: команды ядра и команды всех найденных предметных областей."""
     parser = argparse.ArgumentParser(prog="planner", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -211,8 +212,11 @@ def main(argv: list[str] | None = None) -> int:
         register = getattr(domain, "register_cli", None)
         if register is not None:
             register(sub)
+    return parser
 
-    args = parser.parse_args(argv)
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return args.func(args)
 
 
