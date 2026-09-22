@@ -220,8 +220,14 @@ def test_2_3_beats_baseline_on_both_mandatory_metrics(demo, demo_plan):
 
 
 def test_2_4_job_has_all_minimal_fields(demo):
-    """Заявка: ID, координаты или адрес, длительность, окно, приоритет, навык, транспорт."""
-    fields = set(Job.model_fields)
+    """Заявка: ID, координаты или адрес, длительность, окно, приоритет, навык, транспорт.
+
+    Это требование ТЗ к предметной области билайна: общие поля задание
+    берёт у ядра, навык, приоритет и транспорт — у модели плагина.
+    """
+    from planner_beeline.models import BeelineJob
+
+    fields = set(BeelineJob.model_fields)
     assert {
         "id",
         "address",
