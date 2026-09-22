@@ -6,12 +6,16 @@
 Это защищает от расхождения между тем, что показано пользователю,
 и тем, что на самом деле посчитал оптимизатор.
 
-Ограничения двух сортов:
+Ограничения трёх сортов:
 
 * **совместимость** — подходит ли исполнитель заданию вообще. Это знает
   предметная область: у билайна это квалификация и требуемый транспорт
   (ТЗ §2.2), у другой области будет что-то своё. Ядро спрашивает плагин
   и кэширует ответ (`Geo.rejection`);
+* **расходуемые ресурсы** — то, что исполнитель берёт с собой на весь
+  день и тратит по маршруту без пополнения. Что именно и сколько — знает
+  предметная область (у билайна это оборудование бригады), а нарастающий
+  итог по маршруту считает ядро;
 * **время** — начало работ попадает в окно, окончание укладывается
   в доступность исполнителя. Это одинаково для любой предметной области,
   и считается здесь.
@@ -32,7 +36,6 @@ from planner.core.models import (
     Violation,
 )
 from planner.core.timeutil import min_to_hhmm
-from planner.ingest import equipment as equipment_module
 from planner.core.travel import TravelModel
 from planner.core.travel import build as build_travel
 
@@ -88,8 +91,11 @@ class Geo:
         self.travel = travel or build_travel(points)
         self.jobs = scenario.jobs_by_id
         self.workers = scenario.workers_by_id
-        self.equipment = equipment_module.load()
+        self.consumables = list(self.domain.consumables)
+        self._consumable_by_kind = {c.kind: c for c in self.consumables}
         self._rejection: dict[tuple[str, str], Violation | None] = {}
+        self._demand: dict[str, dict[str, int]] = {}
+        self._capacity: dict[str, dict[str, int]] = {}
 
     def node(self, job_id: str) -> int:
         return self.job_index[job_id]
@@ -127,13 +133,34 @@ class Geo:
     def leg(self, worker: Worker, from_node: int, to_node: int) -> tuple[float, int]:
         return self.travel.travel(worker.mode, from_node, to_node)
 
-    def equipment_needs(self, job_id: str) -> dict[str, int]:
-        """Что нужно везти к этой заявке (ответ экспертов, п.4)."""
-        return equipment_module.job_needs(self.jobs[job_id], self.equipment)
+    def demand(self, job_id: str) -> dict[str, int]:
+        """Сколько каких ресурсов нужно заданию — только ненулевые."""
+        if job_id not in self._demand:
+            job = self.jobs[job_id]
+            needs = {c.kind: c.demand(job) for c in self.consumables}
+            self._demand[job_id] = {kind: n for kind, n in needs.items() if n > 0}
+        return self._demand[job_id]
 
-    def equipment_stock(self, worker_id: str) -> dict[str, int]:
-        """Что бригада взяла в офисе утром — на весь день, без пополнения."""
-        return equipment_module.stock_for(worker_id, self.equipment)
+    def capacity(self, worker: Worker) -> dict[str, int]:
+        """Что исполнитель взял с собой на весь день — без пополнения.
+
+        Принимает исполнителя, а не идентификатор: оценка «нужно ещё +N»
+        примеряет задания на виртуального исполнителя, которого в сценарии нет.
+        """
+        if worker.id not in self._capacity:
+            self._capacity[worker.id] = {c.kind: c.capacity(worker) for c in self.consumables}
+        return self._capacity[worker.id]
+
+    def consumable_title(self, kind: str) -> str:
+        consumable = self._consumable_by_kind.get(kind)
+        return consumable.title if consumable is not None else kind
+
+    def describe_demand(self, needs: dict[str, int]) -> str:
+        """«роутер, ТВ-приставка ×2» — для текстов пользователю."""
+        return ", ".join(
+            self.consumable_title(kind) + (f" ×{count}" if count > 1 else "")
+            for kind, count in sorted(needs.items())
+        )
 
 
 @dataclass
@@ -176,13 +203,13 @@ def evaluate_route(
     stops: list[Stop] = list(start.locked_stops)
     node = start.node
     clock = start.available_min
-    # Оборудование выдаётся утром на весь день и не пополняется (эксперты, п.4),
-    # поэтому считаем израсходованное нарастающим итогом по всему маршруту,
-    # включая уже выполненные до события визиты.
-    stock = geo.equipment_stock(worker.id)
+    # Расходуемые ресурсы берутся на старте на весь день и не пополняются,
+    # поэтому израсходованное считается нарастающим итогом по всему маршруту,
+    # включая визиты, выполненные до события.
+    stock = geo.capacity(worker)
     used: dict[str, int] = {}
     for locked in start.locked_stops:
-        for kind, count in geo.equipment_needs(locked.job_id).items():
+        for kind, count in geo.demand(locked.job_id).items():
             used[kind] = used.get(kind, 0) + count
     distance_km = start.distance_km
     travel_min = start.travel_min
@@ -195,7 +222,7 @@ def evaluate_route(
         if incompatible is not None:
             violations.append(incompatible)
 
-        for kind, count in geo.equipment_needs(job_id).items():
+        for kind, count in geo.demand(job_id).items():
             used[kind] = used.get(kind, 0) + count
             if used[kind] > stock.get(kind, 0):
                 violations.append(
@@ -205,7 +232,7 @@ def evaluate_route(
                         code="NO_EQUIPMENT",
                         text=(
                             f"не хватает оборудования: "
-                            f"«{geo.equipment.title(kind)}» нужен {used[kind]}-й раз, "
+                            f"«{geo.consumable_title(kind)}» нужен {used[kind]}-й раз, "
                             f"а утром взято {stock.get(kind, 0)}"
                         ),
                     )

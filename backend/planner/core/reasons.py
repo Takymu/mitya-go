@@ -43,8 +43,8 @@ def can_serve_alone(geo: Geo, worker: Worker, job: Job) -> ReasonCode | None:
 
     # Оборудование выдаётся утром на весь день (эксперты, п.4): если заявке
     # нужно больше, чем бригада вообще берёт с собой, она невыполнима в принципе.
-    stock = geo.equipment_stock(worker.id)
-    for kind, count in geo.equipment_needs(job.id).items():
+    stock = geo.capacity(worker)
+    for kind, count in geo.demand(job.id).items():
         if count > stock.get(kind, 0):
             return ReasonCode.NO_EQUIPMENT
 
@@ -103,13 +103,11 @@ def diagnose(
 
         blocked = [verdicts[e.id] for e in candidates]
         if all(code is ReasonCode.NO_EQUIPMENT for code in blocked):
-            from planner.ingest.equipment import describe_needs
-
             return Unassigned(
                 job_id=job.id,
                 reason_code=ReasonCode.NO_EQUIPMENT,
                 reason=(
-                    f"для заявки нужно {describe_needs(geo.equipment_needs(job.id), geo.equipment)}, "
+                    f"для заявки нужно {geo.describe_demand(geo.demand(job.id))}, "
                     "а бригады столько с собой не берут — нужно увеличить утренний запас"
                 ),
             )

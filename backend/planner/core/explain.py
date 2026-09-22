@@ -72,22 +72,20 @@ def explain_job(
     job = geo.jobs[job_id]
     worker = geo.workers[route.worker_id]
 
-    from planner.ingest.equipment import describe_needs
-
-    needs = geo.equipment_needs(job_id)
+    needs = geo.demand(job_id)
     position = route.stops.index(stop)
     taken: dict[str, int] = {}
     for earlier in route.stops[: position + 1]:
-        for kind, count in geo.equipment_needs(earlier.job_id).items():
+        for kind, count in geo.demand(earlier.job_id).items():
             taken[kind] = taken.get(kind, 0) + count
-    stock = geo.equipment_stock(worker.id)
+    stock = geo.capacity(worker)
 
     if needs:
         spent = ", ".join(
-            f"{geo.equipment.title(kind)} {taken.get(kind, 0)} из {stock.get(kind, 0)}"
+            f"{geo.consumable_title(kind)} {taken.get(kind, 0)} из {stock.get(kind, 0)}"
             for kind in sorted(needs)
         )
-        equipment_text = f"Оборудование: нужен {describe_needs(needs, geo.equipment)}; израсходовано {spent}"
+        equipment_text = f"Оборудование: нужен {geo.describe_demand(needs)}; израсходовано {spent}"
     else:
         equipment_text = "Оборудование — не требуется"
 

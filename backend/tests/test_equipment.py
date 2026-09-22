@@ -95,7 +95,7 @@ def test_solver_respects_the_stock():
     assert not violations
 
     for route in plan.routes:
-        used = sum(geo.equipment_needs(s.job_id).get("router", 0) for s in route.stops)
+        used = sum(geo.demand(s.job_id).get("router", 0) for s in route.stops)
         assert used <= stock, f"{route.worker_id} везёт {used} роутеров при запасе {stock}"
 
 
@@ -109,7 +109,7 @@ def test_stock_is_shared_across_the_whole_day_not_per_visit():
     geo = Geo(scenario)
     route, violations = evaluate_route(geo, scenario.workers[0], ["A", "B"])
     assert not violations
-    total = sum(geo.equipment_needs(s.job_id)["router"] for s in route.stops)
+    total = sum(geo.demand(s.job_id)["router"] for s in route.stops)
     assert total == 2
 
 
@@ -148,9 +148,9 @@ def test_real_plan_never_exceeds_the_stock(demo):
     for route in plan.routes:
         used: dict[str, int] = {}
         for stop in route.stops:
-            for kind, count in geo.equipment_needs(stop.job_id).items():
+            for kind, count in geo.demand(stop.job_id).items():
                 used[kind] = used.get(kind, 0) + count
-        stock = geo.equipment_stock(route.worker_id)
+        stock = geo.capacity(geo.workers[route.worker_id])
         for kind, count in used.items():
             assert count <= stock.get(kind, 0), f"{route.worker_id}: {kind} {count} > {stock}"
 
@@ -164,7 +164,7 @@ def test_constraint_actually_binds(demo):
     for route in plan.routes:
         used: dict[str, int] = {}
         for stop in route.stops:
-            for kind, count in geo.equipment_needs(stop.job_id).items():
+            for kind, count in geo.demand(stop.job_id).items():
                 used[kind] = used.get(kind, 0) + count
         if any(used.get(kind, 0) >= stock[kind] for kind in stock):
             at_limit += 1

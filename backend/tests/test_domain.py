@@ -87,9 +87,12 @@ class OnlyListed:
 
 
 class ForeignDomain:
+    """Минимальная предметная область: всё, что ядро требует от плагина."""
+
     id = "foreign"
     title = "Чужая предметная область"
     constraints = [OnlyListed()]
+    consumables: list = []
 
 
 @pytest.fixture
@@ -122,3 +125,43 @@ def test_solver_obeys_a_constraint_it_has_never_heard_of(foreign_scenario):
 
     card = explain.explain_job(geo, plan, "A")
     assert card.checks[0].text == "Допуск к A — есть"
+
+
+class Mixers:
+    """Расходник чужой области: смесители, по одному в день на сантехника."""
+
+    kind = "mixer"
+    title = "смеситель"
+
+    def demand(self, job):
+        return int(job.attributes.get("mixers", 0))
+
+    def capacity(self, worker):
+        return 1
+
+
+class PlumbingDomain(ForeignDomain):
+    consumables = [Mixers()]
+
+
+def test_solver_respects_a_resource_it_has_never_heard_of():
+    """Два вызова со сменой смесителя, а смеситель с собой один — взять можно только один."""
+    from planner.core import solver
+    from planner.core.models import PlanParams
+    from planner.core.validate import Geo, evaluate
+    from tests.conftest import make_scenario
+
+    jobs = [make_job("A", 1), make_job("B", 2), make_job("C", 3)]
+    jobs[0].attributes["mixers"] = 1
+    jobs[1].attributes["mixers"] = 1
+    scenario = make_scenario(jobs, [make_worker("E01")])
+
+    geo = Geo(scenario, domain=PlumbingDomain())
+    plan = solver.plan(scenario, geo, PlanParams(objective="min_distance", time_limit_s=2))
+    assigned = set(plan.assignment)
+    assert "C" in assigned, "задание без смесителя ничем не ограничено"
+    assert len(assigned & {"A", "B"}) == 1
+
+    _, violations = evaluate(geo, {"E01": ["A", "B"]})
+    assert [v.code for v in violations] == ["NO_EQUIPMENT"]
+    assert "«смеситель» нужен 2-й раз" in violations[0].text

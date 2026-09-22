@@ -246,10 +246,10 @@ def solve(
     # вида оборудования своя размерность, потребности заявок складываются
     # вдоль маршрута и не могут превысить утренний запас инженера. При
     # перепланировании запас уменьшается на уже израсходованное до события.
-    for kind in geo.equipment.kinds:
+    for kind in (c.kind for c in geo.consumables):
         demand = np.zeros(total_nodes, dtype=np.int64)
         for job in servable:
-            demand[node_of_job[job.id]] = geo.equipment_needs(job.id).get(kind, 0)
+            demand[node_of_job[job.id]] = geo.demand(job.id).get(kind, 0)
         if not demand.any():
             continue
 
@@ -261,11 +261,11 @@ def solve(
 
         capacities = []
         for worker in workers:
-            left = geo.equipment_stock(worker.id).get(kind, 0)
+            left = geo.capacity(worker).get(kind, 0)
             state = starts.get(worker.id)
             if state is not None:
                 for stop in state.locked_stops:
-                    left -= geo.equipment_needs(stop.job_id).get(kind, 0)
+                    left -= geo.demand(stop.job_id).get(kind, 0)
             capacities.append(max(0, left))
 
         routing.AddDimensionWithVehicleCapacity(

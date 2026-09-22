@@ -7,14 +7,15 @@
 справочника инженеров и сопоставление с контрольным распределением.
 
 Ядро находит плагин по объекту `DOMAIN` (см. `planner.core.registry`).
-Состав объекта растёт по мере переноса: сейчас — ограничения совместимости.
+Состав объекта растёт по мере переноса.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from planner.core.domain import Constraint
+from planner.core.domain import Constraint, Consumable
+from planner_beeline import consumables
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
 
 
@@ -25,6 +26,7 @@ class BeelineDomain:
     constraints: list[Constraint] = field(
         default_factory=lambda: [SkillConstraint(), TransportConstraint()]
     )
+    consumables: list[Consumable] = field(default_factory=consumables.load)
 
 
 DOMAIN = BeelineDomain()
