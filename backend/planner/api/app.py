@@ -35,6 +35,7 @@ from planner.core.models import (
     Unassigned,
 )
 from planner.core.reasons import diagnose
+from planner.core.texts import Texts
 from planner.core.validate import Geo, StartState, best_insertion, evaluate, first_blocking_violation
 from planner.ingest import beeline
 from planner.ingest import engineers as workers_module
@@ -121,7 +122,7 @@ class ManualRequest(BaseModel):
 # ------------------------------------------------------------ вспомогательное
 
 
-def _comparison(ours: Plan, base: Plan) -> list[MetricRowOut]:
+def _comparison(ours: Plan, base: Plan, texts: Texts) -> list[MetricRowOut]:
     return [
         MetricRowOut(
             key=row.key,
@@ -131,7 +132,7 @@ def _comparison(ours: Plan, base: Plan) -> list[MetricRowOut]:
             delta=row.delta,
             better=row.better,
         )
-        for row in metrics_module.compare(ours.metrics, base.metrics)
+        for row in metrics_module.compare(ours.metrics, base.metrics, texts)
     ]
 
 
@@ -306,7 +307,7 @@ def create_plan(request: PlanRequest) -> PlanResponse:
     return PlanResponse(
         optimized=optimized,
         baseline=base,
-        comparison=_comparison(optimized, base),
+        comparison=_comparison(optimized, base, geo.texts),
         control=_control(working, optimized),
         scenario=working,
     )
@@ -319,7 +320,7 @@ def get_plan(plan_id: str) -> PlanResponse:
     return PlanResponse(
         optimized=record.plan,
         baseline=base,
-        comparison=_comparison(record.plan, base),
+        comparison=_comparison(record.plan, base, record.geo.texts),
         control=_control(record.scenario, record.plan),
         scenario=record.scenario,
     )
@@ -354,7 +355,7 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
     record = _record(plan_id)
     geo = record.geo
     if request.job_id not in geo.jobs:
-        raise HTTPException(404, f"Заявки {request.job_id} нет в сценарии")
+        raise HTTPException(404, f"{geo.texts.job.gen.capitalize()} {request.job_id} нет в сценарии")
 
     assignment = {route.worker_id: list(route.job_ids) for route in record.plan.routes}
     for job_ids in assignment.values():
@@ -363,7 +364,9 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
 
     if request.worker_id is not None:
         if request.worker_id not in geo.workers:
-            raise HTTPException(404, f"Инженера {request.worker_id} нет в сценарии")
+            raise HTTPException(
+                404, f"{geo.texts.worker.gen.capitalize()} {request.worker_id} нет в сценарии"
+            )
         worker = geo.workers[request.worker_id]
         current = assignment.setdefault(request.worker_id, [])
 
@@ -374,7 +377,7 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
                 raise HTTPException(
                     422,
                     blocking.text if blocking else
-                    f"{worker.name} не может взять заявку {request.job_id}",
+                    f"{worker.name} не может взять {geo.texts.job.acc} {request.job_id}",
                 )
             current.insert(found[0], request.job_id)
         else:
@@ -395,7 +398,8 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
                 Unassigned(
                     job_id=job.id,
                     reason_code=ReasonCode.MANUAL,
-                    reason="снята с маршрута вручную диспетчером",
+                    reason=geo.texts.manual_removed(),
+                    title=geo.texts.reason_title(ReasonCode.MANUAL.value),
                 )
             )
         else:
@@ -415,7 +419,7 @@ def manual_assign(plan_id: str, request: ManualRequest) -> PlanResponse:
     return PlanResponse(
         optimized=record.plan,
         baseline=base,
-        comparison=_comparison(record.plan, base),
+        comparison=_comparison(record.plan, base, geo.texts),
         control=_control(record.scenario, record.plan),
         scenario=record.scenario,
     )
@@ -434,8 +438,11 @@ def explain_job(plan_id: str, job_id: str) -> dict:
                 "job_id": job_id,
                 "reason_code": unassigned.reason_code.value,
                 "reason": unassigned.reason,
+                "title": unassigned.title,
             }
-    raise HTTPException(404, f"Заявки {job_id} нет в плане {plan_id}")
+    raise HTTPException(
+        404, f"{record.geo.texts.job.gen.capitalize()} {job_id} нет в плане {plan_id}"
+    )
 
 
 @app.get("/api/plans/{plan_id}/geometry")
@@ -513,7 +520,7 @@ def export_plan(plan_id: str) -> dict:
                     "базовый": row.baseline,
                     "разница": row.delta,
                 }
-                for row in metrics_module.compare(plan.metrics, base.metrics)
+                for row in metrics_module.compare(plan.metrics, base.metrics, geo.texts)
             ]
             if base
             else []

@@ -70,9 +70,11 @@ class GeocodeQuality(StrEnum):
 class ReasonCode(StrEnum):
     """Причины, по которым заявка не назначена (DESIGN.md §10.2)."""
 
-    NO_SKILL = "NO_SKILL"
-    NO_TRANSPORT = "NO_TRANSPORT"
-    NO_EQUIPMENT = "NO_EQUIPMENT"
+    #: Никто не подходит по совместимости; какое ограничение отсекло всех —
+    #: в `Unassigned.params["constraint"]`.
+    INCOMPATIBLE = "INCOMPATIBLE"
+    #: Заданию нужно больше расходуемого ресурса, чем кто-либо берёт с собой.
+    NO_CAPACITY = "NO_CAPACITY"
     AVAILABILITY = "AVAILABILITY"
     UNREACHABLE = "UNREACHABLE"
     NO_SLOT = "NO_SLOT"
@@ -161,7 +163,7 @@ class Job(Base):
     @property
     def coords(self) -> tuple[float, float]:
         if self.lat is None or self.lon is None:
-            raise ValueError(f"нет координат у заявки {self.id}")
+            raise ValueError(f"нет координат у задания {self.id}")
         return self.lat, self.lon
 
     @property
@@ -248,13 +250,13 @@ class Scenario(Base):
         for o in self.jobs:
             if o.id == job_id:
                 return o
-        raise KeyError(f"нет заявки {job_id}")
+        raise KeyError(f"нет задания {job_id}")
 
     def worker(self, worker_id: str) -> Worker:
         for e in self.workers:
             if e.id == worker_id:
                 return e
-        raise KeyError(f"нет инженера {worker_id}")
+        raise KeyError(f"нет исполнителя {worker_id}")
 
     @property
     def jobs_by_id(self) -> dict[str, Job]:
@@ -300,7 +302,12 @@ class Route(Base):
 class Unassigned(Base):
     job_id: str
     reason_code: ReasonCode
+    #: Причина для диспетчера — полным предложением.
     reason: str
+    #: Подробности для машины: какое ограничение, какой ресурс.
+    params: dict[str, Any] = Field(default_factory=dict)
+    #: Коротко — для значка в списке и сводки по плану.
+    title: str = ""
 
 
 class Metrics(Base):

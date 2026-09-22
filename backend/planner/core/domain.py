@@ -18,7 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from planner.core.models import Job, Worker
+from planner.core.models import Job, Scenario, Worker
+from planner.core.texts import Vocabulary
 from planner.core.travel import TravelPolicy
 
 
@@ -38,6 +39,10 @@ class Constraint(Protocol):
 
     #: Заголовок проверки в карточке задания: «Навык», «Транспорт».
     title: str
+
+    #: Как коротко назвать отказ: «нет навыка». Идёт в сводку по плану
+    #: и на значок в списке неназначенных.
+    missing: str
 
     def reject(self, worker: Worker, job: Job) -> str | None:
         """Почему исполнитель не может взять задание. None — может."""
@@ -145,3 +150,15 @@ class DomainPlugin(Protocol):
 
     #: Перерывы исполнителей; None — в этой области их не бывает.
     breaks: BreakPolicy | None
+
+    #: Как предметная область называет задания, исполнителей, смены и ресурсы.
+    #: Если общие шаблоны фраз не подходят, плагин кладёт рядом атрибут
+    #: `texts` — наследника `planner.core.texts.Texts`.
+    vocabulary: Vocabulary
+
+    def universal_worker(self, scenario: Scenario) -> Worker:
+        """Исполнитель, подходящий любому заданию сценария.
+
+        Нужен для оценки «чтобы выполнить всё, нужно ещё N»: на таких
+        виртуальных исполнителей жадно укладываются неназначенные задания.
+        """

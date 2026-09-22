@@ -14,17 +14,15 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
+from collections import Counter
+
 from planner.core.models import (
-    PRIORITY_RU,
-    SKILL_RU,
-    TRANSPORT_RU,
     Worker,
     Job,
     Plan,
     Route,
     Stop,
 )
-from planner.core.reasons import _plural
 from planner.core.timeutil import fmt_minutes, hhmm_to_min
 from planner.core.validate import Geo, StartState, best_insertion, first_blocking_violation
 
@@ -85,9 +83,9 @@ def explain_job(
             f"{geo.consumable_title(kind)} {taken.get(kind, 0)} из {stock.get(kind, 0)}"
             for kind in sorted(needs)
         )
-        equipment_text = f"Оборудование: нужен {geo.describe_demand(needs)}; израсходовано {spent}"
+        resources_text = geo.texts.resources_check(geo.describe_demand(needs), spent)
     else:
-        equipment_text = "Оборудование — не требуется"
+        resources_text = geo.texts.no_resources_needed()
 
     checks = [
         # Проверки совместимости формулирует предметная область: она знает,
@@ -99,16 +97,12 @@ def explain_job(
             + (f", ожидание {stop.wait_min} мин" if stop.wait_min else "")
             + f", начало {stop.start}",
         ),
-        Check(
-            True,
-            f"Смена {worker.available_from}–{worker.available_to}: "
-            f"маршрут завершается в {route.end_time}",
-        ),
-        Check(True, equipment_text),
+        Check(True, geo.texts.shift_check(worker.available_from, worker.available_to, route.end_time)),
+        Check(True, resources_text),
     ]
 
     headline = (
-        f"{worker.name} ({TRANSPORT_RU[worker.mode]}) · "
+        f"{worker.name} ({geo.domain.travel.title(worker.mode)}) · "
         f"прибытие {stop.arrival}, работа {stop.start}–{stop.finish}"
     )
     travel = (
@@ -162,25 +156,20 @@ def _alternatives(
             if violation is not None:
                 blocked.append(f"{worker.name} — {violation.text}")
             continue
-        cheaper.append((found[1], f"{worker.name} — +{found[1]:.1f} км к его маршруту"))
+        cheaper.append((found[1], geo.texts.alternative_cheaper(worker.name, found[1])))
 
     cheaper.sort(key=lambda item: item[0])
     lines = [text for _, text in cheaper[:MAX_ALTERNATIVES]]
     lines += blocked[: max(0, MAX_ALTERNATIVES - len(lines))]
     if incompatible:
-        word = _plural(incompatible, "инженер", "инженера", "инженеров")
-        lines.append(f"ещё {incompatible} {word} — не подходят по навыку или транспорту")
+        lines.append(geo.texts.alternatives_incompatible(incompatible))
 
     if cheaper:
-        best_delta = cheaper[0][0]
-        why = (
-            f"Выбран как исполнитель с наименьшим приростом маршрута: "
-            f"ближайшая альтернатива добавила бы {best_delta:.1f} км."
-        )
+        why = geo.texts.why_cheapest(cheaper[0][0])
     elif blocked:
-        why = "Выбран как единственный, кто успевает к заявке без нарушения окна и смены."
+        why = geo.texts.why_only_on_time()
     else:
-        why = "Единственный инженер с нужным навыком и транспортом."
+        why = geo.texts.why_only_capable()
     return lines, why
 
 
@@ -188,7 +177,7 @@ def explain_route(geo: Geo, route: Route) -> str:
     """Короткая сводка по маршруту инженера."""
     worker = geo.workers[route.worker_id]
     if not route.stops:
-        return f"{worker.name}: заявок нет."
+        return geo.texts.route_empty(worker.name)
 
     shift = max(worker.available_to_min - worker.available_from_min, 1)
     load = round(100 * (route.work_min + route.travel_min) / shift)
@@ -198,59 +187,22 @@ def explain_route(geo: Geo, route: Route) -> str:
         if district and (not districts or districts[-1] != district):
             districts.append(district)
 
-    count = len(route.stops)
-    word = _plural(count, "заявка", "заявки", "заявок")
-    text = (
-        f"{worker.name} ({TRANSPORT_RU[worker.mode]}): {count} {word}, "
-        f"{route.distance_km:.1f} км, {fmt_minutes(route.travel_min)} в пути"
+    return geo.texts.route_summary(
+        worker.name,
+        geo.domain.travel.title(worker.mode),
+        len(route.stops),
+        route.distance_km,
+        fmt_minutes(route.travel_min),
+        fmt_minutes(route.wait_min) if route.wait_min else None,
+        load,
+        districts,
     )
-    if route.wait_min:
-        text += f", {fmt_minutes(route.wait_min)} ожидания"
-    text += f", смена загружена на {load}%."
-    if districts:
-        text += " Порядок задают временные окна: " + " → ".join(districts[:5]) + "."
-    return text
 
 
 def explain_plan(geo: Geo, plan: Plan) -> str:
     """Сводка по плану целиком — то, что диспетчер читает первым."""
-    m = plan.metrics
-    parts = [
-        f"Задействовано {m.workers_used} из {m.workers_total} инженеров. "
-        f"Назначено {m.assigned} из {m.jobs_total} заявок."
-    ]
-    if m.urgent_total:
-        parts.append(f"Срочных выполнено {m.urgent_assigned} из {m.urgent_total}.")
-
-    if plan.unassigned:
-        from collections import Counter
-
-        by_reason = Counter(u.reason_code.value for u in plan.unassigned)
-        titles = {
-            "NO_SLOT": "не хватило мощности",
-            "NO_SKILL": "нет навыка",
-            "NO_TRANSPORT": "нет нужного транспорта",
-            "AVAILABILITY": "окно не попадает в смены",
-            "UNREACHABLE": "слишком далеко",
-            "NO_COORDS": "нет координат",
-        }
-        listed = ", ".join(
-            f"{count} — {titles.get(code, code)}" for code, count in by_reason.most_common()
-        )
-        parts.append(f"Не назначено {len(plan.unassigned)}: {listed}.")
-        if m.extra_workers_needed:
-            word = _plural(m.extra_workers_needed, "инженер", "инженера", "инженеров")
-            parts.append(
-                f"Чтобы выполнить всё, нужно ещё {m.extra_workers_needed} {word}."
-            )
-    else:
-        parts.append("Все заявки распределены.")
-
-    parts.append(
-        f"Суммарный пробег {m.distance_total_km:.0f} км "
-        f"({m.distance_per_job_km:.1f} км на заявку)."
-    )
-    return " ".join(parts)
+    by_reason = Counter(u.title or u.reason_code.value for u in plan.unassigned)
+    return geo.texts.plan_summary(plan.metrics, by_reason.most_common())
 
 
 def attach(geo: Geo, plan: Plan, starts: dict[str, StartState] | None = None) -> Plan:
@@ -265,27 +217,6 @@ def attach(geo: Geo, plan: Plan, starts: dict[str, StartState] | None = None) ->
     }
     plan.plan_explanation = explain_plan(geo, plan)
     return plan
-
-
-def timeline_summary(geo: Geo, route: Route) -> list[str]:
-    """Маршрут строками «кто, куда, во сколько» — для таблицы и печати."""
-    lines: list[str] = []
-    for stop in route.stops:
-        job = geo.jobs[stop.job_id]
-        lines.append(
-            f"{stop.seq:>2}. {stop.start}–{stop.finish}  {job.id:<8} "
-            f"{SKILL_RU[job.skill]:<24} {job.district:<26} {job.address}"
-        )
-    return lines
-
-
-def describe_job(job: Job) -> str:
-    return (
-        f"{job.id} · {job.work_type} / {job.description} · "
-        f"{SKILL_RU[job.skill]} · {PRIORITY_RU[job.priority]} · "
-        f"окно {job.window_start}–{job.window_end} · {job.service_min} мин · "
-        f"{job.district}, {job.address}"
-    )
 
 
 def minutes_between(start: str, finish: str) -> int:

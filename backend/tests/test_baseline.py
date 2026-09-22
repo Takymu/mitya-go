@@ -45,7 +45,8 @@ def test_unassigned_jobs_get_a_reason():
     plan = baseline.plan(make_scenario(jobs, [make_worker("E01", [Skill.LOCAL])]))
     assert plan.assignment == {}
     assert len(plan.unassigned) == 1
-    assert plan.unassigned[0].reason_code is ReasonCode.NO_SKILL
+    assert plan.unassigned[0].reason_code is ReasonCode.INCOMPATIBLE
+    assert plan.unassigned[0].params == {"constraint": "skill"}
     assert "навык" in plan.unassigned[0].reason
 
 

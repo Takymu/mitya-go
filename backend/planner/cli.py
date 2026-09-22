@@ -186,6 +186,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
     from planner.core import baseline, explain, metrics, solver
     from planner.core.models import PlanParams
     from planner.core.validate import Geo
+    from planner_beeline import report
 
     for spec_id in ([args.region] if args.region != "all" else
                     [s.id for s in beeline.REGIONS] + ["demo"]):
@@ -204,13 +205,13 @@ def cmd_plan(args: argparse.Namespace) -> int:
         base = baseline.plan(scenario, geo)
 
         print(f"\n=== {scenario.name} ===")
-        print(metrics.comparison_table(plan.metrics, base.metrics))
+        print(metrics.comparison_table(plan.metrics, base.metrics, geo.texts))
         print(f"\n{plan.plan_explanation}")
         if args.verbose:
             for route in plan.routes:
                 if route.stops:
                     print("\n" + plan.route_explanations[route.worker_id])
-                    for line in explain.timeline_summary(geo, route):
+                    for line in report.timeline_summary(geo, route):
                         print("   " + line)
             if plan.unassigned:
                 print("\nНе назначены:")

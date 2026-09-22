@@ -72,7 +72,7 @@ export const api = {
   geometry: (planId: string) => request<PlanGeometry>(`/plans/${planId}/geometry`),
 
   explain: (planId: string, jobId: string) =>
-    request<JobExplanation & { assigned: boolean; reason?: string; reason_code?: string }>(
+    request<JobExplanation & { assigned: boolean; reason?: string; reason_code?: string; title?: string }>(
       `/plans/${planId}/explain/${jobId}`,
     ),
 

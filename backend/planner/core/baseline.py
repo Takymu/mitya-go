@@ -61,8 +61,5 @@ def plan(
     result.metrics = metrics_module.compute(
         scenario, routes, unassigned, reasons.extra_workers_needed(geo, unassigned), geo.domain
     )
-    result.plan_explanation = (
-        "Базовый вариант по ТЗ §2.3: заявки в порядке поступления, "
-        "каждая — первому подходящему инженеру, без оптимизации маршрута."
-    )
+    result.plan_explanation = geo.texts.baseline_explanation()
     return result

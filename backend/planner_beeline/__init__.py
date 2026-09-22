@@ -15,11 +15,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from planner.core.domain import BreakPolicy, Constraint, Consumable, PriorityPolicy
+from planner.core.models import Point, Scenario, Skill, Transport, Worker
+from planner.core.texts import Texts, Vocabulary
+from planner.core.timeutil import min_to_hhmm
 from planner.core.travel import TravelPolicy
 from planner_beeline import consumables
 from planner_beeline import travel as travel_policy
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
 from planner_beeline.priority import Lunch, TierPriority
+from planner_beeline.texts import TEXTS, VOCABULARY
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,26 @@ class BeelineDomain:
     travel: TravelPolicy = travel_policy.POLICY
     priority: PriorityPolicy = field(default_factory=TierPriority)
     breaks: BreakPolicy | None = field(default_factory=Lunch)
+    vocabulary: Vocabulary = VOCABULARY
+    texts: Texts = field(default_factory=lambda: TEXTS)
+
+    def universal_worker(self, scenario: Scenario) -> Worker:
+        """Универсал на автомобиле, работающий от самого раннего начала смены
+        до самого позднего конца, — ему подходит любая заявка участка."""
+        workers = scenario.workers
+        available_from = min((w.available_from_min for w in workers), default=540)
+        available_to = max((w.available_to_min for w in workers), default=1380)
+        return Worker(
+            id="virtual",
+            name="дополнительный инженер",
+            skills=list(Skill),
+            mode=Transport.CAR,
+            available_from=min_to_hhmm(available_from),
+            available_to=min_to_hhmm(available_to),
+            start=Point(
+                address=scenario.base.address, lat=scenario.base.lat, lon=scenario.base.lon
+            ),
+        )
 
 
 DOMAIN = BeelineDomain()

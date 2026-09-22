@@ -56,7 +56,7 @@ class ControlReference:
         return sum(1 for violation in self.violations if violation.code == "WINDOW")
 
     def summary(self) -> str:
-        from planner.core.reasons import _plural
+        from planner.core.texts import plural as _plural
 
         if not self.brigades:
             return "В выгрузке нет контрольного распределения для этого участка."

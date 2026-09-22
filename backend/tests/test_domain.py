@@ -13,6 +13,7 @@ from planner.core import registry
 from planner.core.domain import Constraint
 from planner.core.models import Skill, Transport
 from planner.core.domain import Break, PriorityClass
+from planner.core.texts import Noun, Vocabulary
 from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile
 from tests.conftest import make_job, make_worker
 
@@ -42,7 +43,7 @@ def test_domain_declares_its_constraints(domain):
 
 
 def test_skill_constraint_speaks_the_language_of_the_domain(domain):
-    skill_constraint = next(c for c in domain.constraints if c.code == "NO_SKILL")
+    skill_constraint = next(c for c in domain.constraints if c.code == "skill")
     worker = make_worker("E01", [Skill.LOCAL])
     ok = make_job("A", 1, Skill.LOCAL)
     wrong = make_job("B", 1, Skill.EMERGENCY)
@@ -54,7 +55,7 @@ def test_skill_constraint_speaks_the_language_of_the_domain(domain):
 
 
 def test_transport_constraint_only_bites_when_the_job_demands_it(domain):
-    transport_constraint = next(c for c in domain.constraints if c.code == "NO_TRANSPORT")
+    transport_constraint = next(c for c in domain.constraints if c.code == "transport")
     walker = make_worker("E01", [Skill.CONNECTION], Transport.FOOT)
     free = make_job("A", 1, Skill.CONNECTION)
     needs_car = make_job("B", 1, Skill.CONNECTION, required_transport=Transport.CAR)
@@ -72,8 +73,9 @@ class OnlyListed:
     """Ограничение чужой предметной области: задание может взять только тот,
     кто указан в его атрибуте `allowed`. Ядро о таком правиле знать не может."""
 
-    code = "NO_SKILL"  # до этапа 2e коды причин ещё общие с ядром
+    code = "listed"
     title = "Допуск"
+    missing = "нет допуска"
 
     def reject(self, worker, job):
         allowed = job.attributes.get("allowed")
@@ -110,6 +112,18 @@ class ForeignDomain:
     travel = TravelPolicy(profiles={"car": TravelProfile(0.0, (Segment(INF, 30.0),))})
     priority = SingleClass()
     breaks = None
+    vocabulary = Vocabulary(
+        job=Noun("вызов", "вызова", "вызову", "вызов", "вызовы", "вызовов", "вызовам", "m"),
+        worker=Noun("мастер", "мастера", "мастеру", "мастера", "мастера", "мастеров", "мастерам", "m"),
+        shift=Noun("смена", "смены", "смене", "смену", "смены", "смен", "сменам", "f"),
+        resources=Noun(
+            "материалы", "материалов", "материалам", "материалы",
+            "материалы", "материалов", "материалам", "m",
+        ),
+    )
+
+    def universal_worker(self, scenario):
+        return make_worker("virtual", shift=("00:00", "23:59"))
 
 
 @pytest.fixture
@@ -180,7 +194,7 @@ def test_solver_respects_a_resource_it_has_never_heard_of():
     assert len(assigned & {"A", "B"}) == 1
 
     _, violations = evaluate(geo, {"E01": ["A", "B"]})
-    assert [v.code for v in violations] == ["NO_EQUIPMENT"]
+    assert [v.code for v in violations] == ["NO_CAPACITY"]
     assert "«смеситель» нужен 2-й раз" in violations[0].text
 
 

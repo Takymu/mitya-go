@@ -31,15 +31,26 @@ AVAILABLE = _available()
 pytestmark = pytest.mark.skipif(not AVAILABLE, reason="эталоны не сняты")
 
 
-def assert_metrics_kept(actual: dict, expected: dict) -> None:
-    """Всё, что было в метриках, осталось прежним; новые поля — дополнение.
+def kept(actual, expected):
+    """Часть `actual`, которую можно сравнить с эталоном: только прежние поля.
 
-    Рефакторинг вправе добавить метрику (например, разбивку по классам
-    очерёдности на этапе 2d), но не вправе изменить ни одно прежнее число.
+    Рефакторинг вправе добавить поле (разбивку метрик по классам очерёдности
+    на этапе 2d, подробности причины неназначения на 2e), но не вправе
+    изменить ни одно прежнее значение и не вправе потерять поле.
     """
-    missing = sorted(set(expected) - set(actual))
-    assert not missing, f"пропали метрики: {missing}"
-    assert {key: actual[key] for key in expected} == expected
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict), f"ожидался словарь, пришло {actual!r}"
+        missing = sorted(set(expected) - set(actual))
+        assert not missing, f"пропали поля: {missing}"
+        return {key: kept(actual[key], value) for key, value in expected.items()}
+    if isinstance(expected, list):
+        assert isinstance(actual, list) and len(actual) == len(expected)
+        return [kept(a, e) for a, e in zip(actual, expected)]
+    return actual
+
+
+def assert_metrics_kept(actual: dict, expected: dict) -> None:
+    assert kept(actual, expected) == expected
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +71,7 @@ def test_baseline_is_unchanged(scenarios, scenario_id):
     actual = capture.capture_baseline(scenarios[scenario_id])
     assert_metrics_kept(actual["metrics"], expected["metrics"])
     assert actual["routes"] == expected["routes"]
-    assert actual["unassigned"] == expected["unassigned"]
+    assert kept(actual["unassigned"], expected["unassigned"]) == expected["unassigned"]
 
 
 @pytest.mark.parametrize("scenario_id", AVAILABLE)
@@ -72,7 +83,7 @@ def test_validator_replays_the_same_plan(scenarios, scenario_id):
     assert actual["violations"] == [], "эталонное назначение должно оставаться допустимым"
     assert actual["routes"] == expected["routes"]
     assert_metrics_kept(actual["metrics"], expected["metrics"])
-    assert actual["unassigned"] == expected["unassigned"]
+    assert kept(actual["unassigned"], expected["unassigned"]) == expected["unassigned"]
 
 
 @pytest.mark.parametrize("scenario_id", AVAILABLE)

@@ -115,9 +115,9 @@ export function RoutesTable({
 
 /* ------------------------------------------------------- неназначенные */
 
+// Короткие подписи общих причин. Для причин предметной области (кто не подошёл,
+// какого ресурса не хватило) подпись приходит с сервера в поле title.
 const REASON_TITLE: Record<string, string> = {
-  NO_SKILL: 'нет навыка',
-  NO_TRANSPORT: 'нет транспорта',
   AVAILABILITY: 'окно вне смен',
   UNREACHABLE: 'слишком далеко',
   NO_SLOT: 'не хватило мощности',
@@ -168,7 +168,9 @@ export function UnassignedList({
                 </div>
               </td>
               <td>
-                <span className="badge">{REASON_TITLE[item.reason_code] ?? item.reason_code}</span>
+                <span className="badge">
+                  {REASON_TITLE[item.reason_code] ?? (item.title || item.reason_code)}
+                </span>
                 <div className="small">{item.reason}</div>
               </td>
             </tr>
@@ -425,7 +427,7 @@ export function JobCard({
   onManual: (jobId: string, workerId: string | null) => void
 }) {
   const [card, setCard] = useState<
-    (JobExplanation & { assigned: boolean; reason?: string; reason_code?: string }) | null
+    (JobExplanation & { assigned: boolean; reason?: string; reason_code?: string; title?: string }) | null
   >(null)
   const [error, setError] = useState<string | null>(null)
   const job = scenario.jobs.find((o) => o.id === jobId)
@@ -499,7 +501,9 @@ export function JobCard({
 
       {card && !card.assigned && (
         <>
-          <span className="badge">{REASON_TITLE[card.reason_code ?? ''] ?? 'не назначена'}</span>
+          <span className="badge">
+            {REASON_TITLE[card.reason_code ?? ''] ?? (card.title || 'не назначена')}
+          </span>
           <p className="small">{card.reason}</p>
         </>
       )}

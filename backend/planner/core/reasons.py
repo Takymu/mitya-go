@@ -10,24 +10,23 @@
 from __future__ import annotations
 
 from planner.core.models import (
-    SKILL_RU,
-    TRANSPORT_RU,
     Worker,
     Job,
     ReasonCode,
     Route,
     Unassigned,
 )
-from planner.core.timeutil import min_to_hhmm
 from planner.core.validate import Geo, StartState, first_blocking_violation
 
 
-def _plural(count: int, one: str, few: str, many: str) -> str:
-    if count % 10 == 1 and count % 100 != 11:
-        return one
-    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
-        return few
-    return many
+def _unassigned(geo: Geo, job: Job, code: ReasonCode, reason: str, **params) -> Unassigned:
+    return Unassigned(
+        job_id=job.id,
+        reason_code=code,
+        reason=reason,
+        params=params,
+        title=geo.texts.reason_title(code.value),
+    )
 
 
 def can_serve_alone(geo: Geo, worker: Worker, job: Job) -> ReasonCode | None:
@@ -37,16 +36,15 @@ def can_serve_alone(geo: Geo, worker: Worker, job: Job) -> ReasonCode | None:
     если и в одиночку не получается, виноваты навык, транспорт, смена
     или расстояние, а не загрузка.
     """
-    incompatible = geo.rejection(worker, job)
-    if incompatible is not None:
-        return ReasonCode(incompatible.code)
+    if geo.rejection(worker, job) is not None:
+        return ReasonCode.INCOMPATIBLE
 
-    # Оборудование выдаётся утром на весь день (эксперты, п.4): если заявке
-    # нужно больше, чем бригада вообще берёт с собой, она невыполнима в принципе.
+    # Расходуемый ресурс берут с собой на весь день: если заданию нужно
+    # больше, чем исполнитель вообще берёт, оно невыполнимо в принципе.
     stock = geo.capacity(worker)
     for kind, count in geo.demand(job.id).items():
         if count > stock.get(kind, 0):
-            return ReasonCode.NO_EQUIPMENT
+            return ReasonCode.NO_CAPACITY
 
     _, travel_min = geo.leg(worker, geo.start_node(worker), geo.node(job.id))
     earliest = max(job.window_start_min, worker.available_from_min + travel_min)
@@ -72,14 +70,9 @@ def diagnose(
 ) -> Unassigned:
     """Определяет причину и формулирует её для диспетчера."""
     if not job.has_coords:
-        return Unassigned(
-            job_id=job.id,
-            reason_code=ReasonCode.NO_COORDS,
-            reason="не удалось определить координаты адреса — заявку нужно уточнить вручную",
-        )
+        return _unassigned(geo, job, ReasonCode.NO_COORDS, geo.texts.no_coords())
 
     workers = geo.scenario.workers
-    skill_ru = SKILL_RU[job.skill]
 
     verdicts = {e.id: can_serve_alone(geo, e, job) for e in workers}
     capable = [e for e in workers if verdicts[e.id] is None]
@@ -94,22 +87,20 @@ def diagnose(
         for constraint in geo.domain.constraints:
             passed = [w for w in candidates if constraint.reject(w, job) is None]
             if not passed:
-                return Unassigned(
-                    job_id=job.id,
-                    reason_code=ReasonCode(constraint.code),
-                    reason=constraint.nobody(job, candidates),
+                result = _unassigned(
+                    geo, job, ReasonCode.INCOMPATIBLE, constraint.nobody(job, candidates),
+                    constraint=constraint.code,
                 )
+                return result.model_copy(update={"title": constraint.missing})
             candidates = passed
 
         blocked = [verdicts[e.id] for e in candidates]
-        if all(code is ReasonCode.NO_EQUIPMENT for code in blocked):
-            return Unassigned(
-                job_id=job.id,
-                reason_code=ReasonCode.NO_EQUIPMENT,
-                reason=(
-                    f"для заявки нужно {geo.describe_demand(geo.demand(job.id))}, "
-                    "а бригады столько с собой не берут — нужно увеличить утренний запас"
-                ),
+        if all(code is ReasonCode.NO_CAPACITY for code in blocked):
+            needs = geo.demand(job.id)
+            return _unassigned(
+                geo, job, ReasonCode.NO_CAPACITY,
+                geo.texts.no_capacity(geo.describe_demand(needs)),
+                kinds=sorted(needs),
             )
 
         if all(verdicts[e.id] is ReasonCode.UNREACHABLE for e in candidates):
@@ -118,31 +109,22 @@ def diagnose(
                 key=lambda e: geo.leg(e, geo.start_node(e), geo.node(job.id))[1],
             )
             km, minutes = geo.leg(nearest, geo.start_node(nearest), geo.node(job.id))
-            return Unassigned(
-                job_id=job.id,
-                reason_code=ReasonCode.UNREACHABLE,
-                reason=(
-                    f"до адреса {km:.0f} км: даже самый быстрый инженер с навыком «{skill_ru}» "
-                    f"({TRANSPORT_RU[nearest.mode]}) доедет за {minutes} мин "
-                    f"и не успеет к концу окна {job.window_end}"
-                ),
+            mode_title = geo.domain.travel.title(nearest.mode)
+            return _unassigned(
+                geo, job, ReasonCode.UNREACHABLE,
+                geo.texts.unreachable(job, mode_title, km, minutes),
+                nearest_worker=nearest.id, km=round(km, 1), minutes=minutes,
             )
 
         shifts = sorted({f"{e.available_from}–{e.available_to}" for e in candidates})
-        return Unassigned(
-            job_id=job.id,
-            reason_code=ReasonCode.AVAILABILITY,
-            reason=(
-                f"окно {job.window_start}–{job.window_end} и {job.service_min} мин работы "
-                f"не помещаются в смены инженеров с навыком «{skill_ru}» ({', '.join(shifts)})"
-            ),
+        return _unassigned(
+            geo, job, ReasonCode.AVAILABILITY, geo.texts.outside_shifts(job, shifts)
         )
 
-    # Навык, транспорт, смена и расстояние позволяют — значит, не хватило места.
-    return Unassigned(
-        job_id=job.id,
-        reason_code=ReasonCode.NO_SLOT,
-        reason=_capacity_reason(geo, job, capable, routes or [], starts),
+    # Совместимость, ресурсы, доступность и расстояние позволяют — значит,
+    # не хватило места в расписании.
+    return _unassigned(
+        geo, job, ReasonCode.NO_SLOT, _capacity_reason(geo, job, capable, routes or [], starts)
     )
 
 
@@ -154,14 +136,7 @@ def _capacity_reason(
     starts: dict[str, StartState] | None,
 ) -> str:
     by_worker = {route.worker_id: route for route in routes}
-    count = len(capable)
-    skill_ru = SKILL_RU[job.skill]
-    window = f"в окно {job.window_start}–{job.window_end}"
-    if count == 1:
-        head = f"единственный инженер с навыком «{skill_ru}» занят {window}"
-    else:
-        who = _plural(count, "инженер", "инженера", "инженеров")
-        head = f"все {count} {who} с навыком «{skill_ru}» заняты {window}"
+    head = geo.texts.all_busy(job, len(capable))
 
     details: list[str] = []
     for worker in capable[:3]:
@@ -192,11 +167,12 @@ def diagnose_all(
 
 
 def extra_workers_needed(geo: Geo, unassigned: list[Unassigned]) -> int:
-    """Сколько инженеров не хватило, чтобы выполнить всё (DESIGN.md §10.3).
+    """Сколько исполнителей не хватило, чтобы выполнить всё (DESIGN.md §10.3).
 
-    Жадно укладываем неназначенные заявки на виртуальных универсалов
-    с автомобилем и широкой сменой. Постановщик на сессии вопросов и ответов
-    прямо назвал такую формулировку желаемой: «нужно ещё плюс N исполнителей».
+    Жадно укладываем неназначенные задания на виртуальных исполнителей,
+    которые подходят всему, — каких именно, решает предметная область.
+    Постановщик на сессии вопросов и ответов прямо назвал такую формулировку
+    желаемой: «нужно ещё плюс N исполнителей».
     """
     pending = [
         u.job_id
@@ -206,23 +182,7 @@ def extra_workers_needed(geo: Geo, unassigned: list[Unassigned]) -> int:
     if not pending:
         return 0
 
-    from planner.core.models import Worker, Point, Skill, Transport
-
-    available_from = min((e.available_from_min for e in geo.scenario.workers), default=540)
-    available_to = max((e.available_to_min for e in geo.scenario.workers), default=1380)
-    template = Worker(
-        id="virtual",
-        name="дополнительный инженер",
-        skills=list(Skill),
-        mode=Transport.CAR,
-        available_from=min_to_hhmm(available_from),
-        available_to=min_to_hhmm(available_to),
-        start=Point(
-            address=geo.scenario.base.address,
-            lat=geo.scenario.base.lat,
-            lon=geo.scenario.base.lon,
-        ),
-    )
+    template = geo.domain.universal_worker(geo.scenario)
 
     pending.sort(key=lambda job_id: geo.jobs[job_id].window_start_min)
     buckets: list[list[str]] = []

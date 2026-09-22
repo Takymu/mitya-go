@@ -69,6 +69,10 @@ export interface Unassigned {
   job_id: string
   reason_code: string
   reason: string
+  /** Подробности: какое ограничение отсекло всех, какого ресурса не хватило. */
+  params: Record<string, unknown>
+  /** Коротко — для значка; формулирует предметная область. */
+  title: string
 }
 
 export interface Metrics {

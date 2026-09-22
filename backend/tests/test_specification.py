@@ -81,7 +81,9 @@ def test_2_1_5_plan_says_who_where_when(demo_plan, demo):
     for route in demo_plan.routes:
         if not route.stops:
             continue
-        lines = explain.timeline_summary(geo, route)
+        from planner_beeline.report import timeline_summary
+
+        lines = timeline_summary(geo, route)
         assert len(lines) == len(route.stops)
         for line, stop in zip(lines, route.stops):
             assert stop.start in line and stop.job_id in line
@@ -391,7 +393,7 @@ def test_8_1_constraints_are_actually_checked_not_just_declared(demo):
     )
     assert foreign is not None
     _, violations = evaluate(geo, {worker.id: [foreign.id]})
-    assert any(v.code == "NO_SKILL" for v in violations)
+    assert any(v.code == "skill" for v in violations)
 
 
 def test_8_1_result_is_understandable_without_reading_code(demo_plan):

@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from planner.core.models import Transport
+from planner.core.models import TRANSPORT_RU, Transport
 from planner.core.travel import INF, Segment, TravelPolicy, TravelProfile
 
 PROFILES: dict[str, TravelProfile] = {
@@ -45,4 +45,8 @@ PROFILES: dict[str, TravelProfile] = {
 #: Расстояния по дорогам берутся по автомобильной сети. Пешеходные срезки
 #: и велодорожки дали бы свои расстояния, но метрика пробега в ТЗ одна на план,
 #: и километраж в отчётности определяет именно автомобильная сеть.
-POLICY = TravelPolicy(profiles=PROFILES, osrm_profile="driving")
+POLICY = TravelPolicy(
+    profiles=PROFILES,
+    osrm_profile="driving",
+    titles={transport.value: title for transport, title in TRANSPORT_RU.items()},
+)

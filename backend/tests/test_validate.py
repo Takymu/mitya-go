@@ -73,13 +73,13 @@ def test_finish_may_leave_the_window(toy_geo):
 
 def test_missing_skill_is_reported(toy_geo):
     _, violations = evaluate_route(toy_geo, toy_geo.workers["E03"], ["C"])
-    assert "NO_SKILL" in codes(violations)
+    assert "skill" in codes(violations)
 
 
 def test_wrong_transport_is_reported(toy_geo):
     """У заявки F требуется автомобиль, у E01 — пешком."""
     _, violations = evaluate_route(toy_geo, toy_geo.workers["E01"], ["F"])
-    assert "NO_TRANSPORT" in codes(violations)
+    assert "transport" in codes(violations)
 
 
 def test_late_arrival_breaks_window(toy_geo):
@@ -142,10 +142,10 @@ def test_best_insertion_returns_none_when_impossible(toy_geo):
 
 def test_first_blocking_violation_explains_the_obstacle(toy_geo):
     blocking = first_blocking_violation(toy_geo, toy_geo.workers["E03"], [], "C")
-    assert blocking is not None and blocking.code == "NO_SKILL"
+    assert blocking is not None and blocking.code == "skill"
 
     blocking = first_blocking_violation(toy_geo, toy_geo.workers["E01"], [], "F")
-    assert blocking is not None and blocking.code == "NO_TRANSPORT"
+    assert blocking is not None and blocking.code == "transport"
 
     assert first_blocking_violation(toy_geo, toy_geo.workers["E03"], [], "A") is None
 
@@ -198,10 +198,10 @@ def test_compatible_worker_is_not_rejected(toy_geo):
 def test_rejection_names_the_constraint_that_bit(toy_geo):
     """Причина приходит из предметной области, а ядро только передаёт её дальше."""
     no_skill = toy_geo.rejection(toy_geo.workers["E03"], toy_geo.jobs["E"])
-    assert no_skill is not None and no_skill.code == "NO_SKILL"
+    assert no_skill is not None and no_skill.code == "skill"
 
     on_foot = toy_geo.rejection(toy_geo.workers["E01"], toy_geo.jobs["F"])
-    assert on_foot is not None and on_foot.code == "NO_TRANSPORT"
+    assert on_foot is not None and on_foot.code == "transport"
 
 
 def test_capable_lists_only_compatible_workers(toy_geo):

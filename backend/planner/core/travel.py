@@ -18,7 +18,7 @@ import hashlib
 import json
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +107,11 @@ class TravelPolicy:
     profiles: dict[str, TravelProfile]
     detour: tuple[tuple[float, float], ...] = DETOUR_CALIBRATION
     osrm_profile: str = "driving"
+    #: Как называть режимы пользователю: «car» → «автомобиль».
+    titles: dict[str, str] = field(default_factory=dict)
+
+    def title(self, mode: str) -> str:
+        return self.titles.get(mode, mode)
 
     def profile(self, mode: str) -> TravelProfile:
         try:

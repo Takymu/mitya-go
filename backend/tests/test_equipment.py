@@ -76,7 +76,7 @@ def test_route_cannot_exceed_the_morning_stock():
 
     _, violations = evaluate_route(geo, scenario.workers[0], [o.id for o in jobs])
     codes = [v.code for v in violations]
-    assert "NO_EQUIPMENT" in codes
+    assert "NO_CAPACITY" in codes
     assert any("не хватает оборудования" in v.text for v in violations)
 
 
@@ -119,7 +119,8 @@ def test_job_beyond_any_stock_is_explained():
     scenario = make_scenario([huge], [make_worker("E01", [Skill.CONNECTION])])
     geo = Geo(scenario)
     result = diagnose(geo, huge)
-    assert result.reason_code is ReasonCode.NO_EQUIPMENT
+    assert result.reason_code is ReasonCode.NO_CAPACITY
+    assert result.params["kinds"]
     assert "роутер" in result.reason
     assert "запас" in result.reason
 

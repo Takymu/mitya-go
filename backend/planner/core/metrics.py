@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from planner.core import registry
+from planner.core import texts as texts_module
 from planner.core.domain import DomainPlugin
 from planner.core.models import Metrics, Plan, Route, Scenario, Unassigned
 from planner.core.timeutil import hhmm_to_min
@@ -103,23 +104,28 @@ class MetricRow:
 
 
 #: Порядок строк в таблице сравнения; первые две — обязательные метрики ТЗ.
-COMPARISON_ROWS: tuple[tuple[str, str, bool], ...] = (
-    ("workers_used", "Задействовано инженеров", False),
-    ("distance_total_km", "Суммарный пробег, км", False),
-    ("distance_per_job_km", "Пробег на заявку, км", False),
-    ("assigned", "Назначено заявок", True),
-    ("unassigned", "Не назначено заявок", False),
-    ("urgent_assigned", "Назначено срочных", True),
-    ("travel_min_total", "Время в пути, мин", False),
-    ("wait_min_total", "Ожидание, мин", False),
-    ("late_risk", "Визитов с риском опоздания", False),
+#: Подписи строк зависят от предметной области («Задействовано инженеров»)
+#: и берутся из её словаря.
+COMPARISON_ROWS: tuple[tuple[str, bool], ...] = (
+    ("workers_used", False),
+    ("distance_total_km", False),
+    ("distance_per_job_km", False),
+    ("assigned", True),
+    ("unassigned", False),
+    ("urgent_assigned", True),
+    ("travel_min_total", False),
+    ("wait_min_total", False),
+    ("late_risk", False),
 )
 
 
-def compare(ours: Metrics, baseline: Metrics) -> list[MetricRow]:
+def compare(
+    ours: Metrics, baseline: Metrics, texts: texts_module.Texts | None = None
+) -> list[MetricRow]:
     """Таблица «наш план / базовый вариант / разница» (ТЗ §4 п.7, §8.1)."""
+    texts = texts or texts_module.for_domain(registry.default())
     rows: list[MetricRow] = []
-    for key, title, higher_is_better in COMPARISON_ROWS:
+    for key, higher_is_better in COMPARISON_ROWS:
         a = float(getattr(ours, key))
         b = float(getattr(baseline, key))
         delta = round(a - b, 2)
@@ -130,7 +136,7 @@ def compare(ours: Metrics, baseline: Metrics) -> list[MetricRow]:
         rows.append(
             MetricRow(
                 key=key,
-                title=title,
+                title=texts.metric_title(key),
                 ours=a,
                 baseline=b,
                 delta=delta,
@@ -141,9 +147,11 @@ def compare(ours: Metrics, baseline: Metrics) -> list[MetricRow]:
     return rows
 
 
-def comparison_table(ours: Metrics, baseline: Metrics) -> str:
+def comparison_table(
+    ours: Metrics, baseline: Metrics, texts: texts_module.Texts | None = None
+) -> str:
     """Тот же расчёт для вывода в консоль."""
-    rows = compare(ours, baseline)
+    rows = compare(ours, baseline, texts)
     width = max(len(row.title) for row in rows)
     lines = [f"{'показатель':<{width}}  {'наш план':>10} {'базовый':>10} {'разница':>10}"]
     lines.append("-" * (width + 34))

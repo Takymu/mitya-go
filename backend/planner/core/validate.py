@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from planner.core import registry
+from planner.core import texts as texts_module
 from planner.core.domain import DomainPlugin
 from planner.core.models import (
     Worker,
@@ -58,6 +59,7 @@ class Geo:
     ) -> None:
         self.scenario = scenario
         self.domain = domain or registry.resolve(scenario)
+        self.texts = texts_module.for_domain(self.domain)
         missing = [o.id for o in scenario.jobs if not o.has_coords]
         if missing:
             raise ValueError(f"нет координат у заявок: {', '.join(missing[:5])}")
@@ -229,11 +231,9 @@ def evaluate_route(
                     Violation(
                         worker_id=worker.id,
                         job_id=job_id,
-                        code="NO_EQUIPMENT",
-                        text=(
-                            f"не хватает оборудования: "
-                            f"«{geo.consumable_title(kind)}» нужен {used[kind]}-й раз, "
-                            f"а утром взято {stock.get(kind, 0)}"
+                        code="NO_CAPACITY",
+                        text=geo.texts.shortage(
+                            geo.consumable_title(kind), used[kind], stock.get(kind, 0)
                         ),
                     )
                 )
@@ -264,9 +264,8 @@ def evaluate_route(
                     worker_id=worker.id,
                     job_id=job_id,
                     code="SHIFT",
-                    text=(
-                        f"окончание {min_to_hhmm(finish)} выходит за смену "
-                        f"{worker.available_to} (на {finish - worker.available_to_min} мин)"
+                    text=geo.texts.over_shift(
+                        min_to_hhmm(finish), worker.available_to, finish - worker.available_to_min
                     ),
                 )
             )
@@ -324,7 +323,7 @@ def evaluate(
                     worker_id=worker_id,
                     job_id=None,
                     code="NO_WORKER",
-                    text=f"в сценарии нет инженера {worker_id}",
+                    text=geo.texts.no_worker(worker_id),
                 )
             )
             continue
@@ -336,7 +335,7 @@ def evaluate(
                         worker_id=worker_id,
                         job_id=job_id,
                         code="NO_JOB",
-                        text=f"в сценарии нет заявки {job_id}",
+                        text=geo.texts.no_job(job_id),
                     )
                 )
             elif job_id in seen:
@@ -345,7 +344,7 @@ def evaluate(
                         worker_id=worker_id,
                         job_id=job_id,
                         code="DUPLICATE",
-                        text=f"заявка {job_id} назначена дважды: {seen[job_id]} и {worker_id}",
+                        text=geo.texts.duplicate(job_id, seen[job_id], worker_id),
                     )
                 )
             else:
@@ -427,7 +426,7 @@ def first_blocking_violation(
         found = own[0] if own else violations[0]
         if not own and found.job_id:
             found = found.model_copy(
-                update={"text": f"вставка сдвинула бы заявку {found.job_id}: {found.text}"}
+                update={"text": geo.texts.shifted_neighbour(found.job_id, found.text)}
             )
         if blocking is None:
             blocking = found

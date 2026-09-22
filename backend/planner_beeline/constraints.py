@@ -17,8 +17,9 @@ from planner.core.models import SKILL_RU, TRANSPORT_RU, Job, Worker
 class SkillConstraint:
     """Требуемый навык заявки должен входить в навыки инженера."""
 
-    code = "NO_SKILL"
+    code = "skill"
     title = "Навык"
+    missing = "нет навыка"
 
     def reject(self, worker: Worker, job: Job) -> str | None:
         if job.skill in worker.skills:
@@ -39,8 +40,9 @@ class TransportConstraint:
     не доставить (docs/ASSUMPTIONS.md, п.7).
     """
 
-    code = "NO_TRANSPORT"
+    code = "transport"
     title = "Транспорт"
+    missing = "нет нужного транспорта"
 
     def reject(self, worker: Worker, job: Job) -> str | None:
         if job.required_transport is None or job.required_transport == worker.mode:

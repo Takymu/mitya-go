@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from planner.core import explain as explain_module
+from planner.core import registry
+from planner.core import texts as texts_module
 from planner.core import solver
 from planner.core.models import (
     JobCancelledEvent,
@@ -199,12 +201,19 @@ def replan(
     new_plan.planned_from = min_to_hhmm(at_min)
     explain_module.attach(geo, new_plan, frozen.starts)
 
-    diff = build_diff(plan, new_plan, event, frozen.locked_count, caption)
+    diff = build_diff(plan, new_plan, event, frozen.locked_count, caption, geo.texts)
     new_plan.plan_explanation = f"{diff.summary} {new_plan.plan_explanation}"
     return new_plan, diff
 
 
-def build_diff(before: Plan, after: Plan, event: Event, locked: int, caption: str) -> Diff:
+def build_diff(
+    before: Plan,
+    after: Plan,
+    event: Event,
+    locked: int,
+    caption: str,
+    texts: texts_module.Texts | None = None,
+) -> Diff:
     """Что именно изменилось — ТЗ §2.4.2 требует показать это наглядно."""
     before_assignment = before.assignment
     after_assignment = after.assignment
@@ -264,7 +273,10 @@ def build_diff(before: Plan, after: Plan, event: Event, locked: int, caption: st
         locked_stops=locked,
         metrics_before=before.metrics,
         metrics_after=after.metrics,
-        summary=_summary(before, after, changed, newly_assigned, newly_unassigned, locked, caption),
+        summary=_summary(
+            before, after, changed, newly_assigned, newly_unassigned, locked, caption,
+            texts or texts_module.for_domain(registry.default()),
+        ),
     )
 
 
@@ -276,13 +288,12 @@ def _summary(
     newly_unassigned: list[str],
     locked: int,
     caption: str,
+    texts: texts_module.Texts,
 ) -> str:
-    from planner.core.reasons import _plural
-
     parts = [f"Событие: {caption}."]
     parts.append(
         f"Зафиксировано {locked} "
-        f"{_plural(locked, 'визит', 'визита', 'визитов')}, начатых до события."
+        f"{texts_module.plural(locked, 'визит', 'визита', 'визитов')}, начатых до события."
     )
 
     moved = [c for c in changed if c.from_worker != c.to_worker]
@@ -290,16 +301,13 @@ def _summary(
     if moved:
         first = moved[0]
         parts.append(
-            f"Переназначено {len(moved)} "
-            f"{_plural(len(moved), 'заявка', 'заявки', 'заявок')} "
-            f"(например, {first.job_id}: {first.from_worker} → {first.to_worker}, "
-            f"начало {first.from_start} → {first.to_start})."
+            texts.replan_moved(
+                len(moved), first.job_id, first.from_worker, first.to_worker,
+                first.from_start, first.to_start,
+            )
         )
     if shifted:
-        parts.append(
-            f"У {len(shifted)} {_plural(len(shifted), 'заявки', 'заявок', 'заявок')} "
-            "сдвинулось время начала."
-        )
+        parts.append(texts.replan_shifted(len(shifted)))
     if newly_assigned:
         parts.append(
             f"Удалось разместить ранее неназначенные: {', '.join(newly_assigned[:3])}"
@@ -314,19 +322,11 @@ def _summary(
         parts.append("Остальной план не изменился.")
 
     if after.metrics.rescheduled:
-        count = after.metrics.rescheduled
-        word = _plural(count, "заявке", "заявкам", "заявкам")
-        parts.append(
-            f"По {count} {word} пришлось сдвинуть обещанное клиенту время — "
-            "службе поддержки нужно предупредить."
-        )
+        parts.append(texts.replan_rescheduled(after.metrics.rescheduled))
 
     delta_distance = round(after.metrics.distance_total_km - before.metrics.distance_total_km, 1)
     delta_workers = after.metrics.workers_used - before.metrics.workers_used
-    parts.append(
-        f"Пробег {delta_distance:+.1f} км, инженеров {delta_workers:+d} "
-        f"(стало {after.metrics.workers_used})."
-    )
+    parts.append(texts.replan_totals(delta_distance, delta_workers, after.metrics.workers_used))
     return " ".join(parts)
 
 

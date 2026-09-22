@@ -108,7 +108,9 @@ def test_blocking_alternative_names_the_displaced_job():
 def test_no_skill_reason():
     jobs = [make_job("C", 1, Skill.CONNECTION, duration=70)]
     plan = baseline.plan(make_scenario(jobs, [make_worker("E01", [Skill.LOCAL])]))
-    assert plan.unassigned[0].reason_code is ReasonCode.NO_SKILL
+    assert plan.unassigned[0].reason_code is ReasonCode.INCOMPATIBLE
+    assert plan.unassigned[0].params["constraint"] == "skill"
+    assert plan.unassigned[0].title == "нет навыка"
     assert "навыка" in plan.unassigned[0].reason
 
 
@@ -116,7 +118,8 @@ def test_no_transport_reason():
     jobs = [make_job("F", 1, required_transport=Transport.CAR)]
     workers = [make_worker("E01", [Skill.LOCAL], Transport.FOOT)]
     plan = baseline.plan(make_scenario(jobs, workers))
-    assert plan.unassigned[0].reason_code is ReasonCode.NO_TRANSPORT
+    assert plan.unassigned[0].reason_code is ReasonCode.INCOMPATIBLE
+    assert plan.unassigned[0].params["constraint"] == "transport"
     assert "транспорт" in plan.unassigned[0].reason
 
 
