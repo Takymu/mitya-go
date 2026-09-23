@@ -1,7 +1,7 @@
 [project]
 name = "planner"
 version = "0.1.0"
-description = "Интеллектуальный сервис планирования рабочих маршрутов для инженеров (ЛЦТ 2026, задача №3, билайн бизнес)"
+description = "Планирование маршрутов выездных работ: ядро и предметные области (выросло из ЛЦТ 2026, задача №3, билайн бизнес)"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0",
@@ -17,6 +17,15 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
+# Предметные области: ядро находит их по этой группе (planner.core.registry).
+# Область из отдельного репозитория объявляет такую же точку входа у себя.
+[project.entry-points."planner.domains"]
+beeline = "planner_beeline:DOMAIN"
+plumbers = "planner_plumbers:DOMAIN"
+
+[project.scripts]
+planner = "planner.cli:main"
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -27,6 +36,10 @@ package-dir = { "" = "backend" }
 [tool.setuptools.packages.find]
 where = ["backend"]
 include = ["planner*"]
+
+[tool.setuptools.package-data]
+# Описания областей и документация задачи хакатона едут вместе с пакетами.
+"*" = ["*.yaml", "docs/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]

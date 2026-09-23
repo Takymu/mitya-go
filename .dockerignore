@@ -1,0 +1,18 @@
+# Ключи — никогда не в контекст сборки
+.env
+*-key.txt
+
+# Окружения и сборки — в образе собираются заново
+.venv
+**/node_modules
+frontend/dist
+**/__pycache__
+**/.pytest_cache
+
+# Исходные материалы хакатона и рабочие файлы
+*.zip
+*.pdf
+extracted
+runtime
+screenshots*
+.git

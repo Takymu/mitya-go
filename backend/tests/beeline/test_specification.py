@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import inspect
+from pathlib import Path
 
 import pytest
 
@@ -25,6 +26,9 @@ from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
 from planner_beeline.paths import SCENARIOS_DIR
+
+#: Документация задачи хакатона живёт в плагине билайна.
+DOCS = Path(__file__).resolve().parents[2] / "planner_beeline" / "docs"
 from planner_beeline.events import make_incident
 
 FAST = PlanParams(objective="min_workers", time_limit_s=4)
@@ -353,9 +357,7 @@ def test_6_dataset_covers_all_constraints(demo):
 
 
 def test_6_assumptions_are_documented():
-    from planner.infra.paths import ROOT
-
-    text = (ROOT / "docs" / "ASSUMPTIONS.md").read_text(encoding="utf-8")
+    text = (DOCS / "ASSUMPTIONS.md").read_text(encoding="utf-8")
     for topic in ("норматив", "синтетич", "транспорт", "окно", "контрольн"):
         assert topic in text.lower(), topic
 
@@ -375,15 +377,11 @@ def test_6_assumptions_are_documented():
     ],
 )
 def test_5_readme_has_required_sections(section):
-    from planner.infra.paths import ROOT
-
-    assert section in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert section in (DOCS / "README.md").read_text(encoding="utf-8")
 
 
 def test_5_data_documentation_describes_units():
-    from planner.infra.paths import ROOT
-
-    text = (ROOT / "docs" / "DATA.md").read_text(encoding="utf-8")
+    text = (DOCS / "DATA.md").read_text(encoding="utf-8")
     for topic in ("единиц", "справочник", "мин", "километр"):
         assert topic in text.lower(), topic
 
@@ -443,9 +441,7 @@ def test_8_1_reacts_correctly_to_intraday_change(demo, demo_plan):
 def test_8_1_run_is_reproducible_from_readme():
     """Команды из README должны существовать в интерфейсе командной строки."""
     from planner import cli
-    from planner.infra.paths import ROOT
-
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (DOCS / "README.md").read_text(encoding="utf-8")
     parser = cli.build_parser()
     subcommands = next(
         action for action in parser._actions if isinstance(action, argparse._SubParsersAction)

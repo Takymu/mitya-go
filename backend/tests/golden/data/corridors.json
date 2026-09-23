@@ -1,0 +1,186 @@
+{
+  "demo": {
+    "min_distance": {
+      "assigned_min": 59,
+      "distance_total_km_max": 162.55,
+      "workers_used_max": 12,
+      "runs": [
+        {
+          "assigned": 59,
+          "distance_total_km": 162.55,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 162.55,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 162.55,
+          "workers_used": 12
+        }
+      ]
+    },
+    "min_workers": {
+      "assigned_min": 59,
+      "distance_total_km_max": 168.13,
+      "workers_used_max": 11,
+      "runs": [
+        {
+          "assigned": 59,
+          "distance_total_km": 168.13,
+          "workers_used": 11
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 168.13,
+          "workers_used": 11
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 168.13,
+          "workers_used": 11
+        }
+      ]
+    }
+  },
+  "vostok": {
+    "min_distance": {
+      "assigned_min": 59,
+      "distance_total_km_max": 198.85,
+      "workers_used_max": 12,
+      "runs": [
+        {
+          "assigned": 59,
+          "distance_total_km": 198.85,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 198.85,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 198.85,
+          "workers_used": 12
+        }
+      ]
+    },
+    "min_workers": {
+      "assigned_min": 59,
+      "distance_total_km_max": 193.63,
+      "workers_used_max": 12,
+      "runs": [
+        {
+          "assigned": 59,
+          "distance_total_km": 193.63,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 193.63,
+          "workers_used": 12
+        },
+        {
+          "assigned": 59,
+          "distance_total_km": 193.63,
+          "workers_used": 12
+        }
+      ]
+    }
+  },
+  "yugo-vostok": {
+    "min_distance": {
+      "assigned_min": 60,
+      "distance_total_km_max": 537.54,
+      "workers_used_max": 12,
+      "runs": [
+        {
+          "assigned": 60,
+          "distance_total_km": 537.54,
+          "workers_used": 12
+        },
+        {
+          "assigned": 60,
+          "distance_total_km": 537.54,
+          "workers_used": 12
+        },
+        {
+          "assigned": 60,
+          "distance_total_km": 537.54,
+          "workers_used": 12
+        }
+      ]
+    },
+    "min_workers": {
+      "assigned_min": 60,
+      "distance_total_km_max": 519.81,
+      "workers_used_max": 12,
+      "runs": [
+        {
+          "assigned": 60,
+          "distance_total_km": 519.81,
+          "workers_used": 12
+        },
+        {
+          "assigned": 60,
+          "distance_total_km": 519.81,
+          "workers_used": 12
+        },
+        {
+          "assigned": 60,
+          "distance_total_km": 519.81,
+          "workers_used": 12
+        }
+      ]
+    }
+  },
+  "yugocentr": {
+    "min_distance": {
+      "assigned_min": 55,
+      "distance_total_km_max": 179.1,
+      "workers_used_max": 11,
+      "runs": [
+        {
+          "assigned": 55,
+          "distance_total_km": 179.1,
+          "workers_used": 11
+        },
+        {
+          "assigned": 55,
+          "distance_total_km": 179.1,
+          "workers_used": 11
+        },
+        {
+          "assigned": 55,
+          "distance_total_km": 179.1,
+          "workers_used": 11
+        }
+      ]
+    },
+    "min_workers": {
+      "assigned_min": 55,
+      "distance_total_km_max": 197.47,
+      "workers_used_max": 11,
+      "runs": [
+        {
+          "assigned": 55,
+          "distance_total_km": 197.47,
+          "workers_used": 11
+        },
+        {
+          "assigned": 55,
+          "distance_total_km": 197.47,
+          "workers_used": 11
+        },
+        {
+          "assigned": 55,
+          "distance_total_km": 197.47,
+          "workers_used": 11
+        }
+      ]
+    }
+  }
+}

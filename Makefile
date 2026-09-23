@@ -1,9 +1,10 @@
-.PHONY: help install data demo test plan dev build serve docker
+.PHONY: help install data demo plumbers test plan dev build serve docker
 
 help:
 	@echo "install  — поставить зависимости (python + node)"
-	@echo "data     — пересобрать сценарии из выгрузки (нужна сеть для геокодинга)"
-	@echo "demo     — пересобрать демонстрационный набор"
+	@echo "data     — билайн: пересобрать сценарии из выгрузки (нужна сеть для геокодинга)"
+	@echo "demo     — билайн: пересобрать демонстрационный набор"
+	@echo "plumbers — сантехники: пересобрать демонстрационный день"
 	@echo "test     — прогнать тесты"
 	@echo "plan     — посчитать план в консоли и сравнить с базовым вариантом"
 	@echo "dev      — запустить бэкенд и фронтенд в режиме разработки"
@@ -25,6 +26,9 @@ data:
 
 demo:
 	$(PY) -m planner.cli demo
+
+plumbers:
+	$(PY) -m planner_plumbers.generate
 
 test:
 	$(PY) -m pytest -q
