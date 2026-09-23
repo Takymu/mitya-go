@@ -60,6 +60,11 @@ def register(domain: DomainPlugin) -> None:
     all_domains()[domain.id] = domain
 
 
+def unregister(domain_id: str) -> None:
+    """Убрать область, добавленную `register`; неизвестный id — не ошибка."""
+    all_domains().pop(domain_id, None)
+
+
 def get(domain_id: str) -> DomainPlugin:
     domains = all_domains()
     if domain_id not in domains:

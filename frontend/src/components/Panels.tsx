@@ -10,11 +10,13 @@ import type {
   Plan,
   Scenario,
 } from '../types'
-import { SKILL_RU, TRANSPORT_RU } from '../types'
+import type { DomainManifest, FieldSpec } from '../domain'
+import { capitalize, fieldText, jobSummary } from '../domain'
 
 /* ------------------------------------------------------------ маршруты */
 
 export function RoutesTable({
+  manifest,
   scenario,
   plan,
   selectedOrder,
@@ -22,6 +24,7 @@ export function RoutesTable({
   onSelectOrder,
   onSelectEngineer,
 }: {
+  manifest: DomainManifest | null
   scenario: Scenario
   plan: Plan
   selectedOrder: string | null
@@ -53,8 +56,11 @@ export function RoutesTable({
               >
                 <b>{worker.name}</b>{' '}
                 <span className="muted small">
-                  {TRANSPORT_RU[worker.mode]} · {worker.available_from}–{worker.available_to} ·{' '}
-                  {worker.skills.map((s) => SKILL_RU[s]).join(', ')}
+                  {(manifest?.ui.worker_fields ?? [])
+                    .map((field: FieldSpec) => fieldText(manifest, worker, field))
+                    .filter(Boolean)
+                    .join(' · ')}{' '}
+                  · {worker.available_from}–{worker.available_to}
                 </span>
                 <div className="small muted mono">
                   {route.stops.length} визитов · {route.distance_km.toFixed(1)} км ·{' '}
@@ -126,11 +132,13 @@ const REASON_TITLE: Record<string, string> = {
 }
 
 export function UnassignedList({
+  manifest,
   scenario,
   plan,
   selectedOrder,
   onSelectOrder,
 }: {
+  manifest: DomainManifest | null
   scenario: Scenario
   plan: Plan
   selectedOrder: string | null
@@ -140,7 +148,7 @@ export function UnassignedList({
   if (!plan.unassigned.length) {
     return (
       <p className="muted" style={{ padding: 12 }}>
-        Все заявки распределены.
+        Все {manifest?.vocabulary.job.nom_pl ?? 'задания'} распределены.
       </p>
     )
   }
@@ -148,7 +156,7 @@ export function UnassignedList({
     <table>
       <thead>
         <tr>
-          <th>Заявка</th>
+          <th>{capitalize(manifest?.vocabulary.job.nom ?? 'задание')}</th>
           <th>Причина</th>
         </tr>
       </thead>
@@ -164,7 +172,7 @@ export function UnassignedList({
               <td style={{ width: 130 }}>
                 <span className="mono">{item.job_id}</span>
                 <div className="small muted">
-                  {job && `${SKILL_RU[job.skill]}, ${job.window_start}–${job.window_end}`}
+                  {job && `${jobSummary(manifest, job)}, ${job.window_start}–${job.window_end}`}
                 </div>
               </td>
               <td>
@@ -184,10 +192,12 @@ export function UnassignedList({
 /* ---------------------------------------------------------- метрики */
 
 export function MetricsPanel({
+  manifest,
   plan,
   comparison,
   control,
 }: {
+  manifest: DomainManifest | null
   plan: Plan
   comparison: MetricRow[]
   control: ControlReference | null
@@ -203,7 +213,7 @@ export function MetricsPanel({
               /{m.jobs_total}
             </span>
           </div>
-          <div className="label">назначено заявок</div>
+          <div className="label">назначено {manifest?.vocabulary.job.gen_pl ?? 'заданий'}</div>
         </div>
         <div className="stat">
           <div className="value">
@@ -212,7 +222,9 @@ export function MetricsPanel({
               /{m.workers_total}
             </span>
           </div>
-          <div className="label">задействовано инженеров</div>
+          <div className="label">
+            задействовано {manifest?.vocabulary.worker.gen_pl ?? 'исполнителей'}
+          </div>
         </div>
         <div className="stat">
           <div className="value">{m.distance_total_km.toFixed(0)}</div>
@@ -220,7 +232,7 @@ export function MetricsPanel({
         </div>
         <div className="stat">
           <div className="value">{m.distance_per_job_km.toFixed(1)}</div>
-          <div className="label">км на заявку</div>
+          <div className="label">км на {manifest?.vocabulary.job.acc ?? 'задание'}</div>
         </div>
       </div>
 
@@ -233,8 +245,9 @@ export function MetricsPanel({
 
       <h2 style={{ fontSize: 12, color: 'var(--muted)' }}>Сравнение с базовым вариантом</h2>
       <p className="small muted" style={{ marginTop: -4 }}>
-        Базовый вариант задан в ТЗ §2.3: заявки в порядке поступления — первому подходящему
-        инженеру, без оптимизации.
+        Базовый вариант: {manifest?.vocabulary.job.nom_pl ?? 'задания'} в порядке
+        поступления — первому подходящему {manifest?.vocabulary.worker.dat ?? 'исполнителю'},
+        без оптимизации.
       </p>
       <table>
         <thead>
@@ -322,7 +335,9 @@ export function MetricsPanel({
         </>
       )}
 
-      <h2 style={{ fontSize: 12, color: 'var(--muted)', marginTop: 16 }}>Пробег по инженерам</h2>
+      <h2 style={{ fontSize: 12, color: 'var(--muted)', marginTop: 16 }}>
+        Пробег по {manifest?.vocabulary.worker.dat_pl ?? 'исполнителям'}
+      </h2>
       <table>
         <tbody>
           {Object.entries(m.distance_by_worker)
@@ -346,12 +361,21 @@ export function MetricsPanel({
 
 /* ------------------------------------------------------------- diff */
 
-export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scenario }) {
+export function DiffView({
+  manifest,
+  diff,
+  scenario,
+}: {
+  manifest: DomainManifest | null
+  diff: Diff | null
+  scenario: Scenario
+}) {
   if (!diff) {
     return (
       <p className="muted" style={{ padding: 12 }}>
-        Событий ещё не было. Добавьте срочную заявку, отмените существующую или сделайте
-        инженера недоступным — здесь появится список изменений.
+        Событий ещё не было. Здесь появится список изменений после события: нового{' '}
+        {manifest?.vocabulary.job.gen ?? 'задания'}, отмены или недоступности{' '}
+        {manifest?.vocabulary.worker.gen ?? 'исполнителя'}.
       </p>
     )
   }
@@ -371,7 +395,7 @@ export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scen
             <table>
               <thead>
                 <tr>
-                  <th>Заявка</th>
+                  <th>{capitalize(manifest?.vocabulary.job.nom ?? 'задание')}</th>
                   <th>Было</th>
                   <th>Стало</th>
                 </tr>
@@ -411,15 +435,17 @@ export function DiffView({ diff, scenario }: { diff: Diff | null; scenario: Scen
   )
 }
 
-/* ---------------------------------------------------- карточка заявки */
+/* ---------------------------------------------------- карточка задания */
 
 export function JobCard({
+  manifest,
   planId,
   scenario,
   jobId,
   onClose,
   onManual,
 }: {
+  manifest: DomainManifest | null
   planId: string
   scenario: Scenario
   jobId: string
@@ -447,17 +473,14 @@ export function JobCard({
     <div className="card">
       <div className="row">
         <h3 className="grow">
-          {job.id}{' '}
-          {job.priority === 'urgent' && <span className="badge urgent">срочная</span>}
+          {job.id}
         </h3>
         <button onClick={onClose}>×</button>
       </div>
       <div className="small muted" style={{ marginBottom: 8 }}>
-        {job.work_type} / {job.description}
+        {jobSummary(manifest, job)}
         <br />
-        {SKILL_RU[job.skill]} · {job.service_min} мин · окно {job.window_start}–
-        {job.window_end}
-        {job.required_transport && ` · требуется ${TRANSPORT_RU[job.required_transport]}`}
+        {job.service_min} мин · окно {job.window_start}–{job.window_end}
         <br />
         {job.district}, {job.address}
       </div>
@@ -522,7 +545,7 @@ export function JobCard({
           <option value="__none__">— снять с маршрута —</option>
           {scenario.workers.map((worker) => (
             <option key={worker.id} value={worker.id}>
-              {worker.name} ({TRANSPORT_RU[worker.mode]})
+              {worker.name} ({manifest?.modes[worker.mode] ?? worker.mode})
             </option>
           ))}
         </select>

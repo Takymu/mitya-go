@@ -227,6 +227,9 @@ def _domain_info(domain) -> dict:
             {"code": c.code, "title": c.title, "asap": c.asap} for c in domain.priority.classes
         ],
         "travel_model": travel.describe(domain.travel),
+        # Как рисовать эту область: чем красить, какие поля показывать,
+        # как спрашивать событие. Ядро эти данные не толкует, а передаёт.
+        "ui": getattr(domain, "ui", {}),
         "features": {
             name: getattr(domain, name, None) is not None
             for name in ("reference", "resize_workers", "export", "import_upload")

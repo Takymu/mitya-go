@@ -1,8 +1,10 @@
 import { workerColor, hhmm, minutes } from '../colors'
+import type { DomainManifest } from '../domain'
+import { jobColor } from '../domain'
 import type { Plan, Scenario } from '../types'
-import { SKILL_COLOR } from '../types'
 
 interface Props {
+  manifest: DomainManifest | null
   scenario: Scenario
   plan: Plan
   selectedOrder: string | null
@@ -11,8 +13,9 @@ interface Props {
   onSelectEngineer: (workerId: string | null) => void
 }
 
-/** Диаграмма занятости инженеров: работа, дорога и ожидание по часам. */
+/** Диаграмма занятости исполнителей: работа, дорога и ожидание по часам. */
 export function Timeline({
+  manifest,
   scenario,
   plan,
   selectedOrder,
@@ -52,7 +55,8 @@ export function Timeline({
                 onSelectEngineer(selectedEngineer === worker.id ? null : worker.id)
               }
             >
-              {worker.name.replace('Инженер ', '№')}
+              {/* «Инженер 12» → «№12»: в узкой колонке важен номер, а не должность */}
+              {worker.name.replace(/^\S+\s+(\d+)$/, '№$1')}
             </div>
             <div className="tl-track">
               {/* смена как светлая подложка */}
@@ -92,7 +96,7 @@ export function Timeline({
                       style={{
                         left: `${percent(start)}%`,
                         width: `${Math.max((finish - start) / span, 0.004) * 100}%`,
-                        background: job ? SKILL_COLOR[job.skill] : color,
+                        background: jobColor(manifest, job) ?? color,
                         outline: selectedOrder === stop.job_id ? '2px solid #1d2430' : undefined,
                       }}
                       onClick={() => onSelectOrder(stop.job_id)}

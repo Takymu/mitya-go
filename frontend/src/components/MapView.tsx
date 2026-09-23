@@ -13,7 +13,8 @@ import 'leaflet/dist/leaflet.css'
 
 import { workerColor } from '../colors'
 import type { Diff, Plan, Scenario } from '../types'
-import { SKILL_RU } from '../types'
+import type { DomainManifest } from '../domain'
+import { jobSummary } from '../domain'
 
 const officeIcon = L.divIcon({
   className: '',
@@ -49,6 +50,7 @@ function FitBounds({ scenario }: { scenario: Scenario }) {
 }
 
 interface Props {
+  manifest: DomainManifest | null
   scenario: Scenario
   plan: Plan
   diff: Diff | null
@@ -60,6 +62,7 @@ interface Props {
 }
 
 export function MapView({
+  manifest,
   scenario,
   plan,
   diff,
@@ -119,7 +122,7 @@ export function MapView({
           const road = geometry?.[route.worker_id]
           const path: [number, number][] = road ? road : []
           if (!road) {
-            // Маршрут начинается в стартовой точке инженера, а не обязательно
+            // Маршрут начинается в стартовой точке исполнителя, а не обязательно
             // в офисе: у части исполнителей Юго-Востока это выездная база
             // в Домодедове или Кашире (ТЗ §2.4).
             const start =
@@ -172,7 +175,7 @@ export function MapView({
                   <b>{job.id}</b>
                   {job.priority === 'urgent' && ' · срочная'}
                   <br />
-                  {SKILL_RU[job.skill]} · {job.service_min} мин
+                  {jobSummary(manifest, job)} · {job.service_min} мин
                   <br />
                   окно {job.window_start}–{job.window_end}
                   <br />
@@ -202,7 +205,7 @@ export function MapView({
         </Marker>
       )}
 
-      {/* Выездные базы: инженеры, начинающие день не в офисе участка. */}
+      {/* Выездные базы: исполнители, начинающие день не в офисе участка. */}
       {Array.from(
         new Map(
           scenario.workers

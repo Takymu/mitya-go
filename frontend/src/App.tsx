@@ -22,7 +22,8 @@ import type {
   Scenario,
   ScenarioBrief,
 } from './types'
-import { SKILL_COLOR, SKILL_RU } from './types'
+import type { DomainManifest } from './domain'
+import { counted } from './domain'
 
 type Tab = 'routes' | 'unassigned' | 'metrics' | 'diff'
 
@@ -53,6 +54,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('routes')
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [selectedEngineer, setSelectedEngineer] = useState<string | null>(null)
+  // Как называть задания и исполнителей, чем красить карту и что спрашивать
+  // в форме события — говорит предметная область сценария.
+  const [manifest, setManifest] = useState<DomainManifest | null>(null)
 
   useEffect(() => {
     api.scenarios().then((list) => {
@@ -159,6 +163,13 @@ export default function App() {
     [scenarios, scenarioId],
   )
 
+  useEffect(() => {
+    if (!brief) return
+    api.domain(brief.domain).then(setManifest).catch((e) => setError(e.message))
+  }, [brief?.domain])
+
+  const words = manifest?.vocabulary
+
   return (
     <div className="app">
       {/* ------------------------------------------------ управление */}
@@ -177,9 +188,10 @@ export default function App() {
           </div>
           {brief && (
             <p className="small muted" style={{ marginTop: -4 }}>
-              {brief.date} · {brief.jobs} заявок · {brief.workers} инженеров
+              {brief.date} · {brief.jobs} {words ? counted(brief.jobs, words.job) : ''} ·{' '}
+              {brief.workers} {words ? counted(brief.workers, words.worker) : ''}
               <br />
-              офис: {brief.base}
+              {words?.base ?? 'база'}: {brief.base}
             </p>
           )}
 
@@ -187,7 +199,9 @@ export default function App() {
             <label>Что важнее</label>
             <select value={objective} onChange={(e) => setObjective(e.target.value as Objective)}>
               <option value="auto">Выбрать лучшее автоматически</option>
-              <option value="min_workers">Меньше задействованных инженеров</option>
+              <option value="min_workers">
+                Меньше задействованных {words?.worker.gen_pl ?? 'исполнителей'}
+              </option>
               <option value="min_distance">Меньше пробега</option>
             </select>
           </div>
@@ -201,9 +215,11 @@ export default function App() {
               onChange={(e) => setTimeLimit(Number(e.target.value))}
             />
           </div>
+          {manifest?.features.resize_workers && (
           <div className="field">
             <label>
-              Бригад на смене: {workerCount ?? brief?.workers ?? '—'}
+              {words ? words.worker.gen_pl[0].toUpperCase() + words.worker.gen_pl.slice(1) : 'Исполнителей'} на
+              смене: {workerCount ?? brief?.workers ?? '—'}
               {workerCount === null && ' (как в контроле)'}
             </label>
             <input
@@ -222,6 +238,7 @@ export default function App() {
               </button>
             )}
           </div>
+          )}
 
           <label className="row small" style={{ marginBottom: 6 }}>
             <input
@@ -260,6 +277,7 @@ export default function App() {
 
         {plan && scenario && (
           <EventPanel
+            manifest={manifest}
             scenario={scenario}
             plan={plan}
             pickedPoint={null}
@@ -290,6 +308,7 @@ export default function App() {
             <div className="summary">{plan.plan_explanation}</div>
             <div className="map">
               <MapView
+                manifest={manifest}
                 scenario={scenario}
                 plan={plan}
                 diff={diff}
@@ -300,10 +319,10 @@ export default function App() {
               />
             </div>
             <div className="legend">
-              {(Object.keys(SKILL_RU) as (keyof typeof SKILL_RU)[]).map((skill) => (
-                <span key={skill}>
-                  <i className="dot" style={{ background: SKILL_COLOR[skill] }} />
-                  {SKILL_RU[skill]}
+              {(manifest?.ui.legend ?? []).map((item) => (
+                <span key={item.key}>
+                  <i className="dot" style={{ background: item.color }} />
+                  {item.title}
                 </span>
               ))}
               <span>
@@ -311,15 +330,17 @@ export default function App() {
                   className="dot"
                   style={{ background: '#fff', border: '2px solid #c9513e' }}
                 />
-                не назначена
+                не назначено
               </span>
               {diff && (
                 <span>
                   <i className="dot" style={{ background: '#fff', border: '2px solid #f0a500' }} />
-                  изменена событием
+                  изменено событием
                 </span>
               )}
-              <span className="muted">заливка кружка — цвет инженера</span>
+              <span className="muted">
+                заливка кружка — цвет {words?.worker.gen ?? 'исполнителя'}
+              </span>
               <label className="row small" style={{ gap: 4, marginLeft: 'auto' }}>
                 <input
                   type="checkbox"
@@ -351,6 +372,7 @@ export default function App() {
         {scenario && plan && (
           <>
             <Timeline
+              manifest={manifest}
               scenario={scenario}
               plan={plan}
               selectedOrder={selectedOrder}
@@ -359,7 +381,7 @@ export default function App() {
               onSelectEngineer={setSelectedEngineer}
             />
             <div className="tabs">
-              {/* Карточка заявки закрывается при смене вкладки: иначе она занимает
+              {/* Карточка задания закрывается при смене вкладки: иначе она занимает
                   всю панель и выталкивает содержимое вкладки за пределы экрана. */}
               <button
                 className={tab === 'routes' ? 'active' : ''}
@@ -401,6 +423,7 @@ export default function App() {
 
             {selectedOrder && (
               <JobCard
+                manifest={manifest}
                 planId={plan.id}
                 scenario={scenario}
                 jobId={selectedOrder}
@@ -411,6 +434,7 @@ export default function App() {
 
             {tab === 'routes' && (
               <RoutesTable
+                manifest={manifest}
                 scenario={scenario}
                 plan={plan}
                 selectedOrder={selectedOrder}
@@ -421,6 +445,7 @@ export default function App() {
             )}
             {tab === 'unassigned' && (
               <UnassignedList
+                manifest={manifest}
                 scenario={scenario}
                 plan={plan}
                 selectedOrder={selectedOrder}
@@ -428,9 +453,14 @@ export default function App() {
               />
             )}
             {tab === 'metrics' && (
-              <MetricsPanel plan={plan} comparison={comparison} control={control} />
+              <MetricsPanel
+                manifest={manifest}
+                plan={plan}
+                comparison={comparison}
+                control={control}
+              />
             )}
-            {tab === 'diff' && <DiffView diff={diff} scenario={scenario} />}
+            {tab === 'diff' && <DiffView manifest={manifest} diff={diff} scenario={scenario} />}
           </>
         )}
       </div>

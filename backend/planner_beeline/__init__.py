@@ -24,7 +24,9 @@ from planner_beeline import consumables
 from planner_beeline import travel as travel_policy
 from planner_beeline.constraints import SkillConstraint, TransportConstraint
 from planner_beeline.priority import TierPriority, lunch
+from planner_beeline.spec import SPEC
 from planner_beeline.texts import TEXTS, VOCABULARY
+from planner_generic.domain import ui as ui_manifest
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,7 @@ class BeelineDomain:
     priority: PriorityPolicy = field(default_factory=TierPriority)
     breaks: BreakPolicy | None = field(default_factory=lunch)
     vocabulary: Vocabulary = VOCABULARY
+    ui: dict = field(default_factory=lambda: ui_manifest(SPEC))
     texts: Texts = field(default_factory=lambda: TEXTS)
 
     # ---------------------------------------------- необязательные возможности

@@ -1,8 +1,11 @@
-/** Типы отражают модели бэкенда (backend/planner/core/models.py). */
+/** Типы отражают модели ядра (backend/planner/core/models.py).
 
-export type Skill = 'local' | 'connection' | 'emergency'
-export type Transport = 'car' | 'foot' | 'bike' | 'public'
-export type Priority = 'normal' | 'urgent'
+    Интерфейс один на все предметные области. Ядро знает о задании только
+    адрес, окно и длительность, об исполнителе — стартовую точку,
+    доступность и режим передвижения. Всё остальное — поля предметной
+    области; какие они и как их показывать, описывает манифест (domain.ts).
+*/
+
 export type Objective = 'auto' | 'min_workers' | 'min_distance'
 
 export interface Point {
@@ -20,25 +23,23 @@ export interface Job {
   lat: number | null
   lon: number | null
   geocode_quality: string
-  skill: Skill
-  work_type: string
-  description: string
   service_min: number
   window_start: string
   window_end: string
-  priority: Priority
-  required_transport: Transport | null
   attributes: Record<string, unknown>
+  /** Поля предметной области: навык, приоритет, что угодно ещё. */
+  [key: string]: unknown
 }
 
 export interface Worker {
   id: string
   name: string
-  skills: Skill[]
-  mode: Transport
+  mode: string
   available_from: string
   available_to: string
   start: Point
+  /** Поля предметной области: допуски и прочее. */
+  [key: string]: unknown
 }
 
 export interface Stop {
@@ -229,23 +230,4 @@ export interface ReplanResponse {
   plan: Plan
   diff: Diff
   scenario: Scenario
-}
-
-export const SKILL_RU: Record<Skill, string> = {
-  local: 'Локальные работы',
-  connection: 'Подключение и дозаказы',
-  emergency: 'Аварийные работы',
-}
-
-export const TRANSPORT_RU: Record<Transport, string> = {
-  car: 'автомобиль',
-  foot: 'пешком',
-  bike: 'велосипед',
-  public: 'общественный транспорт',
-}
-
-export const SKILL_COLOR: Record<Skill, string> = {
-  local: '#4c9f70',
-  connection: '#3f76c4',
-  emergency: '#c9513e',
 }

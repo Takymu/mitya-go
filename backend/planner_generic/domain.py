@@ -78,6 +78,16 @@ def travel(spec: DomainSpec) -> TravelPolicy:
     return TravelPolicy(profiles=profiles, osrm_profile=spec.osrm_profile, titles=titles)
 
 
+def ui(spec: DomainSpec) -> dict:
+    """Манифест для интерфейса: чем красить, что показывать, как спрашивать."""
+    data = spec.ui.model_dump()
+    data["legend"] = [
+        {"key": key, "title": spec.ui.enums.get(spec.ui.color_by or "", {}).get(key, key), "color": color}
+        for key, color in spec.ui.palette.items()
+    ]
+    return data
+
+
 def priority_classes(spec: DomainSpec) -> list[PriorityClass]:
     return [
         PriorityClass(c.code, c.title, drop_penalty=c.drop_penalty, asap=c.asap)
@@ -211,6 +221,8 @@ class GenericDomain:
     consumables: list[Consumable] = field(default_factory=list)
     job_model: type[Job] = GenericJob
     worker_model: type[Worker] = GenericWorker
+    #: Манифест для интерфейса: чем красить, что показывать, как спрашивать.
+    ui: dict = field(default_factory=dict)
 
     def universal_worker(self, scenario: Scenario) -> Worker:
         """Исполнитель со всеми допусками на самом быстром транспорте, работающий
@@ -251,6 +263,7 @@ def build(spec: DomainSpec) -> GenericDomain:
     return GenericDomain(
         id=spec.id,
         title=spec.title,
+        ui=ui(spec),
         vocabulary=words,
         travel=policy,
         priority=ClassByField(priority_classes(spec), spec.priority.default),

@@ -1,3 +1,4 @@
+import type { DomainManifest } from './domain'
 import type {
   Objective,
   JobExplanation,
@@ -32,6 +33,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   scenarios: () => request<ScenarioBrief[]>('/scenarios'),
+
+  domain: (id: string) => request<DomainManifest>(`/domains/${id}`),
 
   scenario: (id: string) => request<Scenario>(`/scenarios/${id}`),
 

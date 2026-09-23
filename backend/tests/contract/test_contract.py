@@ -17,9 +17,11 @@ from planner.core.models import PlanParams
 from planner.core.texts import Vocabulary, for_domain
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
-from tests.core.conftest import TOY  # регистрирует игрушечную область  # noqa: F401
+from tests.core.conftest import TOY
 
-DOMAINS = sorted(registry.all_domains().items())
+# Игрушечная область регистрируется только на время тестов ядра — здесь
+# её добавляем явно, чтобы контракт проверялся и на ней.
+DOMAINS = sorted({**registry.all_domains(), TOY.id: TOY}.items())
 FAST = PlanParams(objective="min_distance", time_limit_s=3)
 
 

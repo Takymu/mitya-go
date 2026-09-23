@@ -93,6 +93,41 @@ class BreakSpec(Strict):
     duration_min: int
 
 
+class FieldSpec(Strict):
+    """Поле задания или исполнителя, которое показывает интерфейс."""
+
+    key: str
+    title: str
+    #: Как рисовать: обычный текст, значение перечисления, список значений,
+    #: минуты или время «ЧЧ:ММ».
+    kind: Literal["text", "enum", "enum_list", "mode", "minutes", "time"] = "text"
+    #: Для kind=enum и enum_list — какое перечисление подписывает значения.
+    enum: str | None = None
+
+
+class EventFormSpec(Strict):
+    """Форма события в интерфейсе: что диспетчер заполняет и что подставляется."""
+
+    title: str
+    fields: list[FieldSpec] = Field(default_factory=list)
+    defaults: dict[str, object] = Field(default_factory=dict)
+
+
+class UiSpec(Strict):
+    """Что интерфейсу нужно знать, чтобы нарисовать эту область."""
+
+    #: По какому полю задания раскрашивать карту и диаграмму.
+    color_by: str | None = None
+    #: Значение поля → цвет.
+    palette: dict[str, str] = Field(default_factory=dict)
+    #: Перечисления: имя → {значение: название для пользователя}.
+    enums: dict[str, dict[str, str]] = Field(default_factory=dict)
+    job_fields: list[FieldSpec] = Field(default_factory=list)
+    worker_fields: list[FieldSpec] = Field(default_factory=list)
+    #: Формы событий по типу: job_added, job_cancelled, worker_unavailable.
+    event_forms: dict[str, EventFormSpec] = Field(default_factory=dict)
+
+
 class DomainSpec(Strict):
     id: str
     title: str
@@ -103,3 +138,4 @@ class DomainSpec(Strict):
     consumables: dict[str, ConsumableSpec] = Field(default_factory=dict)
     priority: PrioritySpec
     breaks: BreakSpec | None = None
+    ui: UiSpec = Field(default_factory=UiSpec)

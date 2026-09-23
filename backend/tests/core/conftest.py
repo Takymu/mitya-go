@@ -21,7 +21,15 @@ from planner.core.validate import Geo
 from planner_generic import GenericJob, GenericWorker, load
 
 TOY = load(Path(__file__).with_name("toy_domain.yaml"))
-registry.register(TOY)
+
+
+@pytest.fixture(autouse=True)
+def toy_domain():
+    """Игрушечная область видна только тестам ядра: в общем прогоне
+    с тестами билайна она не должна делать выбор области неоднозначным."""
+    registry.register(TOY)
+    yield TOY
+    registry.unregister(TOY.id)
 
 BASE_LAT = 55.700
 BASE_LON = 37.700

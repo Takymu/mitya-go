@@ -62,3 +62,44 @@ priority:
 breaks:
   window: ["13:00", "15:00"]
   duration_min: 45
+
+# Что интерфейсу нужно знать, чтобы нарисовать эту область: чем красить
+# карту и диаграмму, какие поля показывать в карточках и как спрашивать
+# у диспетчера событие. Ядро эти данные не читает — только передаёт.
+ui:
+  color_by: skill
+  palette:
+    local: "#4c9f70"
+    connection: "#3f76c4"
+    emergency: "#c9513e"
+  enums:
+    skill:
+      local: Локальные работы
+      connection: Подключение и дозаказы
+      emergency: Аварийные работы
+    priority:
+      normal: обычная
+      urgent: срочная
+  job_fields:
+    - { key: skill, title: Навык, kind: enum, enum: skill }
+    - { key: work_type, title: Тип работ }
+    - { key: description, title: Уточнение }
+    - { key: priority, title: Приоритет, kind: enum, enum: priority }
+    - { key: required_transport, title: Требуемый транспорт, kind: mode }
+  worker_fields:
+    - { key: mode, title: Транспорт, kind: mode }
+    - { key: skills, title: Навыки, kind: enum_list, enum: skill }
+  event_forms:
+    job_added:
+      title: Срочная заявка
+      fields:
+        - { key: service_min, title: "Длительность, мин (норматив аварии — 80)", kind: minutes }
+      defaults:
+        skill: emergency
+        work_type: Глобальная проблема
+        description: Авария
+        priority: urgent
+        service_min: 80
+        window_end: "23:59"
+    job_cancelled: { title: Отмена заявки }
+    worker_unavailable: { title: Инженер недоступен }
