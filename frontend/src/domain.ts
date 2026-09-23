@@ -54,6 +54,8 @@ export interface DomainManifest {
     job_fields: FieldSpec[]
     worker_fields: FieldSpec[]
     event_forms: Record<string, EventForm>
+    export_title: string | null
+    metric_badge: { text: string; hint: string } | null
   }
 }
 

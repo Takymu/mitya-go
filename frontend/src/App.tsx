@@ -290,7 +290,7 @@ export default function App() {
           <div className="panel">
             <h2>Выгрузка</h2>
             <a href={api.exportUrl(plan.id)} target="_blank" rel="noreferrer">
-              Результат в формате ТЗ §2.4.2
+              {manifest?.ui.export_title ?? 'План в JSON'}
             </a>
             <p className="small muted" style={{ marginBottom: 0 }}>
               План {plan.id}

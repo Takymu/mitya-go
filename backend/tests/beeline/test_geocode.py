@@ -22,7 +22,9 @@ OFFICE_VOSTOK = (55.7006, 37.7623)
 
 @pytest.fixture(scope="module")
 def scenarios():
-    data = {s.id: s for s in store.load_all()}
+    from planner_beeline.paths import SCENARIOS_DIR
+
+    data = {s.id: s for s in store.load_all(SCENARIOS_DIR)}
     if not data:
         pytest.skip("сценарии ещё не собраны: python -m planner.cli build && ... geocode")
     return data

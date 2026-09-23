@@ -24,6 +24,7 @@ from planner_beeline.models import Priority, Skill, Transport
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 from planner_beeline.events import make_incident
 
 FAST = PlanParams(objective="min_workers", time_limit_s=4)
@@ -31,7 +32,7 @@ FAST = PlanParams(objective="min_workers", time_limit_s=4)
 
 @pytest.fixture(scope="module")
 def demo():
-    scenarios = [s for s in store.load_all() if s.id == "demo"]
+    scenarios = [s for s in store.load_all(SCENARIOS_DIR) if s.id == "demo"]
     if not scenarios:
         pytest.skip("демо-сценарий не собран: python -m planner.cli demo")
     return scenarios[0]
@@ -53,7 +54,7 @@ def test_2_1_1_loads_prepared_data():
     from planner_beeline import ingest as beeline
 
     assert callable(beeline.load_region)
-    scenarios = {s.id for s in store.load_all()}
+    scenarios = {s.id for s in store.load_all(SCENARIOS_DIR)}
     assert {"vostok", "yugo-vostok", "yugocentr", "demo"} <= scenarios
 
 

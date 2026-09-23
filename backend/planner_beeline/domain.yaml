@@ -103,3 +103,5 @@ ui:
         window_end: "23:59"
     job_cancelled: { title: Отмена заявки }
     worker_unavailable: { title: Инженер недоступен }
+  export_title: Результат в формате ТЗ §2.4.2
+  metric_badge: { text: ТЗ, hint: Обязательная метрика ТЗ }

@@ -193,6 +193,7 @@ def load_region(
 
     scenario = Scenario(
         id=spec.id,
+        domain="beeline",
         name=spec.name,
         date=date or "",
         base=Point(address=office_address),

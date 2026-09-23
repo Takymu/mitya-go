@@ -9,6 +9,7 @@ from planner.core.models import PlanParams
 from planner_beeline.models import Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 from tests.beeline.conftest import make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=2)
@@ -16,7 +17,7 @@ FAST = PlanParams(objective="min_workers", time_limit_s=2)
 
 @pytest.fixture(scope="module")
 def real():
-    data = [s for s in store.load_all() if s.workers]
+    data = [s for s in store.load_all(SCENARIOS_DIR) if s.workers]
     if not data:
         pytest.skip("сценарии ещё не собраны")
     return data

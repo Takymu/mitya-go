@@ -16,13 +16,14 @@ from planner_beeline.models import Priority, Skill
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 from tests.beeline.conftest import at_km, make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=2)
 
 
 def test_replan_on_real_region():
-    scenarios = [s for s in store.load_all() if s.id == "vostok"]
+    scenarios = [s for s in store.load_all(SCENARIOS_DIR) if s.id == "vostok"]
     if not scenarios:
         pytest.skip("сценарии ещё не собраны")
     scenario = scenarios[0]

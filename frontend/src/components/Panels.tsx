@@ -263,9 +263,13 @@ export function MetricsPanel({
             <tr key={row.key}>
               <td>
                 {row.title}
-                {index < 2 && (
-                  <span className="badge" style={{ marginLeft: 6 }} title="Обязательная метрика ТЗ">
-                    ТЗ
+                {index < 2 && manifest?.ui.metric_badge && (
+                  <span
+                    className="badge"
+                    style={{ marginLeft: 6 }}
+                    title={manifest.ui.metric_badge.hint}
+                  >
+                    {manifest.ui.metric_badge.text}
                   </span>
                 )}
               </td>

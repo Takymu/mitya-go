@@ -7,13 +7,14 @@ from fastapi.testclient import TestClient
 
 from planner.api.app import app
 from planner.infra import scenario_store
+from planner_beeline.paths import SCENARIOS_DIR
 
 FAST = {"objective": "min_workers", "time_limit_s": 3}
 
 
 @pytest.fixture(scope="module")
 def client():
-    if not scenario_store.load_all():
+    if not scenario_store.load_all(SCENARIOS_DIR):
         pytest.skip("сценарии ещё не собраны")
     return TestClient(app)
 
@@ -378,7 +379,11 @@ def test_export_matches_the_specification_format(client, plan):
 
 
 def test_scenarios_report_the_minimum_brigade_count(client):
-    body = {item["id"]: item for item in client.get("/api/scenarios").json()}
+    body = {
+        item["id"]: item
+        for item in client.get("/api/scenarios").json()
+        if item["domain"] == "beeline"
+    }
     assert body["demo"]["workers_min"] == 6
     assert body["yugo-vostok"]["workers_min"] > body["vostok"]["workers_min"]
     for item in body.values():

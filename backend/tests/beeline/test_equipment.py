@@ -16,6 +16,7 @@ from planner.core.reasons import diagnose
 from planner.core.validate import Geo, evaluate, evaluate_route
 from planner_beeline import equipment
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 from tests.beeline.conftest import make_worker, make_job, make_scenario
 
 FAST = PlanParams(objective="min_workers", time_limit_s=3)
@@ -132,7 +133,7 @@ def test_job_beyond_any_stock_is_explained():
 
 @pytest.fixture(scope="module")
 def demo():
-    scenarios = [s for s in store.load_all() if s.id == "demo"]
+    scenarios = [s for s in store.load_all(SCENARIOS_DIR) if s.id == "demo"]
     if not scenarios:
         pytest.skip("демо-сценарий не собран")
     return scenarios[0]

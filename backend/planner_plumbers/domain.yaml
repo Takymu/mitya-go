@@ -1,0 +1,77 @@
+# Сантехники управляющей компании: аварийные и плановые вызовы.
+#
+# Пример области, которой хватает описания без кода (docs/PLUGINS.md):
+# всё, что отличает её от других, — слова, допуски, транспорт, расходники,
+# очерёдность и то, как её показывать.
+
+id: plumbers
+title: Сантехники — аварийные и плановые вызовы
+
+vocabulary:
+  job:       { nom: вызов,     gen: вызова,     dat: вызову,     acc: вызов,     nom_pl: вызовы,     gen_pl: вызовов,     dat_pl: вызовам,     gender: m }
+  worker:    { nom: сантехник, gen: сантехника, dat: сантехнику, acc: сантехника, nom_pl: сантехники, gen_pl: сантехников, dat_pl: сантехникам, gender: m }
+  shift:     { nom: смена,     gen: смены,      dat: смене,      acc: смену,     nom_pl: смены,      gen_pl: смен,        dat_pl: сменам,      gender: f }
+  resources: { nom: запас,     gen: запаса,     dat: запасу,     acc: запас,     nom_pl: запасы,     gen_pl: запасов,     dat_pl: запасам,     gender: m }
+  base: диспетчерская
+  compatibility: по допускам
+  capable: с нужным допуском
+
+capabilities:
+  title: Допуск
+  missing: нет допуска
+  items:
+    water: Водопровод и канализация
+    heating: Отопление
+    gas: Газовое оборудование
+
+modes:
+  van:  { title: фургон, overhead_min: 5, segments: [[3, 18], [10, 28], [30, 45], [null, 65]] }
+  foot: { title: пешком, overhead_min: 0, segments: [[null, 4.5]] }
+
+consumables:
+  mixer: { title: смеситель, capacity: 2 }
+
+priority:
+  classes:
+    - { code: emergency, title: авария,   drop_penalty: 10000000, asap: true }
+    - { code: regular,   title: плановый, drop_penalty: 1000000 }
+  default: regular
+
+breaks:
+  window: ["13:00", "15:00"]
+  duration_min: 45
+
+ui:
+  color_by: capability
+  palette:
+    water: "#3f76c4"
+    heating: "#d08a2e"
+    gas: "#c9513e"
+  enums:
+    capability:
+      water: Водопровод и канализация
+      heating: Отопление
+      gas: Газовое оборудование
+    priority_class:
+      emergency: авария
+      regular: плановый
+  job_fields:
+    - { key: capability, title: Допуск, kind: enum, enum: capability }
+    - { key: priority_class, title: Очерёдность, kind: enum, enum: priority_class }
+    - { key: service_min, title: Работа, kind: minutes }
+  worker_fields:
+    - { key: capabilities, title: Допуски, kind: enum_list, enum: capability }
+    - { key: mode, title: Передвижение, kind: mode }
+  event_forms:
+    job_added:
+      title: Аварийный вызов
+      fields:
+        - { key: capability, title: Допуск, kind: enum, enum: capability }
+        - { key: service_min, title: "Длительность, мин", kind: minutes }
+      defaults:
+        capability: water
+        priority_class: emergency
+        service_min: 60
+        window_end: "22:00"
+    job_cancelled: { title: Отмена вызова }
+    worker_unavailable: { title: Сантехник недоступен }

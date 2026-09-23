@@ -113,6 +113,11 @@ class EventFormSpec(Strict):
     defaults: dict[str, object] = Field(default_factory=dict)
 
 
+class MetricBadgeSpec(Strict):
+    text: str
+    hint: str = ""
+
+
 class UiSpec(Strict):
     """Что интерфейсу нужно знать, чтобы нарисовать эту область."""
 
@@ -126,6 +131,11 @@ class UiSpec(Strict):
     worker_fields: list[FieldSpec] = Field(default_factory=list)
     #: Формы событий по типу: job_added, job_cancelled, worker_unavailable.
     event_forms: dict[str, EventFormSpec] = Field(default_factory=dict)
+    #: Подпись ссылки на выгрузку результата; None — «План в JSON».
+    export_title: str | None = None
+    #: Значок у двух главных метрик сравнения (например, «обязательна по ТЗ»);
+    #: None — без значка.
+    metric_badge: MetricBadgeSpec | None = None
 
 
 class DomainSpec(Strict):

@@ -9,13 +9,14 @@ from planner.core.models import ReasonCode
 from planner_beeline.models import Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 from planner_beeline.texts import TEXTS
 from tests.beeline.conftest import make_worker, make_job, make_scenario
 
 
 @pytest.fixture(scope="module")
 def real_scenarios():
-    data = [s for s in store.load_all() if s.workers]
+    data = [s for s in store.load_all(SCENARIOS_DIR) if s.workers]
     if not data:
         pytest.skip("сценарии ещё не собраны")
     return data

@@ -10,6 +10,7 @@ from planner.core.models import Point
 from planner_beeline.models import Skill, Transport
 from planner_beeline import workforce as gen
 from planner.infra import scenario_store as store
+from planner_beeline.paths import SCENARIOS_DIR
 
 REGIONS = ("vostok", "yugo-vostok", "yugocentr")
 EXPECTED_COUNT = {"vostok": 12, "yugo-vostok": 12, "yugocentr": 11}
@@ -17,7 +18,7 @@ EXPECTED_COUNT = {"vostok": 12, "yugo-vostok": 12, "yugocentr": 11}
 
 @pytest.fixture(scope="module")
 def scenarios():
-    data = {s.id: s for s in store.load_all()}
+    data = {s.id: s for s in store.load_all(SCENARIOS_DIR)}
     if not data:
         pytest.skip("сценарии ещё не собраны")
     return data
