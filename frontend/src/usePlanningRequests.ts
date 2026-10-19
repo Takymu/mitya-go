@@ -1,13 +1,23 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { api, ApiError, streamJob, type PlanRequest } from './api'
+import { tr } from './i18n/i18n'
 import { VARIANT_ORDER } from './labels'
 import type { JobProgress, Objective, Plan, PlanEvent, PlanResponse, ReplanResponse, RunningJob } from './types'
 
 const BALANCE_PHASE_S = 6
+const RESUME_AUTO_VARIANTS = ['min_engineers', 'min_distance']
 
 export function balancePhaseS(objective: Objective): number {
   return objective === 'auto' || objective === 'balanced' ? BALANCE_PHASE_S : 0
+}
+
+export function expectedVariants(objective: Objective, resume: boolean): string[] {
+  if (objective !== 'auto') {
+    return [objective]
+  }
+
+  return resume ? RESUME_AUTO_VARIANTS : VARIANT_ORDER
 }
 
 function parseReplan(data: unknown): ReplanResponse {
@@ -50,12 +60,12 @@ export function usePlanningRequests() {
     abortRef.current = controller
     setJob({
       kind: 'plan',
-      label: 'Идёт расчёт',
+      label: tr('ui.shell.run.plan'),
       startedAt: Date.now(),
       budgetS: request.timeLimit + balancePhaseS(request.objective),
       last: null,
       byVariant: {},
-      expected: request.objective === 'auto' ? VARIANT_ORDER : [request.objective],
+      expected: expectedVariants(request.objective, Boolean(request.resumePlanId)),
     })
     try {
       const { job_id } = await api.planJob(request, controller.signal)
@@ -73,7 +83,7 @@ export function usePlanningRequests() {
   const requestEvent = useCallback(async (before: Plan, event: PlanEvent): Promise<ReplanResponse> => {
     setJob({
       kind: 'event',
-      label: 'Перестраиваем план',
+      label: tr('ui.shell.run.event'),
       startedAt: Date.now(),
       budgetS: before.params.time_limit_s,
       last: null,

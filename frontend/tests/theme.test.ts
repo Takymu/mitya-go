@@ -14,6 +14,15 @@ const TEXT = ['--ink', '--muted', '--faint']
 const BACKGROUNDS = ['--surface', '--surface-2', '--ground', '--panel']
 const STATUS_TEXT = ['--signal', '--signal-ink', '--good', '--warn', '--bad', '--frozen']
 const FILLS = ['--signal', '--signal-ink', '--bad']
+const CHIPS: [string, string][] = [
+  ['--signal-ink', '--signal-soft'],
+  ['--good', '--good-soft'],
+  ['--warn', '--warn-soft'],
+  ['--bad', '--bad-soft'],
+  ['--frozen', '--frozen-soft'],
+  ['--muted', '--surface-2'],
+  ['--faint', '--surface-2'],
+]
 const MARKS = ['--focus', '--tray-calm', '--tray-attention', '--tray-problem']
 const TEXT_AA = 4.5
 const UI_AA = 3
@@ -74,7 +83,8 @@ describe('tokens.css', () => {
   it.each(Object.entries(THEMES))('keeps text readable in the %s theme', (theme, colors) => {
     const checks = [
       ...pairs(TEXT, BACKGROUNDS),
-      ...pairs(STATUS_TEXT, ['--surface']),
+      ...pairs(STATUS_TEXT, BACKGROUNDS),
+      ...CHIPS,
       ...pairs(['--on-fill'], FILLS),
     ]
 

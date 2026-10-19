@@ -1,0 +1,6 @@
+.an-view { display: flex; flex-direction: column; gap: var(--gap); height: 100%; min-height: 0; padding: var(--gap); overflow: auto; }
+.an-tray { display: flex; align-items: center; gap: var(--space-4); height: 100%; padding: 0 var(--space-4); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--font-xs); cursor: pointer; }
+.an-tray:hover { color: var(--ink); background: var(--surface-2); }
+.an-tray-dot { width: var(--space-3); height: var(--space-3); border-radius: 50%; }
+.an-tray-dot.decision { background: var(--tray-attention); }
+.an-tray-dot.problem { background: var(--tray-problem); }

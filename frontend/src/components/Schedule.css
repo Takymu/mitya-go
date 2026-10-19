@@ -11,14 +11,14 @@
 }
 .sched-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .sched-scroll > .table-scroll { overflow: visible; }
-.legend { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-.legend > span { display: inline-flex; align-items: center; gap: 5px; }
-.sw { display: inline-block; width: 16px; height: 9px; border-radius: 2px; }
+.legend { display: flex; gap: var(--space-2) var(--space-4); flex-wrap: wrap; font-size: var(--font-s); color: var(--muted); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sw { display: inline-block; width: 16px; height: 9px; border-radius: var(--radius-2xs); }
 .sw.work { background: var(--tier2); }
-.sw.travel { height: 3px; background: #5f6b77; }
-.sw.wait { background: repeating-linear-gradient(45deg, #9aa6b2 0 2px, #e3e8ec 2px 4px); }
-.sw.lunch { background: repeating-linear-gradient(45deg, #f1dcb0 0 3px, #fbf1e2 3px 6px); border: 1px solid #e3c98f; }
-.sw.locked { background: repeating-linear-gradient(135deg, var(--frozen) 0 2px, #a9acc7 2px 4px); }
+.sw.travel { height: 3px; background: var(--faint); }
+.sw.wait { background: repeating-linear-gradient(45deg, var(--line) 0 2px, var(--surface-2) 2px 4px); }
+.sw.lunch { background: repeating-linear-gradient(45deg, var(--amber) 0 3px, color-mix(in srgb, var(--amber) 40%, var(--on-mark)) 3px 6px); border: 1px solid var(--on-bright); }
+.sw.locked { background: repeating-linear-gradient(135deg, var(--frozen) 0 2px, color-mix(in srgb, var(--frozen) 55%, var(--surface)) 2px 4px); }
 .sw.now { width: 3px; height: 12px; background: var(--bad); }
 
 .drop-card {
@@ -28,16 +28,16 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   max-width: 70%;
-  padding: 8px 10px 8px 14px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 4px solid var(--signal);
   border-radius: var(--radius-m);
-  box-shadow: 0 8px 22px rgba(20, 35, 50, 0.16);
-  font-size: 13px;
+  box-shadow: var(--shadow);
+  font-size: var(--font-m);
 }
 .drop-card.error { border-left-color: var(--bad); }
 .drop-card.done { border-left-color: var(--good); }
-.expand-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.expand-controls { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }

@@ -14,17 +14,19 @@
   --signal-ink: #0a4658;
   --signal-soft: #e2eef2;
   --on-fill: #ffffff;
+  --on-mark: #ffffff;
+  --on-bright: #1a1a1a;
 
   --good: #2e7550;
   --good-soft: #e4f1e9;
-  --warn: #a8660f;
+  --warn: #965b0d;
   --warn-soft: #fbf0df;
   --amber: #d99a3a;
   --bad: #b03a2e;
   --stop: #ef5a4c;
   --stop-hover: #e0402f;
   --bad-soft: #f9e7e4;
-  --frozen: #6a6e96;
+  --frozen: #62668b;
   --frozen-soft: #ecedf5;
   --changed: #e08a00;
 
@@ -59,6 +61,8 @@
   --signal-ink: #8fd0e1;
   --signal-soft: #173c47;
   --on-fill: #0f1419;
+  --on-mark: #ffffff;
+  --on-bright: #1a1a1a;
 
   --good: #6cc597;
   --good-soft: #16352a;

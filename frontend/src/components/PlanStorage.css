@@ -1,22 +1,22 @@
-.plan-storage { position: relative; display: inline-flex; align-items: center; gap: 6px; }
-.ps-pop.ps-save { display: flex; align-items: center; gap: 6px; width: auto; padding: 8px; overflow: visible; }
-.ps-save input { width: 220px; padding: 4px 8px; font: inherit; font-size: 13px; border: 1px solid var(--signal); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); }
-.ps-pop { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 1100; width: 380px; max-height: 300px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 6px 24px rgba(20, 30, 40, 0.18); padding: 4px; }
-.ps-row { display: flex; align-items: center; gap: 4px; }
-.ps-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px; border: 0; background: transparent; border-radius: var(--radius-s); cursor: pointer; text-align: left; font: inherit; font-size: 13px; color: var(--ink); }
+.plan-storage { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); }
+.ps-pop.ps-save { display: flex; align-items: center; gap: var(--space-2); width: auto; padding: var(--space-3); overflow: visible; }
+.ps-save input { width: 220px; padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--font-m); border: 1px solid var(--signal); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); }
+.ps-pop { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 1100; width: 380px; max-height: 300px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--shadow); padding: var(--space-2); }
+.ps-row { display: flex; align-items: center; gap: var(--space-2); }
+.ps-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3); border: 0; background: transparent; border-radius: var(--radius-s); cursor: pointer; text-align: left; font: inherit; font-size: var(--font-m); color: var(--ink); }
 .ps-open:hover { background: var(--signal-soft); }
-.ps-open .muted { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ps-open .muted { font-size: var(--font-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ps-row .icon .glyph { width: 16px; height: 16px; }
 .ps-delete { border-radius: var(--radius-s); }
 .ps-delete:hover:not(:disabled) { color: var(--bad); background: var(--bad-soft); }
-.ps-row.doomed { padding: 6px 6px 6px 10px; border-radius: var(--radius-s); background: var(--bad-soft); gap: 6px; }
-.ps-ask { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ps-empty { padding: 12px; text-align: center; font-size: 13px; }
+.ps-row.doomed { padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-s); background: var(--bad-soft); gap: var(--space-2); }
+.ps-ask { flex: 1; min-width: 0; font-size: var(--font-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-empty { padding: var(--space-4); text-align: center; font-size: var(--font-m); }
 .vb-more { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--muted); }
 .vb-more:hover, .vb-more[aria-expanded='true'] { color: var(--ink); border-color: var(--signal); }
 .vb-more .glyph { width: 16px; height: 16px; }
-.ps-menu { width: 300px; padding: 6px; display: flex; flex-direction: column; }
-.ps-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-s); background: transparent; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.ps-menu { width: 300px; padding: var(--space-2); display: flex; flex-direction: column; }
+.ps-menu button { display: block; width: 100%; text-align: left; padding: var(--space-3); border: 0; border-radius: var(--radius-s); background: transparent; font: inherit; font-size: var(--font-m); color: var(--ink); cursor: pointer; }
 .ps-menu button:hover:not(:disabled), .ps-menu button:focus-visible { background: var(--signal-soft); outline: none; }
 .ps-menu button:disabled { color: var(--faint); cursor: default; }
-.ps-menu hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 2px; }
+.ps-menu hr { border: 0; border-top: 1px solid var(--line-soft); margin: var(--space-2) var(--space-1); }

@@ -26,6 +26,7 @@ interface ScheduleProps {
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string | null) => void
   onAssign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
+  dock?: boolean
 }
 
 const noChanges = new Set<string>()
@@ -39,7 +40,7 @@ type Drop =
   | { orderId: string; engineerId: string; state: 'done'; text: string }
 
 export function Schedule(props: ScheduleProps) {
-  const { scenario, plan, busy, previewing, onAssign, now } = props
+  const { scenario, plan, busy, previewing, onAssign, now, dock = false } = props
   const [drop, setDrop] = useState<Drop | null>(null)
   const [pending, setPending] = useState(false)
   const [carried, setCarried] = useState<{ orderId: string; rows: Candidate[] } | null>(null)
@@ -50,11 +51,12 @@ export function Schedule(props: ScheduleProps) {
   const [expanded, setExpanded] = useStoredChoice<boolean>('schedule-expanded', FLAGS, false)
   const [view, setView] = useStoredChoice<ScheduleView>('schedule-view', VIEW_KEYS, 'both')
   const name = (id: string) => engineerName(scenario.engineers, id)
-  const showGantt = !expanded || view !== 'routes'
-  const showTable = !expanded || view !== 'gantt'
+  const open = expanded && !dock
+  const showGantt = !open || view !== 'routes'
+  const showTable = !dock && (!open || view !== 'gantt')
 
   useEffect(() => {
-    if (!expanded) {
+    if (!open) {
       return
     }
     const onKey = (event: KeyboardEvent) => {
@@ -64,7 +66,7 @@ export function Schedule(props: ScheduleProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [expanded])
+  }, [open])
 
   useEffect(() => {
     cache.current.clear()
@@ -126,9 +128,9 @@ export function Schedule(props: ScheduleProps) {
 
   return (
     <div
-      className={`schedule ${expanded ? 'expanded' : ''}`}
+      className={`schedule ${open ? 'expanded' : ''}`}
       ref={layout}
-      style={{ gridTemplateRows: scheduleRows(expanded, view, share) }}
+      style={{ gridTemplateRows: scheduleRows(open, view, share, dock) }}
     >
       {showGantt && (
         <section className="sched-gantt">
@@ -156,7 +158,7 @@ export function Schedule(props: ScheduleProps) {
                 </span>
               )}
             </div>
-            <ExpandControls expanded={expanded} view={view} onView={setView} onToggle={() => setExpanded(!expanded)} />
+            {!dock && <ExpandControls expanded={open} view={view} onView={setView} onToggle={() => setExpanded(!expanded)} />}
           </div>
           {drop && (
             <div className={`drop-card ${drop.state}`} role="status">
@@ -216,7 +218,7 @@ export function Schedule(props: ScheduleProps) {
               onCarryVisit={onCarryVisit}
               carried={carried}
               dropTarget={drop && drop.state !== 'done' ? { orderId: drop.orderId, engineerId: drop.engineerId } : null}
-              detailed={expanded}
+              detailed={open}
             />
           </div>
         </section>
@@ -228,7 +230,7 @@ export function Schedule(props: ScheduleProps) {
         <section className="sched-table">
           <div className="sched-head">
             <h2>Маршруты</h2>
-            {!showGantt && <ExpandControls expanded={expanded} view={view} onView={setView} onToggle={() => setExpanded(!expanded)} />}
+            {!showGantt && <ExpandControls expanded={open} view={view} onView={setView} onToggle={() => setExpanded(!expanded)} />}
             {props.selectedEngineer && (
               <button type="button" className="ghost small" onClick={() => props.onSelectEngineer(null)}>
                 Все инженеры
@@ -253,8 +255,8 @@ export function Schedule(props: ScheduleProps) {
   )
 }
 
-function scheduleRows(expanded: boolean, view: ScheduleView, share: number): string {
-  if (expanded && view !== 'both') {
+function scheduleRows(expanded: boolean, view: ScheduleView, share: number, dock: boolean): string {
+  if (dock || (expanded && view !== 'both')) {
     return 'minmax(0, 1fr)'
   }
   return `minmax(0, ${share}fr) 10px minmax(0, ${1 - share}fr)`

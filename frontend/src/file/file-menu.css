@@ -1,0 +1,7 @@
+.fm-box { position: relative; }
+.fm-menu { left: 0; min-width: calc(var(--space-7) * 7.5); display: flex; flex-direction: column; padding: var(--space-2); }
+.fm-menu > button, .fm-menu > a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-s); background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.fm-menu > button:hover:not(:disabled), .fm-menu > a:hover { background: var(--surface-2); }
+.fm-menu > button:disabled { color: var(--faint); cursor: default; }
+.fm-menu kbd { font: inherit; font-size: var(--font-xs); color: var(--faint); }
+.fm-menu hr { width: 100%; margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--line-soft); }

@@ -12,7 +12,7 @@ interface DaySimulationInput {
   state: PlanState
   applyEvent: ReturnType<typeof useEventApply>
   eventReview: ReturnType<typeof useEventReview>
-  run: (continueDay?: boolean) => Promise<void>
+  run: (continueDay: boolean) => Promise<void>
   job: RunningJob | null
 }
 

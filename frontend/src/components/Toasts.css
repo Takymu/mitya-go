@@ -6,10 +6,10 @@
   z-index: 3000;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   max-width: min(720px, 90vw);
-  padding: 8px 8px 8px 14px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
-  box-shadow: 0 8px 24px rgba(20, 35, 50, 0.18);
+  box-shadow: var(--shadow);
 }
-.toast.error { background: #fff; border: 1px solid #e8bdb6; border-left: 4px solid var(--bad); color: #6e241b; }
+.toast.error { background: var(--surface); border: 1px solid color-mix(in srgb, var(--bad) 30%, var(--surface)); border-left: 4px solid var(--bad); color: var(--bad); }

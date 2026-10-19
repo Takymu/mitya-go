@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api, ApiError } from './api'
+import { api, ApiError, operationId } from './api'
 import type { AssignResult } from './components/JobPanel'
 import { matchedFrom, type EventReview } from './derive'
+import { tr } from './i18n/i18n'
 import { km } from './labels'
 import { describeAssignment } from './plan-session'
 import type { PlanResponse, RunningJob } from './types'
@@ -73,13 +74,21 @@ export function usePlanEdits({ state, showPlan, map, previews, job, review, setE
 
   const undo = useCallback(async () => {
     const current = planRef.current
-    if (!current || !undoPlanId || editPending.current || operationalClock.current !== undoAt) return
+    if (!current || editPending.current) return
+    if (!undoPlanId) {
+      setEditNotice(tr('ui.shell.undo.nothing'))
+      return
+    }
+    if (operationalClock.current !== undoAt) {
+      setEditNotice(tr('ui.shell.undo.clock', { time: undoAt ?? '' }))
+      return
+    }
     pauseSimulation.current()
     editPending.current = true
     setEditing(true)
     try {
       const response = await api.select(undoPlanId, {
-        from_plan_id: current.id, undo: true, operation_id: crypto.randomUUID(), at_time: operationalClock.current,
+        from_plan_id: current.id, undo: true, operation_id: operationId(), at_time: operationalClock.current,
       })
       if (planRef.current?.id !== current.id) return
       showPlan(response)
@@ -102,7 +111,7 @@ export function usePlanEdits({ state, showPlan, map, previews, job, review, setE
     const onKey = (event: KeyboardEvent) => {
       const node = event.target as HTMLElement | null
       if (node?.isContentEditable || node?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
-      if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && !event.shiftKey && undoPlanId && !job && !review) {
+      if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && !event.shiftKey && !job && !review) {
         event.preventDefault()
         void undo()
       }
@@ -116,9 +125,14 @@ export function usePlanEdits({ state, showPlan, map, previews, job, review, setE
     pauseSimulation.current()
     editPending.current = true
     setEditing(true)
+    const branch = planRef.current?.id
     try {
       const response = await work()
-      const same = response.optimized.id === planRef.current?.id
+      if (planRef.current?.id !== branch) {
+        setEditNotice(tr('ui.shell.edit.stale'))
+        return
+      }
+      const same = response.optimized.id === branch
       showPlan(response)
       if (!same) setMine({ planId: response.optimized.id, metrics: response.optimized.metrics, draft: false })
       if (!historyRef.current.length) setInitial(matchedFrom(response))

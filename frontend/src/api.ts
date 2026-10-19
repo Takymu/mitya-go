@@ -1,3 +1,4 @@
+import { requestId } from './kernel/client'
 import { humanizeCodes } from './labels'
 import type {
   Candidate,
@@ -16,6 +17,8 @@ import type {
 } from './types'
 
 const BASE = '/api'
+
+export const operationId = requestId
 
 export interface LegScope {
   planId?: string | null
@@ -77,6 +80,12 @@ export interface PlanRequest {
   startMode?: 'existing' | 'office' | 'home'
   resumePlanId?: string
   atTime?: string | null
+  variant?: PlanVariant
+}
+
+export interface PlanVariant {
+  plugins: string[]
+  settings: Record<string, Record<string, unknown>>
 }
 
 const planRequestBody = (r: PlanRequest) =>
@@ -96,6 +105,7 @@ const planRequestBody = (r: PlanRequest) =>
     engineer_count: r.engineerCount,
     resume_plan_id: r.resumePlanId,
     at_time: r.atTime,
+    ...(r.variant ? { variant: r.variant } : {}),
   })
 
 export interface JobHandlers<T, P = JobProgress> {
@@ -162,7 +172,7 @@ export const api = {
   feedback: (completionId: string, stars: number, comment: string) => request<any>(`/completions/${completionId}/feedback`, { method: 'PUT', body: JSON.stringify({ stars, comment }) }),
   factors: (planId: string, orderId: string, factors: ObjectFactors, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/factors`, { method: 'POST', body: JSON.stringify({ factors, at_time: atTime }) }),
   start: (planId: string, engineerId: string, mode: string, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/engineers/${engineerId}/start`, { method: 'POST', body: JSON.stringify({ mode, at_time: atTime }) }),
-  recovery: (planId: string, orderId: string, action: 'today' | 'tomorrow', atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/recovery`, { method: 'POST', body: JSON.stringify({ action, agreed: true, operation_id: crypto.randomUUID(), at_time: atTime }) }),
+  recovery: (planId: string, orderId: string, action: 'today' | 'tomorrow', atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/recovery`, { method: 'POST', body: JSON.stringify({ action, agreed: true, operation_id: operationId(), at_time: atTime }) }),
   scenarios: () => request<ScenarioBrief[]>('/scenarios'),
 
   scenario: (id: string, variableDuration = false, startMode = 'existing') => request<Scenario>(`/scenarios/${id}?variable_duration=${variableDuration}&start_mode=${startMode}`),
@@ -202,7 +212,7 @@ export const api = {
   manual: (planId: string, orderId: string, engineerId: string | null, position: number | 'best' = 'best', atTime?: string | null) =>
     request<PlanResponse>(`/plans/${planId}/manual`, {
       method: 'POST',
-      body: JSON.stringify({ order_id: orderId, engineer_id: engineerId, position, expected_plan_id: planId, operation_id: crypto.randomUUID(), at_time: atTime }),
+      body: JSON.stringify({ order_id: orderId, engineer_id: engineerId, position, expected_plan_id: planId, operation_id: operationId(), at_time: atTime }),
     }),
 
   candidates: (planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null) =>

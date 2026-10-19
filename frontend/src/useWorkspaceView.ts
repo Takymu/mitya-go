@@ -100,6 +100,7 @@ export function useWorkspaceView({
   const nowLabel = `симуляция ${hhmm(Math.floor(sim.clock))}`
 
   return {
+    roadsFor,
     shownRoutes,
     roadLegs,
     displayPlan,

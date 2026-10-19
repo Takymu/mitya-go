@@ -4,7 +4,8 @@ import { api, type PlanRequest } from './api'
 import type { PlanParamsUi } from './components/PlanControl'
 import { matchedFrom } from './derive'
 import { isAbort, stripStatus } from './plan-session'
-import type { MapMode, PlanResponse, Tab } from './types'
+import type { PlanPreset } from './shell/editor-context'
+import type { PlanResponse } from './types'
 import type { useComparedPlans } from './useComparedPlans'
 import type { useLiveRun } from './useLiveRun'
 import type { useMapInteraction } from './useMapInteraction'
@@ -25,8 +26,6 @@ interface PlanLoadingInput {
   live: ReturnType<typeof useLiveRun>
   compared: ReturnType<typeof useComparedPlans>
   resetRoads: () => void
-  setTab: (tab: Tab) => void
-  setMapMode: (mode: MapMode) => void
   setError: (message: string | null) => void
 }
 
@@ -42,8 +41,6 @@ export function usePlanLoading({
   live,
   compared,
   resetRoads,
-  setTab,
-  setMapMode,
   setError,
 }: PlanLoadingInput) {
   const { setPreview, setInitial, plan, setPlan, scenario, setScenario, setUndoPlanId, setUndoAt, setEditNotice, operationalClock } = state
@@ -73,8 +70,6 @@ export function usePlanLoading({
     setVariantPlans({})
     resetRoads()
     map.clearMap()
-    setTab('map')
-    setMapMode('plan')
     setParams((p) => ({ ...p, engineerCount: null }))
     let cancelled = false
     api
@@ -88,6 +83,7 @@ export function usePlanLoading({
 
   const showPlan = useCallback(
     (response: PlanResponse) => {
+      planRef.current = response.optimized
       setPlan(response.optimized)
       setScenario(response.scenario)
       setParams((p) => ({ ...p, variableDuration: response.optimized.params.variable_duration ?? false, startMode: response.optimized.params.start_mode ?? 'existing' }))
@@ -100,6 +96,7 @@ export function usePlanLoading({
 
   const accept = useCallback(
     (response: PlanResponse) => {
+      planRef.current = response.optimized
       setInitial(matchedFrom(response))
       setPlan(response.optimized)
       setScenario(response.scenario)
@@ -137,16 +134,18 @@ export function usePlanLoading({
     cancelPlan()
   }, [cancelPlan])
 
-  const run = useCallback(async (continueDay = false) => {
+  const run = useCallback(async (continueDay: boolean, preset?: PlanPreset) => {
+    const used = preset?.params ?? params
     const request: PlanRequest = {
       scenarioId,
-      objective: params.objective,
-      timeLimit: params.timeLimit,
-      lunch: params.lunch,
-      engineerCount: params.engineerCount,
-      allowReschedule: params.allowReschedule,
-      variableDuration: params.variableDuration,
-      startMode: params.startMode,
+      objective: used.objective,
+      timeLimit: used.timeLimit,
+      lunch: used.lunch,
+      engineerCount: used.engineerCount,
+      allowReschedule: used.allowReschedule,
+      variableDuration: used.variableDuration,
+      startMode: used.startMode,
+      variant: preset?.variant,
       resumePlanId: continueDay ? planRef.current?.id : undefined,
       atTime: continueDay ? operationalClock.current : null,
       requiredOrders: [...required].filter((id) => scenario?.orders.some((o) => o.id === id) ?? true),
@@ -159,8 +158,6 @@ export function usePlanLoading({
     setVariants([])
     setMine(null)
     setHoverVariant(null)
-    setTab('map')
-    setMapMode('plan')
     live.watchVariant(variants.find((v) => v.plan_id === plan?.id)?.key ?? null)
     try {
       const response = await requestPlan(request)

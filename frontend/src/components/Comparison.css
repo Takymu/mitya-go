@@ -8,26 +8,26 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
-  padding: 16px 20px 20px;
+  padding: var(--space-5) var(--space-5) var(--space-5);
   overscroll-behavior: contain;
 }
-.comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
-.compare-page .table { font-size: 14.5px; }
-.compare-page .small { font-size: 13px; }
+.comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-7); }
+.compare-page .table { font-size: var(--font-base); }
+.compare-page .small { font-size: var(--font-m); }
 .cmp-col { min-width: 0; }
-.cmp-meta { margin-bottom: 6px; }
-.verdict-line { font-weight: 500; font-size: 17px; margin: 0 0 14px; }
-.section-title { font-size: 16px; margin: 22px 0 8px; display: flex; align-items: center; }
+.cmp-meta { margin-bottom: var(--space-2); }
+.verdict-line { font-weight: 500; font-size: var(--font-xl); margin: 0 0 var(--space-4); }
+.section-title { font-size: var(--font-l); margin: var(--space-6) 0 var(--space-3); display: flex; align-items: center; }
 .cmp-col > .section-title:first-child { margin-top: 0; }
-.legend-inline { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); align-items: center; margin-bottom: 4px; }
-.legend-inline > span { display: inline-flex; align-items: center; gap: 6px; }
-.swatch { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.legend-inline { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); color: var(--muted); align-items: center; margin-bottom: var(--space-2); }
+.legend-inline > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.swatch { display: inline-block; width: 14px; height: 8px; border-radius: var(--radius-2xs); }
 .swatch.ours { background: var(--signal); }
-.swatch.base { background: #5f6b77; }
+.swatch.base { background: var(--faint); }
 .engineer-km .bars-col { width: 22%; min-width: 60px; }
-.engineer-km .bar { height: 5px; border-radius: 2px; margin: 3px 0; min-width: 1px; }
+.engineer-km .bar { height: 5px; border-radius: var(--radius-2xs); margin: var(--space-1) 0; min-width: 1px; }
 .engineer-km .bar.ours { background: var(--signal); }
-.engineer-km .bar.base { background: #5f6b77; }
+.engineer-km .bar.base { background: var(--faint); }
 .compare-page .table th { position: static; }
 
 @media (max-width: 1180px) {

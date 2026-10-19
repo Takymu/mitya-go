@@ -28,21 +28,53 @@ import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
 import { baseIcon, homeIcon, engineerIcon, officeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
 import './MapView.css'
 
-interface FitScenarioBoundsProps {
+interface KeepFramedProps {
   scenario: Scenario
+  keep: LatLon | null
 }
 
-function FitScenarioBounds({ scenario }: FitScenarioBoundsProps) {
+function scenarioBounds(scenario: Scenario): L.LatLngBounds | null {
+  const points: LatLon[] = scenario.orders
+    .filter((o) => o.lat !== null && o.lon !== null)
+    .map((o) => [o.lat as number, o.lon as number])
+  if (scenario.office.lat !== null && scenario.office.lon !== null) {
+    points.push([scenario.office.lat, scenario.office.lon])
+  }
+
+  return points.length ? L.latLngBounds(points) : null
+}
+
+function KeepFramed({ scenario, keep }: KeepFramedProps) {
   const map = useMap()
+  const latest = useRef(keep)
+  latest.current = keep
   useEffect(() => {
-    const points: LatLon[] = scenario.orders
-      .filter((o) => o.lat !== null && o.lon !== null)
-      .map((o) => [o.lat as number, o.lon as number])
-    if (scenario.office.lat !== null && scenario.office.lon !== null) {
-      points.push([scenario.office.lat, scenario.office.lon])
+    const bounds = scenarioBounds(scenario)
+    let fitting = false
+    let moved = false
+    const onMoveStart = () => {
+      moved ||= !fitting
     }
-    if (points.length) {
-      map.fitBounds(L.latLngBounds(points), { padding: [28, 28] })
+    const frame = () => {
+      if (map.getContainer().clientWidth === 0) {
+        return
+      }
+      map.invalidateSize({ pan: true })
+      if (bounds && !moved) {
+        fitting = true
+        map.fitBounds(bounds, { padding: [28, 28], animate: false })
+        fitting = false
+      }
+      if (latest.current && !map.getBounds().contains(latest.current)) {
+        map.panTo(latest.current, { animate: false })
+      }
+    }
+    map.on('movestart', onMoveStart)
+    const observer = new ResizeObserver(frame)
+    observer.observe(map.getContainer())
+    return () => {
+      observer.disconnect()
+      map.off('movestart', onMoveStart)
     }
   }, [scenario.id, map])
   return null
@@ -67,16 +99,6 @@ function FlyToFocus({ focus, orders }: FlyToFocusProps) {
       goToPoint(map, point)
     }
   }, [focus, map])
-  return null
-}
-
-function ResizeMapWithContainer() {
-  const map = useMap()
-  useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }))
-    observer.observe(map.getContainer())
-    return () => observer.disconnect()
-  }, [map])
   return null
 }
 
@@ -409,7 +431,7 @@ function MapViewInner({
       <MapContainer
         center={center}
         zoom={11}
-        zoomSnap={0.25}
+        zoomSnap={1}
         className="leaflet-container"
         preferCanvas
         renderer={renderer}
@@ -420,9 +442,8 @@ function MapViewInner({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <FitScenarioBounds scenario={scenario} />
+        <KeepFramed scenario={scenario} keep={selectedOrder ? orderPoint(orders[selectedOrder]) : null} />
         <FlyToFocus focus={mapFocus} orders={orders} />
-        <ResizeMapWithContainer />
         <RedrawWhileMoving renderer={renderer} />
         <NoWheelZoomWhileDragging />
         <RepaintOnChange renderer={renderer} signal={[sequences, geometry, roadLegs, plan, preview]} />

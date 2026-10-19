@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ordersById } from '../derive'
 import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
+import { useT } from '../i18n/I18nProvider'
 import { EVENT_KIND_TITLE, plural } from '../labels'
 import { describeEvent, engineerState, marksFromEvents, STATUS_RU, type EngineerState, type SimEvent, type Simulation, type Speed } from '../sim'
 import { hhmm, minutes } from '../time'
@@ -79,6 +80,7 @@ interface SimulationBarProps {
 }
 
 export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps) {
+  const restart = useT()('ui.shell.day.restart')
   const [from, to] = sim.range
   const pct = (t: number) => ((t - from) / (to - from)) * 100
   return (
@@ -135,8 +137,8 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
             {hhmm(to)}
           </span>
         </div>
-        <button type="button" className="ghost" onClick={onReset} disabled={sim.busy}>
-          Начать день заново (демо)
+        <button type="button" className="ghost restart" onClick={onReset} disabled={sim.busy} aria-label={restart} title={restart}>
+          <RestartGlyph />
         </button>
       </div>
     </div>
@@ -277,6 +279,14 @@ export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
   )
 }
 
+
+function RestartGlyph() {
+  return (
+    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
+      <path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.8h2.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 function PlayGlyph() {
   return (

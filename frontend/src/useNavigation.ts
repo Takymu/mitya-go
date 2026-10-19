@@ -1,50 +1,12 @@
-import { useCallback, useState } from 'react'
-
+import { WORKSPACES, type Workspace } from './shell/editor-context'
 import type { MapMode, Tab } from './types'
-import type { useMapInteraction } from './useMapInteraction'
-import type { useVariantDetails } from './useVariantDetails'
+import { useStoredChoice } from './useStoredChoice'
 
-interface NavigationInput {
-  map: ReturnType<typeof useMapInteraction>
-  details: ReturnType<typeof useVariantDetails>
-}
+export function useNavigation(hasPlan: boolean) {
+  const [stored, setWorkspace] = useStoredChoice<Workspace>('workspace', WORKSPACES, 'planning')
+  const workspace: Workspace = hasPlan ? stored : 'planning'
+  const tab: Tab = workspace === 'analysis' ? 'compare' : 'map'
+  const mapMode: MapMode = workspace === 'day' ? 'sim' : 'plan'
 
-export function useNavigation({ map, details }: NavigationInput) {
-  const [tab, setTab] = useState<Tab>('map')
-  const [mapMode, setMapMode] = useState<MapMode>('plan')
-
-  const switchMapMode = useCallback(
-    (mode: MapMode) => {
-      setMapMode(mode)
-      map.clearMap()
-    },
-    [map.clearMap],
-  )
-
-  const switchTab = useCallback(
-    (next: Tab) => {
-      setTab(next)
-      map.clearMap()
-      details.close()
-    },
-    [map.clearMap, details.close],
-  )
-
-  const goToOrder = useCallback(
-    (id: string) => {
-      setTab('map')
-      setMapMode('plan')
-      map.focusOrder(id)
-    },
-    [map.focusOrder],
-  )
-
-  const compareVariant = (planId: string) => {
-    if (tab === 'schedule') {
-      switchTab('map')
-    }
-    details.toggle(planId)
-  }
-
-  return { tab, setTab, mapMode, setMapMode, switchMapMode, switchTab, goToOrder, compareVariant }
+  return { workspace, setWorkspace, tab, mapMode }
 }
