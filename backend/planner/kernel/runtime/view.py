@@ -2,23 +2,29 @@
 
 from __future__ import annotations
 
+import copy
 import threading
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cached_property
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from planner.kernel import KERNEL
-from planner.kernel.api import Arrival, Cancel, Line, Outcome, StartPoint
+from planner.kernel.api import Arrival, Cancel, Line, Outcome, StartPoint, View
 from planner.kernel.changes import Actor, Block, Change
 from planner.kernel.evaluation import Evaluation, Explanation
-from planner.kernel.messages import Message
+from planner.kernel.messages import Message, Param
 from planner.kernel.records import DayState, Engineer, Event, Order, Plan, Point, Route
+from planner.kernel.runtime import assembly, loader, store, validator
+from planner.kernel.runtime.assembly import Assembled
 from planner.kernel.runtime.loader import Registry
-from planner.kernel.runtime.store import Store
+from planner.kernel.runtime.store import Records, Store
 from planner.kernel.settings import KernelSettings, Layer, VariantParams
 from planner.kernel.vocabulary import Instance, Supports, TravelMatrix
 
 R = TypeVar("R")
+VIEW_MEMBERS = frozenset(name for name in dir(View) if not name.startswith("_"))
 
 
 @dataclass(frozen=True)
@@ -33,7 +39,7 @@ class Runtime:
 
 @dataclass(frozen=True)
 class RuntimeView:
-    """View одного вызова; settings это настройки plugin_id, scoped даёт вид для вклада другого плагина."""
+    """View одного вызова базы; settings это настройки plugin_id, scoped даёт плагину PluginView."""
 
     registry: Registry
     store: Store
@@ -54,51 +60,93 @@ class RuntimeView:
     on_note: Callable[[Message], None] | None = None
     on_report: Callable[[float, Message | None], None] | None = None
 
-    def scoped(self, plugin_id: str) -> RuntimeView:
-        """Тот же вызов с settings плагина plugin_id из loader.plugin_settings; это Scope для loader.first и collect."""
-        raise NotImplementedError
+    def scoped(self, plugin_id: str) -> View:
+        """Вид плагина plugin_id с его settings из loader.plugin_settings; это Scope для loader.first и collect."""
+        settings = copy.deepcopy(dict(loader.plugin_settings(self.registry, self.params, plugin_id)))
+        return PluginView(replace(self, plugin_id=plugin_id, settings=settings))
 
     def get(self, kind: type[R], id: str) -> R | None:
         """Запись из store.records(day, plan, basis, changes)."""
-        raise NotImplementedError
+        return self.records.get(kind, id)
 
     def all(self, kind: type[R]) -> Iterable[R]:
         """Записи вида дня и global из store.records(day, plan, basis, changes)."""
-        raise NotImplementedError
+        return self.records.all(kind)
 
     def provided(self, capability: str) -> bool:
         """Есть ли включённый поставщик: registry.provider(capability) не None."""
-        raise NotImplementedError
+        return self.registry.provider(capability) is not None
 
     def query(self, capability: str, key: str, args: Mapping[str, Any]) -> Any:
         """Запрос key у первого поставщика способности с таким запросом, в его виде; поставщика нет: None."""
-        raise NotImplementedError
+        handlers = self.registry.at("queries", key)
+        handler = next((item for item in handlers if loader.provides(self.registry, item.plugin_id, capability)), None)
+        if handler is None:
+            return None
+        return copy.deepcopy(handler.value(copy.deepcopy(dict(args)), self.scoped(handler.plugin_id)))
 
     def start_point(self, engineer: Engineer) -> StartPoint | None:
         """Точка start-point по правилу first."""
-        raise NotImplementedError
+        return loader.first(self.registry, "start-point", self.scoped, lambda provider, view: provider(engineer, view))
 
     def duration(self, order: Order) -> int | None:
         """Точка duration по правилу first."""
-        raise NotImplementedError
+        return loader.first(self.registry, "duration", self.scoped, lambda provider, view: provider(order, view))
 
     def travel(
         self, mode: str, points: Sequence[Point], orders: Sequence[str | None] | None = None
     ) -> TravelMatrix | None:
         """travel-time:<mode> по правилу first, плюс сумма arrival:<mode>.expected при i != j и ненулевом расстоянии."""
-        raise NotImplementedError
+        places = tuple(points)
+        owners = tuple(orders) if orders is not None else (None,) * len(places)
+        matrix = loader.first(
+            self.registry, "travel-time", self.scoped, lambda provider, view: provider.matrix(places, view), key=mode
+        )
+        if matrix is None:
+            return None
+        answers = loader.collect(
+            self.registry,
+            "arrival",
+            self.scoped,
+            lambda provider, view: tuple(provider.expected(places, owners, view)),
+            key=mode,
+        )
+        return with_arrivals(matrix, tuple(arrivals for _, arrivals in answers))
 
     def path(self, mode: str, points: Sequence[Point]) -> tuple[Line, ...]:
         """Линии отрезков от travel-time:<mode>; где поставщик молчит, прямая."""
-        raise NotImplementedError
+        places = tuple(points)
+        legs = tuple(zip(places, places[1:]))
+        lines = loader.first(
+            self.registry, "travel-time", self.scoped, lambda provider, view: provider.path(places, view), key=mode
+        )
+        drawn = (*(lines or ()), *(None,) * len(legs))
+        return tuple(
+            line if line is not None else ((start.lat, start.lon), (end.lat, end.lon))
+            for line, (start, end) in zip(drawn, legs)
+        )
 
     def arrival(self, mode: str, point: Point, at: int, seed: int) -> Arrival:
         """Сумма минут arrival:<mode>.sample по порядку конфига, park и tried от первого ответа."""
-        raise NotImplementedError
+        sampled = loader.collect(
+            self.registry,
+            "arrival",
+            self.scoped,
+            lambda provider, view: provider.sample(point, at, seed, view),
+            key=mode,
+        )
+        answers = tuple(answer for _, answer in sampled)
+        if not answers:
+            return Arrival()
+        return replace(
+            answers[0],
+            arrive_min=sum(answer.arrive_min for answer in answers),
+            leave_min=sum(answer.leave_min for answer in answers),
+        )
 
     def instance(self) -> Instance:
         """assembly.assemble без движка: сведённый словарь всех включённых плагинов до свёртки ярусов."""
-        raise NotImplementedError
+        return self._assembled().instance
 
     def evaluate(
         self,
@@ -107,35 +155,158 @@ class RuntimeView:
         only: Collection[str] | None = None,
     ) -> Evaluation:
         """assembly.assemble на копии с changes, validator.evaluate против view.day, затем validator.with_plugins."""
-        raise NotImplementedError
+        draft = replace(self, changes=self.changes + tuple(changes))
+        assembled = draft._assembled()
+        previous = self.store.cached(self.plan.id, self.plan.version) if self.plan else None
+        evaluation = validator.evaluate(routes, assembled.instance, assembled.nodes, self.day, only, previous)
+        return validator.with_plugins(evaluation, self.registry, draft.scoped)
 
     def replan(self, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
         """day.replan: расчёт на копии дня без записи, состояние копии в минуту первого события."""
-        raise NotImplementedError
+        from planner.kernel.runtime import day
+
+        return day.replan(self, events, changes)
 
     def explain(self, evaluation: Evaluation) -> tuple[Explanation, ...]:
         """Точка explanations по правилу collect, каждому плагину свой вид."""
-        raise NotImplementedError
+        sealed = replace(
+            evaluation, routes=MappingProxyType(dict(evaluation.routes)), cost=MappingProxyType(dict(evaluation.cost))
+        )
+        answers = loader.collect(
+            self.registry, "explanations", self.scoped, lambda explainer, view: tuple(explainer(sealed, view))
+        )
+        return tuple(line for _, lines in answers for line in lines)
 
     def actual(self) -> Mapping[str, Route]:
         """store.actual_routes по фактам дня до view.day.at_s."""
-        raise NotImplementedError
+        return MappingProxyType(dict(store.actual_routes(self.records, self.day.at_s)))
 
     def text(self, message: Message) -> str:
         """Перевод на языке lang по loader.dictionaries; нет ключа: сам ключ."""
-        raise NotImplementedError
+        namespace, _, key = message.key.partition(".")
+        template = loader.dictionaries(self.registry, self.lang).get(namespace, {}).get(key)
+        if template is None:
+            return message.key
+        return render(template, message.params)
 
     def note(self, message: Message) -> None:
         """Заметка в Plan.notes текущего расчёта через on_note; без расчёта не пишется."""
-        raise NotImplementedError
+        if self.on_note is not None:
+            self.on_note(message)
 
     def report(self, fraction: float, message: Message | None = None) -> None:
         """Ход длинной операции через on_report; вне операции не пишется."""
-        raise NotImplementedError
+        if self.on_report is not None:
+            self.on_report(fraction, message)
+
+    def _assembled(self) -> Assembled:
+        """Сборка без движка на записях этого вида; отказ сборки это ValueError с Message."""
+        assembled = assembly.assemble(self.registry, self, self.scoped)
+        if isinstance(assembled, Message):
+            raise ValueError(assembled)
+        return assembled
+
+    @cached_property
+    def records(self) -> Records:
+        """Записи дня на запись журнала day.basis со слоем плана и черновыми изменениями, один раз на вид."""
+        plan_id = self.plan.id if self.plan else None
+        return self.store.records(self.day.day_id, plan_id, self.day.basis, self.changes)
+
+
+@dataclass(frozen=True)
+class PluginView:
+    """Вид, который получает плагин: только члены протокола View, план копией, хранилище и реестр закрыты."""
+
+    _view: RuntimeView
+
+    @cached_property
+    def plan(self) -> Plan | None:
+        """Копия плана вызова: правка плагина не доходит до хранилища и до других плагинов."""
+        return copy.deepcopy(self._view.plan)
+
+    def __getattr__(self, name: str) -> Any:
+        """Член протокола View из вида базы; остальное AttributeError."""
+        if name not in VIEW_MEMBERS:
+            raise AttributeError(name)
+        return getattr(self._view, name)
+
+
+def render(template: str, params: Mapping[str, Param]) -> str:
+    """Шаблон ICU: простые аргументы, минута дня как ЧЧ:ММ, списки и ветки select и plural; нет параметра: как есть."""
+    parts, index = [], 0
+    while (start := template.find("{", index)) >= 0:
+        end = _closing(template, start)
+        parts += [template[index:start], _placeholder(template[start + 1 : end], params)]
+        index = end + 1
+    return "".join([*parts, template[index:]])
+
+
+def _placeholder(body: str, params: Mapping[str, Param]) -> str:
+    name, kind, options = (part.strip() for part in (*body.split(",", 2), "", "")[:3])
+    if name not in params:
+        return f"{{{body}}}"
+    value = params[name]
+    if kind in ("select", "plural"):
+        branch = _branch(_branches(options), kind, value)
+        return render(branch.replace("#", str(value)) if kind == "plural" else branch, params)
+    if kind == "time":
+        return f"{int(value) // 60:02d}:{int(value) % 60:02d}"
+    if isinstance(value, (tuple, list)):
+        return ", ".join(value)
+    return str(value)
+
+
+def _branch(branches: Mapping[str, str], kind: str, value: Param) -> str:
+    named = str(value) if kind == "select" else "one" if value == 1 else "other"
+    return branches.get(f"={value}", branches.get(named, branches.get("other", "")))
+
+
+def _branches(options: str) -> dict[str, str]:
+    found, index = {}, 0
+    while (start := options.find("{", index)) >= 0:
+        end = _closing(options, start)
+        found[options[index:start].strip()] = options[start + 1 : end]
+        index = end + 1
+    return found
+
+
+def _closing(text: str, start: int) -> int:
+    depth = 0
+    for index in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[index], 0)
+        if depth == 0:
+            return index
+    return len(text)
+
+
+def with_arrivals(matrix: TravelMatrix, answers: Sequence[Sequence[Arrival]]) -> TravelMatrix:
+    """Матрица с минутами отъезда из i и прибытия в j, где i != j и расстояние больше нуля."""
+    size = len(matrix.time_min)
+    arrive = [sum(arrivals[node].arrive_min for arrivals in answers) for node in range(size)]
+    leave = [sum(arrivals[node].leave_min for arrivals in answers) for node in range(size)]
+    time_min = tuple(
+        tuple(
+            minutes + (leave[i] + arrive[j] if i != j and matrix.distance_m[i][j] > 0 else 0)
+            for j, minutes in enumerate(row)
+        )
+        for i, row in enumerate(matrix.time_min)
+    )
+    return TravelMatrix(time_min=time_min, distance_m=matrix.distance_m)
 
 
 def open_view(
     runtime: Runtime, actor: Actor, day: DayState, params: VariantParams, plan: Plan | None = None
 ) -> RuntimeView:
     """Вид базы: реестр runtime.registry(params.plugins), settings и kernel из loader, now из runtime.clock."""
-    raise NotImplementedError
+    registry = runtime.registry(params.plugins)
+    return RuntimeView(
+        registry=registry,
+        store=runtime.store,
+        actor=actor,
+        day=day,
+        params=params,
+        settings=copy.deepcopy(dict(loader.plugin_settings(registry, params, KERNEL))),
+        kernel=loader.kernel_settings(registry, params),
+        now=runtime.clock(),
+        plan=plan,
+    )

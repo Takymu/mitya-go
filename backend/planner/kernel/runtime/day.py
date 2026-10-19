@@ -2,17 +2,45 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+import math
+import time
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from types import MappingProxyType
+from typing import Any
 
+from pydantic import ValidationError
+
+from planner.kernel import KERNEL
 from planner.kernel.api import Attempt, Cancel, Moment, Outcome, Progress
-from planner.kernel.changes import Actor, Block, Change, Entry
-from planner.kernel.messages import Message
-from planner.kernel.records import DayState, Event, Plan
+from planner.kernel.changes import Actor, Block, Change, Entry, Put
+from planner.kernel.evaluation import Evaluation
+from planner.kernel.messages import Message, message
+from planner.kernel.records import (
+    ENGINEER_DELAYED,
+    ENGINEER_UNAVAILABLE,
+    EVENT_DATA,
+    ORDER_ADDED,
+    ORDER_CANCELLED,
+    ORDER_POSTPONED,
+    DayState,
+    EngineerState,
+    Event,
+    Plan,
+    Route,
+)
+from planner.kernel.runtime import assembly, loader, store, validator
 from planner.kernel.runtime.assembly import Assembled
-from planner.kernel.runtime.view import Runtime, RuntimeView
-from planner.kernel.settings import Layer, VariantParams
-from planner.kernel.vocabulary import Solution
+from planner.kernel.runtime.store import Records
+from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
+from planner.kernel.settings import GUARDING, KernelSettings, Layer, VariantParams, merge_layers
+from planner.kernel.vocabulary import Instance, Solution, solution_problem
+
+HookChanges = tuple[tuple[str, tuple[Change, ...]], ...]
+OVERFLOW = f"{KERNEL}.tier.overflow"
+SELECTED = "selected"
+KERNEL_ACTOR = Actor(kind="kernel", id=KERNEL)
 
 
 @dataclass(frozen=True)
@@ -41,70 +69,424 @@ class Solved:
 
 def state_at(runtime: Runtime, day_id: str, at_s: int) -> DayState:
     """store.day_state по фактам и расписанию выбранного плана (кэш или валидатор), затем apply_events до at_s."""
-    raise NotImplementedError
+    records = runtime.store.records(day_id)
+    basis = max((entry.seq for entry in runtime.store.journal(day_id)), default=0)
+    selected = _selected(records)
+    planned = {} if selected is None else _schedule(runtime, records, selected).routes
+    return _state(records, planned, at_s, basis)
+
+
+def _selected(records: Records) -> Plan | None:
+    return next((item for item in records.all(Plan) if item.status == SELECTED), None)
+
+
+def _schedule(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
+    cached = runtime.store.cached(plan.id, plan.version)
+    if cached is not None:
+        return cached
+    state = _state(records, {}, plan.planned_from * 60, plan.basis)
+    evaluation = open_view(runtime, KERNEL_ACTOR, state, plan.params, plan).evaluate(plan.routes)
+    runtime.store.cache(plan.id, plan.version, evaluation)
+    return evaluation
+
+
+def _state(records: Records, planned: Mapping[str, Route], at_s: int, basis: int) -> DayState:
+    return apply_events(store.day_state(records, planned, at_s, basis), tuple(records.all(Event)))
 
 
 def apply_events(state: DayState, events: Sequence[Event]) -> DayState:
     """Пять видов базы до state.at: заявки входят и выходят из pool, unavailable закрывает, delayed сдвигает free_at."""
-    raise NotImplementedError
+    pool = dict.fromkeys(state.pool)
+    engineers = dict(state.engineers)
+    for event in sorted(events, key=lambda item: item.at):
+        if event.at > state.at or event.kind not in EVENT_DATA:
+            continue
+        data = EVENT_DATA[event.kind].model_validate(event.data)
+        if event.kind == ORDER_ADDED:
+            pool[data.order_id] = None
+        elif event.kind == ORDER_CANCELLED or (event.kind == ORDER_POSTPONED and data.until > state.at):
+            pool.pop(data.order_id, None)
+        elif event.kind in (ENGINEER_UNAVAILABLE, ENGINEER_DELAYED):
+            engineers[data.engineer_id] = _available(engineers.get(data.engineer_id), event, data, state.at)
+    return replace(state, pool=tuple(pool), engineers=MappingProxyType(engineers))
+
+
+def _available(current: EngineerState | None, event: Event, data: Any, at: int) -> EngineerState:
+    engineer = current or EngineerState(engineer_id=data.engineer_id, free_at=at)
+    if event.kind == ENGINEER_UNAVAILABLE:
+        return replace(engineer, closed=True)
+    return replace(engineer, free_at=max(engineer.free_at, event.at + data.minutes))
 
 
 def take_events(view: RuntimeView, events: Sequence[Event]) -> Entry | Block:
     """Шаг event: before:event, Put событий одной записью журнала, after:event с cause; изменения хуков до сборки."""
-    raise NotImplementedError
+    before = _before_events(view, events)
+    if isinstance(before, Block):
+        return before
+    entry = view.store.apply(view.day.day_id, view.actor, "kernel.event", [Put(item) for item in events], view.now)
+    _journal(view, "before:event", before, entry.seq)
+    for item in events:
+        _journal(view, "after:event", run_hooks(view, "after:event", Moment("after:event", event=item)), entry.seq)
+    return entry
+
+
+def _before_events(view: RuntimeView, events: Sequence[Event]) -> Block | HookChanges:
+    answers: HookChanges = ()
+    for item in events:
+        problem = _event_problem(item)
+        if problem is not None:
+            return Block(problem)
+        answer = run_hooks(view, "before:event", Moment("before:event", event=item))
+        if isinstance(answer, Block):
+            return answer
+        answers += answer
+    return answers
+
+
+def _event_problem(event: Event) -> Message | None:
+    model = EVENT_DATA.get(event.kind)
+    if model is None:
+        return None
+    try:
+        model.model_validate(event.data)
+    except ValidationError:
+        return message(KERNEL, "event.data", kind=event.kind, event=event.id)
+    return None
+
+
+def _journal(view: RuntimeView, action: str, answers: HookChanges, cause: int) -> None:
+    for plugin_id, changes in answers:
+        view.store.apply(view.day.day_id, Actor("plugin", plugin_id), action, changes, view.now, cause=cause)
 
 
 def pull_facts(view: RuntimeView, since_s: int, until_s: int) -> Entry | None:
     """Часы дня: field-sources по порядку конфига за [since_s, until_s), факты записью от kernel; нет фактов: None."""
-    raise NotImplementedError
+    answers = loader.collect(
+        view.registry, "field-sources", view.scoped, lambda source, scoped: source(since_s, until_s, scoped)
+    )
+    facts = tuple(Put(fact) for _, found in answers for fact in found)
+    if not facts:
+        return None
+    return view.store.apply(view.day.day_id, KERNEL_ACTOR, "kernel.facts", facts, view.now)
 
 
 def run_hooks(view: RuntimeView, hook: str, moment: Moment) -> Block | tuple[tuple[str, tuple[Change, ...]], ...]:
-    """Хуки по порядку конфига: before отдаёт первый Block; Block из after это RuntimeError(kernel.hook.after-block)."""
-    raise NotImplementedError
+    """Хуки по порядку конфига: before отдаёт первый Block или отказ foreign_changes; в after это RuntimeError."""
+    answers: list[tuple[str, tuple[Change, ...]]] = []
+    for handler in view.registry.hooks.get(hook, ()):
+        answer = handler.value(moment, view.scoped(handler.plugin_id))
+        problem = _hook_problem(view, handler.plugin_id, hook, answer)
+        if problem is not None and hook.startswith("before:"):
+            return answer if isinstance(answer, Block) else Block(problem)
+        if problem is not None:
+            raise RuntimeError(problem)
+        if answer:
+            answers.append((handler.plugin_id, tuple(answer)))
+    return tuple(answers)
+
+
+def _hook_problem(
+    view: RuntimeView, plugin_id: str, hook: str, answer: Block | Sequence[Change] | None
+) -> Message | None:
+    if isinstance(answer, Block):
+        return message(KERNEL, "hook.after-block", plugin=plugin_id, hook=hook)
+    problems = loader.foreign_changes(view.registry, plugin_id, tuple(answer or ()), view.records)
+    return problems[0] if problems else None
 
 
 def solve(view: RuntimeView, progress: Progress | None = None) -> Solved | Block:
     """По engine_order: assemble, solve, admit; заметки engine.fallback, failed; Block engine.none, tier.overflow."""
-    raise NotImplementedError
+    order = assembly.engine_order(view.registry, view.kernel)
+    notes: tuple[Message, ...] = ()
+    reasons: list[Message] = []
+    for index, engine_id in enumerate(order):
+        if view.cancel.is_set():
+            return Block(message(KERNEL, "cancelled"))
+        answer = _run_engine(view, engine_id, progress)
+        if isinstance(answer, Solved):
+            return replace(answer, notes=(*notes, *answer.notes))
+        if isinstance(answer, Block):
+            return answer
+        reasons.append(answer)
+        notes += (answer,)
+        if index + 1 < len(order):
+            notes += (message(KERNEL, "engine.fallback", engine=engine_id, next=order[index + 1]),)
+    if reasons and all(reason.key == OVERFLOW for reason in reasons):
+        return Block(reasons[0])
+    return Block(message(KERNEL, "engine.none"))
+
+
+def _run_engine(view: RuntimeView, engine_id: str, progress: Progress | None) -> Solved | Block | Message:
+    engine_view = replace(view, supports=view.registry.supports.get(engine_id))
+    assembled = assembly.assemble(view.registry, engine_view, engine_view.scoped, engine_id)
+    if isinstance(assembled, Message):
+        return assembled
+    instance = assembled.instance
+    gate = run_hooks(engine_view, "before:solve", Moment("before:solve", plan=view.plan, instance=instance))
+    if isinstance(gate, Block):
+        return gate
+    try:
+        engine = next(item.value for item in view.registry.points.get("engine", ()) if item.plugin_id == engine_id)
+        solution = engine.solve(instance, _checked(progress, instance), engine_view.scoped(engine_id))
+    except Exception as error:
+        return _failure(error, engine_id)
+    routes = validator.admit(solution, instance)
+    if isinstance(routes, Message):
+        return routes
+    return Solved(assembled, solution, engine_id, assembled.notes)
+
+
+def _checked(progress: Progress | None, instance: Instance) -> Progress:
+    def report(solution: Solution) -> None:
+        if progress is not None and solution_problem(solution, instance) is None:
+            progress(solution)
+
+    return report
+
+
+def _failure(error: Exception, engine_id: str) -> Message:
+    reason = error.args[0] if error.args else None
+    return reason if isinstance(reason, Message) else message(KERNEL, "engine.failed", engine=engine_id)
 
 
 def make_attempt(view: RuntimeView, deadline: float) -> Attempt:
     """Attempt: changes на копии, initial, бюджет до deadline, хуки before:*, после отмены Block(kernel.cancelled)."""
-    raise NotImplementedError
+
+    def attempt(
+        changes: Sequence[Change] = (),
+        initial: Mapping[str, Sequence[str]] | None = None,
+        time_limit_s: int | None = None,
+    ) -> Outcome | Block:
+        remaining = math.ceil(deadline - time.monotonic())
+        if view.cancel.is_set():
+            return Block(message(KERNEL, "cancelled"))
+        if remaining <= 0:
+            return Block(message(KERNEL, "budget.spent"))
+        trial = _trial(view, tuple(changes), initial, min(time_limit_s or remaining, remaining))
+        gate = run_hooks(trial, "before:assemble", Moment("before:assemble", plan=view.plan))
+        solved = gate if isinstance(gate, Block) else solve(trial)
+        if isinstance(solved, Block):
+            return solved
+        if view.cancel.is_set():
+            return Block(message(KERNEL, "cancelled"))
+        moment = Moment("before:validate", plan=view.plan, instance=solved.assembled.instance, solution=solved.solution)
+        gate = run_hooks(trial, "before:validate", moment)
+        if isinstance(gate, Block):
+            return gate
+        routes = _with_done(view.day, solved.solution.routes)
+        return Outcome(
+            plan=_draft(view, solved, routes),
+            instance=solved.assembled.instance,
+            solution=solved.solution,
+            evaluation=trial.evaluate(routes),
+            changes=tuple(changes),
+        )
+
+    return attempt
+
+
+def _trial(
+    view: RuntimeView, changes: tuple[Change, ...], initial: Mapping[str, Sequence[str]] | None, limit: int
+) -> RuntimeView:
+    trial = replace(view, kernel=view.kernel.model_copy(update={"time_limit_s": limit}), changes=view.changes + changes)
+    if initial is None:
+        return trial
+    base = view.plan or Plan(id="", day_id=view.day.day_id, version=0, routes={}, params=view.params)
+    seeded = replace(base, routes={key: tuple(orders) for key, orders in initial.items()})
+    return replace(trial, plan=seeded, kernel=trial.kernel.model_copy(update={"from_scratch": False}))
+
+
+def _with_done(state: DayState, routes: Mapping[str, Sequence[str]]) -> dict[str, tuple[str, ...]]:
+    """Маршруты ответа движка с замороженными визитами дня впереди: движок их не видит, план их хранит."""
+    done = {engineer_id: tuple(visit.order_id for visit in item.done) for engineer_id, item in state.engineers.items()}
+    engineers = dict.fromkeys([*(engineer_id for engineer_id, orders in done.items() if orders), *routes])
+    return {engineer_id: (*done.get(engineer_id, ()), *routes.get(engineer_id, ())) for engineer_id in engineers}
+
+
+def _draft(view: RuntimeView, solved: Solved, routes: Mapping[str, tuple[str, ...]]) -> Plan:
+    status = view.registry.statuses.get(solved.engine_id)
+    return Plan(
+        id="",
+        day_id=view.day.day_id,
+        version=1,
+        routes=dict(routes),
+        params=view.params,
+        planned_from=view.day.at,
+        basis=view.day.basis,
+        parent_id=view.plan.id if view.plan else None,
+        notes=solved.notes,
+        tiers=view.kernel.tiers,
+        engine=f"{solved.engine_id}@{status.manifest.version}" if status else solved.engine_id,
+    )
 
 
 def run_strategy(view: RuntimeView, attempt: Attempt) -> Outcome | Block:
     """Точка strategy: первый ответ не None по порядку конфига; без стратегий одна попытка со всем бюджетом."""
-    raise NotImplementedError
+    answer = loader.first(view.registry, "strategy", view.scoped, lambda strategy, scoped: strategy(attempt, scoped))
+    return attempt() if answer is None else answer
 
 
 def compute(runtime: Runtime, request: PlanRequest, cancel: Cancel | None = None) -> Outcome | Block:
     """Расчёт без записи: take_events, state_at, вид с events и replanning, run_strategy, оценка с with_plugins."""
-    raise NotImplementedError
+    base = _prepared(runtime, request)
+    if isinstance(base, Block):
+        return base
+    return _calculate(runtime, request, base, cancel)
+
+
+def _base(runtime: Runtime, request: PlanRequest) -> Plan | Block | None:
+    if request.base_id is None:
+        return None
+    found = runtime.store.records(request.day_id).get(Plan, request.base_id)
+    return found or Block(message(KERNEL, "plan.missing", plan=request.base_id))
+
+
+def _at_s(request: PlanRequest) -> int:
+    if request.at_s is not None:
+        return request.at_s
+    return 60 * min((item.at for item in request.events), default=0)
+
+
+def _prepared(runtime: Runtime, request: PlanRequest) -> Plan | Block | None:
+    base = _base(runtime, request)
+    if isinstance(base, Block) or not request.events:
+        return base
+    state = state_at(runtime, request.day_id, _at_s(request))
+    taken = take_events(open_view(runtime, request.actor, state, request.params, base), request.events)
+    return taken if isinstance(taken, Block) else base
+
+
+def _calculate(runtime: Runtime, request: PlanRequest, base: Plan | None, cancel: Cancel | None) -> Outcome | Block:
+    notes: list[Message] = []
+    state = state_at(runtime, request.day_id, _at_s(request))
+    view = replace(
+        open_view(runtime, request.actor, state, request.params, base),
+        events=request.events,
+        replanning=_replanning(request.events, state),
+        on_note=notes.append,
+    )
+    view = view if cancel is None else replace(view, cancel=cancel)
+    outcome = run_strategy(view, make_attempt(view, time.monotonic() + view.kernel.time_limit_s))
+    if isinstance(outcome, Block):
+        return outcome
+    return replace(outcome, plan=replace(outcome.plan, notes=(*outcome.plan.notes, *notes)))
+
+
+def _replanning(events: Sequence[Event], state: DayState) -> bool:
+    return bool(events) or any(engineer.done for engineer in state.engineers.values())
 
 
 def commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | Block:
     """Шаг commit: before:commit, новый план (id, parent_id, group_id, events, notes, basis), слой и кэш оценки."""
-    raise NotImplementedError
+    draft = outcome.plan
+    state = state_at(runtime, request.day_id, draft.planned_from * 60)
+    view = open_view(runtime, request.actor, state, request.params, draft)
+    moment = Moment(
+        "before:commit", plan=draft, instance=outcome.instance, solution=outcome.solution, evaluation=outcome.evaluation
+    )
+    gate = run_hooks(view, "before:commit", moment)
+    if isinstance(gate, Block):
+        return gate
+    plan_id = uuid.uuid4().hex
+    plan = replace(
+        draft,
+        id=plan_id,
+        day_id=request.day_id,
+        params=request.params,
+        parent_id=request.base_id,
+        group_id=request.group_id or plan_id,
+        origin=request.origin,
+        events=tuple(item.id for item in request.events),
+    )
+    entry = runtime.store.apply(request.day_id, request.actor, "kernel.commit", (Put(plan),), view.now)
+    _journal(view, "before:commit", gate, entry.seq)
+    runtime.store.set_layer(plan_id, outcome.changes)
+    runtime.store.cache(plan_id, plan.version, outcome.evaluation)
+    return plan
 
 
 def select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block:
     """Шаг select: before:select, статус selected, слой плана в день одной записью; нет плана kernel.plan.missing."""
-    raise NotImplementedError
+    plan = _find(runtime, plan_id)
+    if plan is None:
+        return Block(message(KERNEL, "plan.missing", plan=plan_id))
+    records = runtime.store.records(plan.day_id)
+    view = open_view(runtime, actor, state_at(runtime, plan.day_id, plan.planned_from * 60), plan.params, plan)
+    gate = run_hooks(view, "before:select", Moment("before:select", plan=plan))
+    if isinstance(gate, Block):
+        return gate
+    layers = tuple(change for item in _lineage(records, plan) for change in runtime.store.layer(item))
+    previous = _selected(records)
+    released = () if previous is None or previous.id == plan_id else (Put(replace(previous, status="draft")),)
+    changes = (*layers, *released, Put(replace(plan, status=SELECTED)))
+    entry = runtime.store.apply(plan.day_id, actor, "kernel.select", changes, view.now)
+    _journal(view, "before:select", gate, entry.seq)
+    for item in _lineage(records, plan):
+        runtime.store.set_layer(item, ())
+    return entry
+
+
+def _find(runtime: Runtime, plan_id: str) -> Plan | None:
+    for item in runtime.store.days():
+        found = runtime.store.records(item.id).get(Plan, plan_id)
+        if found is not None:
+            return found
+    return None
+
+
+def _lineage(records: Records, plan: Plan) -> tuple[str, ...]:
+    parent = records.get(Plan, plan.parent_id) if plan.parent_id else None
+    return (*(_lineage(records, parent) if parent else ()), plan.id)
 
 
 def params_for(runtime: Runtime, layers: Sequence[Layer]) -> VariantParams | Block:
     """merge_layers слоёв default, deployer и layers с locked_keys, затем check_params; отказ первой причиной."""
-    raise NotImplementedError
+    given = tuple(layer for layer in layers if layer.name not in GUARDING)
+    registry = runtime.registry(merge_layers((runtime.deployer, *given)).plugins)
+    plugins = {key: dict(value) for key, value in registry.settings.items()}
+    defaults = Layer(name="default", settings={KERNEL: KernelSettings().model_dump(mode="json")} | plugins)
+    layered = (defaults, runtime.deployer, *given)
+    params = merge_layers(layered, loader.locked_keys(registry))
+    problems = loader.check_params(registry, params)
+    return Block(problems[0]) if problems else params
 
 
 def variants(runtime: Runtime, request: PlanRequest, params: Sequence[VariantParams]) -> tuple[Plan, ...] | Block:
     """Варианты одного расчёта с общим group_id; каждый VariantParams сначала проходит loader.check_params."""
-    raise NotImplementedError
+    problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
+    if problems:
+        return Block(problems[0])
+    base = _prepared(runtime, request)
+    if isinstance(base, Block):
+        return base
+    group_id = request.group_id or uuid.uuid4().hex
+    requests = tuple(replace(request, params=item, group_id=group_id) for item in params)
+    outcomes = tuple(_calculate(runtime, item, base, None) for item in requests)
+    blocked = next((item for item in outcomes if isinstance(item, Block)), None)
+    if blocked is not None:
+        return blocked
+    plans = tuple(commit(runtime, item, outcome) for item, outcome in zip(requests, outcomes, strict=True))
+    return next((item for item in plans if isinstance(item, Block)), plans)
 
 
 def replan(view: RuntimeView, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
     """view.replan для П39: compute на копии дня с changes, состояние копии в минуту первого события, без записи."""
-    raise NotImplementedError
+    before = _before_events(view, events)
+    if isinstance(before, Block):
+        return before
+    drafted = (*view.changes, *changes, *(Put(item) for item in events), *_flat(before))
+    sandbox = replace(view, changes=drafted, events=tuple(events), replanning=True)
+    after = tuple(
+        answer for item in events for answer in run_hooks(sandbox, "after:event", Moment("after:event", event=item))
+    )
+    sandbox = replace(sandbox, changes=(*drafted, *_flat(after)))
+    records = view.store.records(view.day.day_id, view.plan.id if view.plan else None, None, sandbox.changes)
+    selected = _selected(records)
+    cached = view.store.cached(selected.id, selected.version) if selected else None
+    at = min((item.at for item in events), default=view.day.at)
+    sandbox = replace(sandbox, day=_state(records, cached.routes if cached else {}, at * 60, view.day.basis))
+    return run_strategy(sandbox, make_attempt(sandbox, time.monotonic() + sandbox.kernel.time_limit_s))
 
+
+def _flat(answers: HookChanges) -> tuple[Change, ...]:
+    return tuple(change for _, changes in answers for change in changes)

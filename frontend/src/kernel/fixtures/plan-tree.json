@@ -1,0 +1,468 @@
+{
+  "folders": [
+    {
+      "name": "Восток",
+      "days": [
+        {
+          "day": {
+            "id": "demo",
+            "date": "2026-08-17",
+            "title": "Восток",
+            "folder": "Восток",
+            "fields": {
+              "office": {
+                "lat": 55.700588,
+                "lon": 37.762264,
+                "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+              },
+              "timezone": "Europe/Moscow"
+            }
+          },
+          "plans": [
+            {
+              "plan": {
+                "id": "p-0101",
+                "day_id": "demo",
+                "version": 1,
+                "routes": {
+                  "E07": [
+                    "V-009",
+                    "V-045",
+                    "V-047"
+                  ],
+                  "E10": [
+                    "V-010",
+                    "V-013"
+                  ],
+                  "E02": [
+                    "V-012",
+                    "V-008",
+                    "V-002",
+                    "V-038"
+                  ]
+                },
+                "params": {
+                  "plugins": [
+                    "start-office",
+                    "travel-roads",
+                    "travel-transit",
+                    "duration-normative",
+                    "skills-equipment",
+                    "time-windows",
+                    "coverage-tiers",
+                    "stability",
+                    "emergency-dispatch",
+                    "manual-edit",
+                    "field-sim",
+                    "engine-ortools",
+                    "engineer-link"
+                  ],
+                  "settings": {
+                    "kernel": {
+                      "engine": "engine-ortools",
+                      "from_scratch": false,
+                      "time_limit_s": 20,
+                      "no_improve_s": 6,
+                      "seed": 42
+                    },
+                    "coverage-tiers": {
+                      "connection_weight": 2.5
+                    },
+                    "stability": {
+                      "per_change_m": 3000
+                    }
+                  }
+                },
+                "planned_from": 0,
+                "basis": 3,
+                "parent_id": null,
+                "group_id": "g-01",
+                "origin": "engine",
+                "status": "done",
+                "name": "План дня",
+                "events": [],
+                "notes": [],
+                "tiers": [
+                  "emergency",
+                  "orders",
+                  "engineers",
+                  "km"
+                ],
+                "engine": "engine-ortools 1.0.0"
+              },
+              "metrics": [
+                {
+                  "key": "coverage-tiers.emergencies",
+                  "value": 0.0,
+                  "label": {
+                    "key": "coverage-tiers.metric.emergencies",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.placed",
+                  "value": 9.0,
+                  "label": {
+                    "key": "kernel.metric.placed",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.engineers",
+                  "value": 3.0,
+                  "label": {
+                    "key": "kernel.metric.engineers",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.distance",
+                  "value": 53574.0,
+                  "label": {
+                    "key": "kernel.metric.distance",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "m"
+                },
+                {
+                  "key": "kernel.time",
+                  "value": 107.0,
+                  "label": {
+                    "key": "kernel.metric.time",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "min"
+                }
+              ]
+            },
+            {
+              "plan": {
+                "id": "p-0102",
+                "day_id": "demo",
+                "version": 2,
+                "routes": {
+                  "E07": [
+                    "V-009",
+                    "V-045",
+                    "V-047",
+                    "SOS-1407"
+                  ],
+                  "E10": [
+                    "V-010",
+                    "V-013",
+                    "V-002"
+                  ],
+                  "E02": [
+                    "V-012",
+                    "V-008",
+                    "V-038"
+                  ]
+                },
+                "params": {
+                  "plugins": [
+                    "start-office",
+                    "travel-roads",
+                    "travel-transit",
+                    "duration-normative",
+                    "skills-equipment",
+                    "time-windows",
+                    "coverage-tiers",
+                    "stability",
+                    "emergency-dispatch",
+                    "manual-edit",
+                    "field-sim",
+                    "engine-ortools",
+                    "engineer-link"
+                  ],
+                  "settings": {
+                    "kernel": {
+                      "engine": "engine-ortools",
+                      "from_scratch": false,
+                      "time_limit_s": 20,
+                      "no_improve_s": 6,
+                      "seed": 42
+                    },
+                    "coverage-tiers": {
+                      "connection_weight": 2.5
+                    },
+                    "stability": {
+                      "per_change_m": 3000
+                    }
+                  }
+                },
+                "planned_from": 847,
+                "basis": 9,
+                "parent_id": "p-0101",
+                "group_id": "g-02",
+                "origin": "event",
+                "status": "executing",
+                "name": "Авария 14:07",
+                "events": [
+                  "ev-1407"
+                ],
+                "notes": [
+                  {
+                    "key": "emergency-dispatch.assigned",
+                    "params": {
+                      "order": "SOS-1407",
+                      "engineer": "E07",
+                      "at": 847
+                    }
+                  }
+                ],
+                "tiers": [
+                  "emergency",
+                  "orders",
+                  "engineers",
+                  "km"
+                ],
+                "engine": "engine-ortools 1.0.0"
+              },
+              "metrics": [
+                {
+                  "key": "coverage-tiers.emergencies",
+                  "value": 1.0,
+                  "label": {
+                    "key": "coverage-tiers.metric.emergencies",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.placed",
+                  "value": 10.0,
+                  "label": {
+                    "key": "kernel.metric.placed",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.engineers",
+                  "value": 3.0,
+                  "label": {
+                    "key": "kernel.metric.engineers",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "count"
+                },
+                {
+                  "key": "kernel.distance",
+                  "value": 69610.0,
+                  "label": {
+                    "key": "kernel.metric.distance",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "m"
+                },
+                {
+                  "key": "kernel.time",
+                  "value": 139.0,
+                  "label": {
+                    "key": "kernel.metric.time",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "min"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "day": {
+            "id": "vostok-0818",
+            "date": "2026-08-18",
+            "title": "Восток",
+            "folder": "Восток",
+            "fields": {
+              "office": {
+                "lat": 55.700588,
+                "lon": 37.762264,
+                "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+              },
+              "timezone": "Europe/Moscow"
+            }
+          },
+          "plans": [
+            {
+              "plan": {
+                "id": "p-0201",
+                "day_id": "vostok-0818",
+                "version": 1,
+                "routes": {
+                  "E02": [
+                    "V-101",
+                    "V-102"
+                  ]
+                },
+                "params": {
+                  "plugins": [
+                    "start-office",
+                    "travel-roads",
+                    "travel-transit",
+                    "duration-normative",
+                    "skills-equipment",
+                    "time-windows",
+                    "coverage-tiers",
+                    "stability",
+                    "emergency-dispatch",
+                    "manual-edit",
+                    "field-sim",
+                    "engine-ortools",
+                    "engineer-link"
+                  ],
+                  "settings": {
+                    "kernel": {
+                      "engine": "engine-ortools",
+                      "from_scratch": false,
+                      "time_limit_s": 20,
+                      "no_improve_s": 6,
+                      "seed": 42
+                    },
+                    "coverage-tiers": {
+                      "connection_weight": 2.5
+                    },
+                    "stability": {
+                      "per_change_m": 3000
+                    }
+                  }
+                },
+                "planned_from": 0,
+                "basis": 2,
+                "parent_id": null,
+                "group_id": "g-03",
+                "origin": "engine",
+                "status": "draft",
+                "name": "План дня",
+                "events": [],
+                "notes": [],
+                "tiers": [
+                  "emergency",
+                  "orders",
+                  "engineers",
+                  "km"
+                ],
+                "engine": "engine-ortools 1.0.0"
+              },
+              "metrics": [
+                {
+                  "key": "kernel.placed",
+                  "value": 2.0,
+                  "label": {
+                    "key": "kernel.metric.placed",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                }
+              ]
+            },
+            {
+              "plan": {
+                "id": "p-0202",
+                "day_id": "vostok-0818",
+                "version": 3,
+                "routes": {
+                  "E02": [
+                    "V-102"
+                  ],
+                  "E07": [
+                    "V-101"
+                  ]
+                },
+                "params": {
+                  "plugins": [
+                    "start-office",
+                    "travel-roads",
+                    "travel-transit",
+                    "duration-normative",
+                    "skills-equipment",
+                    "time-windows",
+                    "coverage-tiers",
+                    "stability",
+                    "emergency-dispatch",
+                    "manual-edit",
+                    "field-sim",
+                    "engine-ortools",
+                    "engineer-link"
+                  ],
+                  "settings": {
+                    "kernel": {
+                      "engine": "engine-ortools",
+                      "from_scratch": false,
+                      "time_limit_s": 20,
+                      "no_improve_s": 6,
+                      "seed": 42
+                    },
+                    "coverage-tiers": {
+                      "connection_weight": 2.5
+                    },
+                    "stability": {
+                      "per_change_m": 3000
+                    }
+                  }
+                },
+                "planned_from": 0,
+                "basis": 6,
+                "parent_id": "p-0201",
+                "group_id": "g-03",
+                "origin": "manual",
+                "status": "selected",
+                "name": "Ручная правка",
+                "events": [],
+                "notes": [],
+                "tiers": [
+                  "emergency",
+                  "orders",
+                  "engineers",
+                  "km"
+                ],
+                "engine": "engine-ortools 1.0.0"
+              },
+              "metrics": [
+                {
+                  "key": "kernel.placed",
+                  "value": 2.0,
+                  "label": {
+                    "key": "kernel.metric.placed",
+                    "params": {}
+                  },
+                  "better": "higher",
+                  "unit": "count"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": null,
+      "days": [
+        {
+          "day": {
+            "id": "sandbox",
+            "date": "2026-08-20",
+            "title": "Проба",
+            "folder": null,
+            "fields": {}
+          },
+          "plans": []
+        }
+      ]
+    }
+  ]
+}

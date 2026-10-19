@@ -1,0 +1,690 @@
+{
+  "day": {
+    "id": "demo",
+    "date": "2026-08-17",
+    "title": "Восток",
+    "folder": "Восток",
+    "fields": {
+      "office": {
+        "lat": 55.700588,
+        "lon": 37.762264,
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+      },
+      "timezone": "Europe/Moscow"
+    }
+  },
+  "plan": {
+    "id": "p-0102",
+    "day_id": "demo",
+    "version": 2,
+    "routes": {
+      "E07": [
+        "V-009",
+        "V-045",
+        "V-047",
+        "SOS-1407"
+      ],
+      "E10": [
+        "V-010",
+        "V-013",
+        "V-002"
+      ],
+      "E02": [
+        "V-012",
+        "V-008",
+        "V-038"
+      ]
+    },
+    "params": {
+      "plugins": [
+        "start-office",
+        "travel-roads",
+        "travel-transit",
+        "duration-normative",
+        "skills-equipment",
+        "time-windows",
+        "coverage-tiers",
+        "stability",
+        "emergency-dispatch",
+        "manual-edit",
+        "field-sim",
+        "engine-ortools",
+        "engineer-link"
+      ],
+      "settings": {
+        "kernel": {
+          "engine": "engine-ortools",
+          "from_scratch": false,
+          "time_limit_s": 20,
+          "no_improve_s": 6,
+          "seed": 42
+        },
+        "coverage-tiers": {
+          "connection_weight": 2.5
+        },
+        "stability": {
+          "per_change_m": 3000
+        }
+      }
+    },
+    "planned_from": 847,
+    "basis": 9,
+    "parent_id": "p-0101",
+    "group_id": "g-02",
+    "origin": "event",
+    "status": "executing",
+    "name": "Авария 14:07",
+    "events": [
+      "ev-1407"
+    ],
+    "notes": [
+      {
+        "key": "emergency-dispatch.assigned",
+        "params": {
+          "order": "SOS-1407",
+          "engineer": "E07",
+          "at": 847
+        }
+      }
+    ],
+    "tiers": [
+      "emergency",
+      "orders",
+      "engineers",
+      "km"
+    ],
+    "engine": "engine-ortools 1.0.0"
+  },
+  "orders": [
+    {
+      "id": "V-009",
+      "point": {
+        "lat": 55.743155,
+        "lon": 37.68773,
+        "address": "Город Москва, ул.Международная, д. 28 стр. 1"
+      },
+      "fields": {
+        "external_id": "74210",
+        "district": "Таганский",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "10:00",
+        "window_end": "12:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 600,
+        "end": 720
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-045",
+      "point": {
+        "lat": 55.735447,
+        "lon": 37.676778,
+        "address": "Город Москва, ул.Талалихина, д. 16"
+      },
+      "fields": {
+        "external_id": "86412",
+        "district": "Таганский",
+        "skill": "local",
+        "work_type": "Локальная заявка",
+        "window_start": "12:00",
+        "window_end": "14:00",
+        "duration_min": 30,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 720,
+        "end": 840
+      },
+      "service_min": 30
+    },
+    {
+      "id": "V-047",
+      "point": {
+        "lat": 55.7029289,
+        "lon": 37.7378149,
+        "address": "Город Москва, ул.Артюхиной, д. 3"
+      },
+      "fields": {
+        "external_id": "86498",
+        "district": "Текстильщики",
+        "skill": "local",
+        "work_type": "Локальная заявка",
+        "window_start": "14:00",
+        "window_end": "16:00",
+        "duration_min": 30,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 840,
+        "end": 960
+      },
+      "service_min": 30
+    },
+    {
+      "id": "V-010",
+      "point": {
+        "lat": 55.74108,
+        "lon": 37.683877,
+        "address": "Город Москва, ул.Новорогожская, д. 8"
+      },
+      "fields": {
+        "external_id": "74233",
+        "district": "Таганский",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "12:00",
+        "window_end": "14:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 720,
+        "end": 840
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-013",
+      "point": {
+        "lat": 55.717613,
+        "lon": 37.779396,
+        "address": "Город Москва, ул.Окская, д. 48/2"
+      },
+      "fields": {
+        "external_id": "74301",
+        "district": "Рязанский",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "14:00",
+        "window_end": "16:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 840,
+        "end": 960
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-012",
+      "point": {
+        "lat": 55.721838,
+        "lon": 37.790768,
+        "address": "Город Москва, ул.Паперника, д. 19"
+      },
+      "fields": {
+        "external_id": "74288",
+        "district": "Рязанский",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "12:00",
+        "window_end": "14:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 720,
+        "end": 840
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-008",
+      "point": {
+        "lat": 55.698082,
+        "lon": 37.778522,
+        "address": "Город Москва, ул.Юных Ленинцев, д. 84"
+      },
+      "fields": {
+        "external_id": "74187",
+        "district": "Кузьминки",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "16:00",
+        "window_end": "18:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 960,
+        "end": 1080
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-002",
+      "point": {
+        "lat": 55.739721,
+        "lon": 37.659874,
+        "address": "Город Москва, пер.Маяковского, д. 2"
+      },
+      "fields": {
+        "external_id": "86160",
+        "district": "Таганский",
+        "skill": "connection",
+        "work_type": "Подключение",
+        "window_start": "18:00",
+        "window_end": "20:00",
+        "duration_min": 70,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 1080,
+        "end": 1200
+      },
+      "service_min": 70
+    },
+    {
+      "id": "V-038",
+      "point": {
+        "lat": 55.742027,
+        "lon": 37.667626,
+        "address": "Город Москва, пер.Большой Рогожский, д. 10 к 2"
+      },
+      "fields": {
+        "external_id": "86377",
+        "district": "Таганский",
+        "skill": "local",
+        "work_type": "Локальная заявка",
+        "window_start": "18:00",
+        "window_end": "20:00",
+        "duration_min": 30,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 1080,
+        "end": 1200
+      },
+      "service_min": 30
+    },
+    {
+      "id": "V-039",
+      "point": {
+        "lat": 55.764425,
+        "lon": 37.65214,
+        "address": "Город Москва, ул.Машкова, д. 13 стр. 1"
+      },
+      "fields": {
+        "external_id": "86381",
+        "district": "Басманный",
+        "skill": "local",
+        "work_type": "Локальная заявка",
+        "window_start": "20:00",
+        "window_end": "22:00",
+        "duration_min": 30,
+        "priority": "normal"
+      },
+      "window": {
+        "start": 1200,
+        "end": 1320
+      },
+      "service_min": 30
+    },
+    {
+      "id": "SOS-1407",
+      "point": {
+        "lat": 55.75017,
+        "lon": 37.7312,
+        "address": "Точка 55.75017, 37.73120"
+      },
+      "fields": {
+        "external_id": "",
+        "district": "Лефортово",
+        "skill": "emergency",
+        "work_type": "Глобальная проблема",
+        "window_start": "14:07",
+        "window_end": "23:59",
+        "duration_min": 80,
+        "priority": "urgent"
+      },
+      "window": {
+        "start": 847,
+        "end": 1439
+      },
+      "service_min": 80
+    }
+  ],
+  "engineers": [
+    {
+      "id": "E01",
+      "name": "Инженер 01",
+      "mode": "public",
+      "vehicle_id": null,
+      "fields": {
+        "skills": [
+          "local",
+          "connection"
+        ],
+        "shift_start": "10:00",
+        "shift_end": "22:00"
+      },
+      "start": {
+        "lat": 55.700588,
+        "lon": 37.762264,
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+      },
+      "ready_at": 600,
+      "window": {
+        "start": 600,
+        "end": 1320
+      }
+    },
+    {
+      "id": "E02",
+      "name": "Инженер 02",
+      "mode": "car",
+      "vehicle_id": "car-02",
+      "fields": {
+        "skills": [
+          "local",
+          "connection"
+        ],
+        "shift_start": "10:00",
+        "shift_end": "22:00"
+      },
+      "start": {
+        "lat": 55.700588,
+        "lon": 37.762264,
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+      },
+      "ready_at": 600,
+      "window": {
+        "start": 600,
+        "end": 1320
+      }
+    },
+    {
+      "id": "E07",
+      "name": "Инженер 07",
+      "mode": "car",
+      "vehicle_id": "car-07",
+      "fields": {
+        "skills": [
+          "local",
+          "connection",
+          "emergency"
+        ],
+        "shift_start": "10:00",
+        "shift_end": "22:00"
+      },
+      "start": {
+        "lat": 55.700588,
+        "lon": 37.762264,
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+      },
+      "ready_at": 600,
+      "window": {
+        "start": 600,
+        "end": 1320
+      }
+    },
+    {
+      "id": "E10",
+      "name": "Инженер 10",
+      "mode": "car",
+      "vehicle_id": "car-10",
+      "fields": {
+        "skills": [
+          "local",
+          "connection",
+          "emergency"
+        ],
+        "shift_start": "10:00",
+        "shift_end": "22:00"
+      },
+      "start": {
+        "lat": 55.700588,
+        "lon": 37.762264,
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
+      },
+      "ready_at": 600,
+      "window": {
+        "start": 600,
+        "end": 1320
+      }
+    }
+  ],
+  "routes": {
+    "E07": {
+      "engineer_id": "E07",
+      "visits": [
+        {
+          "order_id": "V-009",
+          "depart": 583,
+          "arrive": 600,
+          "start": 600,
+          "finish": 670,
+          "travel_min": 17,
+          "travel_m": 8642,
+          "frozen": true
+        },
+        {
+          "order_id": "V-045",
+          "depart": 670,
+          "arrive": 673,
+          "start": 720,
+          "finish": 750,
+          "travel_min": 3,
+          "travel_m": 1427,
+          "frozen": true
+        },
+        {
+          "order_id": "V-047",
+          "depart": 750,
+          "arrive": 764,
+          "start": 840,
+          "finish": 870,
+          "travel_min": 14,
+          "travel_m": 6841,
+          "frozen": true
+        },
+        {
+          "order_id": "SOS-1407",
+          "depart": 870,
+          "arrive": 884,
+          "start": 884,
+          "finish": 964,
+          "travel_min": 14,
+          "travel_m": 6850,
+          "frozen": false
+        }
+      ],
+      "end": 964,
+      "break_span": null,
+      "distance_m": 23760,
+      "travel_min": 48,
+      "work_min": 210,
+      "wait_min": 123
+    },
+    "E10": {
+      "engineer_id": "E10",
+      "visits": [
+        {
+          "order_id": "V-010",
+          "depart": 703,
+          "arrive": 720,
+          "start": 720,
+          "finish": 790,
+          "travel_min": 17,
+          "travel_m": 8660,
+          "frozen": true
+        },
+        {
+          "order_id": "V-013",
+          "depart": 790,
+          "arrive": 807,
+          "start": 840,
+          "finish": 910,
+          "travel_min": 17,
+          "travel_m": 8483,
+          "frozen": true
+        },
+        {
+          "order_id": "V-002",
+          "depart": 910,
+          "arrive": 930,
+          "start": 1080,
+          "finish": 1150,
+          "travel_min": 20,
+          "travel_m": 10241,
+          "frozen": false
+        }
+      ],
+      "end": 1150,
+      "break_span": null,
+      "distance_m": 27384,
+      "travel_min": 54,
+      "work_min": 210,
+      "wait_min": 183
+    },
+    "E02": {
+      "engineer_id": "E02",
+      "visits": [
+        {
+          "order_id": "V-012",
+          "depart": 712,
+          "arrive": 720,
+          "start": 720,
+          "finish": 790,
+          "travel_min": 8,
+          "travel_m": 3850,
+          "frozen": true
+        },
+        {
+          "order_id": "V-008",
+          "depart": 790,
+          "arrive": 797,
+          "start": 960,
+          "finish": 1030,
+          "travel_min": 7,
+          "travel_m": 3576,
+          "frozen": true
+        },
+        {
+          "order_id": "V-038",
+          "depart": 1030,
+          "arrive": 1052,
+          "start": 1080,
+          "finish": 1110,
+          "travel_min": 22,
+          "travel_m": 11040,
+          "frozen": false
+        }
+      ],
+      "end": 1110,
+      "break_span": null,
+      "distance_m": 18466,
+      "travel_min": 37,
+      "work_min": 170,
+      "wait_min": 191
+    },
+    "E01": {
+      "engineer_id": "E01",
+      "visits": [],
+      "end": 0,
+      "break_span": null,
+      "distance_m": 0,
+      "travel_min": 0,
+      "work_min": 0,
+      "wait_min": 0
+    }
+  },
+  "unassigned": [
+    {
+      "order_id": "V-039",
+      "reason": {
+        "key": "time-windows.no-slot",
+        "params": {
+          "order": "V-039",
+          "start": 1200,
+          "end": 1320
+        }
+      }
+    }
+  ],
+  "violations": [],
+  "metrics": [
+    {
+      "key": "coverage-tiers.emergencies",
+      "value": 1.0,
+      "label": {
+        "key": "coverage-tiers.metric.emergencies",
+        "params": {}
+      },
+      "better": "higher",
+      "unit": "count"
+    },
+    {
+      "key": "kernel.placed",
+      "value": 10.0,
+      "label": {
+        "key": "kernel.metric.placed",
+        "params": {}
+      },
+      "better": "higher",
+      "unit": "count"
+    },
+    {
+      "key": "kernel.engineers",
+      "value": 3.0,
+      "label": {
+        "key": "kernel.metric.engineers",
+        "params": {}
+      },
+      "better": "lower",
+      "unit": "count"
+    },
+    {
+      "key": "kernel.distance",
+      "value": 69610.0,
+      "label": {
+        "key": "kernel.metric.distance",
+        "params": {}
+      },
+      "better": "lower",
+      "unit": "m"
+    },
+    {
+      "key": "kernel.time",
+      "value": 139.0,
+      "label": {
+        "key": "kernel.metric.time",
+        "params": {}
+      },
+      "better": "lower",
+      "unit": "min"
+    }
+  ],
+  "instance_hash": "9f2c1e7a4b0d58e3c6a1f0b2d4e8c7a9b3f5e1d2c4a6b8e0f1a3c5e7d9b2f4a6",
+  "edits": [
+    {
+      "seq": 10,
+      "at": "2026-08-17T14:09:31+03:00",
+      "actor": {
+        "kind": "session",
+        "id": "tab-3f9c2a",
+        "subject": null
+      },
+      "action": "manual-edit.pin",
+      "reverts": null
+    }
+  ],
+  "undo": {
+    "seq": 10,
+    "at": "2026-08-17T14:09:31+03:00",
+    "actor": {
+      "kind": "session",
+      "id": "tab-3f9c2a",
+      "subject": null
+    },
+    "action": "manual-edit.pin",
+    "reverts": null
+  },
+  "redo": null
+}

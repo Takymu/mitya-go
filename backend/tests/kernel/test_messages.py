@@ -26,7 +26,7 @@ def test_malformed_message_key_is_rejected(key):
 def test_kernel_dictionaries_hold_exactly_the_kernel_messages():
     used = {
         key
-        for path in KERNEL_DIR.glob("*.py")
+        for path in KERNEL_DIR.rglob("*.py")
         for key in re.findall(r'message\(KERNEL, "([^"]+)"', path.read_text(encoding="utf-8"))
     }
     ru = json.loads((KERNEL_DIR / "i18n" / "ru.json").read_text(encoding="utf-8"))
