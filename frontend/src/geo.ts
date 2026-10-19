@@ -89,7 +89,8 @@ export function routeLegs(
   let previousPoint = startPoint(engineer, scenario)
   return route.stops.map((stop) => {
     const stopPoint = orderPoint(orders[stop.order_id]) ?? previousPoint
-    const leg: LatLon[] = previousPoint && stopPoint ? [previousPoint, stopPoint] : stopPoint ? [stopPoint] : []
+    const origin: LatLon | null = stop.travel_origin?.lat != null && stop.travel_origin.lon != null ? [stop.travel_origin.lat, stop.travel_origin.lon] : previousPoint
+    const leg: LatLon[] = stop.travel_path?.length ? stop.travel_path : origin && stopPoint ? [origin, stopPoint] : stopPoint ? [stopPoint] : []
     previousPoint = stopPoint
     return leg
   })
@@ -154,7 +155,7 @@ export const geometryFor = (known: Record<string, PlanGeometry>, plan: Plan | nu
 
 export interface StartPlace {
   key: string
-  kind: 'office' | 'base'
+  kind: 'office' | 'base' | 'home'
   address: string
   point: LatLon | null
   engineers: Engineer[]
@@ -172,7 +173,7 @@ export function startPlaces(scenario: Scenario): StartPlace[] {
       engineer.start.lat != null && engineer.start.lon != null ? [engineer.start.lat, engineer.start.lon] : null
     const key = own ? `${own[0]},${own[1]}` : officeKey
     if (!places.has(key)) {
-      places.set(key, { key, kind: 'base', address: engineer.start.address, point: own, engineers: [] })
+      places.set(key, { key, kind: engineer.start_mode === 'home' ? 'home' : 'base', address: engineer.start.address, point: own, engineers: [] })
     }
     places.get(key)!.engineers.push(engineer)
   }

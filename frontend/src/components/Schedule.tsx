@@ -8,6 +8,7 @@ import type { AssignResult } from './JobPanel'
 import { RouteTable } from './RouteTable'
 import { SplitHandle, useSplitShare } from './SplitHandle'
 import { fetchCandidates } from './useJobCandidates'
+import { hhmm } from '../time'
 
 interface ScheduleProps {
   scenario: Scenario
@@ -37,7 +38,7 @@ type Drop =
   | { orderId: string; engineerId: string; state: 'done'; text: string }
 
 export function Schedule(props: ScheduleProps) {
-  const { scenario, plan, busy, previewing, onAssign } = props
+  const { scenario, plan, busy, previewing, onAssign, now } = props
   const [drop, setDrop] = useState<Drop | null>(null)
   const [pending, setPending] = useState(false)
   const [carried, setCarried] = useState<{ orderId: string; rows: Candidate[] } | null>(null)
@@ -77,14 +78,14 @@ export function Schedule(props: ScheduleProps) {
       setCarried(null)
       return
     }
-    const key = `${plan.id}:${orderId}`
+    const key = `${plan.id}:${orderId}:${now === null ? '' : hhmm(now)}`
     const known = cache.current.get(key)
     if (known) {
       setCarried({ orderId, rows: known })
       return
     }
     setCarried(null)
-    const loaded = await fetchCandidates(plan.id, orderId)
+    const loaded = await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
     if (loaded.state === 'error') {
       return
     }
@@ -99,7 +100,7 @@ export function Schedule(props: ScheduleProps) {
       return
     }
     setDrop({ orderId, engineerId, state: 'loading' })
-    const loaded = await fetchCandidates(plan.id, orderId)
+    const loaded = await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
     if (loaded.state === 'error') {
       setDrop({ orderId, engineerId, state: 'error', text: loaded.text })
       return

@@ -19,15 +19,16 @@ type CandidateRows = { state: 'loading' } | Loaded
 
 type Loaded = { state: 'ready'; rows: Candidate[] } | { state: 'error'; text: string }
 
-export async function fetchCandidates(planId: string, orderId: string, signal?: AbortSignal): Promise<Loaded> {
+export async function fetchCandidates(planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null): Promise<Loaded> {
   try {
-    return { state: 'ready', rows: await api.candidates(planId, orderId, signal) }
+    return { state: 'ready', rows: await api.candidates(planId, orderId, signal, atTime) }
   } catch (error) {
     return { state: 'error', text: (error as Error).message }
   }
 }
 
 interface Options {
+  atTime?: string | null
   plan: Plan
   orderId: string
   enabled: boolean
@@ -37,7 +38,7 @@ interface Options {
   onAssign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
 }
 
-export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngineerId, onPreview, onAssign }: Options) {
+export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngineerId, onPreview, onAssign, atTime }: Options) {
   const [rows, setRows] = useState<CandidateRows>({ state: 'loading' })
   const [hover, setHover] = useState<string | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -59,14 +60,14 @@ export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngin
     }
     const controller = new AbortController()
     setRows({ state: 'loading' })
-    void fetchCandidates(plan.id, orderId, controller.signal).then((loaded) => {
+    void fetchCandidates(plan.id, orderId, controller.signal, atTime).then((loaded) => {
       if (controller.signal.aborted) {
         return
       }
       setRows(loaded.state === 'ready' ? { state: 'ready', rows: loaded.rows.filter((row) => row.engineer_id !== assignedEngineerId) } : loaded)
     })
     return () => controller.abort()
-  }, [enabled, locked, plan, orderId, assignedEngineerId, key])
+  }, [enabled, locked, plan, orderId, assignedEngineerId, key, atTime])
 
   const list = rows.state === 'ready' ? rows.rows : []
   const active = list.find((row) => row.engineer_id === (hover ?? picked)) ?? null

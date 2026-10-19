@@ -1,0 +1,91 @@
+"""Только критические инварианты второго этапа: время, исполнитель, аварийный путь."""
+
+import pytest
+
+from .conftest import make_engineer, make_order, make_scenario
+from planner.core import personnel, solver
+from planner.core.duration import with_duration
+from planner.core.models import ObjectFactors, Plan, PlanParams, Skill, UrgentOrderEvent
+from planner.core.preparation import prepare
+from planner.core.replan import replan
+from planner.core.timeutil import hhmm_to_min, min_to_hhmm
+from planner.core.validate import Geo, evaluate
+
+
+def test_complexity_changes_work_only_and_does_not_accumulate():
+    order = make_order("A", 0, Skill.CONNECTION, duration=70)
+    order.base_tech_min, order.base_docs_min = 60, 10
+    order.object_factors = ObjectFactors(floor=12, elevator=False, wiring="complex", gigabit=True)
+    adjusted = with_duration(order)
+    assert adjusted.duration_min == 109  # ceil(60 * 1.65 + 10), документы без коэффициента
+    assert with_duration(adjusted).duration_min == 109
+    assert with_duration(adjusted, enabled=False).duration_min == 70
+    scenario = make_scenario([adjusted], [make_engineer("E")])
+    scenario.engineers[0].skills.append(Skill.CONNECTION)
+    routes, violations = evaluate(Geo(scenario), {"E": ["A"]})
+    assert not violations
+    assert routes[0].stops[0].finish == "11:49"
+
+
+def test_feedback_is_one_persistent_review_of_actual_performer(tmp_path, monkeypatch):
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    scenario = make_scenario([make_order("A", 0)], [make_engineer("E"), make_engineer("F")])
+    first, other = scenario.engineers
+    first.workforce_id = other.workforce_id = "toy"
+    work = personnel.complete(scenario, "A", first, "11:00", "p1")
+    personnel.leave_feedback(work["id"], 1)
+    personnel.leave_feedback(work["id"], 5, "updated")
+    assert personnel.rating(first)["count"] == 1
+    assert personnel.rating(first)["score"] == pytest.approx(25 / 6, abs=1e-6)
+    assert personnel.rating(other)["count"] == 0
+    assert personnel.completion(scenario, "A")["engineer_id"] == "E"
+    with pytest.raises(ValueError):
+        personnel.complete(scenario, "A", other, "12:00", "p2")
+
+
+@pytest.mark.parametrize("onsite", [False, True])
+def test_emergency_first_visit_keeps_actual_work_and_spent_travel(onsite, monkeypatch):
+    from planner.core import geometry
+    def no_network(*args, **kwargs):
+        raise AssertionError("Dispatch must not fetch road geometry")
+    monkeypatch.setattr(geometry, "fetch_line", no_network)
+    monkeypatch.setattr(geometry, "_cached_line", lambda *args: None)
+    order = make_order("A", 10, window=("09:00", "17:00"), duration=40)
+    engineer = make_engineer("E", [Skill.LOCAL, Skill.EMERGENCY])
+    scenario = make_scenario([order], [engineer])
+    geo = Geo(scenario)
+    routes, _ = evaluate(geo, {"E": ["A"]})
+    stop = routes[0].stops[0]
+    stop.travel_path = []  # старый снимок без сохранённой геометрии
+    source = Plan(id="source", scenario_id=scenario.id, planned_from="09:00", routes=routes)
+    at = hhmm_to_min(stop.start) + 5 if onsite else 9 * 60 + 5
+    urgent = make_order("U", 2, Skill.EMERGENCY, (min_to_hhmm(at), "17:00"), duration=20)
+    after, _ = replan(scenario, source, UrgentOrderEvent(time=min_to_hhmm(at), order=urgent),
+                      geo, PlanParams(objective="min_distance", time_limit_s=1, no_improve_s=1))
+    route = after.routes_by_engineer["E"]
+    if onsite:
+        assert route.stops[0].model_dump(exclude={"locked"}) == stop.model_dump(exclude={"locked"})
+        assert route.stops[1].order_id == "U"
+        assert route.stops[1].departure >= stop.finish
+    else:
+        assert route.stops[0].order_id == "U"
+        assert route.stops[0].departure == "09:05"
+        assert route.stops[0].travel_origin is not None
+        assert route.travel_history[0].travel_min == 5
+        assert route.travel_history[0].interrupted_order_id == "A"
+        assert route.distance_km == pytest.approx(sum(s.travel_km for s in route.stops) + sum(t.distance_km for t in route.travel_history), abs=.03)
+    assert after.event_history == [after.event]
+
+
+def test_rating_reserve_covers_simultaneous_work_with_separate_specialists(tmp_path, monkeypatch):
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    scenario = make_scenario([make_order(str(i), 0, window=("09:00", "09:05"), duration=90) for i in range(4)], [make_engineer("E")])
+    scenario.id = "reserve-proof"
+    params = PlanParams(objective="rating_priority", time_limit_s=5)
+    scenario = prepare(scenario, params)
+    plan = solver.plan(scenario, params=params)
+    assert plan.metrics.assigned == 4
+    assert plan.metrics.engineers_used == 4
+    assert plan.metrics.rating_by_tier["excellent"] >= 1
+    assert plan.metrics.rating_by_tier["good"] >= 1  # отличный резерв занят, нужен хороший
+    assert not plan.diagnostics["technical_limit_reached"]

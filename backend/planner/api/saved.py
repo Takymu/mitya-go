@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from planner.api.store import PlanRecord, next_plan_id, store
 from planner.core.models import Diff, Metrics, Plan, Scenario
+from planner.core.persistence import write_json
 from planner.paths import SAVED_DIR
 
 _ID = re.compile(r"^s[0-9a-f]{8}$")
@@ -60,12 +61,23 @@ def _dump_diff(diff: Diff | None) -> dict | None:
 
 def _sibling_payloads(record: PlanRecord) -> list[dict]:
     siblings = []
-    for item in record.variants:
-        plan_id = item["plan_id"]
-        if plan_id == record.id or not store.has(plan_id):
+    pending = [item["plan_id"] for item in record.variants]
+    if record.plan.parent_plan_id:
+        pending.append(record.plan.parent_plan_id)
+    seen = {record.id}
+    while pending:
+        plan_id = pending.pop(0)
+        if plan_id in seen or not store.has(plan_id):
             continue
+        seen.add(plan_id)
         sibling = store.get(plan_id)
-        siblings.append({"plan": sibling.plan.model_dump(mode="json"), "diff": _dump_diff(sibling.diff)})
+        siblings.append({
+            "plan": sibling.plan.model_dump(mode="json"), "diff": _dump_diff(sibling.diff),
+            "scenario": sibling.scenario.model_dump(mode="json"), "edited_at": sibling.edited_at,
+            "operation_key": sibling.operation_key,
+        })
+        if sibling.plan.parent_plan_id:
+            pending.append(sibling.plan.parent_plan_id)
     return siblings
 
 
@@ -82,9 +94,11 @@ def save(record: PlanRecord, name: str) -> SavedBrief:
         "variants": record.variants,
         "diff": _dump_diff(record.diff),
         "siblings": _sibling_payloads(record),
+        "edited_at": record.edited_at,
+        "operation_key": record.operation_key,
+        "schema_version": 2,
     }
-    SAVED_DIR.mkdir(parents=True, exist_ok=True)
-    _path(entry["id"]).write_text(json.dumps(entry, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    write_json(_path(entry["id"]), entry)
     return _brief(entry)
 
 
@@ -102,11 +116,13 @@ def listing(scenario_id: str | None = None) -> list[SavedBrief]:
     return sorted(briefs, key=lambda b: b.saved_at, reverse=True)
 
 
-def _restored(payload: dict, new_id: str, diff: dict | None) -> tuple[Plan, Diff | None]:
+def _restored(payload: dict, new_id: str, diff: dict | None, id_map=None) -> tuple[Plan, Diff | None]:
     plan = Plan.model_validate(payload).model_copy(update={"id": new_id})
+    id_map = id_map or {}
+    plan.parent_plan_id = id_map.get(plan.parent_plan_id)
     restored_diff = Diff.model_validate(diff) if diff else None
     if restored_diff is not None:
-        restored_diff = restored_diff.model_copy(update={"after_plan_id": new_id})
+        restored_diff = restored_diff.model_copy(update={"after_plan_id": new_id, "before_plan_id": id_map.get(restored_diff.before_plan_id, restored_diff.before_plan_id)})
     return plan, restored_diff
 
 
@@ -114,6 +130,11 @@ def load(saved_id: str) -> PlanRecord:
     """Возвращает сохранённый план в память под новым номером и выбирает его."""
     entry = _read(saved_id)
     scenario = Scenario.model_validate(entry["scenario"])
+    from planner.core import personnel
+    snapshot = Plan.model_validate(entry["plan"])
+    for work in personnel.facts(scenario):
+        if snapshot.assignment.get(work["order_id"]) != work["engineer_id"]:
+            raise ValueError("Сохранённый вариант меняет фактического исполнителя завершённой работы.")
     baseline = Plan.model_validate(entry["baseline"]) if entry.get("baseline") else None
     main_id = next_plan_id()
     id_map = {entry["plan"]["id"]: main_id}
@@ -121,17 +142,22 @@ def load(saved_id: str) -> PlanRecord:
         id_map[sibling["plan"]["id"]] = next_plan_id()
     variants = [{**item, "plan_id": id_map[item["plan_id"]]} for item in entry["variants"] if item["plan_id"] in id_map]
     for sibling in entry.get("siblings", []):
-        plan, diff = _restored(sibling["plan"], id_map[sibling["plan"]["id"]], sibling.get("diff"))
+        plan, diff = _restored(sibling["plan"], id_map[sibling["plan"]["id"]], sibling.get("diff"), id_map)
         store.put(PlanRecord(
-            plan=plan, scenario=scenario, baseline=baseline, diff=diff,
+            plan=plan, scenario=Scenario.model_validate(sibling["scenario"]) if sibling.get("scenario") else scenario, baseline=baseline, diff=diff,
             variants=variants, selected_plan_id=main_id,
+            family_id=main_id, edited_at=sibling.get("edited_at"),
+            operation_key=sibling.get("operation_key", ""),
         ))
-    plan, diff = _restored(entry["plan"], main_id, entry.get("diff"))
+    plan, diff = _restored(entry["plan"], main_id, entry.get("diff"), id_map)
     record = PlanRecord(
         plan=plan, scenario=scenario, baseline=baseline, diff=diff,
         variants=variants, selected_plan_id=main_id,
+        family_id=main_id, edited_at=entry.get("edited_at"),
+        operation_key=entry.get("operation_key", ""),
     )
     store.put(record)
+    store.select(record.id)
     return record
 
 
@@ -140,14 +166,22 @@ def load_as_copy(saved_id: str, onto: PlanRecord) -> PlanRecord:
     entry = _read(saved_id)
     if entry["scenario_id"] != onto.scenario.id:
         raise ValueError("План сохранён для другого участка.")
-    scenario = Scenario.model_validate(entry["scenario"])
-    baseline = Plan.model_validate(entry["baseline"]) if entry.get("baseline") else onto.baseline
-    plan = Plan.model_validate(entry["plan"]).model_copy(update={"id": next_plan_id(), "parent_plan_id": onto.id})
-    record = PlanRecord(
-        plan=plan, scenario=scenario, baseline=baseline, variants=list(onto.variants), selected_plan_id=plan.id,
-    )
+    record = load(saved_id)
+    if record.plan.origin != "manual":
+        record.plan.parent_plan_id = onto.id
+    else:
+        parent_id = record.plan.parent_plan_id
+        seen = set()
+        while parent_id and parent_id not in seen:
+            seen.add(parent_id)
+            parent = store.get(parent_id)
+            parent.family_id = onto.family_id or onto.id
+            store.put(parent)
+            parent_id = parent.plan.parent_plan_id
+    record.family_id = onto.family_id or onto.id
+    record.variants = list(onto.variants)
     store.put(record)
-    store.select(plan.id)
+    store.select(record.id)
     return record
 
 

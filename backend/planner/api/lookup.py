@@ -80,4 +80,6 @@ def plan_response(plan_record: PlanRecord) -> PlanResponse:
         scenario=plan_record.scenario,
         variants=[VariantOut.model_validate(item) for item in plan_record.variants],
         diff=plan_record.diff if shows_diff else None,
+        undo_plan_id=store.undo_target(plan_record.id) if store.has(plan_record.id) else None,
+        execution_time=plan_record.edited_at or (plan_record.plan.planned_from if plan_record.plan.event else None),
     )

@@ -34,6 +34,7 @@ export function engineerIcon(short: string, color: string, status: string, dim: 
 }
 
 export const PLACE_GLYPH = {
+  home: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1l7 6-1 1-1-1v8H3V7L2 8 1 7zm-1 9v5h3v-5zM5 7v2h2V7zm5 0v2h2V7z"/></svg>',
   office:
     '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 1h10v14H3zM5 3v2h2V3zm4 0v2h2V3zM5 7v2h2V7zm4 0v2h2V7zm-2 4v4h2v-4z"/></svg>',
   base:
@@ -48,6 +49,7 @@ export const officeIcon = L.divIcon({
   iconSize: [28, 28],
   iconAnchor: [14, 14],
 })
+export const homeIcon = L.divIcon({ className: 'vm-wrap', html: placeMarkHtml('home'), iconSize: [28, 28], iconAnchor: [14, 14] })
 export const baseIcon = L.divIcon({
   className: 'vm-wrap',
   html: placeMarkHtml('base'),

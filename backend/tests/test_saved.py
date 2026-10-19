@@ -73,8 +73,8 @@ def test_load_restores_plan_under_new_id_with_variants(client, created):
 
 
 @pytest.mark.slow
-def test_load_keeps_event_diff_pointing_at_new_id(client, created):
-    source = created["optimized"]
+def test_load_keeps_event_diff_pointing_at_new_id(client, fresh_plan):
+    source = fresh_plan["optimized"]
     target = next(s["order_id"] for r in source["routes"] for s in r["stops"] if s["departure"] > "11:10")
     replanned = client.post(
         f"/api/plans/{source['id']}/events",

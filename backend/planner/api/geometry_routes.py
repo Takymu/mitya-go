@@ -21,6 +21,14 @@ def plan_geometry(plan_id: str) -> dict:
     """Ломаные маршрутов по дорогам только для отрисовки на карте."""
     record = lookup.record(plan_id)
     geometry = geometry_module.build(record.geo, record.plan)
+    from planner.api.store import store
+    with store.lock:
+        for route in record.plan.routes:
+            for stop, path in zip(route.stops, geometry.legs.get(route.engineer_id, [])):
+                if path:
+                    stop.travel_path = path
+                    stop.path_source = "road" if len(path) > 2 else "estimated"
+        store.put(record)
     return {
         "available": geometry.available,
         "source": geometry.source,

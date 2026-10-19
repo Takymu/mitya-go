@@ -185,6 +185,21 @@ def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
         elif error:
             result.errors.append(f"{engineer_id}: {error}")
 
+        route = plan.routes_by_engineer[engineer_id]
+        for index, stop in enumerate(route.stops):
+            if stop.travel_origin and stop.travel_origin.has_coords:
+                points = [stop.travel_origin.coords, geo.orders[stop.order_id].coords]
+                diverted, problem = fetch_line(points, url, LEG_TIMEOUT_S)
+                result.legs[engineer_id][index] = diverted or [[*p] for p in points]
+                if problem:
+                    result.errors.append(f"{engineer_id}: путь от текущего положения оценён по прямой")
+            if stop.travel_path and stop.path_source == "road":
+                result.legs[engineer_id][index] = stop.travel_path
+        if route.travel_history:
+            pieces = [(stop.departure or stop.arrival, result.legs[engineer_id][i]) for i, stop in enumerate(route.stops)]
+            pieces.extend((trace.started_at, trace.path) for trace in route.travel_history)
+            result.routes[engineer_id] = [point for _, piece in sorted(pieces, key=lambda item: item[0]) for point in piece]
+
     result.available = bool(result.routes)
     return result
 

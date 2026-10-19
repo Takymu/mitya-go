@@ -10,10 +10,13 @@ import { LockIcon } from './common'
 import { MiniSchedule } from './MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from './PlaceCard'
 import { TransportIcon } from './TransportIcon'
+import { EngineerDetails, type ChangePlan } from './Stage2Details'
 
 interface EngineerListProps {
   scenario: Scenario
   plan: Plan | null
+  now?: number | null
+  onChange?: ChangePlan
   liveRoutes: Record<string, string[]> | null
   selected: string | null
   selectedOrder: string | null
@@ -56,6 +59,8 @@ function FilterChips({ scenario, filter, onFilter }: FilterChipsProps) {
 export function EngineerList({
   scenario,
   plan,
+  now = null,
+  onChange,
   liveRoutes,
   selected,
   selectedOrder,
@@ -76,7 +81,7 @@ export function EngineerList({
     liveRoutes ? liveRoutes[id]?.length ?? 0 : plan?.routes.find((r) => r.engineer_id === id)?.stops.length ?? 0
   const used = scenario.engineers.filter((e) => visitsOf(e.id) > 0).length
   const range = dayRange(scenario, plan?.routes ?? [])
-  const places = startPlaces(scenario).filter((place) => place.engineers.length > 0)
+  const places = startPlaces(scenario).map((place) => ({ ...place, engineers: place.engineers.filter((e) => !e.reserve || visitsOf(e.id) > 0 || e.id === selected) })).filter((place) => place.engineers.length > 0)
   const ordered = (engineers: Engineer[]) =>
     [...engineers].sort((a, b) => Number(unavailable.has(a.id)) - Number(unavailable.has(b.id)))
 
@@ -106,6 +111,7 @@ export function EngineerList({
             </span>
             <span className="eng-kind">
               <TransportIcon transport={engineer.transport} />
+              <span title={engineer.rating_source}>★ {(engineer.rating_score ?? 4).toFixed(2)} · {engineer.rating_count ?? 0}{engineer.reserve && ' · резерв'}</span>
               {state ? (
                 <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span>
               ) : (
@@ -123,6 +129,7 @@ export function EngineerList({
             {state ? `${state.done}/${state.total}` : visits || 0}
           </span>
         </button>
+        {isSelected && plan && <EngineerDetails engineer={engineer} plan={plan} now={now} onChange={onChange} />}
         {isSelected && route && route.stops.length > 0 && (
           <div className="eng-detail">
             <div className="eng-facts">

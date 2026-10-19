@@ -6,8 +6,9 @@ export function minutes(value: string): number {
 }
 
 export function hhmm(value: number): string {
-  const h = Math.floor(value / 60)
-  const m = Math.round(value % 60)
+  const whole = Math.floor(value)
+  const h = Math.floor(whole / 60)
+  const m = whole % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 

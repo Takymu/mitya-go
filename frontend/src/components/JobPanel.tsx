@@ -19,11 +19,12 @@ import {
   TIER_LABEL,
   TRANSPORT_RU,
 } from '../labels'
-import { minutes } from '../time'
+import { minutes, hhmm, departureMin } from '../time'
 import type { NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
 import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
 import type { CandidatePreview } from './MapView'
 import { useJobCandidates, type AssignResult } from './useJobCandidates'
+import { OrderDetails, type ChangePlan } from './Stage2Details'
 
 export type { AssignResult } from './useJobCandidates'
 
@@ -33,6 +34,8 @@ interface JobPanelProps {
   orderId: string
   change: VisitChange | null
   busy: boolean
+  now?: number | null
+  onChange?: ChangePlan
   onClose: () => void
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string) => void
@@ -57,18 +60,19 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean): N
   return nearest
 }
 
-export function JobPanel({ plan, scenario, orderId, change, busy, onClose, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
+export function JobPanel({ plan, scenario, orderId, change, busy, now = null, onChange, onClose, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const colorOf = useEngineerColor()
   const order = scenario.orders.find((o) => o.id === orderId)
   const ref = stopsByOrder(plan)[orderId]
   const unassigned = plan.unassigned.find((u) => u.order_id === orderId)
-  const locked = ref?.stop.locked ?? false
+  const locked = (ref?.stop.locked ?? false) || (now !== null && !!ref && departureMin(ref.stop) <= now)
   const { rows, setHover, picked, setPicked, pending, result, rowError, list, active, feasible, blocked, assign } = useJobCandidates({
     plan,
     orderId,
     enabled: Boolean(order && (ref || unassigned)),
     locked,
     assignedEngineerId: ref?.engineerId,
+    atTime: now === null ? null : hhmm(now),
     onPreview,
     onAssign,
   })
@@ -105,6 +109,7 @@ export function JobPanel({ plan, scenario, orderId, change, busy, onClose, onGoT
         </button>
       </div>
       <div className="panel-scroll">
+        <OrderDetails key={`${plan.id}:${order.id}`} order={order} plan={plan} stop={ref?.stop} now={now} busy={busy} onChange={onChange} />
         <div className="job-facts">
           <div className="fact">
             <PinGlyph />

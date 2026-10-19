@@ -29,12 +29,12 @@ def test_every_assigned_order_has_a_card(explained):
 
 @pytest.mark.slow
 def test_card_confirms_all_mandatory_constraints(explained):
-    """Пять проверок: навык, транспорт, окно, смена и оборудование все пройдены."""
+    """Пять проверок ограничений и строка длительности, все пройдены."""
     for card in explained.explanations.values():
-        assert len(card["checks"]) == 5
+        assert len(card["checks"]) == 6
         assert all(check["ok"] for check in card["checks"])
         joined = " ".join(check["text"] for check in card["checks"])
-        for word in ("Навык", "Транспорт", "Окно", "Смена", "Оборудование"):
+        for word in ("Навык", "Транспорт", "Окно", "Смена", "Оборудование", "Длительность"):
             assert word in joined
 
 

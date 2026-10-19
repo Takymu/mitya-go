@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from planner.core import explain as explain_module
 from planner.core import solver
+from planner.core.duration import with_duration
 from planner.core.models import (
     CancelOrderEvent,
     Change,
@@ -123,16 +124,33 @@ def freeze(geo: Geo, plan: Plan, at_min: int) -> Frozen:
         pool.extend(pending)
         locked_count += len(locked)
         starts[engineer.id] = _frozen_start(geo, engineer, locked, started_lunch, at_min)
+        state = starts[engineer.id]
+        traces = list(route.travel_history) if route else []
+        state.travel_history = traces
+        state.distance_km += sum(t.distance_km for t in traces)
+        state.travel_min += sum(t.travel_min for t in traces)
+        state.wait_min += sum(t.wait_min for t in traces)
+        status = plan.engineer_status.get(engineer.id, {})
+        state.closed = bool(status.get("closed"))
+        state.available_min = max(state.available_min, status.get("delay_until", status.get("available_min", 0)))
+        # Если прерванная поездка была последним фактом, продолжаем из её конца.
+        if traces and (not locked or traces[-1].finished_at >= locked[-1].finish):
+            key = f"position:{engineer.id}"
+            if key in geo.waypoint_index:
+                state.position_key = key
+                state.node = geo.waypoint_index[key]
 
     assigned = {s.order_id for r in plan.routes for s in r.stops}
-    pool.extend(u.order_id for u in plan.unassigned if u.order_id not in assigned)
+    pool.extend(u.order_id for u in plan.unassigned if u.order_id not in assigned and not geo.orders[u.order_id].attributes.get("postponed_until"))
     return Frozen(starts=starts, pool=pool, locked_count=locked_count)
 
 
 def remap_starts(geo: Geo, frozen: Frozen) -> None:
     """Переводит стартовые узлы заморозки в индексацию переданного `geo`."""
     for engineer_id, state in frozen.starts.items():
-        if state.locked_stops:
+        if state.position_key and state.position_key in geo.waypoint_index:
+            state.node = geo.waypoint_index[state.position_key]
+        elif state.locked_stops:
             state.node = geo.node(state.locked_stops[-1].order_id)
         elif engineer_id in geo.engineers:
             state.node = geo.start_node(geo.engineers[engineer_id])
@@ -201,8 +219,9 @@ def _add_event_order(
     pool: list[str],
     event: UrgentOrderEvent | NewOrderEvent,
     at_min: int,
+    variable_duration: bool = True,
 ) -> tuple[Geo, list[str], str]:
-    order = event.order
+    order = with_duration(event.order, enabled=variable_duration, synthesize=True, seed=scenario.meta.generator_seed or 42)
     if isinstance(event, UrgentOrderEvent):
         order = order.model_copy(update={"priority": Priority.URGENT})
     if order.window_end_min < at_min:
@@ -224,13 +243,13 @@ def _add_event_order(
 
 
 def apply_event(
-    scenario: Scenario, geo: Geo, frozen: Frozen, event: Event, at_min: int
+    scenario: Scenario, geo: Geo, frozen: Frozen, event: Event, at_min: int, variable_duration: bool = True
 ) -> tuple[Geo, list[str], str]:
     """Меняет сценарий по событию."""
     pool = list(frozen.pool)
 
     if isinstance(event, (UrgentOrderEvent, NewOrderEvent)):
-        return _add_event_order(scenario, pool, event, at_min)
+        return _add_event_order(scenario, pool, event, at_min, variable_duration)
 
     if isinstance(event, CancelOrderEvent):
         if event.order_id not in geo.orders:
@@ -281,7 +300,15 @@ def replan(
     search_params = _search_params(plan, event, params)
     at_min = hhmm_to_min(event.time)
     frozen = freeze(geo, plan, at_min)
-    geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min)
+    if at_min < hhmm_to_min(plan.planned_from):
+        raise ReplanError("Время события раньше уже исполненной части дня.")
+    old_geo = geo
+    geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min, search_params.variable_duration)
+    frozen.pool = pool
+    if isinstance(event, UrgentOrderEvent):
+        from planner.core.emergency import dispatch
+        geo = dispatch(scenario, old_geo, plan, frozen, event.order.id, at_min, search_params.lunch)
+        pool = frozen.pool
     remap_starts(geo, frozen)
     seed = None
     if isinstance(event, UrgentOrderEvent):
@@ -316,7 +343,15 @@ def replan_variants(
     search_params = _search_params(plan, event, params)
     at_min = hhmm_to_min(event.time)
     frozen = freeze(geo, plan, at_min)
-    geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min)
+    if at_min < hhmm_to_min(plan.planned_from):
+        raise ReplanError("Время события раньше уже исполненной части дня.")
+    old_geo = geo
+    geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min, search_params.variable_duration)
+    frozen.pool = pool
+    if isinstance(event, UrgentOrderEvent):
+        from planner.core.emergency import dispatch
+        geo = dispatch(scenario, old_geo, plan, frozen, event.order.id, at_min, search_params.lunch)
+        pool = frozen.pool
     remap_starts(geo, frozen)
 
     if len(objectives) == 1:
@@ -350,6 +385,13 @@ def _finish(
     new_plan.parent_plan_id = plan.id
     new_plan.origin = "event"
     new_plan.event = event
+    new_plan.event_history = [*(plan.event_history or ([plan.event] if plan.event else [])), event]
+    new_plan.engineer_status = {key: {"closed": state.closed,
+                                "delay_until": plan.engineer_status.get(key, {}).get("delay_until", 0)}
+                                for key, state in frozen.starts.items() if state.closed or plan.engineer_status.get(key, {}).get("delay_until", 0) > at_min}
+    if isinstance(event, EngineerDelayedEvent):
+        status = new_plan.engineer_status.setdefault(event.engineer_id, {})
+        status["delay_until"] = max(status.get("delay_until", 0), at_min + event.minutes)
     new_plan.planned_from = min_to_hhmm(at_min)
     explain_module.attach(geo, new_plan, frozen.starts)
 

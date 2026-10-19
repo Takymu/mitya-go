@@ -38,7 +38,7 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
   const [statusFilter, setStatusFilter] = useState<EngineerState['status'] | null>(null)
   const active = enabled && plan !== null && scenario !== null
   const orders = useMemo<Record<string, Order>>(() => (scenario ? ordersById(scenario) : {}), [scenario])
-  const marks = useMemo(() => marksFromEvents(sim.events.filter((e) => e.status === 'done').map((e) => e.event)), [sim.events])
+  const marks = useMemo(() => marksFromEvents([...(plan?.event_history ?? []), ...sim.events.filter((e) => e.status === 'done').map((e) => e.event)]), [sim.events, plan])
   const legs = useMemo(() => {
     const result: Record<string, LatLon[][]> = {}
     if (!active) {
@@ -135,7 +135,7 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
           </span>
         </div>
         <button type="button" className="ghost" onClick={onReset} disabled={sim.busy}>
-          Сначала
+          Начать день заново (демо)
         </button>
       </div>
     </div>

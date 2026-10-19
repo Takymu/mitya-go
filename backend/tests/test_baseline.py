@@ -8,7 +8,7 @@ from planner.core import baseline, metrics
 from planner.core.models import ReasonCode, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
-from tests.conftest import make_engineer, make_order, make_scenario
+from tests.conftest import REGIONS, make_engineer, make_order, make_scenario
 
 
 def test_assigns_to_first_suitable_engineer_in_order():
@@ -125,10 +125,9 @@ def test_is_better_follows_lexicographic_objective():
 
 @pytest.fixture(scope="module")
 def real_scenarios():
-    data = [s for s in store.load_all() if s.engineers]
-    if not data:
+    if not all(store.scenario_path(region).is_file() for region in REGIONS):
         pytest.skip("сценарии ещё не собраны")
-    return data
+    return [store.load(region) for region in REGIONS]
 
 
 def test_baseline_runs_on_real_data(real_scenarios):

@@ -26,6 +26,9 @@ def export_plan(plan_id: str) -> dict:
         "итого": _totals(plan),
         "сравнение_с_базовым_вариантом": _comparison(plan, record.baseline),
         "объяснение": plan.plan_explanation,
+        "параметры_расчёта": plan.params.model_dump(mode="json"),
+        "диагностика": plan.diagnostics,
+        "история_событий": [event.model_dump(mode="json") for event in plan.event_history],
     }
 
 
@@ -36,6 +39,12 @@ def _route_rows(geo: Geo, route: Route) -> dict:
         "транспорт": TRANSPORT_RU[engineer.transport],
         "смена": f"{engineer.shift_start}–{engineer.shift_end}",
         "пробег_км": route.distance_km,
+        "рейтинг_R": engineer.rating_score,
+        "число_оценок": engineer.rating_count,
+        "источник_оценок": engineer.rating_source,
+        "резерв": engineer.reserve,
+        "старт": engineer.start.model_dump(mode="json"),
+        "пройденные_прерванные_переезды": [trace.model_dump(mode="json") for trace in route.travel_history],
         "заявки": [_stop_row(geo, stop) for stop in route.stops],
     }
 
@@ -50,6 +59,10 @@ def _stop_row(geo: Geo, stop: Stop) -> dict:
         "начало_работ": stop.start,
         "окончание": stop.finish,
         "пробег_км": stop.travel_km,
+        "базовое_время_мин": order.base_duration_min or order.duration_min,
+        "рабочее_время_мин": order.duration_min,
+        "коэффициент_сложности": order.complexity_factor,
+        "расчёт_длительности": order.duration_explanation,
     }
 
 

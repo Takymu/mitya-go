@@ -9,7 +9,9 @@ services:
       # Готовые сценарии с координатами уже лежат в data/scenarios.
       DADATA_KEY: "${DADATA_KEY:-}"
     volumes:
+      - planner-state:/app/runtime
       - saved-plans:/app/runtime/saved
 
 volumes:
+  planner-state:
   saved-plans:

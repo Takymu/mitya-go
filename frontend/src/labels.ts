@@ -43,6 +43,8 @@ export const REASON_IS_RULE: Record<ReasonCode, boolean> = {
 }
 
 export const CANDIDATE_REASON: Record<CandidateReasonCode, string> = {
+  LOCKED: 'визит уже начат',
+  ENGINEER_UNAVAILABLE: 'недоступен',
   NO_SKILL: 'нет навыка',
   NO_TRANSPORT: 'не тот транспорт',
   NO_EQUIPMENT: 'не хватит оборудования',
@@ -123,6 +125,7 @@ export function humanizeCodes(text: string): string {
 }
 
 export const OBJECTIVE_LABEL: Record<Objective, string> = {
+  rating_priority: 'Приоритет рейтинга',
   auto: 'Автоматически',
   min_engineers: 'Меньше инженеров',
   min_distance: 'Меньший пробег',
@@ -163,6 +166,7 @@ export const COLOR_MODE_RU: Record<ColorMode, string> = {
 export const MINE_TITLE = 'Мой вариант'
 
 export const VARIANT_TITLE: Record<string, string> = {
+  rating_priority: 'Приоритет рейтинга',
   min_engineers: 'Меньше инженеров',
   min_distance: 'Меньший пробег',
   balanced: 'Ровная загрузка',

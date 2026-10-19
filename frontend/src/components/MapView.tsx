@@ -25,7 +25,7 @@ import type { Engineer, Stop, Unassigned } from '../types'
 import { goToPoint } from '../map-focus'
 import { OfficeButton, PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
-import { baseIcon, engineerIcon, officeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
+import { baseIcon, homeIcon, engineerIcon, officeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
 
 interface FitScenarioBoundsProps {
   scenario: Scenario
@@ -451,6 +451,8 @@ function MapViewInner({
             />
           )
         })}
+        {plan?.routes.flatMap((route) => (route.travel_history ?? []).filter((trace) => trace.path.length > 1).map((trace, index) => <Polyline key={`spent-${route.engineer_id}-${index}`} positions={trace.path} pathOptions={{ color: '#64748b', weight: 4, dashArray: '5 5', opacity: .85 }}><Tooltip>Уже пройдено: {trace.distance_km.toFixed(2)} км · {trace.travel_min} мин{trace.source === 'estimated' && ' · оценка положения'}</Tooltip></Polyline>))}
+        {plan?.routes.flatMap((route) => (route.travel_history ?? []).filter((trace) => trace.path.length > 0).map((trace, index) => <CircleMarker key={`turn-${route.engineer_id}-${index}`} center={trace.path[trace.path.length - 1]} radius={5} pathOptions={{ color: '#be5b28', fillOpacity: 1 }}><Tooltip>Точка разворота в {trace.finished_at}. Положение рассчитано в симуляции.</Tooltip></CircleMarker>))}
         {preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline
@@ -543,7 +545,7 @@ function MapViewInner({
 
         {places.map((place) =>
           place.point ? (
-            <Marker key={`place-${place.key}`} position={place.point} icon={place.kind === 'office' ? officeIcon : baseIcon}>
+            <Marker key={`place-${place.key}`} position={place.point} icon={place.kind === 'office' ? officeIcon : place.kind === 'home' ? homeIcon : baseIcon}>
               <Tooltip direction="top" offset={[0, -10]}>
                 {PLACE_TITLE[place.kind]}: {displayAddress(place.address)}
               </Tooltip>

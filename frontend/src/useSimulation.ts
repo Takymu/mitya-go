@@ -46,14 +46,15 @@ export function useSimulation({ range, run }: Options): Simulation {
   eventsRef.current = events
   runRef.current = run
 
-  const reset = useCallback((prepared: PlanEvent[], start: number) => {
+  const reset = useCallback((prepared: PlanEvent[], start: number, applied: PlanEvent[] = []) => {
     generationRef.current += 1
     setPlaying(false)
     setResumeIn(null)
     setClockState(start)
     clockRef.current = start
-    const list: SimEvent[] = prepared
-      .map((event) => ({ id: eventId(event), event, source: 'scenario' as const, status: 'pending' as const }))
+    const appliedIds = new Set(applied.map(eventId))
+    const list: SimEvent[] = [...prepared.filter((event) => !appliedIds.has(eventId(event))), ...applied]
+      .map((event) => ({ id: eventId(event), event, source: 'scenario' as const, status: appliedIds.has(eventId(event)) ? 'done' as const : minutes(event.time) < start ? 'rejected' as const : 'pending' as const }))
       .sort((a, b) => minutes(a.event.time) - minutes(b.event.time))
     setEvents(list)
     eventsRef.current = list

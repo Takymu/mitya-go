@@ -13,6 +13,8 @@ from planner.core.models import (
     Route,
     Scenario,
     Stop,
+    TravelTrace,
+    Point,
     Violation,
 )
 from planner.core import equipment as equipment_module
@@ -80,6 +82,12 @@ class Geo:
                 extra[coords] = index
             self._start_index[engineer.id] = index
 
+        self.waypoint_index = {}
+        for key, point in scenario.waypoints.items():
+            if point.has_coords:
+                self.waypoint_index[key] = len(points)
+                points.append(point.coords)
+
         self.travel = travel or build_travel(points)
         self.orders = scenario.orders_by_id
         self.engineers = scenario.engineers_by_id
@@ -122,6 +130,9 @@ class StartState:
     wait_min: int = 0
     closed: bool = False
     lunch_break: LunchBreak | None = None
+    position_key: str | None = None
+    travel_history: list[TravelTrace] = field(default_factory=list)
+    required_first: str | None = None
 
 
 class _VisitTimes(NamedTuple):
@@ -403,7 +414,11 @@ def evaluate_route(
             _time_violations(engineer, order, times.begin, times.finish, late, allow_late)
         )
 
-        stops.append(_planned_stop(order_id, len(stops) + 1, leg_km, leg_min, times, late, allow_late))
+        stop = _planned_stop(order_id, len(stops) + 1, leg_km, leg_min, times, late, allow_late)
+        stop.travel_path = [[*geo.travel.points[node]], [*order.coords]]
+        if visit_index == 0 and start.position_key:
+            stop.travel_origin = geo.scenario.waypoints[start.position_key]
+        stops.append(stop)
 
         distance_km += leg_km
         travel_min += leg_min
@@ -423,6 +438,7 @@ def evaluate_route(
         work_min=work_min,
         wait_min=wait_min,
         end_time=min_to_hhmm(clock),
+        travel_history=list(start.travel_history),
         lunch_break=lunch_break,
     )
     return route, violations
@@ -488,10 +504,15 @@ def evaluate(
 
 
 def can_append(
-    geo: Geo, engineer: Engineer, order_ids: list[str], candidate: str, start: StartState | None = None
+    geo: Geo,
+    engineer: Engineer,
+    order_ids: list[str],
+    candidate: str,
+    start: StartState | None = None,
+    lunch: bool = False,
 ) -> bool:
     """Помещается ли заявка в конец маршрута быстрая проверка для базового варианта."""
-    _, violations = evaluate_route(geo, engineer, [*order_ids, candidate], start)
+    _, violations = evaluate_route(geo, engineer, [*order_ids, candidate], start, lunch=lunch)
     return not violations
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,7 +13,7 @@ RAW_DIR = DATA_DIR / "raw"
 CONFIG_DIR = DATA_DIR / "config"
 CACHE_DIR = DATA_DIR / "cache"
 SCENARIOS_DIR = DATA_DIR / "scenarios"
-RUNTIME_DIR = ROOT / "runtime"
+RUNTIME_DIR = Path(os.environ.get("PLANNER_RUNTIME_DIR", ROOT / "runtime"))
 PLANS_DIR = RUNTIME_DIR / "plans"
 SAVED_DIR = RUNTIME_DIR / "saved"
 
@@ -38,8 +39,6 @@ def _from_dotenv(env_name: str) -> str | None:
 
 def read_secret(env_name: str, *filenames: str) -> str | None:
     """Ключ из переменной окружения, из .env или из файла в корне (всё в .gitignore)."""
-    import os
-
     value = os.environ.get(env_name)
     if value and value.strip():
         return value.strip()

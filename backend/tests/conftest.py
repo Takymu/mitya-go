@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
-import pytest
+import importlib
+import os
+import tempfile
 
+os.environ.setdefault("PLANNER_RUNTIME_DIR", tempfile.mkdtemp(prefix="planner-tests-"))
+os.environ.pop("OSRM_URL", None)
+
+import pytest
+from fastapi.testclient import TestClient
+
+from planner.api import lookup, manual, plans, saved, stage2
+from planner.api.app import app
+from planner.api.store import PlanStore
+from planner.core import personnel
 from planner.core.models import (
     Engineer,
     Order,
@@ -14,6 +26,11 @@ from planner.core.models import (
     Transport,
 )
 from planner.core.validate import Geo
+
+REGIONS = ("demo", "vostok", "yugo-vostok", "yugocentr")
+FAST = {"objective": "min_engineers", "time_limit_s": 3}
+
+store_module = importlib.import_module("planner.api.store")
 
 BASE_LAT = 55.700
 BASE_LON = 37.700
@@ -100,3 +117,23 @@ def toy() -> Scenario:
 @pytest.fixture
 def toy_geo(toy: Scenario) -> Geo:
     return Geo(toy)
+
+
+@pytest.fixture
+def isolated_store(tmp_path, monkeypatch) -> PlanStore:
+    """Свой PlanStore, каталоги планов, сохранений и отзывов для одного теста."""
+    monkeypatch.setattr(store_module, "PLANS_DIR", tmp_path / "plans")
+    monkeypatch.setattr(saved, "SAVED_DIR", tmp_path / "saved")
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    storage = PlanStore()
+    for module in (store_module, lookup, manual, plans, saved, stage2):
+        monkeypatch.setattr(module, "store", storage)
+    return storage
+
+
+@pytest.fixture
+def fresh_plan() -> dict:
+    """Новый план demo, который стал текущим для участка перед тестом."""
+    response = TestClient(app).post("/api/plans", json={"scenario_id": "demo", "params": FAST})
+    assert response.status_code == 200, response.text
+    return response.json()

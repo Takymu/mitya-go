@@ -17,6 +17,8 @@ from planner.ingest.geocode import (
     geocode_one,
 )
 
+from .conftest import REGIONS
+
 OFFICE_VOSTOK = (55.7006, 37.7623)
 
 
@@ -98,10 +100,17 @@ def test_cached_value_skips_providers(tmp_path):
 
 @pytest.fixture(scope="module")
 def scenarios():
-    data = {s.id: s for s in store.load_all()}
-    if not data:
+    if not all(store.scenario_path(region).is_file() for region in REGIONS):
         pytest.skip("сценарии ещё не собраны: python -m planner.cli build && ... geocode")
-    return data
+    return {region: store.load(region) for region in REGIONS}
+
+
+def test_stage2_demo_is_synthetic_and_placed_in_moscow():
+    scenario = store.load("stage2-demo")
+    assert scenario.meta.source == "synthetic-stage2"
+    for order in scenario.orders:
+        assert order.has_coords, order.id
+        assert 55.1 <= order.lat <= 56.1 and 36.8 <= order.lon <= 38.3, order.id
 
 
 def test_every_order_has_coordinates(scenarios):

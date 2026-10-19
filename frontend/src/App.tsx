@@ -25,7 +25,7 @@ import { withRoads } from './geo'
 import { km, MINE_TITLE } from './labels'
 import { collectEventRecords, currentKpi, describeAssignment, isAbort, planEventMessage, stripStatus } from './plan-session'
 import { dayRange } from './sim'
-import { hhmm } from './time'
+import { hhmm, minutes } from './time'
 import type { BarVariant, MapMode, Matched, MineVariant, Plan, PlanEvent, PlanResponse, SavedPlan, Scenario, Tab, Variant } from './types'
 import { useComparedPlans } from './useComparedPlans'
 import { useEventReview } from './useEventReview'
@@ -60,12 +60,19 @@ export default function App() {
   const { scenarioId } = catalog
   const [required, toggleRequired] = useRequiredOrders(scenarioId)
   const [params, setParams] = useState<PlanParamsUi>(DEFAULT_PARAMS)
-  const scenarioBaseline = useScenarioBaseline(scenarioId, params.engineerCount, catalog.scenarioVersion)
+  const scenarioBaseline = useScenarioBaseline(scenarioId, params.engineerCount, catalog.scenarioVersion, params.variableDuration, params.startMode)
   const [preview, setPreview] = useState<Scenario | null>(null)
 
   const [initial, setInitial] = useState<Matched | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [scenario, setScenario] = useState<Scenario | null>(null)
+  const [undoPlanId, setUndoPlanId] = useState<string | null>(null)
+  const [undoAt, setUndoAt] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [editNotice, setEditNotice] = useState<string | null>(null)
+  const editPending = useRef(false)
+  const operationalClock = useRef<string | null>(null)
+  const pauseSimulation = useRef(() => {})
   const [history, setHistory] = useState<EventRecord[]>([])
 
   const [tab, setTab] = useState<Tab>('map')
@@ -113,6 +120,8 @@ export default function App() {
     setPreview(null)
     setInitial(null)
     setPlan(null)
+    setUndoPlanId(null)
+    setEditNotice(null)
     setScenario(null)
     clearPlanState()
     setVariantPlans({})
@@ -135,6 +144,9 @@ export default function App() {
     (response: PlanResponse) => {
       setPlan(response.optimized)
       setScenario(response.scenario)
+      setParams((p) => ({ ...p, variableDuration: response.optimized.params.variable_duration ?? false, startMode: response.optimized.params.start_mode ?? 'existing' }))
+      setUndoPlanId(response.undo_plan_id ?? null)
+      setUndoAt(response.execution_time ?? null)
       setVariantPlans((cache) => ({ ...cache, [response.optimized.id]: response.optimized }))
     },
     [setVariantPlans],
@@ -145,6 +157,9 @@ export default function App() {
       setInitial(matchedFrom(response))
       setPlan(response.optimized)
       setScenario(response.scenario)
+      setParams((p) => ({ ...p, variableDuration: response.optimized.params.variable_duration ?? false, startMode: response.optimized.params.start_mode ?? 'existing' }))
+      setUndoPlanId(response.undo_plan_id ?? null)
+      setUndoAt(response.execution_time ?? null)
       clearPlanState()
       setVariants(response.variants)
       setVariantPlans({ [response.optimized.id]: response.optimized })
@@ -153,13 +168,30 @@ export default function App() {
     [clearPlanState, setVariantPlans, setHoverVariant],
   )
 
+  useEffect(() => {
+    let cancelled = false
+    api.currentPlan(scenarioId).then((response) => {
+      if (cancelled || !response || planRef.current) return
+      accept(response)
+      if (response.optimized.origin === 'manual') {
+        setMine({ planId: response.optimized.id, metrics: response.optimized.metrics, draft: false })
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [scenarioId, catalog.scenarioVersion, accept])
+
   const stoppedRef = useRef(false)
+  useEffect(() => {
+    let cancelled = false
+    if (!plan) api.scenario(scenarioId, params.variableDuration, params.startMode).then((data) => !cancelled && setPreview(data)).catch(() => {})
+    return () => { cancelled = true }
+  }, [scenarioId, plan, params.variableDuration, params.startMode])
   const stopRun = useCallback(() => {
     stoppedRef.current = true
     cancelPlan()
   }, [cancelPlan])
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (continueDay = false) => {
     const request: PlanRequest = {
       scenarioId,
       objective: params.objective,
@@ -167,6 +199,10 @@ export default function App() {
       lunch: params.lunch,
       engineerCount: params.engineerCount,
       allowReschedule: params.allowReschedule,
+      variableDuration: params.variableDuration,
+      startMode: params.startMode,
+      resumePlanId: continueDay ? planRef.current?.id : undefined,
+      atTime: continueDay ? operationalClock.current : null,
       requiredOrders: [...required].filter((id) => scenario?.orders.some((o) => o.id === id) ?? true),
     }
     setError(null)
@@ -247,11 +283,20 @@ export default function App() {
       if (!current || !scenario) {
         return { ok: false, text: 'Плана нет.' }
       }
+      if (editPending.current) return { ok: false, text: 'Дождитесь завершения предыдущего изменения.' }
+      pauseSimulation.current()
+      editPending.current = true
+      setEditing(true)
       const before = current.metrics
       try {
-        const response = await api.manual(current.id, orderId, engineerId, position)
+        const response = await api.manual(current.id, orderId, engineerId, position, operationalClock.current)
         const after = response.optimized
+        if (after.id === current.id) return { ok: true, text: 'Маршрут не изменился.' }
+        if (planRef.current?.id !== current.id) return { ok: false, text: 'Открыт другой план. Результат переноса сохранён в прежней ветке.' }
         setPlan(after)
+        setUndoPlanId(response.undo_plan_id ?? null)
+        setUndoAt(response.execution_time ?? null)
+        setEditNotice(null)
         setScenario(response.scenario)
         setVariantPlans((cache) => ({ ...cache, [after.id]: after }))
         const from = variants.find((v) => v.plan_id === current.id)?.title
@@ -268,6 +313,9 @@ export default function App() {
       } catch (e) {
         const message = (e as Error).message
         return { ok: false, text: e instanceof ApiError && e.status === 422 ? message : `Ошибка сервиса: ${message}` }
+      } finally {
+        editPending.current = false
+        setEditing(false)
       }
     },
     [scenario, variants, setVariantPlans],
@@ -352,6 +400,8 @@ export default function App() {
       if (!chosenId) {
         return { ...summary, planId: before.id, rejected: true }
       }
+      await api.select(chosenId)
+      setUndoPlanId(null)
       if (!historyRef.current.length) {
         preEventRef.current = { variants, mine }
       }
@@ -372,29 +422,59 @@ export default function App() {
     [initial],
   )
   const sim = useSimulation({ range, run: applyEvent })
-  const simTouched = history.length > 0 || sim.clock > range[0] || sim.playing
+  const simTouched = !!plan?.event || history.length > 0 || sim.clock > range[0] || sim.playing
+  operationalClock.current = simTouched ? hhmm(sim.clock) : null
+  pauseSimulation.current = () => { if (sim.playing) sim.toggle() }
+
+  const undo = useCallback(async () => {
+    const current = planRef.current
+    if (!current || !undoPlanId || editPending.current || operationalClock.current !== undoAt) return
+    pauseSimulation.current()
+    editPending.current = true
+    setEditing(true)
+    try {
+      const response = await api.select(undoPlanId, {
+        from_plan_id: current.id, undo: true, operation_id: crypto.randomUUID(), at_time: operationalClock.current,
+      })
+      if (planRef.current?.id !== current.id) return
+      showPlan(response)
+      const restored = response.optimized
+      setMine((previous) => restored.origin === 'manual' ? {
+        planId: restored.id, metrics: restored.metrics, from: previous?.from, draft: false,
+      } : null)
+      if (!historyRef.current.length) setInitial(matchedFrom(response))
+      map.setCandidate(null)
+      setEditNotice('Последний ручной перенос отменён. Маршруты и показатели восстановлены.')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      editPending.current = false
+      setEditing(false)
+    }
+  }, [undoPlanId, undoAt, showPlan, map.setCandidate])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const node = event.target as HTMLElement | null
+      if (node?.isContentEditable || node?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
+      if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && !event.shiftKey && undoPlanId && !job && !review) {
+        event.preventDefault()
+        void undo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, undoPlanId, job, review])
 
   useEffect(() => {
     eventReview.reviewRef.current?.decide(false)
-    sim.reset(initial?.scenario.events ?? [], range[0])
+    sim.reset(initial?.scenario.events ?? [], initial?.execution_time ? minutes(initial.execution_time) : range[0], initial?.optimized.event_history)
   }, [initial, range, sim.reset])
 
-  const resetToInitial = useCallback(() => {
-    if (!initial) {
-      return
-    }
+  const resetToInitial = useCallback(async () => {
     eventReview.reviewRef.current?.decide(false)
-    setPlan(initial.optimized)
-    setScenario(initial.scenario)
-    setHistory([])
-    if (preEventRef.current) {
-      setVariants(preEventRef.current.variants)
-      setMine(preEventRef.current.mine)
-      preEventRef.current = null
-    }
-    map.clearSelection()
-    sim.reset(initial.scenario.events, range[0])
-  }, [initial, range, sim, eventReview.reviewRef, map.clearSelection])
+    await run(false)
+  }, [run, eventReview.reviewRef])
 
   useEffect(() => {
     if (job && sim.playing) {
@@ -430,7 +510,7 @@ export default function App() {
   }, [review, reviewChanged, hovered, plan, changed])
 
   const mapScenario = review?.scenario ?? scenario ?? preview
-  const busy = job !== null || sim.busy
+  const busy = job !== null || sim.busy || editing
   const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
   const simMode = tab === 'map' && activeMapMode === 'sim'
   const workspaceScenario = simMode ? review?.scenario ?? scenario : mapScenario
@@ -512,6 +592,22 @@ export default function App() {
   const selectedOrder = map.selectedOrder
   const selectedEngineer = map.selectedEngineer
 
+  const changeSettings = useCallback(async (work: () => Promise<PlanResponse>, notice = 'Параметры применены, маршруты пересчитаны.') => {
+    if (editPending.current) return
+    pauseSimulation.current()
+    editPending.current = true
+    setEditing(true)
+    try {
+      const response = await work()
+      const same = response.optimized.id === planRef.current?.id
+      showPlan(response)
+      if (!same) setMine({ planId: response.optimized.id, metrics: response.optimized.metrics, draft: false })
+      if (!historyRef.current.length) setInitial(matchedFrom(response))
+      map.setCandidate(null)
+      setEditNotice(notice)
+    } finally { editPending.current = false; setEditing(false) }
+  }, [showPlan, map.setCandidate])
+
   function renderRightPanel(workspaceScenario: Scenario) {
     if (simMode && workspacePlan) {
       return <EventsPanel sim={sim} view={simView} plan={workspacePlan} scenario={workspaceScenario} reviewing={review !== null} />
@@ -524,6 +620,8 @@ export default function App() {
           orderId={selectedOrder}
           change={last?.changes.changed.find((c) => c.orderId === selectedOrder) ?? null}
           busy={busy}
+          now={now}
+          onChange={changeSettings}
           onClose={map.clearSelection}
           onGoToOrder={goToOrder}
           onSelectEngineer={map.selectEngineer}
@@ -577,6 +675,8 @@ export default function App() {
           onTab={switchTab}
           lockedTabs={!plan}
           simNeedsDecision={review !== null && tab !== 'map'}
+          canUndo={Boolean(undoPlanId) && !review && operationalClock.current === undoAt}
+          onUndo={() => void undo()}
         />
 
         <KpiStrip
@@ -586,6 +686,10 @@ export default function App() {
           before={kpiBefore}
           baseline={history.length || review ? null : initial?.baseline.metrics ?? scenarioBaseline}
         />
+        {plan?.params.objective === 'rating_priority' && <div className="stage2-summary" role="status">
+          ★ {(plan.metrics.rating_average_assigned ?? 0).toFixed(2)} · отличным: {plan.metrics.rating_by_tier?.excellent ?? 0}, хорошим: {plan.metrics.rating_by_tier?.good ?? 0} · резерв задействован: {plan.metrics.reserve_used ?? 0}
+          {plan.diagnostics?.technical_limit_reached ? ' · достигнут вычислительный предел резерва; невозможность назначения не доказана' : ' · резерв расширяется по профилям; глобальный оптимум не доказан'}
+        </div>}
 
         {error && (
           <div className="toast error" role="alert">
@@ -600,6 +704,12 @@ export default function App() {
             </button>
           </div>
         )}
+        {editNotice && !error && (
+          <div className="toast" role="status">
+            <span>{editNotice}</span>
+            <button type="button" className="icon" onClick={() => setEditNotice(null)} aria-label="Скрыть">×</button>
+          </div>
+        )}
 
         <main className={`main tab-${tab}`}>
           {tab === 'map' && workspaceScenario && (
@@ -612,6 +722,8 @@ export default function App() {
                   <EngineerList
                     scenario={workspaceScenario}
                     plan={workspacePlan}
+                    now={now}
+                    onChange={changeSettings}
                     liveRoutes={simMode ? null : liveRoutes}
                     selected={selectedEngineer}
                     selectedOrder={selectedOrder}
@@ -741,6 +853,7 @@ export default function App() {
                   plan={plan}
                   busy={busy}
                   onPlan={run}
+                  onContinue={plan && simTouched ? () => void run(true) : undefined}
                 />
               }
               currentPlanId={plan?.id ?? null}

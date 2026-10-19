@@ -39,6 +39,10 @@ from planner.core.validate import (
 
 logger = logging.getLogger(__name__)
 
+
+class PlanningConflict(ValueError):
+    """Закреплённые заявки не удалось разместить без нарушения ограничений."""
+
 DROP_PENALTY_BY_TIER = {
     1: 10_000_000,
     2: 2_000_000,
@@ -243,6 +247,7 @@ def _add_order_constraints(
     orders: list[Order],
     node_of_order: dict[str, int],
     required: set[str],
+    penalties: dict[int, int] | None = None,
 ) -> None:
     for order in orders:
         allowed = [
@@ -251,7 +256,10 @@ def _add_order_constraints(
         ]
         index = manager.NodeToIndex(node_of_order[order.id])
         routing.VehicleVar(index).SetValues([-1, *allowed])
-        routing.AddDisjunction([index], _drop_penalty(order, order.id in required))
+        tier = 1 if order.priority is Priority.URGENT else order.priority_tier
+        routing.AddDisjunction([index], penalties[tier] if penalties else _drop_penalty(order, order.id in required))
+        if order.id in required:
+            routing.ActiveVar(index).SetValue(1)
 
 
 def _add_equipment_constraints(
@@ -356,7 +364,7 @@ def solve(
     previous = previous or {}
 
     if order_ids is None:
-        order_ids = [o.id for o in scenario.orders]
+        order_ids = [o.id for o in scenario.orders if not o.attributes.get("cancelled_at") and not o.attributes.get("postponed_until")]
     pool = [geo.orders[order_id] for order_id in order_ids]
     engineers = [
         e
@@ -366,7 +374,7 @@ def solve(
 
     servable = [o for o in pool if _capable(scenario, o)]
     if not servable or not engineers:
-        return SolveResult({e.id: [] for e in engineers}, [o.id for o in pool])
+        return SolveResult({e.id: [] for e in scenario.engineers}, [o.id for o in pool])
 
     node_of_order = {order.id: i for i, order in enumerate(servable)}
     model = _build_model(scenario, geo, params, starts, previous, engineers, servable, node_of_order)
@@ -438,7 +446,23 @@ def _build_model(
     time_dim = _add_time_constraints(
         routing, manager, engineers, servable, node_of_order, starts, params, time_callback_indices
     )
-    _add_order_constraints(routing, manager, engineers, servable, node_of_order, set(params.required_orders))
+    count = len(servable)
+    # Верхняя граница всех младших издержек. Потерю заявки одного яруса
+    # невозможно окупить всеми заявками младших ярусов или экономией пробега.
+    arc_bound = int(geo.travel.distance_m().max()) + ZONE_SWITCH_PENALTY_M + params.stability_weight_m
+    secondary_bound = ((count + 2 * len(engineers)) * arc_bound
+                       + len(engineers) * ENGINEER_FIXED_COST + HORIZON_MIN * BALANCE_WEIGHT
+                       + count * HORIZON_MIN * (RESCHEDULE_WEIGHT + LIVE_URGENT_LATENESS_WEIGHT))
+    other = secondary_bound + 1
+    connection = (count + 1) * other
+    emergency = (count + 1) * connection
+    if count * emergency > 2 ** 62:
+        raise PlanningConflict("Набор слишком велик для безопасных целочисленных весов. Разделите его по дням или участкам.")
+    _add_order_constraints(routing, manager, engineers, servable, node_of_order, set(params.required_orders), {1: emergency, 2: connection, 3: other})
+    for vehicle, engineer in enumerate(engineers):
+        state = starts.get(engineer.id)
+        if state and state.required_first in node_of_order:
+            routing.solver().Add(routing.NextVar(routing.Start(vehicle)) == manager.NodeToIndex(node_of_order[state.required_first]))
     _add_equipment_constraints(
         routing, manager, geo, engineers, servable, node_of_order, starts, total_nodes
     )
@@ -627,7 +651,7 @@ def plan(
     seed: dict[str, list[str]] | None = None,
 ) -> Plan:
     """Полный план: решение солвера, пересчитанное валидатором и объяснённое."""
-    geo = geo or Geo(scenario)
+    started_at = monotonic()
     params = params or PlanParams()
 
     if params.objective == "auto":
@@ -637,6 +661,13 @@ def plan(
         )
         return attempts[best_index(attempts)]
 
+    diagnostics = {}
+    if params.objective == "rating_priority":
+        from planner.core.rating_solver import expand
+        diagnostics = expand(scenario)
+    if geo is None or len(geo.engineers) != len(scenario.engineers):
+        geo = Geo(scenario)
+
     if params.objective == "balanced" and seed is None:
         first = solve(
             scenario, geo, params.model_copy(update={"objective": "min_distance"}),
@@ -645,7 +676,11 @@ def plan(
         seed = first.assignment
         params = params.model_copy(update={"time_limit_s": BALANCE_PHASE_S})
 
-    result = solve(scenario, geo, params, starts, order_ids, previous, on_progress, seed)
+    if params.objective == "rating_priority":
+        from planner.core.rating_solver import solve as rating_solve
+        result = rating_solve(geo, params, starts, order_ids, previous, on_progress)
+    else:
+        result = solve(scenario, geo, params, starts, order_ids, previous, on_progress, seed)
 
     routes, violations = evaluate(
         geo, result.assignment, starts, allow_late=params.allow_reschedule and bool(starts),
@@ -656,7 +691,16 @@ def plan(
             "солвер вернул недопустимый план: " + "; ".join(v.text for v in violations[:3])
         )
 
+    assigned_ids = {stop.order_id for route in routes for stop in route.stops}
+    missing_required = set(params.required_orders) - assigned_ids
+    if missing_required:
+        raise PlanningConflict("Не удалось разместить закреплённые заявки без нарушения ограничений: " + ", ".join(sorted(missing_required)) + ". Снимите конфликтующие закрепления или измените условия.")
+
     unassigned = reasons.diagnose_all(geo, result.unassigned_ids, routes, starts, params.lunch)
+    unassigned.extend(Unassigned(order_id=o.id, reason_code=ReasonCode.MANUAL,
+                                reason=f"Очередь на {o.attributes['postponed_until']}",
+                                detail="Перенос согласован; время и исполнитель следующего дня ещё не назначены.")
+                      for o in scenario.orders if o.attributes.get("postponed_until") and o.id not in {u.order_id for u in unassigned})
     planned_from = (
         min_to_hhmm(min(s.available_min for s in starts.values()))
         if starts
@@ -674,6 +718,14 @@ def plan(
     result_plan.metrics = metrics_module.compute(
         scenario, routes, unassigned, reasons.extra_engineers_needed(geo, unassigned)
     )
+    result_plan.metrics.rating_priority = params.objective == "rating_priority"
+    result_plan.diagnostics = diagnostics
+    result_plan.diagnostics.update({"calculation_s": round(monotonic() - started_at, 3),
+                                    "search_limit_s": params.time_limit_s,
+                                    "no_improve_s": params.no_improve_s,
+                                    "travel_model": geo.travel.name,
+                                    "position_source": "simulation",
+                                    "travel_note": "Время в пути оценено по профилю транспорта. Положение в симуляции не является GPS. Дорожная геометрия публичного OSRM автомобильная; пешие и велосипедные маршруты приближённые."})
     return result_plan
 
 

@@ -24,6 +24,8 @@ interface TopbarProps {
   onTab: (tab: Tab) => void
   lockedTabs: boolean
   simNeedsDecision: boolean
+  canUndo?: boolean
+  onUndo?: () => void
 }
 
 function formatDate(date: string) {
@@ -34,7 +36,7 @@ function formatDate(date: string) {
   return d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })
 }
 
-export function Topbar({ scenarios, scenarioId, onScenario, onUpload, uploading, uploadProgress, onCancelUpload, plan, busy, tab, onTab, lockedTabs, simNeedsDecision }: TopbarProps) {
+export function Topbar({ scenarios, scenarioId, onScenario, onUpload, uploading, uploadProgress, onCancelUpload, plan, busy, tab, onTab, lockedTabs, simNeedsDecision, canUndo, onUndo }: TopbarProps) {
   const file = useRef<HTMLInputElement>(null)
   const brief = scenarios.find((s) => s.id === scenarioId)
   return (
@@ -109,6 +111,9 @@ export function Topbar({ scenarios, scenarioId, onScenario, onUpload, uploading,
       </nav>
 
       <div className="tb-right">
+        <button type="button" className="button ghost undo-btn" disabled={!canUndo || busy} onClick={onUndo} title="Отменить последний ручной перенос (Ctrl+Z / Cmd+Z)">
+          ↶ Отменить перенос
+        </button>
         {plan && (
           <a className="button ghost" href={api.exportUrl(plan.id)} target="_blank" rel="noreferrer">
             Выгрузка

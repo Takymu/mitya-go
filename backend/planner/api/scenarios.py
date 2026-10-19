@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, UploadFile
 
@@ -11,7 +12,8 @@ from planner.api import lookup
 from planner.api.jobs import jobs
 from planner.api.schemas import ScenarioBrief
 from planner.core import cancel, travel
-from planner.core.models import SKILL_RU, TRANSPORT_RU, ReasonCode, Scenario
+from planner.core.models import SKILL_RU, TRANSPORT_RU, ReasonCode, Scenario, PlanParams
+from planner.core.preparation import prepare
 from planner.ingest import beeline
 from planner.ingest import engineers as engineers_module
 from planner.ingest import geocode as geocode_module
@@ -34,8 +36,8 @@ def list_scenarios() -> list[ScenarioBrief]:
 
 
 @router.get("/api/scenarios/{scenario_id}", response_model=Scenario)
-def get_scenario(scenario_id: str) -> Scenario:
-    return lookup.load_scenario(scenario_id)
+def get_scenario(scenario_id: str, variable_duration: bool = False, start_mode: Literal["existing", "office", "home"] = "existing") -> Scenario:
+    return prepare(lookup.load_scenario(scenario_id), PlanParams(variable_duration=variable_duration, start_mode=start_mode))
 
 
 @router.get("/api/reference")

@@ -8,13 +8,14 @@ from pydantic import BaseModel, Field
 
 from planner.core import solver
 from planner.core.metrics import MetricRow
-from planner.core.models import Diff, Metrics, Plan, PlanParams, Scenario
+from planner.core.models import Diff, HHMM, Metrics, Plan, PlanParams, Scenario
 
 VARIANT_KEYS = (*solver.AUTO_OBJECTIVES, "balanced")
 VARIANT_TITLES = {
     "min_engineers": "Меньше инженеров",
     "min_distance": "Меньший пробег",
     "balanced": "Ровная загрузка",
+    "rating_priority": "Приоритет рейтинга · расширяемый резерв",
 }
 
 
@@ -33,6 +34,8 @@ class PlanRequest(BaseModel):
     scenario_id: str
     params: PlanParams = Field(default_factory=PlanParams)
     engineer_count: int | None = None
+    resume_plan_id: str | None = None
+    at_time: HHMM | None = None
 
 
 class LegsRequest(BaseModel):
@@ -54,7 +57,7 @@ class ControlReferenceOut(BaseModel):
 
 
 class VariantOut(BaseModel):
-    key: Literal["min_engineers", "min_distance", "balanced"]
+    key: Literal["min_engineers", "min_distance", "balanced", "rating_priority"]
     title: str
     plan_id: str
     metrics: Metrics
@@ -68,6 +71,16 @@ class PlanResponse(BaseModel):
     scenario: Scenario
     variants: list[VariantOut] = Field(default_factory=list)
     diff: Diff | None = None
+    undo_plan_id: str | None = None
+    execution_time: HHMM | None = None
+
+
+class SelectRequest(BaseModel):
+    reset_execution: bool = False
+    from_plan_id: str | None = None
+    undo: bool = False
+    operation_id: str | None = Field(default=None, max_length=120)
+    at_time: HHMM | None = None
 
 
 class SaveRequest(BaseModel):
@@ -86,3 +99,6 @@ class ManualRequest(BaseModel):
     order_id: str
     engineer_id: str | None = None
     position: int | Literal["best"] = "best"
+    expected_plan_id: str | None = None
+    operation_id: str | None = Field(default=None, max_length=120)
+    at_time: HHMM | None = None

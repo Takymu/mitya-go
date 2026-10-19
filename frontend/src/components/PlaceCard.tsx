@@ -9,7 +9,7 @@ import type { Engineer } from '../types'
 import { PLACE_GLYPH } from './mapIcons'
 import { PinIcon } from './OrderCard'
 
-export const PLACE_TITLE = { office: 'Офис', base: 'База' } as const
+export const PLACE_TITLE = { office: 'Офис', base: 'База', home: 'Дом' } as const
 
 interface PlaceMarkProps {
   kind: keyof typeof PLACE_GLYPH

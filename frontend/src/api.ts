@@ -5,6 +5,7 @@ import type {
   Metrics,
   NearestWindow,
   Objective,
+  ObjectFactors,
   PlanEvent,
   PlanGeometry,
   PlanResponse,
@@ -72,6 +73,10 @@ export interface PlanRequest {
   engineerCount: number | null
   allowReschedule: boolean
   requiredOrders: string[]
+  variableDuration?: boolean
+  startMode?: 'existing' | 'office' | 'home'
+  resumePlanId?: string
+  atTime?: string | null
 }
 
 const planRequestBody = (r: PlanRequest) =>
@@ -83,8 +88,14 @@ const planRequestBody = (r: PlanRequest) =>
       lunch: r.lunch,
       allow_reschedule: r.allowReschedule,
       required_orders: r.requiredOrders,
+      variable_duration: r.variableDuration ?? false,
+      start_mode: r.startMode ?? 'existing',
+      workforce_mode: r.objective === 'rating_priority' ? 'expandable' : 'fixed',
+      no_improve_s: Math.max(6, Math.floor(r.timeLimit / 3)),
     },
     engineer_count: r.engineerCount,
+    resume_plan_id: r.resumePlanId,
+    at_time: r.atTime,
   })
 
 export interface JobHandlers<T, P = JobProgress> {
@@ -145,11 +156,18 @@ export function streamJob<T, P = JobProgress>(jobId: string, handlers: JobHandle
 }
 
 export const api = {
+  rating: (planId: string, engineerId: string) => request<any>(`/plans/${planId}/engineers/${engineerId}/rating`),
+  completion: (planId: string, orderId: string) => request<any>(`/plans/${planId}/orders/${orderId}/completion`),
+  complete: (planId: string, orderId: string, atTime: string) => request<any>(`/plans/${planId}/orders/${orderId}/complete`, { method: 'POST', body: JSON.stringify({ at_time: atTime }) }),
+  feedback: (completionId: string, stars: number, comment: string) => request<any>(`/completions/${completionId}/feedback`, { method: 'PUT', body: JSON.stringify({ stars, comment }) }),
+  factors: (planId: string, orderId: string, factors: ObjectFactors, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/factors`, { method: 'POST', body: JSON.stringify({ factors, at_time: atTime }) }),
+  start: (planId: string, engineerId: string, mode: string, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/engineers/${engineerId}/start`, { method: 'POST', body: JSON.stringify({ mode, at_time: atTime }) }),
+  recovery: (planId: string, orderId: string, action: 'today' | 'tomorrow', atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/recovery`, { method: 'POST', body: JSON.stringify({ action, agreed: true, operation_id: crypto.randomUUID(), at_time: atTime }) }),
   scenarios: () => request<ScenarioBrief[]>('/scenarios'),
 
-  scenario: (id: string) => request<Scenario>(`/scenarios/${id}`),
-  scenarioBaseline: (id: string, engineerCount: number | null, signal?: AbortSignal) =>
-    request<Metrics>(`/scenarios/${id}/baseline${engineerCount ? `?engineer_count=${engineerCount}` : ''}`, { signal }),
+  scenario: (id: string, variableDuration = false, startMode = 'existing') => request<Scenario>(`/scenarios/${id}?variable_duration=${variableDuration}&start_mode=${startMode}`),
+  scenarioBaseline: (id: string, engineerCount: number | null, signal?: AbortSignal, variableDuration = false, startMode = 'existing') =>
+    request<Metrics>(`/scenarios/${id}/baseline?variable_duration=${variableDuration}&start_mode=${startMode}${engineerCount ? `&engineer_count=${engineerCount}` : ''}`, { signal }),
 
   workTypes: () => request<{ work_types: WorkType[] }>('/reference').then((r) => r.work_types),
 
@@ -170,8 +188,10 @@ export const api = {
   cancelJob: (jobId: string) => request<{ status: string }>(`/plans/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
 
   getPlan: (planId: string) => request<PlanResponse>(`/plans/${planId}`),
+  currentPlan: (scenarioId: string) => request<PlanResponse | null>(`/plans/current?scenario_id=${encodeURIComponent(scenarioId)}`),
 
-  select: (planId: string) => request<PlanResponse>(`/plans/${planId}/select`, { method: 'POST' }),
+  select: (planId: string, options?: { from_plan_id?: string; undo?: boolean; operation_id?: string; at_time?: string | null; reset_execution?: boolean }) =>
+    request<PlanResponse>(`/plans/${planId}/select`, { method: 'POST', body: options ? JSON.stringify(options) : undefined }),
 
   eventJob: (planId: string, event: PlanEvent) =>
     request<{ job_id: string }>(`/plans/${planId}/events/jobs`, {
@@ -179,17 +199,17 @@ export const api = {
       body: JSON.stringify(event),
     }),
 
-  manual: (planId: string, orderId: string, engineerId: string | null, position: number | 'best' = 'best') =>
+  manual: (planId: string, orderId: string, engineerId: string | null, position: number | 'best' = 'best', atTime?: string | null) =>
     request<PlanResponse>(`/plans/${planId}/manual`, {
       method: 'POST',
-      body: JSON.stringify({ order_id: orderId, engineer_id: engineerId, position }),
+      body: JSON.stringify({ order_id: orderId, engineer_id: engineerId, position, expected_plan_id: planId, operation_id: crypto.randomUUID(), at_time: atTime }),
     }),
 
-  candidates: (planId: string, orderId: string, signal?: AbortSignal) =>
-    request<Candidate[]>(`/plans/${planId}/candidates/${encodeURIComponent(orderId)}`, { signal }),
+  candidates: (planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null) =>
+    request<Candidate[]>(`/plans/${planId}/candidates/${encodeURIComponent(orderId)}${atTime ? `?at_time=${atTime}` : ''}`, { signal }),
 
-  nearest: (planId: string, orderId: string, signal?: AbortSignal) =>
-    request<NearestWindow>(`/plans/${planId}/nearest/${encodeURIComponent(orderId)}`, { signal }),
+  nearest: (planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null) =>
+    request<NearestWindow>(`/plans/${planId}/nearest/${encodeURIComponent(orderId)}${atTime ? `?at_time=${atTime}` : ''}`, { signal }),
 
   geometry: (planId: string) => request<PlanGeometry>(`/plans/${planId}/geometry`),
 

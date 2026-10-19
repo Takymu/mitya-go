@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from planner.api import (
     export,
@@ -12,8 +13,10 @@ from planner.api import (
     plans,
     saved_routes,
     scenarios,
+    stage2,
     static,
 )
+from planner.core.solver import PlanningConflict
 
 app = FastAPI(
     title="Планирование маршрутов инженеров",
@@ -27,6 +30,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (scenarios, plans, manual, saved_routes, geometry_routes, export):
+
+@app.exception_handler(OSError)
+async def storage_error(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Не удалось прочитать или сохранить данные на диске. Изменение не подтверждено; повторите действие после восстановления хранилища."})
+
+
+@app.exception_handler(PlanningConflict)
+async def planning_conflict(request, exc):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+for module in (scenarios, plans, manual, saved_routes, geometry_routes, export, stage2):
     app.include_router(module.router)
 static.mount_frontend(app)

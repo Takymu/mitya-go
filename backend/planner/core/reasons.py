@@ -135,6 +135,10 @@ def diagnose(
     lunch: bool = False,
 ) -> Unassigned:
     """Определяет причину и формулирует её для диспетчера."""
+    if order.attributes.get("postponed_until"):
+        return Unassigned(order_id=order.id, reason_code=ReasonCode.MANUAL,
+                          reason=f"Очередь на {order.attributes['postponed_until']}",
+                          detail="Перенос согласован; время и исполнитель следующего дня ещё не назначены.")
     if not order.has_coords:
         return Unassigned(
             order_id=order.id,

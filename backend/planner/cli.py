@@ -235,6 +235,7 @@ def _load_for_plan(scenario_id: str, scenarios_dir: Path | None) -> Scenario:
 def cmd_plan(args: argparse.Namespace) -> int:
     from planner.core import baseline, explain, metrics, solver
     from planner.core.models import PlanParams
+    from planner.core.preparation import prepare
     from planner.core.validate import Geo, evaluate
 
     for spec_id in _plan_scenario_ids(args.region):
@@ -243,11 +244,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
             print(f"{spec_id}: нет инженеров, запустите «engineers»")
             continue
 
+        params = PlanParams(objective=args.objective, time_limit_s=args.time_limit,
+                            start_mode=getattr(args, "start_mode", "existing"),
+                            variable_duration=getattr(args, "variable_duration", False) and not getattr(args, "fixed_duration", False))
+        scenario = prepare(scenario, params)
         geo = Geo(scenario)
-        params = PlanParams(objective=args.objective, time_limit_s=args.time_limit)
         plan = solver.plan(scenario, geo, params)
         explain.attach(geo, plan)
-        base = baseline.plan(scenario, geo)
+        base = baseline.plan(scenario, geo, params=params)
         assignment = {route.engineer_id: route.order_ids for route in plan.routes}
         _, violations = evaluate(geo, assignment)
 
@@ -396,7 +400,10 @@ def main(argv: list[str] | None = None) -> int:
     plan_cmd = sub.add_parser("plan", help="построить план и сравнить с базовым вариантом")
     plan_cmd.add_argument("--region", default="demo")
     plan_cmd.add_argument("--objective", default="auto",
-                          choices=["auto", "min_engineers", "min_distance"])
+                          choices=["auto", "min_engineers", "min_distance", "balanced", "rating_priority"])
+    plan_cmd.add_argument("--start-mode", default="existing", choices=["existing", "office", "home"])
+    plan_cmd.add_argument("--fixed-duration", action="store_true", help="не применять коэффициенты сложности")
+    plan_cmd.add_argument("--variable-duration", action="store_true", help="применять коэффициенты сложности объектов")
     plan_cmd.add_argument("--scenarios-dir", type=Path, default=None, dest="scenarios_dir")
     plan_cmd.add_argument("--time-limit", type=int, default=20, dest="time_limit")
     plan_cmd.add_argument("--verbose", action="store_true", help="печатать маршруты и отказы")

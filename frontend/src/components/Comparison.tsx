@@ -21,8 +21,15 @@ function comparisonRows(m: Metrics, b: Metrics, optimized: Plan, baseline: Plan,
   const tiersBase = tierCoverage(scenario, assignedOrderIds(baseline))
   const distanceBetter = m.assigned < b.assigned ? null : betterThan(m.distance_total_km, b.distance_total_km, false)
   const result: Row[] = [
+    { title: 'Рейтинг исполнителей (R), по назначенным работам', ours: (m.rating_average_assigned ?? 0).toFixed(2), base: (b.rating_average_assigned ?? 0).toFixed(2), delta: signed((m.rating_average_assigned ?? 0) - (b.rating_average_assigned ?? 0), 2), better: betterThan(m.rating_average_assigned ?? 0, b.rating_average_assigned ?? 0, true) },
+    { title: 'Работа с учётом сложности, мин', ours: String(m.work_min_total), base: String(b.work_min_total), delta: signed(m.work_min_total - b.work_min_total, 0), better: null },
+    { title: 'Базовое рабочее время, мин', ours: String(m.base_work_min_total ?? m.work_min_total), base: String(b.base_work_min_total ?? b.work_min_total), delta: signed((m.base_work_min_total ?? m.work_min_total) - (b.base_work_min_total ?? b.work_min_total), 0), better: null },
+    { title: 'Повышенная / пониженная сложность', ours: `${m.complex_orders ?? 0} / ${m.simple_orders ?? 0}`, base: `${b.complex_orders ?? 0} / ${b.simple_orders ?? 0}`, delta: '—', better: null },
+    { title: 'Назначено отличным / хорошим специалистам', ours: `${m.rating_by_tier?.excellent ?? 0} / ${m.rating_by_tier?.good ?? 0}`, base: `${b.rating_by_tier?.excellent ?? 0} / ${b.rating_by_tier?.good ?? 0}`, delta: '—', better: null },
+    { title: 'Назначено специалистам без отзывов', ours: String(m.rating_unrated_assigned ?? 0), base: String(b.rating_unrated_assigned ?? 0), delta: signed((m.rating_unrated_assigned ?? 0) - (b.rating_unrated_assigned ?? 0), 0), better: null },
+    { title: 'Задействован резерв', ours: String(m.reserve_used ?? 0), base: String(b.reserve_used ?? 0), delta: signed((m.reserve_used ?? 0) - (b.reserve_used ?? 0), 0), better: null },
     {
-      title: 'Выполнено заявок',
+      title: 'Назначено заявок',
       ours: `${m.assigned} из ${m.orders_total} (${percent(m.assigned, m.orders_total)}%)`,
       base: `${b.assigned} из ${b.orders_total} (${percent(b.assigned, b.orders_total)}%)`,
       delta: signed(m.assigned - b.assigned, 0),

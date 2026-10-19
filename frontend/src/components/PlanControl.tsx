@@ -11,6 +11,8 @@ export interface PlanParamsUi {
   lunch: boolean
   allowReschedule: boolean
   engineerCount: number | null
+  variableDuration: boolean
+  startMode: 'existing' | 'office' | 'home'
 }
 
 export const DEFAULT_PARAMS: PlanParamsUi = {
@@ -19,6 +21,8 @@ export const DEFAULT_PARAMS: PlanParamsUi = {
   lunch: false,
   allowReschedule: false,
   engineerCount: null,
+  variableDuration: false,
+  startMode: 'existing',
 }
 
 interface PlanControlProps {
@@ -28,13 +32,14 @@ interface PlanControlProps {
   plan: Plan | null
   busy: boolean
   onPlan: () => void
+  onContinue?: () => void
 }
 
 const isChanged = (params: PlanParamsUi) =>
   params.objective !== DEFAULT_PARAMS.objective ||
   params.timeLimit !== DEFAULT_PARAMS.timeLimit ||
   params.lunch !== DEFAULT_PARAMS.lunch ||
-  params.allowReschedule ||
+  params.allowReschedule || params.variableDuration !== DEFAULT_PARAMS.variableDuration || params.startMode !== 'existing' ||
   params.engineerCount !== null
 
 function useDismiss(open: boolean, close: () => void) {
@@ -65,7 +70,7 @@ function paramsSummary(params: PlanParamsUi): string {
   return `${OBJECTIVE_LABEL[params.objective].toLowerCase()} · ${time}`
 }
 
-export function PlanControl({ brief, params, onParams, plan, busy, onPlan }: PlanControlProps) {
+export function PlanControl({ brief, params, onParams, plan, busy, onPlan, onContinue }: PlanControlProps) {
   const [open, setOpen] = useState(false)
   const box = useDismiss(open, () => setOpen(false))
   const changed = isChanged(params)
@@ -73,7 +78,7 @@ export function PlanControl({ brief, params, onParams, plan, busy, onPlan }: Pla
   return (
     <div className="plan-control" ref={box}>
       <div className="plan-split">
-        <button type="button" className="primary plan-btn" disabled={busy || !brief} onClick={onPlan}>
+        <button type="button" className="primary plan-btn" disabled={busy || !brief} onClick={() => { setOpen(false); onPlan() }}>
           <span className="plan-btn-title">Спланировать день</span>
           <span className="plan-btn-sub">{paramsSummary(params)}</span>
         </button>
@@ -106,19 +111,33 @@ export function PlanControl({ brief, params, onParams, plan, busy, onPlan }: Pla
               Время на расчёт <b>{params.timeLimit} с</b>
               {balancePhaseS(params.objective) > 0 && ` + ${balancePhaseS(params.objective)} с на ровную загрузку`}
             </span>
-            <input type="range" min={5} max={90} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
+            <input type="range" min={5} max={120} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span className="field-label">
-              Бригад на смене <b>{params.engineerCount ?? brief?.engineers ?? '\u00a0'}</b>
+              Бригад на смене <b>{params.objective === 'rating_priority' ? 'расширяемый резерв' : params.engineerCount ?? brief?.engineers ?? '\u00a0'}</b>
             </span>
             <input
               type="range"
+              disabled={params.objective === 'rating_priority'}
               min={brief?.engineers_min ?? 6}
               max={20}
               value={params.engineerCount ?? brief?.engineers ?? 12}
               onChange={(e) => set({ engineerCount: Number(e.target.value) })}
             />
+          </label>
+          {params.objective === 'rating_priority' && <p className="muted">Сначала покрытие заявок, затем класс рейтинга, число исполнителей и пробег. Резерв синтетический.</p>}
+          <label className="field">
+            <span className="field-label">Старт рабочего дня</span>
+            <select value={params.startMode} onChange={(e) => set({ startMode: e.target.value as PlanParamsUi['startMode'] })}>
+              <option value="existing">Как в исходных данных</option>
+              <option value="office">Из офиса</option>
+              <option value="home">Из дома · оборудование выдано</option>
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={params.variableDuration} onChange={(e) => set({ variableDuration: e.target.checked })} />
+            Учитывать сложность объекта
           </label>
           <label className="check">
             <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
@@ -129,6 +148,7 @@ export function PlanControl({ brief, params, onParams, plan, busy, onPlan }: Pla
             При событиях можно сдвигать обещанное время
           </label>
           <div className="popover-foot">
+            {onContinue && <button type="button" disabled={busy} onClick={() => { setOpen(false); onContinue() }}>Пересчитать остаток дня</button>}
             {plan && (
               <a className="link-export" href={api.exportUrl(plan.id)} target="_blank" rel="noreferrer">
                 Выгрузка плана

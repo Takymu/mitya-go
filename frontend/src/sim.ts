@@ -25,7 +25,7 @@ export interface Simulation {
   resumeIn: number | null
   setClock: (minute: number) => void
   toggle: () => void
-  reset: (prepared: PlanEvent[], start: number) => void
+  reset: (prepared: PlanEvent[], start: number, applied?: PlanEvent[]) => void
   add: (event: PlanEvent) => void
   range: [number, number]
 }
@@ -140,6 +140,19 @@ export function engineerState(
       position: stopPoint,
       orderId: next?.order_id ?? null,
       until: next ? departureMin(next) : null,
+    }
+  }
+
+  for (const trace of route?.travel_history ?? []) {
+    const from = minutes(trace.started_at), to = minutes(trace.finished_at)
+    if (clock >= from && clock < to) {
+      const arrival = trace.arrived_at ? minutes(trace.arrived_at) : to
+      const moving = clock < arrival
+      state = { ...baseState, status: moving ? 'moving' : 'waiting', position: pointAlong(trace.path, moving ? (clock - from - lunchMinutesWithin(from, clock)) / Math.max(1, arrival - from - lunchMinutesWithin(from, arrival)) : 1), until: moving ? arrival : to }
+      break
+    }
+    if (clock >= to && !stops.some((stop) => departureMin(stop) >= to && departureMin(stop) <= clock)) {
+      state = { ...state, position: trace.path[trace.path.length - 1] ?? state.position }
     }
   }
 

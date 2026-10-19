@@ -183,6 +183,7 @@ export interface EventReview {
 }
 
 export const matchedFrom = (response: PlanResponse): Matched => ({
+  execution_time: response.execution_time,
   optimized: response.optimized,
   baseline: response.baseline,
   control: response.control,
