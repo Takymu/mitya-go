@@ -7,6 +7,7 @@ import { km, TRANSPORT_RU } from '../labels'
 import { formatMinutes, minutes } from '../time'
 import type { Engineer, Order, Plan, Route, Scenario, Stop } from '../types'
 import { AddressLink } from './common'
+import './RouteTable.css'
 
 export type SortKey = 'engineer' | 'order' | 'workType' | 'time'
 export interface SortState {

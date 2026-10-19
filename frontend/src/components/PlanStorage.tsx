@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { km } from '../labels'
 import type { SavedPlan } from '../types'
+import './PlanStorage.css'
 
 interface PlanStorageProps {
   onSave: (name: string) => Promise<void>

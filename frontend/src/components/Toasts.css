@@ -1,0 +1,15 @@
+.toast {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(720px, 90vw);
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-m);
+  box-shadow: 0 8px 24px rgba(20, 35, 50, 0.18);
+}
+.toast.error { background: #fff; border: 1px solid #e8bdb6; border-left: 4px solid var(--bad); color: #6e241b; }

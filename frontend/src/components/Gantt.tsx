@@ -9,6 +9,7 @@ import type { Candidate, Engineer, Plan, Scenario } from '../types'
 import { LockIcon } from './common'
 import { PLACE_TITLE, PlaceMark } from './PlaceCard'
 import { canTake, takeReason } from './useJobCandidates'
+import './Gantt.css'
 
 export interface Ghost {
   engineerId: string

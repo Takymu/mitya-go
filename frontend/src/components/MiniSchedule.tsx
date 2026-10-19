@@ -1,5 +1,6 @@
 import { formatMinutes, minutes } from '../time'
 import type { Engineer, Route } from '../types'
+import './MiniSchedule.css'
 
 interface MiniScheduleProps {
   engineer: Engineer

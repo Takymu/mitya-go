@@ -1,58 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 
-import { colorResolver, EngineerColorContext } from './colors'
-import { api, ApiError, type LegScope, type PlanRequest } from './api'
+import { EngineerColorContext } from './colors'
+import { api } from './api'
 import { Comparison } from './components/Comparison'
-import { EngineerList } from './components/EngineerList'
-import { JobPanel, type AssignResult } from './components/JobPanel'
-import { JobQueue } from './components/JobQueue'
 import { KpiStrip } from './components/KpiStrip'
-import { MapView } from './components/MapView'
+import { MapWorkspace } from './components/MapWorkspace'
 import { PlanControl, DEFAULT_PARAMS, type PlanParamsUi } from './components/PlanControl'
 import { PlanStorage } from './components/PlanStorage'
+import { RatingSummary } from './components/RatingSummary'
 import { EventReviewSchedule } from './components/ReviewSchedule'
 import { Schedule } from './components/Schedule'
-import { EventsPanel, SimulationBar, StatusLegend, useSimulationView } from './components/Simulation'
-import { SimToggle } from './components/SimToggle'
 import { SwitchConfirm } from './components/SwitchConfirm'
+import { Toasts } from './components/Toasts'
 import { Topbar } from './components/Topbar'
 import { VariantBar } from './components/VariantBar'
-import { VariantSchedule, type VariantOption } from './components/VariantSchedule'
-import { Workspace } from './components/Workspace'
-import { addedLabel, changedOrders, differingOrders, emptyKpi, matchedFrom, type EventRecord } from './derive'
-import { dimmedEngineerIds } from './engineer-filter'
-import { withRoads } from './geo'
-import { km, MINE_TITLE } from './labels'
-import { collectEventRecords, currentKpi, describeAssignment, isAbort, planEventMessage, stripStatus } from './plan-session'
-import { dayRange } from './sim'
-import { hhmm, minutes } from './time'
-import type { BarVariant, MapMode, Matched, MineVariant, Plan, PlanEvent, PlanResponse, SavedPlan, Scenario, Tab, Variant } from './types'
+import { VariantSchedule } from './components/VariantSchedule'
+import { emptyKpi } from './derive'
 import { useComparedPlans } from './useComparedPlans'
+import { useDaySimulation } from './useDaySimulation'
+import { useEventApply } from './useEventApply'
 import { useEventReview } from './useEventReview'
 import { useLiveRun } from './useLiveRun'
 import { useMapInteraction } from './useMapInteraction'
+import { useNavigation } from './useNavigation'
+import { usePlanChanges } from './usePlanChanges'
+import { usePlanEdits } from './usePlanEdits'
+import { usePlanLoading } from './usePlanLoading'
+import { usePlanState } from './usePlanState'
 import { usePlanningRequests } from './usePlanningRequests'
 import { useRequiredOrders } from './useRequiredOrders'
-import { useRoadLegs } from './useRoadLegs'
 import { useRoads } from './useRoads'
+import { useSavedPlans } from './useSavedPlans'
 import { useScenarioBaseline } from './useScenarioBaseline'
 import { useScenarioCatalog } from './useScenarioCatalog'
-import { useSimulation } from './useSimulation'
+import { useVariantChoice } from './useVariantChoice'
 import { useVariantDetails } from './useVariantDetails'
+import { useVariantOptions } from './useVariantOptions'
 import { useVariantPreviews } from './useVariantPreviews'
-
-interface PreEvent {
-  variants: Variant[]
-  mine: MineVariant | null
-}
-
-function variantOptions(variants: BarVariant[], mine: MineVariant | null, exceptId: string | null): VariantOption[] {
-  const options = [
-    ...variants.map((v) => ({ planId: v.plan_id, title: v.title })),
-    ...(mine ? [{ planId: mine.planId, title: mine.title ?? MINE_TITLE }] : []),
-  ]
-  return options.filter((option, index) => option.planId !== exceptId && options.findIndex((o) => o.planId === option.planId) === index)
-}
+import { useWorkspaceView } from './useWorkspaceView'
 
 export default function App() {
   const [error, setError] = useState<string | null>(null)
@@ -61,44 +46,20 @@ export default function App() {
   const [required, toggleRequired] = useRequiredOrders(scenarioId)
   const [params, setParams] = useState<PlanParamsUi>(DEFAULT_PARAMS)
   const scenarioBaseline = useScenarioBaseline(scenarioId, params.engineerCount, catalog.scenarioVersion, params.variableDuration, params.startMode)
-  const [preview, setPreview] = useState<Scenario | null>(null)
 
-  const [initial, setInitial] = useState<Matched | null>(null)
-  const [plan, setPlan] = useState<Plan | null>(null)
-  const [scenario, setScenario] = useState<Scenario | null>(null)
-  const [undoPlanId, setUndoPlanId] = useState<string | null>(null)
-  const [undoAt, setUndoAt] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [editNotice, setEditNotice] = useState<string | null>(null)
-  const editPending = useRef(false)
-  const operationalClock = useRef<string | null>(null)
-  const pauseSimulation = useRef(() => {})
-  const [history, setHistory] = useState<EventRecord[]>([])
-
-  const [tab, setTab] = useState<Tab>('map')
-  const [mapMode, setMapMode] = useState<MapMode>('plan')
+  const state = usePlanState()
+  const { preview, initial, plan, scenario, undoPlanId, undoAt, editNotice, setEditNotice, operationalClock, history, variants, mine } = state
   const map = useMapInteraction()
-
-  const [variants, setVariants] = useState<Variant[]>([])
-  const [mine, setMine] = useState<MineVariant | null>(null)
-  const [eventRecords, setEventRecords] = useState<Record<string, EventRecord>>({})
-  const [selecting, setSelecting] = useState<string | null>(null)
-  const [pendingSwitch, setPendingSwitch] = useState<string | null>(null)
   const previews = useVariantPreviews(plan?.id ?? null)
-  const { hoverVariant, setHoverVariant, variantPlans, setVariantPlans, hovered, hoveredRoutes } = previews
+  const { hoverVariant, setHoverVariant, variantPlans, setVariantPlans, hovered } = previews
   const details = useVariantDetails(variantPlans, setVariantPlans)
+  const { tab, setTab, mapMode, setMapMode, switchMapMode, switchTab, goToOrder, compareVariant } = useNavigation({ map, details })
   const eventReview = useEventReview()
   const { review } = eventReview
-  const { job, cancelPlan, requestPlan, requestEvent } = usePlanningRequests()
+  const requests = usePlanningRequests()
+  const { job } = requests
   const live = useLiveRun(job)
   const { liveRoutes } = live
-
-  const selectVariantRef = useRef<(planId: string) => Promise<void>>(async () => {})
-  const planRef = useRef<Plan | null>(null)
-  planRef.current = plan
-  const historyRef = useRef<EventRecord[]>([])
-  historyRef.current = history
-  const preEventRef = useRef<PreEvent | null>(null)
 
   const reviewPlan = review?.record.after ?? null
   const { roadsFor, resetRoads } = useRoads(reviewPlan ?? plan, variantPlans)
@@ -106,555 +67,21 @@ export default function App() {
   const compareTarget = review ? eventReview.shownId : hoverVariant ?? plan?.id ?? null
   const compared = useComparedPlans({ tab, targetId: compareTarget, plan, onError: setError })
 
-  const clearPlanState = useCallback(() => {
-    setHistory([])
-    setVariants([])
-    setMine(null)
-    setEventRecords({})
-    compared.clear()
-    preEventRef.current = null
-  }, [compared.clear])
+  const { showPlan, accept, stopRun, run } = usePlanLoading({ state, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setTab, setMapMode, setError })
+  const applyEvent = useEventApply({ state, previews, requests, eventReview, setError })
+  const { sim, simTouched, resetToInitial } = useDaySimulation({ state, applyEvent, eventReview, run, job })
+  const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, job, review, setError })
+  const { copyPlan, saveCurrent, openSaved, removeSaved } = useSavedPlans({ state, accept, showPlan, map, previews, setError })
+  const { selecting, pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
 
-  useEffect(() => {
-    cancelPlan()
-    setPreview(null)
-    setInitial(null)
-    setPlan(null)
-    setUndoPlanId(null)
-    setEditNotice(null)
-    setScenario(null)
-    clearPlanState()
-    setVariantPlans({})
-    resetRoads()
-    map.clearMap()
-    setTab('map')
-    setMapMode('plan')
-    setParams((p) => ({ ...p, engineerCount: null }))
-    let cancelled = false
-    api
-      .scenario(scenarioId)
-      .then((s) => !cancelled && setPreview(s))
-      .catch((e) => !cancelled && setError((e as Error).message))
-    return () => {
-      cancelled = true
-    }
-  }, [scenarioId, catalog.scenarioVersion, cancelPlan, clearPlanState, setVariantPlans, resetRoads, map.clearMap])
-
-  const showPlan = useCallback(
-    (response: PlanResponse) => {
-      setPlan(response.optimized)
-      setScenario(response.scenario)
-      setParams((p) => ({ ...p, variableDuration: response.optimized.params.variable_duration ?? false, startMode: response.optimized.params.start_mode ?? 'existing' }))
-      setUndoPlanId(response.undo_plan_id ?? null)
-      setUndoAt(response.execution_time ?? null)
-      setVariantPlans((cache) => ({ ...cache, [response.optimized.id]: response.optimized }))
-    },
-    [setVariantPlans],
-  )
-
-  const accept = useCallback(
-    (response: PlanResponse) => {
-      setInitial(matchedFrom(response))
-      setPlan(response.optimized)
-      setScenario(response.scenario)
-      setParams((p) => ({ ...p, variableDuration: response.optimized.params.variable_duration ?? false, startMode: response.optimized.params.start_mode ?? 'existing' }))
-      setUndoPlanId(response.undo_plan_id ?? null)
-      setUndoAt(response.execution_time ?? null)
-      clearPlanState()
-      setVariants(response.variants)
-      setVariantPlans({ [response.optimized.id]: response.optimized })
-      setHoverVariant(null)
-    },
-    [clearPlanState, setVariantPlans, setHoverVariant],
-  )
-
-  useEffect(() => {
-    let cancelled = false
-    api.currentPlan(scenarioId).then((response) => {
-      if (cancelled || !response || planRef.current) return
-      accept(response)
-      if (response.optimized.origin === 'manual') {
-        setMine({ planId: response.optimized.id, metrics: response.optimized.metrics, draft: false })
-      }
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [scenarioId, catalog.scenarioVersion, accept])
-
-  const stoppedRef = useRef(false)
-  useEffect(() => {
-    let cancelled = false
-    if (!plan) api.scenario(scenarioId, params.variableDuration, params.startMode).then((data) => !cancelled && setPreview(data)).catch(() => {})
-    return () => { cancelled = true }
-  }, [scenarioId, plan, params.variableDuration, params.startMode])
-  const stopRun = useCallback(() => {
-    stoppedRef.current = true
-    cancelPlan()
-  }, [cancelPlan])
-
-  const run = useCallback(async (continueDay = false) => {
-    const request: PlanRequest = {
-      scenarioId,
-      objective: params.objective,
-      timeLimit: params.timeLimit,
-      lunch: params.lunch,
-      engineerCount: params.engineerCount,
-      allowReschedule: params.allowReschedule,
-      variableDuration: params.variableDuration,
-      startMode: params.startMode,
-      resumePlanId: continueDay ? planRef.current?.id : undefined,
-      atTime: continueDay ? operationalClock.current : null,
-      requiredOrders: [...required].filter((id) => scenario?.orders.some((o) => o.id === id) ?? true),
-    }
-    setError(null)
-    map.clearSelection()
-    map.setCandidate(null)
-    const before = { variants, mine }
-    stoppedRef.current = false
-    setVariants([])
-    setMine(null)
-    setHoverVariant(null)
-    setTab('map')
-    setMapMode('plan')
-    live.watchVariant(variants.find((v) => v.plan_id === plan?.id)?.key ?? null)
-    try {
-      const response = await requestPlan(request)
-      if (!response) {
-        return
-      }
-      accept(response)
-      const watched = response.variants.find((v) => v.key === live.watchRef.current)
-      if (watched && watched.plan_id !== response.optimized.id) {
-        await selectVariantRef.current(watched.plan_id)
-      }
-    } catch (e) {
-      if (isAbort(e)) {
-        if (stoppedRef.current) {
-          setVariants(before.variants)
-          setMine(before.mine)
-        }
-        return
-      }
-      setError(`План не построен: ${stripStatus((e as Error).message)}`)
-    }
-  }, [scenarioId, params, required, scenario, requestPlan, accept, variants, mine, plan?.id, live.watchVariant, live.watchRef, map.clearSelection, map.setCandidate, setHoverVariant])
-
-  const selectVariant = useCallback(
-    async (planId: string) => {
-      if (planId === plan?.id) {
-        setMine((m) => (m?.draft ? null : m))
-        return
-      }
-      setSelecting(planId)
-      try {
-        const response = await api.select(planId)
-        const record = eventRecords[planId]
-        if (!historyRef.current.length) {
-          setInitial(matchedFrom(response))
-          setHistory([])
-        } else if (record) {
-          setHistory((items) => [...items.slice(0, -1), record])
-        }
-        showPlan(response)
-        setMine((m) => (m?.draft ? null : m))
-        map.clearSelection()
-      } catch (e) {
-        setError(`Вариант не выбран: ${(e as Error).message}`)
-      } finally {
-        setSelecting(null)
-        setHoverVariant(null)
-      }
-    },
-    [plan?.id, eventRecords, showPlan, map.clearSelection, setHoverVariant],
-  )
-  selectVariantRef.current = selectVariant
-
-  const copyPlan = useCallback(() => {
-    const current = planRef.current
-    if (!current) {
-      return
-    }
-    const from = variants.find((v) => v.plan_id === current.id)?.title
-    setMine({ planId: current.id, metrics: current.metrics, from, draft: true })
-  }, [variants])
-
-  const assign = useCallback(
-    async (orderId: string, engineerId: string | null, position: number | 'best'): Promise<AssignResult> => {
-      const current = planRef.current
-      if (!current || !scenario) {
-        return { ok: false, text: 'Плана нет.' }
-      }
-      if (editPending.current) return { ok: false, text: 'Дождитесь завершения предыдущего изменения.' }
-      pauseSimulation.current()
-      editPending.current = true
-      setEditing(true)
-      const before = current.metrics
-      try {
-        const response = await api.manual(current.id, orderId, engineerId, position, operationalClock.current)
-        const after = response.optimized
-        if (after.id === current.id) return { ok: true, text: 'Маршрут не изменился.' }
-        if (planRef.current?.id !== current.id) return { ok: false, text: 'Открыт другой план. Результат переноса сохранён в прежней ветке.' }
-        setPlan(after)
-        setUndoPlanId(response.undo_plan_id ?? null)
-        setUndoAt(response.execution_time ?? null)
-        setEditNotice(null)
-        setScenario(response.scenario)
-        setVariantPlans((cache) => ({ ...cache, [after.id]: after }))
-        const from = variants.find((v) => v.plan_id === current.id)?.title
-        setMine((m) => ({ planId: after.id, metrics: after.metrics, from: m?.planId === current.id ? m.from : from, draft: false }))
-        setEventRecords((records) => (records[current.id] ? { ...records, [after.id]: records[current.id] } : records))
-        if (!historyRef.current.length) {
-          setInitial(matchedFrom(response))
-        }
-        const where = describeAssignment(orderId, engineerId, after, scenario.engineers)
-        return {
-          ok: true,
-          text: `${where} Пробег ${km(before.distance_total_km)} → ${km(after.metrics.distance_total_km)} км.`,
-        }
-      } catch (e) {
-        const message = (e as Error).message
-        return { ok: false, text: e instanceof ApiError && e.status === 422 ? message : `Ошибка сервиса: ${message}` }
-      } finally {
-        editPending.current = false
-        setEditing(false)
-      }
-    },
-    [scenario, variants, setVariantPlans],
-  )
-
-  const saveCurrent = useCallback(async (name: string) => {
-    const current = planRef.current
-    if (!current) {
-      return
-    }
-    try {
-      await api.savePlan(current.id, name)
-    } catch (e) {
-      setError(`План не сохранён: ${(e as Error).message}`)
-      throw e
-    }
-  }, [])
-
-  const openSaved = useCallback(
-    async (item: SavedPlan) => {
-      const current = planRef.current
-      try {
-        const response = await api.loadSaved(item.id, current?.id)
-        const loaded = response.optimized
-        if (!current) {
-          accept(response)
-        } else {
-          if (!historyRef.current.length) {
-            setInitial(matchedFrom(response))
-          }
-          showPlan(response)
-        }
-        setMine({ planId: loaded.id, title: item.name, metrics: loaded.metrics, from: item.from_title ?? undefined, draft: false })
-        map.clearSelection()
-        setHoverVariant(null)
-      } catch (e) {
-        setError(`План не открыт: ${(e as Error).message}`)
-        throw e
-      }
-    },
-    [accept, showPlan, map.clearSelection, setHoverVariant],
-  )
-
-  const removeSaved = useCallback(async (id: string) => {
-    try {
-      await api.deleteSaved(id)
-    } catch (e) {
-      setError(`План не удалён: ${(e as Error).message}`)
-    }
-  }, [])
-
-  const applyEvent = useCallback(
-    async (event: PlanEvent) => {
-      const before = planRef.current
-      if (!before) {
-        throw new ApiError('Плана нет.', 0)
-      }
-      const started = Date.now()
-      let response
-      try {
-        response = await requestEvent(before, event)
-      } catch (e) {
-        const message = planEventMessage(e)
-        setError(`Событие не применено: ${message}`)
-        throw new ApiError(message, 0)
-      }
-      const recommended = response.plan.id
-      const records = await collectEventRecords(event, before, response)
-      const eventVariants = response.variants.filter((v) => records[v.plan_id])
-      const scenarioAfter = response.scenario
-      const chosenId = await eventReview.ask({ records, variants: eventVariants, recommended, scenario: scenarioAfter })
-      eventReview.close()
-      setHoverVariant(null)
-      const record = records[chosenId ?? recommended]
-      const summary = {
-        moved: record.changes.changed.length,
-        frozen: record.changes.frozen.length,
-        planId: record.after.id,
-        seconds: Math.round((Date.now() - started) / 1000),
-        added: addedLabel(event, record.after, scenarioAfter),
-      }
-      if (!chosenId) {
-        return { ...summary, planId: before.id, rejected: true }
-      }
-      await api.select(chosenId)
-      setUndoPlanId(null)
-      if (!historyRef.current.length) {
-        preEventRef.current = { variants, mine }
-      }
-      setHistory((items) => [...items, record])
-      setPlan(record.after)
-      setScenario(scenarioAfter)
-      setVariants(eventVariants)
-      setMine(null)
-      setEventRecords((all) => ({ ...all, ...records }))
-      setVariantPlans((cache) => ({ ...cache, ...Object.fromEntries(Object.values(records).map((r) => [r.after.id, r.after])) }))
-      return summary
-    },
-    [requestEvent, eventReview.ask, eventReview.close, variants, mine, setHoverVariant, setVariantPlans],
-  )
-
-  const range = useMemo<[number, number]>(
-    () => (initial ? dayRange(initial.scenario, initial.optimized.routes) : [8 * 60, 22 * 60]),
-    [initial],
-  )
-  const sim = useSimulation({ range, run: applyEvent })
-  const simTouched = !!plan?.event || history.length > 0 || sim.clock > range[0] || sim.playing
-  operationalClock.current = simTouched ? hhmm(sim.clock) : null
-  pauseSimulation.current = () => { if (sim.playing) sim.toggle() }
-
-  const undo = useCallback(async () => {
-    const current = planRef.current
-    if (!current || !undoPlanId || editPending.current || operationalClock.current !== undoAt) return
-    pauseSimulation.current()
-    editPending.current = true
-    setEditing(true)
-    try {
-      const response = await api.select(undoPlanId, {
-        from_plan_id: current.id, undo: true, operation_id: crypto.randomUUID(), at_time: operationalClock.current,
-      })
-      if (planRef.current?.id !== current.id) return
-      showPlan(response)
-      const restored = response.optimized
-      setMine((previous) => restored.origin === 'manual' ? {
-        planId: restored.id, metrics: restored.metrics, from: previous?.from, draft: false,
-      } : null)
-      if (!historyRef.current.length) setInitial(matchedFrom(response))
-      map.setCandidate(null)
-      setEditNotice('Последний ручной перенос отменён. Маршруты и показатели восстановлены.')
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      editPending.current = false
-      setEditing(false)
-    }
-  }, [undoPlanId, undoAt, showPlan, map.setCandidate])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const node = event.target as HTMLElement | null
-      if (node?.isContentEditable || node?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
-      if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && !event.shiftKey && undoPlanId && !job && !review) {
-        event.preventDefault()
-        void undo()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [undo, undoPlanId, job, review])
-
-  useEffect(() => {
-    eventReview.reviewRef.current?.decide(false)
-    sim.reset(initial?.scenario.events ?? [], initial?.execution_time ? minutes(initial.execution_time) : range[0], initial?.optimized.event_history)
-  }, [initial, range, sim.reset])
-
-  const resetToInitial = useCallback(async () => {
-    eventReview.reviewRef.current?.decide(false)
-    await run(false)
-  }, [run, eventReview.reviewRef])
-
-  useEffect(() => {
-    if (job && sim.playing) {
-      sim.toggle()
-    }
-  }, [job, sim.playing, sim.toggle])
-
-  const last = history[history.length - 1] ?? null
-  const changed = useMemo(() => changedOrders(last), [last])
-  const reviewChanged = useMemo(() => changedOrders(review?.record ?? null), [review])
-  const unavailable = useMemo(
-    () => new Set(history.flatMap((h) => (h.event.type === 'engineer_unavailable' ? [h.event.engineer_id] : []))),
-    [history],
-  )
-
-  const legScope = useMemo<LegScope | null>(() => {
-    if (liveRoutes) {
-      if (job?.kind === 'plan') {
-        return { scenarioId, engineerCount: params.engineerCount }
-      }
-      return plan ? { planId: plan.id } : null
-    }
-    return (hoveredRoutes || map.candidate) && plan ? { planId: plan.id } : null
-  }, [liveRoutes, hoveredRoutes, map.candidate, job?.kind, scenarioId, params.engineerCount, plan?.id])
-  const shownRoutes = liveRoutes ?? hoveredRoutes
-  const roadLegs = useRoadLegs(legScope, shownRoutes ?? map.candidate?.routes ?? null)
-  const displayPlan = reviewPlan ?? hovered ?? plan
-  const scheduleChanged = useMemo(() => {
-    if (review) {
-      return reviewChanged
-    }
-    return hovered && plan ? differingOrders(plan, hovered) : changed
-  }, [review, reviewChanged, hovered, plan, changed])
-
-  const mapScenario = review?.scenario ?? scenario ?? preview
-  const busy = job !== null || sim.busy || editing
-  const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
-  const simMode = tab === 'map' && activeMapMode === 'sim'
-  const workspaceScenario = simMode ? review?.scenario ?? scenario : mapScenario
-  const colorOf = useMemo(
-    () => (workspaceScenario ? colorResolver(map.colorMode, workspaceScenario) : () => ''),
-    [map.colorMode, workspaceScenario],
-  )
-  const workspacePlan = simMode ? reviewPlan ?? plan : displayPlan
-  const dimmedEngineers = useMemo(
-    () => dimmedEngineerIds(workspaceScenario?.engineers ?? [], map.engineerFilter),
-    [workspaceScenario, map.engineerFilter],
-  )
-  const simView = useSimulationView({ sim, plan: workspacePlan, scenario: workspaceScenario, geometry: withRoads(roadsFor(workspacePlan)), enabled: simMode })
-  const simPicking = simMode && (simView.form === 'urgent_order' || simView.form === 'new_order')
-  const simMap = simMode
-    ? { states: simView.states, clock: sim.clock, group: simView.group, onClearGroup: () => simView.setStatusFilter(null) }
-    : null
-
-  const kpiView = currentKpi(live.liveProgress, displayPlan, review?.scenario ?? scenario ?? preview)
-  const kpiBefore = (review?.record ?? last)?.diff.metrics_before ?? null
-
-  const switchMapMode = useCallback(
-    (mode: MapMode) => {
-      setMapMode(mode)
-      map.clearMap()
-    },
-    [map.clearMap],
-  )
-
-  const switchTab = useCallback(
-    (next: Tab) => {
-      setTab(next)
-      map.clearMap()
-      details.close()
-    },
-    [map.clearMap, details.close],
-  )
-
-  const goToOrder = useCallback(
-    (id: string) => {
-      setTab('map')
-      setMapMode('plan')
-      map.focusOrder(id)
-    },
-    [map.focusOrder],
-  )
-
-  const requestVariant = useCallback(
-    (planId: string) => {
-      if (planId === plan?.id || !simTouched || historyRef.current.length) {
-        void selectVariant(planId)
-        return
-      }
-      setPendingSwitch(planId)
-    },
-    [plan?.id, simTouched, selectVariant],
-  )
-
-  const confirmSwitch = () => {
-    if (!pendingSwitch) {
-      return
-    }
-    setPendingSwitch(null)
-    void selectVariant(pendingSwitch)
-  }
-
-  const now = simTouched ? sim.clock : null
-  const nowLabel = `симуляция ${hhmm(Math.floor(sim.clock))}`
-  const barVariants = useMemo<BarVariant[]>(
-    () => (variants.length || !plan ? variants : [{ key: 'plan', title: 'План', plan_id: plan.id, metrics: plan.metrics }]),
-    [variants, plan],
-  )
-
-  const detailOptions = useMemo(() => variantOptions(barVariants, mine, plan?.id ?? null), [barVariants, mine, plan?.id])
-  const currentTitle = useMemo(() => variantOptions(barVariants, mine, null).find((o) => o.planId === plan?.id)?.title ?? 'План', [barVariants, mine, plan?.id])
-  const closeDetails = details.close
-  useEffect(() => closeDetails(), [plan?.id, review, job, closeDetails])
+  const { last, changed, reviewChanged, unavailable, scheduleChanged } = usePlanChanges({ history, review, hovered, plan })
+  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last, sim, simTouched, editing })
+  const { displayPlan, mapScenario, busy, workspaceScenario, colorOf, kpiView, kpiBefore, now, nowLabel } = view
+  const { barVariants, detailOptions, currentTitle } = useVariantOptions({ variants, mine, plan, details, review, job })
 
   const selectedOrder = map.selectedOrder
   const selectedEngineer = map.selectedEngineer
 
-  const changeSettings = useCallback(async (work: () => Promise<PlanResponse>, notice = 'Параметры применены, маршруты пересчитаны.') => {
-    if (editPending.current) return
-    pauseSimulation.current()
-    editPending.current = true
-    setEditing(true)
-    try {
-      const response = await work()
-      const same = response.optimized.id === planRef.current?.id
-      showPlan(response)
-      if (!same) setMine({ planId: response.optimized.id, metrics: response.optimized.metrics, draft: false })
-      if (!historyRef.current.length) setInitial(matchedFrom(response))
-      map.setCandidate(null)
-      setEditNotice(notice)
-    } finally { editPending.current = false; setEditing(false) }
-  }, [showPlan, map.setCandidate])
-
-  function renderRightPanel(workspaceScenario: Scenario) {
-    if (simMode && workspacePlan) {
-      return <EventsPanel sim={sim} view={simView} plan={workspacePlan} scenario={workspaceScenario} reviewing={review !== null} />
-    }
-    if (plan && scenario && selectedOrder) {
-      return (
-        <JobPanel
-          plan={plan}
-          scenario={scenario}
-          orderId={selectedOrder}
-          change={last?.changes.changed.find((c) => c.orderId === selectedOrder) ?? null}
-          busy={busy}
-          now={now}
-          onChange={changeSettings}
-          onClose={map.clearSelection}
-          onGoToOrder={goToOrder}
-          onSelectEngineer={map.selectEngineer}
-          onPreview={map.setCandidate}
-          onAssign={assign}
-        />
-      )
-    }
-    return (
-      <JobQueue
-        scenario={workspaceScenario}
-        plan={liveRoutes ? null : displayPlan}
-        filter={map.queueFilter}
-        onFilter={map.setQueueFilter}
-        selectedOrder={selectedOrder}
-        onSelectOrder={map.selectOrder}
-        onGoToOrder={goToOrder}
-        changed={changed}
-        required={required}
-        onToggleRequired={toggleRequired}
-      />
-    )
-  }
-
-  const compareVariant = (planId: string) => {
-    if (tab === 'schedule') {
-      switchTab('map')
-    }
-    details.toggle(planId)
-  }
-  const simToggle = (
-    <SimToggle on={simMode} disabled={!plan} needsDecision={review !== null} onToggle={() => switchMapMode(simMode ? 'plan' : 'sim')} />
-  )
   const showEmptyCompare = tab === 'compare' && !compared.shown
   const showMapLoading = tab === 'map' && !mapScenario
 
@@ -686,95 +113,41 @@ export default function App() {
           before={kpiBefore}
           baseline={history.length || review ? null : initial?.baseline.metrics ?? scenarioBaseline}
         />
-        {plan?.params.objective === 'rating_priority' && <div className="stage2-summary" role="status">
-          ★ {(plan.metrics.rating_average_assigned ?? 0).toFixed(2)} · отличным: {plan.metrics.rating_by_tier?.excellent ?? 0}, хорошим: {plan.metrics.rating_by_tier?.good ?? 0} · резерв задействован: {plan.metrics.reserve_used ?? 0}
-          {plan.diagnostics?.technical_limit_reached ? ' · достигнут вычислительный предел резерва; невозможность назначения не доказана' : ' · резерв расширяется по профилям; глобальный оптимум не доказан'}
-        </div>}
+        {plan?.params.objective === 'rating_priority' && <RatingSummary plan={plan} />}
 
-        {error && (
-          <div className="toast error" role="alert">
-            <span>{error}</span>
-            {!catalog.scenarios.length && (
-              <button type="button" className="ghost small" onClick={catalog.reload}>
-                Повторить
-              </button>
-            )}
-            <button type="button" className="icon" onClick={() => setError(null)} aria-label="Скрыть">
-              ×
-            </button>
-          </div>
-        )}
-        {editNotice && !error && (
-          <div className="toast" role="status">
-            <span>{editNotice}</span>
-            <button type="button" className="icon" onClick={() => setEditNotice(null)} aria-label="Скрыть">×</button>
-          </div>
-        )}
+        <Toasts
+          error={error}
+          notice={editNotice}
+          canRetry={!catalog.scenarios.length}
+          onRetry={catalog.reload}
+          onCloseError={() => setError(null)}
+          onCloseNotice={() => setEditNotice(null)}
+        />
 
         <main className={`main tab-${tab}`}>
           {tab === 'map' && workspaceScenario && (
-            <Workspace
-              busy={!simMode && job !== null}
-              top={simMode && <SimulationBar sim={sim} onReset={resetToInitial} lead={simToggle} />}
-              left={
-                <div className="left-stack">
-                  {!simMode && simToggle}
-                  <EngineerList
-                    scenario={workspaceScenario}
-                    plan={workspacePlan}
-                    now={now}
-                    onChange={changeSettings}
-                    liveRoutes={simMode ? null : liveRoutes}
-                    selected={selectedEngineer}
-                    selectedOrder={selectedOrder}
-                    onSelect={map.selectEngineer}
-                    onSelectOrder={map.selectOrder}
-                    unavailable={simMode ? simView.unavailable : unavailable}
-                    simStates={simMode ? simView.byId : null}
-                    group={simMode ? simView.group : null}
-                    onGoToPlace={map.focusPlace}
-                    filter={map.engineerFilter}
-                    onFilter={map.setEngineerFilter}
-                    onHover={map.setHoverEngineer}
-                  />
-                </div>
-              }
-              map={
-                <MapView
-                  scenario={workspaceScenario}
-                  plan={workspacePlan}
-                  routesOverride={simMode ? null : shownRoutes}
-                  geometry={roadsFor(workspacePlan)}
-                  placeFocus={map.placeFocus}
-                  required={required}
-                  onToggleRequired={toggleRequired}
-                  roadLegs={simMode ? null : roadLegs}
-                  selectedOrder={selectedOrder}
-                  selectedEngineer={selectedEngineer}
-                  changed={review ? reviewChanged : changed}
-                  preview={simMode ? null : map.candidate}
-                  focus={simMode ? null : map.focus}
-                  sim={simMap}
-                  pickPoint={simPicking ? simView.setPicked : null}
-                  pickedPoint={simPicking ? simView.picked : null}
-                  onSelectOrder={map.selectOrder}
-                  onSelectEngineer={map.selectEngineer}
-                  colorMode={map.colorMode}
-                  onColorMode={map.setColorMode}
-                  hoverEngineer={map.hoverEngineer}
-                  dimmed={dimmedEngineers}
-                />
-              }
-              mapOverlay={
-                simMode && (
-                  <StatusLegend
-                    states={simView.states}
-                    active={simView.statusFilter}
-                    onPick={(status) => simView.setStatusFilter(simView.statusFilter === status ? null : status)}
-                  />
-                )
-              }
-              right={renderRightPanel(workspaceScenario)}
+            <MapWorkspace
+              view={view}
+              map={map}
+              sim={sim}
+              workspaceScenario={workspaceScenario}
+              plan={plan}
+              scenario={scenario}
+              review={review}
+              job={job}
+              last={last}
+              changed={changed}
+              reviewChanged={reviewChanged}
+              unavailable={unavailable}
+              liveRoutes={liveRoutes}
+              required={required}
+              roadsFor={roadsFor}
+              onToggleRequired={toggleRequired}
+              onReset={resetToInitial}
+              onChange={changeSettings}
+              onAssign={assign}
+              onGoToOrder={goToOrder}
+              onSwitchMapMode={switchMapMode}
             />
           )}
           {showMapLoading && (

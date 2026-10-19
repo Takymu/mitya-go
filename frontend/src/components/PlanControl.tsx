@@ -4,6 +4,7 @@ import { api } from '../api'
 import { OBJECTIVE_LABEL } from '../labels'
 import { balancePhaseS } from '../usePlanningRequests'
 import type { Objective, Plan, ScenarioBrief } from '../types'
+import './PlanControl.css'
 
 export interface PlanParamsUi {
   objective: Objective

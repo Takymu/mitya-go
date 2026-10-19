@@ -8,6 +8,7 @@ import { goToPoint } from '../map-focus'
 import type { Engineer } from '../types'
 import { PLACE_GLYPH } from './mapIcons'
 import { PinIcon } from './OrderCard'
+import './PlaceCard.css'
 
 export const PLACE_TITLE = { office: 'Офис', base: 'База', home: 'Дом' } as const
 

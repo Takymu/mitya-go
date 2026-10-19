@@ -25,6 +25,7 @@ import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
 import type { CandidatePreview } from './MapView'
 import { useJobCandidates, type AssignResult } from './useJobCandidates'
 import { OrderDetails, type ChangePlan } from './Stage2Details'
+import './JobPanel.css'
 
 export type { AssignResult } from './useJobCandidates'
 

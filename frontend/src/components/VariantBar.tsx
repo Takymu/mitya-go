@@ -7,6 +7,7 @@ import type { BarVariant, Metrics, MineVariant, RunningJob, Scenario } from '../
 import { StopGlyph, useElapsed } from './common'
 import { droppedLabel, ReviewCard } from './ReviewCard'
 import { verdictAgainst } from '../variant-diff'
+import './VariantBar.css'
 
 const LOCK_HINT = 'Поставьте симуляцию на паузу, чтобы сменить план'
 

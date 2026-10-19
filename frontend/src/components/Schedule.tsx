@@ -9,6 +9,7 @@ import { RouteTable } from './RouteTable'
 import { SplitHandle, useSplitShare } from './SplitHandle'
 import { fetchCandidates } from './useJobCandidates'
 import { hhmm } from '../time'
+import './Schedule.css'
 
 interface ScheduleProps {
   scenario: Scenario

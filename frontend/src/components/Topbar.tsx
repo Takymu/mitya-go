@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { api } from '../api'
 import type { Plan, ScenarioBrief, Tab, UploadProgress } from '../types'
 import { StopGlyph } from './common'
+import './Topbar.css'
 
 export const TABS: [Tab, string][] = [
   ['map', 'Карта'],

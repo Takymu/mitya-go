@@ -1,0 +1,3 @@
+.split-handle { display: grid; place-items: center; cursor: row-resize; touch-action: none; outline: none; }
+.split-handle span { width: 44px; height: 4px; border-radius: 2px; background: var(--line); transition: background 0.15s, width 0.15s; }
+.split-handle:hover span, .split-handle:focus-visible span, .split-handle.dragging span { width: 72px; background: var(--signal); }

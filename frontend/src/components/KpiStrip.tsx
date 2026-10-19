@@ -2,6 +2,7 @@ import { cx } from '../classes'
 import { compareWithBaseline, type KpiView } from '../derive'
 import { km, percent, signed, TIER_NAME } from '../labels'
 import type { Metrics } from '../types'
+import './KpiStrip.css'
 
 interface KpiStripProps {
   view: KpiView

@@ -26,6 +26,7 @@ import { goToPoint } from '../map-focus'
 import { OfficeButton, PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
 import { baseIcon, homeIcon, engineerIcon, officeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
+import './MapView.css'
 
 interface FitScenarioBoundsProps {
   scenario: Scenario

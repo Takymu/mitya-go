@@ -5,6 +5,7 @@ import { effectiveTier, engineerName, SKILL_SHORT, TIER_LABEL } from '../labels'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, Scenario, Unassigned } from '../types'
 import { AddressLink, LockIcon, RequiredToggle } from './common'
+import './JobQueue.css'
 
 export type QueueFilter = 'all' | 'unplaced' | 'urgent' | 'required'
 

@@ -1,0 +1,230 @@
+[
+  {
+    "manifest": {
+      "id": "lunch-break",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [],
+      "requires": [],
+      "optional": [],
+      "uses": [
+        "break"
+      ],
+      "supports": null,
+      "settings": {
+        "$defs": {
+          "Strictness": {
+            "enum": [
+              "soft",
+              "hard"
+            ],
+            "title": "Strictness",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "duration_min": {
+            "default": 30,
+            "maximum": 120,
+            "minimum": 0,
+            "title": "Duration Min",
+            "type": "integer"
+          },
+          "earliest": {
+            "default": 660,
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Earliest",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "flexible",
+            "enum": [
+              "fixed",
+              "flexible"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "strictness": {
+            "$ref": "#/$defs/Strictness",
+            "default": "soft"
+          },
+          "max_shift_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Shift Min"
+          },
+          "paid": {
+            "default": false,
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "share": {
+            "default": 0.5,
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Share",
+            "type": "number"
+          }
+        },
+        "title": "LunchSettings",
+        "type": "object"
+      },
+      "fields": {},
+      "i18n": "lunch-break",
+      "frontend": false
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {}
+  },
+  {
+    "manifest": {
+      "id": "geocoder-dadata",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [
+        "geocoder"
+      ],
+      "requires": [],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "default": "",
+            "title": "Api Key",
+            "type": "string",
+            "x-layer": "deployer"
+          },
+          "timeout_s": {
+            "default": 5,
+            "maximum": 60,
+            "minimum": 1,
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "title": "GeocoderSettings",
+        "type": "object"
+      },
+      "fields": {},
+      "i18n": "geocoder-dadata",
+      "frontend": false
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {}
+  },
+  {
+    "manifest": {
+      "id": "parking-time",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [],
+      "requires": [
+        "geocoder"
+      ],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "fields": {},
+      "i18n": "parking-time",
+      "frontend": false
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {
+      "geocoder": "geocoder-dadata"
+    }
+  },
+  {
+    "manifest": {
+      "id": "emergency-stress",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [],
+      "requires": [
+        "replan"
+      ],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "fields": {},
+      "i18n": "emergency-stress",
+      "frontend": true
+    },
+    "enabled": false,
+    "reasons": [
+      {
+        "key": "kernel.plugin.requires",
+        "params": {
+          "plugin": "emergency-stress",
+          "capability": "replan"
+        }
+      },
+      {
+        "key": "kernel.engine.features",
+        "params": {
+          "engine": "rust-vrp",
+          "features": "sync-visit",
+          "plugin": "emergency-stress"
+        }
+      }
+    ],
+    "providers": {}
+  },
+  {
+    "manifest": {
+      "id": "reachability",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [],
+      "requires": [],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {
+        "additionalProperties": false,
+        "properties": {
+          "minutes": {
+            "default": 30,
+            "maximum": 120,
+            "minimum": 5,
+            "title": "Minutes",
+            "type": "integer"
+          }
+        },
+        "title": "ReachabilitySettings",
+        "type": "object"
+      },
+      "fields": {},
+      "i18n": "reachability",
+      "frontend": true
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {}
+  }
+]

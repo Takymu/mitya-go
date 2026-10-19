@@ -1,0 +1,113 @@
+.map-shell { position: relative; flex: 1; min-height: 0; }
+.map-shell .leaflet-container { position: absolute; inset: 0; background: #eef0f2; font: inherit; }
+.map-shell .leaflet-tile-pane { filter: grayscale(0.75) contrast(0.92) brightness(1.04); }
+.leaflet-container.picking { cursor: crosshair; }
+
+.vm-wrap, .em-wrap { background: none; border: none; }
+.vm {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(20, 30, 40, 0.28), 0 1px 3px rgba(20, 30, 40, 0.25);
+  transition: transform 0.15s, opacity 0.15s;
+  cursor: pointer;
+}
+.vm.urgent { border-color: var(--bad); border-width: 2px; }
+.vm.locked { background: var(--frozen); }
+.vm.changed { box-shadow: 0 0 0 3px var(--changed), 0 1px 3px rgba(20, 30, 40, 0.3); }
+.vm.faint { opacity: 0.25; }
+.vm.done { background: #fff; color: var(--c); border: 2px solid var(--c); opacity: 0.7; }
+.vm.selected { transform: scale(1.35); box-shadow: 0 0 0 3px var(--ink), 0 2px 6px rgba(20, 30, 40, 0.35); opacity: 1; }
+
+.pick-pin { width: 22px; height: 22px; border-radius: 50%; background: var(--bad); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--bad), 0 2px 6px rgba(0, 0, 0, 0.3); }
+
+.em {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--c);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 5px rgba(20, 30, 40, 0.4);
+  cursor: pointer;
+}
+.em-onsite { border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent), 0 1px 5px rgba(20, 30, 40, 0.4); }
+.em-waiting { border-style: dashed; border-color: var(--ink); }
+.em-lunch { background: #fff; color: var(--c); border-color: var(--c); }
+.em.dim { opacity: 0.5; box-shadow: none; animation: none; }
+.em-idle { opacity: 0.85; background: #fff; color: var(--c); border-color: var(--c); }
+.em-done { background: #7a8692; opacity: 0.8; }
+.em-unavailable { background: #7a8692; border-color: var(--bad); color: #fff; }
+.em-delayed { box-shadow: 0 0 0 3px var(--bad); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 35%, transparent); } }
+
+.order-tip { width: max-content; max-width: 300px; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; }
+.leaflet-container:has(.leaflet-popup) .leaflet-tooltip { display: none; }
+.tip-warn { color: var(--warn); }
+.leaflet-tooltip { font: inherit; }
+.focus-pulse { --mark: #e53935; background: none; border: none; animation: fp-fade 2.4s linear forwards; }
+.fp-ring {
+  position: absolute;
+  left: -20px;
+  top: -20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--mark);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  animation: fp-ring 0.8s ease-out 0.25s 2 both;
+  pointer-events: none;
+}
+.fp-pin {
+  position: absolute;
+  left: -14px;
+  top: -38px;
+  width: 28px;
+  height: 38px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  transform-origin: 50% 100%;
+  animation: fp-drop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  pointer-events: none;
+}
+.fp-pin path { fill: var(--mark); stroke: #a31515; stroke-width: 1; }
+.fp-pin circle { fill: #fff; }
+@keyframes fp-ring {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+@keyframes fp-drop {
+  from { transform: translateY(-18px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes fp-fade {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-pulse, .fp-pin { animation: none; }
+  .fp-ring { animation: none; opacity: 0.8; }
+}
+.map-color-mode { position: absolute; top: 10px; right: 10px; z-index: 700; background: var(--surface); box-shadow: var(--shadow-s, 0 1px 3px rgb(0 0 0 / 0.18)); }
+.map-color-mode button { padding: 4px 10px; font-size: 12.5px; }
+
+@media (max-height: 820px) {
+  .map-color-mode button { padding: 3px 9px; font-size: 12.5px; }
+}
+
+@media (max-height: 640px) {
+  .map-shell .leaflet-control-zoom { display: none; }
+}

@@ -1,5 +1,6 @@
 import { TRANSPORT_RU } from '../labels'
 import type { Transport } from '../types'
+import './TransportIcon.css'
 
 const PATHS: Record<Transport, string> = {
   car: 'M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11m-14 0h14a1 1 0 0 1 1 1v4H4v-4a1 1 0 0 1 1-1zm1 5v2m12-2v2M7.5 13.5h.01M16.5 13.5h.01',

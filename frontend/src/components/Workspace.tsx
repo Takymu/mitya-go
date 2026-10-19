@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import './Workspace.css'
 
 interface WorkspaceProps {
   top: ReactNode

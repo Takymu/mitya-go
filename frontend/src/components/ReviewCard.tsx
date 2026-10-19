@@ -5,6 +5,7 @@ import { engineerName, EVENT_KIND_TITLE, km, plural, REASON_LABEL, SKILL_RU } fr
 import { describeEvent } from '../sim'
 import { formatMinutes } from '../time'
 import type { Scenario } from '../types'
+import './ReviewCard.css'
 
 export function reviewTitle(review: EventReview, scenario: Scenario): string {
   const { event } = review.record

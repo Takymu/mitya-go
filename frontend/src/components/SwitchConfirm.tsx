@@ -1,4 +1,5 @@
 import { hhmm } from '../time'
+import './SwitchConfirm.css'
 
 interface SwitchConfirmProps {
   clock: number

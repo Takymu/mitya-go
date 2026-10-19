@@ -8,6 +8,7 @@ import { describeEvent, engineerState, marksFromEvents, STATUS_RU, type Engineer
 import { hhmm, minutes } from '../time'
 import type { EventKind, Order, Plan, PlanGeometry, Scenario } from '../types'
 import { SimulationEventForm } from './SimulationEventForm'
+import './Simulation.css'
 
 interface SimulationViewInput {
   sim: Simulation

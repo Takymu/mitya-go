@@ -1,4 +1,5 @@
 import { cx } from '../classes'
+import './SimToggle.css'
 
 interface SimToggleProps {
   on: boolean

@@ -6,6 +6,7 @@ import type { LatLon } from '../geo'
 import type { EngineerState } from '../sim'
 import { departureMin, hhmm, minutes } from '../time'
 import type { EventKind, Plan, PlanEvent, Scenario, WorkType } from '../types'
+import './SimulationEventForm.css'
 
 const WINDOW_STARTS = ['10:00', '12:00', '14:00', '16:00', '18:00']
 const WINDOW_LENGTH_MIN = 120

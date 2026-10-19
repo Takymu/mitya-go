@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { hhmm, minutes } from '../time'
 import type { Engineer, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
+import './Stage2Details.css'
 
 export type ChangePlan = (work: () => Promise<PlanResponse>, notice?: string) => Promise<void>
 

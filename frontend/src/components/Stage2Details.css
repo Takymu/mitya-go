@@ -1,0 +1,12 @@
+.stage2-details { padding: 12px 16px; border-bottom: 1px solid var(--line, #dce4e1); font-size: 12px; line-height: 1.55; }
+.stage2-details p { margin: 7px 0; }
+.stage2-details details + details { margin-top: 12px; }
+.stage2-details summary { cursor: pointer; font-weight: 600; }
+.stage2-details fieldset { border: 0; padding: 8px 0; margin: 0; }
+.stage2-details input, .stage2-details select, .stage2-details textarea { max-width: 100%; }
+.stage2-details textarea { width: 100%; margin: 8px 0; min-height: 48px; }
+.stage2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stage2-grid label { display: grid; gap: 4px; }
+.stage2-grid input { width: 100%; }
+.rating-stars { display: flex; gap: 4px; }
+.rating-stars button { color: #bf880c; font-size: 23px; padding: 2px 5px; }

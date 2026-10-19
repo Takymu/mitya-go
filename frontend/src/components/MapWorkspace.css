@@ -1,0 +1,2 @@
+.left-stack { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+.left-stack > .panel { flex: 1; }

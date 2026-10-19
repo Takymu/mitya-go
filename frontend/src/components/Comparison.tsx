@@ -3,6 +3,7 @@ import { assignedOrderIds, compareWithBaseline, engineerComparison, tierCoverage
 import { km, percent, plural, signed, TIER_LABEL } from '../labels'
 import type { ControlReference, Matched, Metrics, Plan, Scenario } from '../types'
 import { EngineerName } from './common'
+import './Comparison.css'
 
 interface Row {
   title: string

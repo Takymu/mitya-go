@@ -1,0 +1,68 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 1500;
+}
+.tb-left { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 0 1 auto; }
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: var(--signal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M-1 23 23-1' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.area { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.area-label { color: var(--muted); font-size: 13px; }
+.area select { border-color: transparent; font-weight: 600; font-size: 14.5px; width: auto; max-width: 240px; padding: 4px 6px; cursor: pointer; }
+.area select:hover { border-color: var(--line); }
+.tb-date { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; border-left: 1px solid var(--line); padding-left: 14px; }
+.tb-upload { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.tb-tabs { display: flex; height: 52px; flex: none; margin-left: 12px; }
+.tb-tabs button {
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0 14px;
+  height: 52px;
+  font-size: 14px;
+  color: var(--muted);
+  position: relative;
+}
+.tb-tabs button:hover:not(:disabled) { color: var(--ink); }
+.tb-tabs button.on { color: var(--signal-ink); border-bottom-color: var(--signal); font-weight: 600; }
+
+.tb-right { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; position: relative; }
+.icon-btn { padding: 6px; border-color: transparent; position: relative; }
+.icon-btn .glyph { width: 18px; height: 18px; }
+
+.tb-tabs button:focus-visible { outline: none; }
+.tb-tabs button:focus-visible::after { content: ''; position: absolute; inset: 9px 4px; border: 2px solid var(--signal); border-radius: 8px; pointer-events: none; }
+
+.tb-stop { width: 26px; height: 26px; border-radius: var(--radius-s); }
+.tb-stop .stop-glyph { width: 14px; height: 14px; }
+
+@media (max-width: 1380px) {
+  .tb-tabs button { padding: 0 10px; }
+}
+
+@media (max-width: 1180px) {
+  .topbar { gap: 10px; padding: 0 10px; }
+  .tb-tabs button { padding: 0 8px; font-size: 13.5px; }
+  .area-label { display: none; }
+  .area select { max-width: 240px; }
+  .tb-right .button.ghost { padding: 4px 10px; font-size: 13.5px; }
+}
+
+@media (max-height: 820px) {
+  .topbar { height: 44px; }
+  .tb-tabs, .tb-tabs button { height: 44px; }
+  .area-label { display: none; }
+}

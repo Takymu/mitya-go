@@ -11,6 +11,7 @@ import { MiniSchedule } from './MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from './PlaceCard'
 import { TransportIcon } from './TransportIcon'
 import { EngineerDetails, type ChangePlan } from './Stage2Details'
+import './EngineerList.css'
 
 interface EngineerListProps {
   scenario: Scenario

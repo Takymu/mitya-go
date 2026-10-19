@@ -1,0 +1,22 @@
+.plan-grid {
+  display: grid;
+  grid-template-columns: var(--left-col) minmax(0, 1fr) var(--right-col);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+.map-pane {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #eef0f2;
+}
+.plan-grid.is-busy .map-pane { box-shadow: 0 0 0 2px var(--signal-soft); }
+
+.workspace { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--gap); min-height: 0; }
+.workspace.with-top { grid-template-rows: auto minmax(0, 1fr); }

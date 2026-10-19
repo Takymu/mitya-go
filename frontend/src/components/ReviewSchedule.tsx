@@ -5,6 +5,7 @@ import { engineerName, km } from '../labels'
 import type { Plan, Scenario } from '../types'
 import { Gantt, type Ghost } from './Gantt'
 import { reviewTitle } from './ReviewCard'
+import './ReviewSchedule.css'
 
 const noop = () => {}
 
