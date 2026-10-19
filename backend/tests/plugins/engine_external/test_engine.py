@@ -10,10 +10,11 @@ import pytest
 from planner.kernel.manifest import validate_manifest
 from planner.kernel.runtime import loader
 from planner.kernel.settings import KernelSettings, Layer
-from planner.kernel.vocabulary import Instance, OrderSpec, RouteSpec, Search, TravelMatrix
+from planner.kernel.vocabulary import Instance, OrderSpec, RouteSpec, Search, Supports, TravelMatrix, exceeded_limit
 from planner.plugins import engine_external
-from planner.plugins.engine_external import HttpEngine, ProcessEngine
+from planner.plugins.engine_external import HttpEngine, ProcessEngine, engine
 from tests.kernel.fakes import FakeView
+from tests.plugins.engine_external import fake_vrp
 
 FAKE = Path(__file__).with_name("fake_vrp.py")
 SEARCH = Search(time_limit_s=8, no_improve_s=1, seed=0)
@@ -71,6 +72,29 @@ def test_threads_stay_within_the_processors_of_the_process():
     solution = ProcessEngine().solve(toy(), lambda _: None, view(fake("greedy"), threads=64))
 
     assert 1 <= solution.stats["threads"] <= len(os.sched_getaffinity(0))
+
+
+@pytest.mark.parametrize(
+    ("own", "quotas"),
+    [
+        ("0::/docker/abc\n", {"cpu.max": "max 100000", "docker/abc/cpu.max": "100000 100000"}),
+        (
+            "4:cpu,cpuacct:/docker/abc\n0::/\n",
+            {"cpu,cpuacct/docker/cpu.cfs_quota_us": "150000", "cpu,cpuacct/docker/cpu.cfs_period_us": "100000"},
+        ),
+    ],
+)
+def test_threads_stay_within_the_cpu_quota_of_the_own_cgroup_and_its_parents(tmp_path, monkeypatch, own, quotas):
+    for name, text in quotas.items():
+        (tmp_path / "cgroup" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "cgroup" / name).write_text(text, encoding="utf-8")
+    (tmp_path / "own").write_text(own, encoding="utf-8")
+    monkeypatch.setattr(engine, "OWN_CGROUP", tmp_path / "own")
+    monkeypatch.setattr(engine, "CGROUP_ROOT", tmp_path / "cgroup")
+
+    solution = ProcessEngine().solve(toy(), lambda _: None, view(fake("greedy"), threads=64))
+
+    assert solution.stats["threads"] == 1
 
 
 @pytest.mark.parametrize(
@@ -167,26 +191,67 @@ def load(tmp_path, **settings):
     return loader.load(("engine-external",), deployer, tmp_path / "data", tmp_path / "cache")
 
 
-def test_the_manifest_is_valid_and_the_loader_enables_the_engine_when_the_solver_is_found(tmp_path):
+def test_the_manifest_is_valid_and_the_engine_supports_what_the_solver_reports(tmp_path):
     registry = load(tmp_path, command=fake("greedy"))
+    emergency_drop = OrderSpec(id="o1", node=1, service_min=10, drop={"main": 12 * 10**11})
+    emergency = toy(orders=1).model_copy(update={"orders": (emergency_drop,)})
 
     assert validate_manifest(engine_external.MANIFEST) == ()
     assert registry.statuses["engine-external"].enabled
     assert isinstance(registry.at("engine")[0].value, ProcessEngine)
-    assert registry.supports["engine-external"].features == {
-        "order-window", "route-window", "allowed", "capacity", "drop-price", "pair-price", "leg-price",
-        "distance-price", "fixed-price", "soft-start-upper", "soft-route-end", "break", "load-spread",
-        "zone-return", "first-visit", "initial-solution",
-    }
+    assert registry.supports["engine-external"] == Supports.model_validate(fake_vrp.SUPPORTS)
+    assert exceeded_limit("engine-external", emergency, registry.supports["engine-external"]) is None
 
 
-def test_without_the_solver_the_plugin_is_off_with_a_reason(tmp_path):
+def test_a_solver_that_does_not_report_its_support_keeps_the_manifest_support(tmp_path):
+    registry = load(tmp_path, command=fake("exit"))
+
+    assert registry.statuses["engine-external"].enabled
+    assert registry.supports["engine-external"] == engine_external.MANIFEST.supports
+
+
+def test_a_feature_this_kernel_does_not_know_is_dropped_from_the_reported_support(tmp_path):
+    registry = load(tmp_path, command=fake("newer"))
+
+    assert registry.statuses["engine-external"].enabled
+    assert registry.supports["engine-external"] == Supports.model_validate(fake_vrp.SUPPORTS)
+
+
+def test_a_flood_from_supports_is_cut_without_waiting_for_the_timeout(tmp_path):
+    started = time.monotonic()
+
+    registry = load(tmp_path, command=fake("flood"))
+
+    assert registry.supports["engine-external"] == engine_external.MANIFEST.supports
+    assert time.monotonic() - started < 5
+
+
+def test_a_hung_supports_behind_a_wrapper_is_killed_with_the_wrapper(tmp_path, monkeypatch, wrapped):
+    alive = tmp_path / "alive"
+    monkeypatch.setenv("FAKE_VRP_ALIVE", str(alive))
+    monkeypatch.setattr(engine_external, "SUPPORTS_TIMEOUT_S", 0.5)
+
+    registry = load(tmp_path, command=wrapped("stuck"))
+    time.sleep(1.5)
+
+    assert registry.supports["engine-external"] == engine_external.MANIFEST.supports
+    assert not alive.exists()
+
+
+def test_without_the_solver_the_plugin_is_off_with_a_kernel_reason(tmp_path):
     status = load(tmp_path, command="no-such-vrp --fast").statuses["engine-external"]
 
     assert not status.enabled
     assert [(item.key, item.params) for item in status.reasons] == [
-        ("engine-external.not-found", {"command": "no-such-vrp --fast"})
+        ("kernel.plugin.missing", {"plugin": "engine-external"})
     ]
+
+
+def test_a_solver_gone_after_the_load_gives_the_kernel_a_reason():
+    with pytest.raises(ValueError) as error:
+        ProcessEngine().solve(toy(), lambda _: None, view("no-such-vrp --fast"))
+
+    assert reason(error) == ("engine-external.not-found", {"command": "no-such-vrp --fast"})
 
 
 def test_with_an_address_the_engine_goes_over_http_and_needs_no_command(tmp_path):

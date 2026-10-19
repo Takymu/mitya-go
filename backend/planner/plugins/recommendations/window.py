@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import islice
 
 from planner.kernel.api import View
 from planner.kernel.changes import Put
@@ -20,13 +21,14 @@ Window = tuple[int, int]
 
 @dataclass(frozen=True)
 class Found:
-    """Найденное окно: инженер, начало работы по валидатору, место по цели плана и маршруты плана со вставкой."""
+    """Найденное окно: инженер, начало работы, место по цели плана, маршруты со вставкой и прирост пути в метрах."""
 
     window: Window
     engineer_id: str
     start: int
     rank: tuple[int, ...]
     routes: Mapping[str, tuple[str, ...]]
+    added_m: int
 
 
 def waiting(order_id: str, view: View) -> bool:
@@ -44,6 +46,12 @@ def displaced(order_id: str, view: View) -> Message | None:
 
 def nearest(order_id: str, windows: Sequence[Window], now: int, view: View) -> Found | Message:
     """Ближайшее окно из windows не раньше now с годной вставкой и в нём лучшая по цели плана, иначе причина."""
+    found = offers(order_id, windows, now, view, 1)
+    return found if isinstance(found, Message) else found[0]
+
+
+def offers(order_id: str, windows: Sequence[Window], now: int, view: View, limit: int) -> list[Found] | Message:
+    """До limit окон в порядке others(), в каждом лучшая по цели плана вставка, иначе причина."""
     problem = displaced(order_id, view)
     if problem is not None:
         return problem
@@ -57,16 +65,23 @@ def nearest(order_id: str, windows: Sequence[Window], now: int, view: View) -> F
     if view.evaluate(view.plan.routes).violations:
         return message(ID, "plan-violations")
     bases = {engineer_id: view.evaluate(view.plan.routes, only={engineer_id}) for engineer_id in engineers}
-    for window in others(order, windows, now):
-        draft = Put(replace(order, fields={**order.fields, "window_start": window[0], "window_end": window[1]}))
-        options = [
-            found
-            for engineer_id in engineers
-            for found in _insertions(order_id, engineer_id, window, draft, bases[engineer_id], view)
-        ]
-        if options:
-            return min(options, key=lambda found: found.rank)
-    return message(ID, "today.none")
+    cheapest = (_cheapest(order, window, engineers, bases, view) for window in others(order, windows, now))
+    return list(islice(filter(None, cheapest), limit)) or message(ID, "today.none")
+
+
+def agreed_order(order: Order, window: Window) -> Order:
+    """Заявка с окном клиента window."""
+    return replace(order, fields={**order.fields, "window_start": window[0], "window_end": window[1]})
+
+
+def metric_changes(order_id: str, found: Found, view: View) -> dict[str, float | None]:
+    """Разница всех показателей плана со вставкой found и без неё; None, если показателя нет на одной из сторон."""
+    before = {metric.key: metric.value for metric in view.evaluate(view.plan.routes).metrics}
+    evaluation = view.evaluate(found.routes, (Put(agreed_order(view.get(Order, order_id), found.window)),))
+    after = {metric.key: metric.value for metric in evaluation.metrics}
+    return {
+        key: after[key] - before[key] if key in before and key in after else None for key in {**before, **after}
+    }
 
 
 def others(order: Order, windows: Sequence[Window], now: int) -> list[Window]:
@@ -77,6 +92,18 @@ def others(order: Order, windows: Sequence[Window], now: int) -> list[Window]:
     earliest = max(now, own if order.fields.get("priority") == URGENT else 0)
     fitting = (window for window in windows if window[0] != own and window[0] >= earliest)
     return sorted(fitting, key=lambda window: (abs(window[0] - own), window[0] < own))
+
+
+def _cheapest(
+    order: Order, window: Window, engineers: Sequence[str], bases: Mapping[str, Evaluation], view: View
+) -> Found | None:
+    draft = Put(agreed_order(order, window))
+    options = [
+        found
+        for engineer_id in engineers
+        for found in _insertions(order.id, engineer_id, window, draft, bases[engineer_id], view)
+    ]
+    return min(options, key=lambda found: found.rank, default=None)
 
 
 def _insertions(
@@ -93,4 +120,4 @@ def _insertions(
             start = next(visit.start for visit in after.visits if visit.order_id == order_id)
             cost = (evaluation.cost.get(tier, 0) - base.cost.get(tier, 0) for tier in view.kernel.tiers)
             added_m = after.distance_m - (before.distance_m if before else 0)
-            yield Found(window, engineer_id, start, (*cost, int(not route), added_m), routes)
+            yield Found(window, engineer_id, start, (*cost, int(not route), added_m), routes, added_m)

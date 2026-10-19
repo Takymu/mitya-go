@@ -1,14 +1,18 @@
 from dataclasses import replace
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from planner.kernel.changes import Put
-from planner.kernel.evaluation import Explanation, Recommendation
+from planner.kernel.evaluation import Explanation, Metric, Recommendation
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order, Point
-from planner.kernel.runtime import day, loader
+from planner.kernel.runtime import day, http, loader
+from planner.kernel.runtime.commands import operations
 from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, PairPrice
 from planner.plugins.recommendations import MANIFEST, Agreed, Settings
+from planner.plugins.recommendations.window import nearest
 
 from tests.kernel.runtime.test_end_to_end import module
 from tests.plugins.recommendations.day import (
@@ -55,6 +59,7 @@ def test_the_nearest_other_window_takes_the_cheapest_insertion_that_keeps_every_
         "window": [600, 720],
         "engineer_id": "e2",
         "start": 600,
+        "added_m": 1110,
         "message": found(600, 720, "Петров", 600),
     }
 
@@ -286,3 +291,73 @@ def test_today_needs_a_plan_to_place_the_order_in(runtime):
     assert run(runtime, "recommendations.today", args, with_plan=False).reasons == (
         message("recommendations", "no-plan"),
     )
+
+
+def test_the_answer_shows_the_added_metres_of_the_found_insertion(runtime):
+    found = nearest("o4", Settings().windows, 480, view_at(runtime, 480))
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert answer["available"] is True
+    assert (answer["window"], answer["engineer_id"], answer["start"]) == ([600, 720], "e2", 600)
+    assert answer["added_m"] == found.added_m and isinstance(answer["added_m"], int) and answer["added_m"] > 0
+
+
+def test_the_plugin_has_a_frontend_part_listed_on_the_plugins_page(runtime):
+    app = FastAPI()
+    app.include_router(http.router(runtime, operations(runtime)))
+
+    statuses = TestClient(app).get("/api/plugins").json()
+
+    assert MANIFEST.frontend is True
+    assert [status["manifest"]["frontend"] for status in statuses if status["manifest"]["id"] == "recommendations"] == [
+        True
+    ]
+
+
+def test_nearest_with_a_limit_offers_several_windows_each_with_a_checked_insertion_and_metric_changes(runtime):
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "limit": 3})
+    options = answer["options"]
+
+    assert (answer["window"], answer["engineer_id"]) == (options[0]["window"], options[0]["engineer_id"])
+    assert len(options) >= 2 and len({tuple(option["window"]) for option in options}) == len(options)
+    assert options[0]["window"] == [600, 720] and options[1]["window"] == [720, 840]
+    for option in options:
+        assert {"engineer_id", "start", "added_m", "metrics"} <= option.keys()
+        assert option["window"][0] <= option["start"] <= option["window"][1]
+        assert option["metrics"]["kernel.placed"] == 1
+        assert option["metrics"]["kernel.distance"] == option["added_m"] > 0
+
+
+def test_today_applies_any_offered_window_after_rechecking_it(tmp_path, monkeypatch):
+    offered = ask(make_runtime(tmp_path, monkeypatch), "recommendations.nearest", {"order_id": "o4", "limit": 3})
+
+    for index, option in enumerate(offered["options"]):
+        (tmp_path / str(index)).mkdir()
+        runtime = make_runtime(tmp_path / str(index), monkeypatch)
+        args = {"order_id": "o4", "window": option["window"], "agreed": True}
+
+        committed = run(runtime, "recommendations.today", args)
+
+        assert committed.version == 2
+        assert "o4" in plan(runtime).routes[option["engineer_id"]]
+        order = runtime.store.records(DAY.id).get(Order, "o4")
+        assert [order.fields["window_start"], order.fields["window_end"]] == option["window"]
+
+
+def placed_or_not(evaluation, view):
+    placed = any(visit.order_id == "o4" for route in evaluation.routes.values() for visit in route.visits)
+    return [Metric(f"toy-sometimes.{'with' if placed else 'without'}-o4", 400, message("toy-sometimes", "metric"))]
+
+
+SOMETIMES = module("toy-sometimes", lambda api: api.add("metrics", placed_or_not))
+
+
+def test_a_metric_missing_on_one_side_of_the_insertion_has_no_change(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, toys=(SOMETIMES,))
+
+    [option, *_] = ask(runtime, "recommendations.nearest", {"order_id": "o4", "limit": 3})["options"]
+
+    assert option["metrics"]["toy-sometimes.with-o4"] is None
+    assert option["metrics"]["toy-sometimes.without-o4"] is None
+    assert option["metrics"]["kernel.placed"] == 1

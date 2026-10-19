@@ -9,6 +9,14 @@ import time
 from pathlib import Path
 
 HUGE = 1 << 40
+SUPPORTS = {
+    "features": [
+        "allowed", "break", "capacity", "distance-price", "drop-price", "first-visit", "fixed-price",
+        "initial-solution", "leg-price", "load-spread", "order-window", "pair-price", "route-window",
+        "soft-route-end", "soft-start-upper", "zone-return",
+    ],
+    "limits": {"kinds": 4, "nodes": 1000, "orders": 1000, "routes": 256, "total": 1 << 61, "zones": 64},
+}
 
 
 def greedy(instance):
@@ -34,8 +42,26 @@ def answer(instance, mode, threads=1):
     return {"version": 1, "instance_id": instance["id"], "routes": routes, "stats": stats}
 
 
+def supports(mode):
+    """Ответ supports: exit без ответа, flood строками без конца, stuck жив дольше обёртки, newer с лишним пунктом."""
+    if mode == "exit":
+        sys.exit(2)
+    if mode == "flood":
+        print("y\n" * (1 << 20), end="", flush=True)
+        time.sleep(60)
+    if mode == "stuck":
+        time.sleep(1)
+        Path(os.environ["FAKE_VRP_ALIVE"]).touch()
+        return
+    newer = ["teleport-visit"] if mode == "newer" else []
+    print(json.dumps({**SUPPORTS, "features": [*SUPPORTS["features"], *newer]}))
+
+
 def main(mode, *args):
-    """Режим: greedy, stranger, late, islands, silent, exit, wait, stuck (не слышит SIGTERM), cut, flood, huge, loud."""
+    """Режим: greedy, stranger, late, islands, silent, exit, wait, stuck (без SIGTERM), cut, flood, huge, loud, newer."""
+    if args == ("supports",):
+        supports(mode)
+        return
     value = dict(itertools.pairwise(args))
     instance = json.loads(Path(value["--instance"]).read_text(encoding="utf-8"))
     threads = int(value["--threads"])

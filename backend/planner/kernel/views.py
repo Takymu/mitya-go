@@ -260,6 +260,16 @@ class CompareView(BaseModel):
     touched: tuple[str, ...]
 
 
+class Detour(BaseModel):
+    """Объезд: инженера сорвали с пути в секунду at_s в точке point, line это пройденный путь до неё."""
+
+    model_config = FROZEN
+
+    at_s: int
+    point: Point
+    line: Line
+
+
 class PathsView(BaseModel):
     """Линии маршрутов плана для карты: у инженера отрезок i ведёт к визиту i; точки линии [широта, долгота]."""
 
@@ -267,6 +277,8 @@ class PathsView(BaseModel):
 
     plan: PlanRef | None
     legs: dict[str, tuple[Line, ...]]
+    detours: dict[str, tuple[Detour, ...]] = {}
+    estimated: dict[str, tuple[bool, ...]] = {}
 
 
 class CardView(BaseModel):

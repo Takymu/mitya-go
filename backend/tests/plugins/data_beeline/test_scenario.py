@@ -1,15 +1,23 @@
 import json
 import math
 import operator
+import time
 from functools import reduce
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from planner.core.personnel import workforce_id
 from planner.ingest import store as legacy_store
 from planner.kernel.changes import Block, Put
+from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point
+from planner.kernel.runtime import commands, http, loader
+from planner.kernel.runtime.store import open_store
+from planner.kernel.runtime.view import Runtime
+from planner.kernel.settings import Layer
 from planner.plugins.data_beeline.records import DayPresets, DaySource
 from planner.plugins.data_beeline.systems import builtin_days, import_scenario_json
 
@@ -180,6 +188,10 @@ def stage2_demo_with(path, value):
         (("orders", 0, "duration_min"), 10**9, "orders.0.duration_min"),
         (("engineers", 0, "shift_start"), "23:00", "engineers.0"),
         (("events", 0, "time"), "24:00", "events.0.urgent_order.time"),
+        (("orders", 0, "attributes"), {"entrances": 0}, "orders.0.attributes.entrances"),
+        (("orders", 0, "attributes"), {"apartments": 100000}, "orders.0.attributes.apartments"),
+        (("orders", 0, "attributes"), {"wiring": "aluminium"}, "orders.0.attributes.wiring"),
+        (("engineers", 0, "start_modes"), ["garage"], "engineers.0.start_modes.0"),
     ],
     ids=[
         "nan-lat",
@@ -193,6 +205,10 @@ def stage2_demo_with(path, value):
         "endless-work",
         "reversed-shift",
         "event-at-midnight",
+        "no-entrances",
+        "too-many-apartments",
+        "unknown-wiring",
+        "unknown-start-mode",
     ],
 )
 def test_a_value_out_of_its_range_is_refused_with_its_place_in_the_file(path, value, detail):
@@ -233,3 +249,100 @@ def test_the_builtin_list_names_every_scenario_with_the_demo_first_and_the_rest_
         "engineers_min": 6,
         "presets": 3,
     }
+
+
+@pytest.fixture
+def served(tmp_path):
+    """Клиент HTTP базы с одним плагином data-beeline и его хранилище."""
+    deployer = Layer(name="deployer", plugins=("data-beeline",))
+    registry = loader.load(deployer.plugins, deployer, DATA, tmp_path / "cache")
+    store = open_store(tmp_path / "store", registry.record_types())
+    runtime = Runtime(
+        store=store, registry=lambda _: registry, deployer=deployer, clock=lambda: "2026-10-19T08:00:00+03:00"
+    )
+    app = FastAPI()
+    app.include_router(http.router(runtime, commands.operations(runtime)))
+    return TestClient(app, headers={"X-Session": "s1"}), store
+
+
+def imported(client, content):
+    """Итог операции импорта файла сценария через HTTP базы."""
+    started = client.post("/api/imports/data-beeline.scenario-json", files=[("files", ("day.json", content))])
+    deadline = time.monotonic() + 5
+    while (operation := client.get(f"/api/operations/{started.json()['id']}").json())["state"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return operation
+
+
+def test_house_features_pass_through_to_order_fields(served):
+    client, store = served
+    house = {"floor": 12, "elevator": False, "entrances": 5, "apartments": 120, "wiring": "complex"}
+
+    operation = imported(client, stage2_demo_with(("orders", 0, "attributes"), house))
+
+    [today] = store.days()
+    fields = store.records(today.id).get(Order, "S-A").fields
+    assert operation["state"] == "done", operation["message"]
+    assert {name: fields[name] for name in house} == house
+
+
+def test_start_modes_reach_engineer_fields(served):
+    client, store = served
+
+    operation = imported(client, stage2_demo_with(("engineers", 0, "start_modes"), ["office", "home"]))
+
+    [today] = store.days()
+    records = store.records(today.id)
+    assert operation["state"] == "done", operation["message"]
+    assert records.get(Engineer, "S-LEAD").fields["start_modes"] == ["office", "home"]
+    assert "start_modes" not in records.get(Engineer, "S-CONNECT").fields
+
+
+def test_out_of_range_floor_refuses_the_whole_import(served):
+    client, store = served
+
+    operation = imported(client, stage2_demo_with(("orders", 1, "attributes"), {"floor": -3}))
+
+    assert operation["state"] == "failed"
+    reason = message("data-beeline", "import.bad-json", detail="orders.1.attributes.floor")
+    assert operation["message"] == reason.model_dump()
+    assert store.days() == ()
+
+
+def test_empty_start_modes_refuse_the_whole_import(served):
+    client, store = served
+
+    operation = imported(client, stage2_demo_with(("engineers", 0, "start_modes"), []))
+
+    assert operation["state"] == "failed"
+    reason = message("data-beeline", "import.bad-json", detail="engineers.0.start_modes")
+    assert operation["message"] == reason.model_dump()
+    assert store.days() == ()
+
+
+HOUSE_AND_START = Manifest(
+    id="house-and-start",
+    version="1.0.0",
+    contract="1.0",
+    fields={
+        "order": {
+            **{name: {"type": "integer"} for name in ("floor", "entrances", "apartments")},
+            "elevator": {"type": "boolean"},
+            "wiring": {"type": "string"},
+        },
+        "engineer": {"start_modes": {"type": "array", "items": {"type": "string"}}},
+    },
+)
+
+
+def test_house_and_start_fields_fit_the_duration_and_start_plugins(tmp_path):
+    """Поля дома и режимов старта совпадают по типам с полями, которые объявят duration-variable и start-home."""
+    plugins = ("data-beeline", "duration-normative", "duration-variable", "start-home")
+
+    registry = loader.load(plugins, None, DATA, tmp_path / "cache")
+    statuses = loader.resolve([*(status.manifest for status in registry.statuses.values()), HOUSE_AND_START])
+
+    assert [(status.manifest.id, status.enabled, status.reasons) for status in statuses] == [
+        (plugin, True, ()) for plugin in (*plugins, HOUSE_AND_START.id)
+    ]

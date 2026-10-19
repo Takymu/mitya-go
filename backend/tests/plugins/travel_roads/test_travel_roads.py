@@ -30,6 +30,10 @@ ROADS = {"travel-roads": {"osrm_url": OSRM}}
 POINTS = {order.id: order.point for order in ORDERS}
 
 
+def roads_notes(plan):
+    return tuple(note for note in plan.notes if note.key.startswith("travel-roads."))
+
+
 @dataclass(frozen=True)
 class NoParking:
     def expected(self, points, orders, view):
@@ -72,7 +76,7 @@ def test_when_osrm_is_down_the_plan_notes_the_straight_line_estimate_and_osrm_re
     runtime = make_runtime(tmp_path, monkeypatch, ROADS)
     places = [order.point for order in ORDERS]
 
-    notes = compute(runtime).plan.notes
+    notes = roads_notes(compute(runtime).plan)
     matrix = view_of(runtime).travel("car", places)
 
     assert notes == (message("travel-roads", "fallback"),)
@@ -126,7 +130,7 @@ def test_a_plan_solved_on_straight_lines_is_validated_on_them_even_when_osrm_ret
     car = [DEPOT, *(POINTS[order_id] for order_id in outcome.plan.routes["e1"])]
     straight = rows(TravelModel([(point.lat, point.lon) for point in car]).distance_m())
 
-    assert outcome.plan.notes == (message("travel-roads", "fallback"),) and len(server.urls) == 1
+    assert roads_notes(outcome.plan) == (message("travel-roads", "fallback"),) and len(server.urls) == 1
     assert outcome.evaluation.routes["e1"].distance_m == sum(straight[i][i + 1] for i in range(len(car) - 1))
 
 

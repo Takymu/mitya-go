@@ -18,7 +18,7 @@ from planner.kernel.messages import Message, message
 from planner.kernel.records import ORDER_POSTPONED, Day, Engineer, Event, Order, RecordType
 from planner.kernel.settings import DEPLOYER_ONLY
 from planner.kernel.vocabulary import DAY_MIN
-from planner.plugins.recommendations.window import ID, displaced, nearest
+from planner.plugins.recommendations.window import ID, Found, agreed_order, displaced, metric_changes, nearest, offers
 
 MINUTE = {"type": "integer"}
 Minute = Annotated[int, Field(ge=0, le=DAY_MIN)]
@@ -60,6 +60,7 @@ MANIFEST = Manifest(
     settings=Settings.model_json_schema(),
     fields={"order": {"window_start": MINUTE, "window_end": MINUTE, "priority": {"type": "string"}}},
     i18n=ID,
+    frontend=True,
 )
 
 
@@ -81,18 +82,38 @@ def recommend(evaluation: Evaluation, view: View) -> Iterator[Recommendation]:
 
 
 def nearest_window(args: Mapping[str, Any], view: View) -> dict[str, Any]:
-    """Карточке заявки: ближайшее окно, инженер и начало работы, иначе причина."""
+    """Карточке заявки: ближайшее окно, инженер, начало и прирост пути; с limit до трёх вариантов с показателями."""
     windows = Settings.model_validate(view.settings).windows
-    found = nearest(str(args.get("order_id", "")), windows, view.day.at, view)
+    order_id = str(args.get("order_id", ""))
+    found = offers(order_id, windows, view.day.at, view, _limit(args))
     if isinstance(found, Message):
         return {"available": False, "message": found.model_dump()}
-    (start, end), name = found.window, view.get(Engineer, found.engineer_id).name
-    return {
+    (start, end), name = found[0].window, view.get(Engineer, found[0].engineer_id).name
+    answer = {
         "available": True,
         "window": [start, end],
+        "engineer_id": found[0].engineer_id,
+        "start": found[0].start,
+        "added_m": found[0].added_m,
+        "message": message(ID, "today.found", start=start, end=end, engineer=name, at=found[0].start).model_dump(),
+    }
+    if "limit" in args:
+        answer["options"] = [_option(order_id, option, view) for option in found]
+    return answer
+
+
+def _limit(args: Mapping[str, Any]) -> int:
+    limit = args.get("limit", 1)
+    return min(max(limit, 1), 3) if isinstance(limit, int) else 1
+
+
+def _option(order_id: str, found: Found, view: View) -> dict[str, Any]:
+    return {
+        "window": list(found.window),
         "engineer_id": found.engineer_id,
         "start": found.start,
-        "message": message(ID, "today.found", start=start, end=end, engineer=name, at=found.start).model_dump(),
+        "added_m": found.added_m,
+        "metrics": metric_changes(order_id, found, view),
     }
 
 
@@ -108,7 +129,7 @@ def today(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
     order, (start, end) = view.get(Order, order_id), found.window
     first = Agreed(order_id, start, end, order.fields["window_start"], order.fields["window_end"])
     return [
-        Put(replace(order, fields={**order.fields, "window_start": start, "window_end": end})),
+        Put(agreed_order(order, found.window)),
         Put(replace(view.get(Agreed, order_id) or first, start=start, end=end)),
         Put(replace(view.plan, routes=found.routes, origin="manual")),
     ]

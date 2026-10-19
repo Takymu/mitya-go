@@ -5,3 +5,4 @@ frontend/dist
 runtime/
 .env
 **/deployer.local.json
+research/vrp-rs/target

@@ -30,7 +30,7 @@ def test_the_kernel_exports_a_replanned_plan_with_times_and_the_parent_compariso
     ]
     assert body["итого"]["назначено_заявок"] == 4 and body["не_назначены"] == []
     assert {"показатель": "Поставлено заявок", "наш_план": 4, "базовый": 4, "разница": 0} in body[
-        "сравнение_с_базовым_вариантом"
+        "сравнение_с_исходным_планом"
     ]
 
 

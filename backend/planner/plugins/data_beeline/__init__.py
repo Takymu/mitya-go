@@ -42,10 +42,13 @@ FIELDS = {
                 "connection",
                 "control_status",
                 "control_engineer",
+                "wiring",
             )
         },
         **{name: WHOLE for name in ("window_start", "window_end", "priority_tier", "duration_min", "reported_at")},
+        **{name: WHOLE for name in ("floor", "entrances", "apartments")},
         "gigabit": {"type": "boolean"},
+        "elevator": {"type": "boolean"},
         "reported_live": {"type": "boolean"},
     },
     "engineer": {
@@ -55,6 +58,7 @@ FIELDS = {
         "start": PLACE,
         "home": PLACE,
         "workforce_id": TEXT,
+        "start_modes": {"type": "array", "items": TEXT},
     },
     "day": {"office": PLACE, "timezone": TEXT},
 }

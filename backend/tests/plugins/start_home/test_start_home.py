@@ -2,12 +2,16 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from planner.core import models
 from planner.core.home import synthetic_home
 from planner.kernel.api import StartPoint
 from planner.kernel.changes import Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point, PositionFact
+from planner.kernel.runtime import commands, http
+from planner.plugins.start_home import MANIFEST
 
 from tests.plugins.start_home.kernel import (
     ALL,
@@ -161,3 +165,41 @@ def test_a_home_or_base_without_usable_coordinates_is_ignored(runtime, place):
     broken = replace(SIDOROV, fields={**SIDOROV.fields, "home": place, "start": place})
 
     assert view.start_point(broken) == view.start_point(SIDOROV)
+
+
+def test_home_start_needs_home_in_allowed_modes(tmp_path, monkeypatch):
+    office_only = replace(ENGINEERS[0], fields={**ENGINEERS[0].fields, "start_modes": ["office"]})
+    runtime = make_runtime(tmp_path, monkeypatch, (office_only, ENGINEERS[1], SIDOROV))
+    settings = {"start-home": {"engineers": ["e1", "e3"]}}
+    outcome = compute(runtime, ALL, settings)
+    view = view_of(runtime, ALL, settings)
+    lines = [(line.engineer_id, line.message) for line in view.explain(outcome.evaluation) if line.topic == "start"]
+
+    assert view.start_point(office_only).point == OFFICE
+    assert ("e1", message("start-home", "not-allowed")) in lines
+    assert view.text(message("start-home", "not-allowed")) == "Выезд из дома не разрешён, выезд по обычному правилу"
+    assert start_lines(view, outcome.evaluation)["e3"] == "Выезд из дома (условная точка)"
+
+
+def test_an_engineer_not_allowed_home_without_another_start_is_left_to_the_missing_start_note(tmp_path, monkeypatch):
+    office_only = replace(ENGINEERS[0], fields={**ENGINEERS[0].fields, "start_modes": ["office"]})
+    runtime = make_runtime(tmp_path, monkeypatch, (office_only, SIDOROV))
+    plugins = ("start-home", *SOLVING)
+    settings = {"start-home": {"engineers": ["e1", "e3"]}}
+    outcome = compute(runtime, plugins, settings)
+
+    assert set(outcome.plan.routes) == {"e3"}
+    assert message("kernel", "start.missing", engineer="e1") in outcome.plan.notes
+    assert start_lines(view_of(runtime, plugins, settings), outcome.evaluation) == {
+        "e3": "Выезд из дома (условная точка)",
+    }
+
+
+def test_the_plugin_has_an_engineer_card_module(runtime):
+    app = FastAPI()
+    app.include_router(http.router(runtime, commands.operations(runtime)))
+
+    statuses = TestClient(app, headers={"X-Session": "s1"}).get("/api/plugins").json()
+
+    assert MANIFEST.frontend is True
+    assert [status["manifest"]["frontend"] for status in statuses if status["manifest"]["id"] == "start-home"] == [True]

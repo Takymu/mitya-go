@@ -6,6 +6,7 @@ import contextlib
 import logging
 import os
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -29,7 +30,8 @@ from planner.kernel.settings import DEPLOYER_ONLY
 from planner.kernel.vocabulary import MAX_SOLUTION_BYTES, Instance, Solution, read_solution, write_instance
 
 PLUGIN = "engine-external"
-CPU_QUOTA_FILE = Path("/sys/fs/cgroup/cpu.max")
+OWN_CGROUP = Path("/proc/self/cgroup")
+CGROUP_ROOT = Path("/sys/fs/cgroup")
 CANCEL_POLL_S = 0.1
 STDERR_TAIL = 300
 OVER_LIMIT_BYTES = MAX_SOLUTION_BYTES + 1
@@ -71,6 +73,8 @@ class ProcessEngine:
         settings = Settings.model_validate(view.settings)
         if not instance.orders or not instance.routes:
             return Solution(instance_id=instance.id, routes={})
+        if not found(settings.command):
+            raise ValueError(message(PLUGIN, "not-found", command=settings.command))
         budgeted = capped(instance, settings, view.replanning)
         with TemporaryDirectory(prefix="planner-vrp-") as name:
             folder = Path(name)
@@ -111,6 +115,12 @@ class HttpEngine:
         return checked(latest[0])
 
 
+def found(command: str) -> bool:
+    """Первое слово команды есть файлом или на PATH."""
+    argv = shlex.split(command)
+    return bool(argv) and shutil.which(argv[0]) is not None
+
+
 def capped(instance: Instance, settings: Settings, replanning: bool) -> Instance:
     """Экземпляр с бюджетом не выше потолка движка; после события потолок ниже."""
     cap = settings.replan_cap_s if replanning else settings.time_cap_s
@@ -119,13 +129,46 @@ def capped(instance: Instance, settings: Settings, replanning: bool) -> Instance
 
 
 def cpu_limit() -> int:
-    """Число процессоров, доступных процессу: маска ядер и квота контейнера."""
-    cores = len(os.sched_getaffinity(0))
+    """Число процессоров, как его считает решатель: маска ядер и наименьшая квота группы cgroup процесса и предков."""
+    quotas = [quota for folder in cgroup_folders() if (quota := cpu_quota(folder)) is not None]
+    return max(1, min([len(os.sched_getaffinity(0)), *quotas]))
+
+
+def cgroup_folders() -> list[Path]:
+    """Корень cgroup, группа процесса по /proc/self/cgroup и её предки до корня иерархии."""
     try:
-        quota, period = CPU_QUOTA_FILE.read_text("utf-8").split()
-        return max(1, min(cores, int(quota) // int(period)))
-    except (OSError, ValueError):
-        return cores
+        lines = OWN_CGROUP.read_text("utf-8").splitlines()
+    except OSError:
+        lines = []
+    folders = [CGROUP_ROOT]
+    for line in lines:
+        _, controllers, group = line.split(":", 2)
+        parts = Path(group).parts[1:]
+        for root in cgroup_roots(controllers):
+            folders += [root.joinpath(*parts[:depth]) for depth in range(len(parts) + 1)]
+    return folders
+
+
+def cgroup_roots(controllers: str) -> list[Path]:
+    """Корни иерархии строки /proc/self/cgroup: v2 без контроллеров, v1 только с контроллером cpu."""
+    if not controllers:
+        return [CGROUP_ROOT]
+    if "cpu" in controllers.split(","):
+        return [CGROUP_ROOT / "cpu", CGROUP_ROOT / "cpu,cpuacct"]
+    return []
+
+
+def cpu_quota(folder: Path) -> int | None:
+    """Целые процессоры по квоте папки: v2 cpu.max, v1 cpu.cfs_quota_us и cpu.cfs_period_us; без квоты None."""
+    for names in (["cpu.max"], ["cpu.cfs_quota_us", "cpu.cfs_period_us"]):
+        try:
+            words = " ".join((folder / name).read_text("utf-8") for name in names).split()
+            limit, period = int(words[0]), int(words[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        if limit >= 0 and period > 0:
+            return limit // period
+    return None
 
 
 def reader(instance: Instance, progress: Progress) -> Reader:

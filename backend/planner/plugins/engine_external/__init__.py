@@ -1,14 +1,23 @@
 """Внешний движок: решатель подпроцессом или по HTTP, экземпляр словаря и ответ в JSON."""
 
+import logging
 import shlex
-import shutil
+import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from planner.kernel import KERNEL, vocabulary
 from planner.kernel.api import PluginApi
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.vocabulary import Limits, Supports
 
-from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings
+from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings, found, run
+
+SUPPORTS_TIMEOUT_S = 10
+SUPPORTS_BYTES = 1 << 16
+
+log = logging.getLogger(__name__)
 
 FEATURES = frozenset({
     "order-window",
@@ -52,12 +61,34 @@ MANIFEST = Manifest(
 
 
 def register(api: PluginApi) -> None:
-    """Регистрирует движок по HTTP, если задан адрес, иначе подпроцессом; без команды плагин выключается."""
+    """Движок по HTTP по адресу, иначе подпроцессом с возможностями из `<команда> supports`; нет решателя: отказ."""
     settings = Settings.model_validate(api.settings)
     if settings.url:
         api.add("engine", HttpEngine())
         return
-    argv = shlex.split(settings.command)
-    if not argv or shutil.which(argv[0]) is None:
-        raise ValueError(message(PLUGIN, "not-found", command=settings.command))
+    if not found(settings.command):
+        log.warning("внешний движок: команда %s не найдена", settings.command)
+        raise ValueError(message(KERNEL, "plugin.missing", plugin=PLUGIN))
     api.add("engine", ProcessEngine())
+    reported = reported_supports(settings.command)
+    if reported is not None:
+        api.set_supports(reported)
+
+
+def reported_supports(command: str) -> Supports | None:
+    """Supports решателя без пунктов, которых не знает ядро; нет ответа: None, остаются возможности манифеста."""
+    answer = bytearray()
+
+    def read(raw: bytes) -> None:
+        answer.extend(raw)
+        if len(answer) > SUPPORTS_BYTES:
+            raise ValueError(f"ответ длиннее {SUPPORTS_BYTES} байт")
+
+    try:
+        with TemporaryDirectory(prefix="planner-vrp-") as folder:
+            run([*shlex.split(command), "supports"], Path(folder), SUPPORTS_TIMEOUT_S, 0, threading.Event(), read)
+        reported = Supports.model_validate_json(answer)
+        return reported.model_copy(update={"features": reported.features & vocabulary.FEATURES})
+    except (OSError, ValueError) as error:
+        log.warning("внешний движок: %s supports не ответил: %s", command, error)
+        return None

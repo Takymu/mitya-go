@@ -79,9 +79,15 @@ def translator(dictionary):
     return text
 
 
-def exported(plan=PLAN, records=RECORDS, dictionary=RU, actual=ACTUAL, notes=NOTES, ours=EVALUATION, theirs=BEFORE):
+def exported(
+    plan=PLAN, records=RECORDS, dictionary=RU, actual=ACTUAL, notes=NOTES, ours=EVALUATION, theirs=BEFORE, others=()
+):
+    def evaluate(routes, changes, only):
+        found = [evaluation for plan_routes, evaluation in others if plan_routes == routes]
+        return found[0] if found else ours if routes == plan.routes else theirs
+
     services = {
-        "evaluate": lambda routes, changes, only: ours if routes == plan.routes else theirs,
+        "evaluate": evaluate,
         "explain": lambda evaluation: notes,
         "text": translator(dictionary),
         "start_point": lambda engineer: StartPoint(Point(55.70, 37.70, "Офис участка")),
@@ -138,7 +144,8 @@ def test_the_export_keeps_the_report_layout_with_validator_times():
             "назначено_заявок": 2,
             "не_назначено_заявок": 1,
         },
-        "сравнение_с_базовым_вариантом": [
+        "сравнение_с_базовым_вариантом": [],
+        "сравнение_с_исходным_планом": [
             {"показатель": "kernel.metric.placed", "наш_план": 2, "базовый": 1, "разница": 1},
             {"показатель": "kernel.metric.distance, км", "наш_план": 6.0, "базовый": 7.0, "разница": -1.0},
         ],
@@ -165,7 +172,7 @@ def test_the_file_is_named_after_the_day_plan_and_version():
 
 
 def test_a_plan_without_a_parent_has_nothing_to_compare():
-    assert body(plan=replace(PLAN, parent_id=None))["сравнение_с_базовым_вариантом"] == []
+    assert body(plan=replace(PLAN, parent_id=None))["сравнение_с_исходным_планом"] == []
 
 
 def test_an_unknown_transport_keeps_its_own_name():
@@ -233,9 +240,53 @@ def test_the_comparison_gives_kilometres_as_the_totals_do_and_shares_in_percent(
 
     found = body(ours=ours, theirs=theirs)
 
-    assert found["сравнение_с_базовым_вариантом"] == [
+    assert found["сравнение_с_исходным_планом"] == [
         {"показатель": "kpi-industry.travel-share, %", "наш_план": 11.33, "базовый": 13.04, "разница": -1.71},
         {"показатель": "kernel.metric.time, мин", "наш_план": 90, "базовый": 100, "разница": -10},
         {"показатель": "kernel.metric.distance, км", "наш_план": 1.0, "базовый": 2.0, "разница": -0.99},
     ]
     assert found["итого"]["суммарный_пробег_км"] == 1.0
+
+
+def test_baseline_key_compares_with_the_baseline_plan():
+    older = Plan(
+        id="b0", day_id="d1", version=1, routes={"e2": ("o1",)}, params=VariantParams(), engine="engine-baseline@1.0.0"
+    )
+    baseline = replace(older, id="b1", routes={"e2": ("o2",)})
+    placed = Metric("kernel.placed", 5, message("kernel", "metric.placed"), "higher", "count")
+    others = (
+        (older.routes, replace(BEFORE, metrics=(placed,))),
+        (baseline.routes, replace(BEFORE, metrics=(replace(placed, value=0),))),
+    )
+
+    found = body(records=(*RECORDS, older, baseline), others=others)
+
+    assert found["сравнение_с_базовым_вариантом"] == [
+        {"показатель": "kernel.metric.placed", "наш_план": 2, "базовый": 0, "разница": 2},
+    ]
+    assert [row["базовый"] for row in found["сравнение_с_исходным_планом"]] == [1, 7.0]
+
+
+BASELINE = Plan(
+    id="b1", day_id="d1", version=1, routes={"e2": ("o2",)}, params=VariantParams(), engine="engine-baseline@1.0.0"
+)
+
+
+def test_a_hand_edited_baseline_is_not_the_baseline():
+    edited = replace(BASELINE, routes={"e2": ("o1", "o2")}, origin="manual")
+
+    assert body(records=(*RECORDS, edited))["сравнение_с_базовым_вариантом"] == []
+
+
+def test_the_latest_baseline_is_chosen_by_its_basis_not_by_store_order():
+    newer = replace(BASELINE, basis=5)
+    redone = replace(BASELINE, id="b0", routes={"e2": ("o1",)}, basis=2)
+    placed = Metric("kernel.placed", 0, message("kernel", "metric.placed"), "higher", "count")
+    others = (
+        (newer.routes, replace(BEFORE, metrics=(placed,))),
+        (redone.routes, replace(BEFORE, metrics=(replace(placed, value=5),))),
+    )
+
+    found = body(records=(*RECORDS, newer, redone), others=others)
+
+    assert [row["базовый"] for row in found["сравнение_с_базовым_вариантом"]] == [0]

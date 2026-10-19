@@ -27,6 +27,7 @@ Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Skill = Literal["local", "connection", "emergency"]
 Mode = Literal["car", "foot", "bike", "public"]
+StartMode = Literal["office", "home", "base"]
 
 
 class PlaceIn(BaseModel):
@@ -51,6 +52,11 @@ class AttributesIn(BaseModel):
     reported_live: bool | None = None
     control_status: str | None = None
     control_engineer: str | None = None
+    floor: int | None = Field(default=None, ge=1, le=120)
+    elevator: bool | None = None
+    entrances: int | None = Field(default=None, ge=1, le=100)
+    apartments: int | None = Field(default=None, ge=1, le=10000)
+    wiring: Literal["ready", "normal", "complex"] | None = None
 
 
 class OrderIn(BaseModel):
@@ -98,6 +104,7 @@ class EngineerIn(BaseModel):
     start: PlaceIn
     home: PlaceIn | None = None
     workforce_id: str = ""
+    start_modes: list[StartMode] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _shift_in_order(self) -> EngineerIn:
@@ -190,6 +197,11 @@ def order_record(order: OrderIn) -> Order:
                 "reported_live": extra.reported_live,
                 "control_status": extra.control_status,
                 "control_engineer": extra.control_engineer,
+                "floor": extra.floor,
+                "elevator": extra.elevator,
+                "entrances": extra.entrances,
+                "apartments": extra.apartments,
+                "wiring": extra.wiring,
             }
         ),
     )
@@ -209,6 +221,7 @@ def engineer_record(engineer: EngineerIn) -> Engineer:
                 "start": place(engineer.start),
                 "home": place(engineer.home) if engineer.home else None,
                 "workforce_id": engineer.workforce_id,
+                "start_modes": engineer.start_modes,
             }
         ),
     )

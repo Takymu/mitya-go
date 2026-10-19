@@ -36,10 +36,16 @@ MANIFEST = Manifest(
     provides=("start-point",),
     settings=Settings.model_json_schema(),
     fields={
-        "engineer": {"home": PLACE, "start": PLACE, "workforce_id": {"type": "string"}},
+        "engineer": {
+            "home": PLACE,
+            "start": PLACE,
+            "workforce_id": {"type": "string"},
+            "start_modes": {"type": "array", "items": {"type": "string"}},
+        },
         "day": {"office": PLACE},
     },
     i18n="start-home",
+    frontend=True,
 )
 
 
@@ -54,20 +60,22 @@ def register(api: PluginApi) -> None:
 def start_point(engineer: Engineer, view: View) -> StartPoint | None:
     """Дом выбранного инженера; не выбран или дома нет: None."""
     settings = Settings.model_validate(view.settings)
-    if not chosen(engineer, settings):
+    if not (chosen(engineer, settings) and allowed(engineer)):
         return None
     home = home_in(engineer, view)
     return StartPoint(home.point, settings.ready_at) if home else None
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
-    """Строка о старте для невыехавших выбранных инженеров: из дома, если старт дал этот плагин, или дома нет, а старт есть."""
+    """Строка о старте невыехавших выбранных инженеров: дом не разрешён, выезд из дома от этого плагина или дома нет."""
     settings = Settings.model_validate(view.settings)
     for engineer in view.all(Engineer):
         state = view.day.engineers.get(engineer.id)
         if chosen(engineer, settings) and not (state and state.position):
             home, start = home_in(engineer, view), view.start_point(engineer)
-            if home is None and start is not None:
+            if not allowed(engineer) and start is not None:
+                yield Explanation(message("start-home", "not-allowed"), engineer_id=engineer.id, topic="start")
+            elif home is None and start is not None:
                 yield Explanation(message("start-home", "no-home"), engineer_id=engineer.id, topic="start")
             elif home is not None and start == StartPoint(home.point, settings.ready_at):
                 path = "from-home-synthetic" if home.synthetic else "from-home"
@@ -83,6 +91,12 @@ def remember_homes(moment: Moment, view: View) -> Sequence[Change]:
 def chosen(engineer: Engineer, settings: Settings) -> bool:
     """Выезжает ли инженер из дома по настройкам."""
     return settings.everyone or engineer.id in settings.engineers
+
+
+def allowed(engineer: Engineer) -> bool:
+    """Разрешён ли инженеру выезд из дома: без поля start_modes разрешены все режимы."""
+    modes = engineer.fields.get("start_modes")
+    return modes is None or "home" in modes
 
 
 def home_in(engineer: Engineer, view: View) -> Home | None:

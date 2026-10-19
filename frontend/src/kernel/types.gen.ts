@@ -106,6 +106,13 @@ export interface DayView {
   events: Event[]
 }
 
+/** Объезд: инженера сорвали с пути в секунду at_s в точке point, line это пройденный путь до неё. */
+export interface Detour {
+  at_s: number
+  point: Point
+  line: [number, number][]
+}
+
 /** Правка из журнала дня: номер записи, время ISO, кто, имя команды (оно же ключ подписи) и что она отменяет. */
 export interface Edit {
   seq: number
@@ -278,6 +285,8 @@ export interface OrderView {
 export interface PathsView {
   plan: PlanRef | null
   legs: Record<string, [number, number][][]>
+  detours: Record<string, Detour[]>
+  estimated: Record<string, boolean[]>
 }
 
 /** Версия плана: порядок, параметры, события, заметки и происхождение расчёта; времена от валидатора. */

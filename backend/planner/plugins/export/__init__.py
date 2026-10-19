@@ -36,7 +36,7 @@ def register(api: PluginApi) -> None:
 
 
 def as_json(view: View) -> Export:
-    """План вида с временами валидатора, объяснениями, итогами, сравнением с исходным планом и событиями дня."""
+    """План вида с временами валидатора, объяснениями, итогами, сравнениями с базовым и исходным планом, событиями."""
     plan = view.plan
     day = view.get(Day, plan.day_id)
     evaluation = view.evaluate(plan.routes)
@@ -52,7 +52,8 @@ def as_json(view: View) -> Export:
         "исполнители": [report.route(route, interrupted.get(route.engineer_id, ())) for route in used],
         "не_назначены": [report.unassigned(order_id) for order_id in evaluation.unassigned],
         "итого": report.totals(used, evaluation.unassigned),
-        "сравнение_с_базовым_вариантом": report.comparison(plan, evaluation),
+        "сравнение_с_базовым_вариантом": report.comparison(_baseline(view), evaluation),
+        "сравнение_с_исходным_планом": report.comparison(view.get(Plan, plan.parent_id or ""), evaluation),
         "объяснение": "\n".join(report.about()),
         "параметры_расчёта": plan.params.model_dump(mode="json"),
         "диагностика": report.diagnostics(plan),
@@ -130,12 +131,11 @@ class Report:
             "не_назначено_заявок": len(unassigned),
         }
 
-    def comparison(self, plan: Plan, evaluation: Evaluation) -> list[dict[str, Any]]:
-        """Показатели плана против исходного плана, оценённого тем же видом; без родителя пусто."""
-        parent = self.view.get(Plan, plan.parent_id) if plan.parent_id else None
-        if parent is None:
+    def comparison(self, other: Plan | None, evaluation: Evaluation) -> list[dict[str, Any]]:
+        """Показатели плана против другого плана, оценённого тем же видом; без другого плана пусто."""
+        if other is None:
             return []
-        before = {metric.key: metric.value for metric in self.view.evaluate(parent.routes).metrics}
+        before = {metric.key: metric.value for metric in self.view.evaluate(other.routes).metrics}
         return [self.row(metric, before[metric.key]) for metric in evaluation.metrics if metric.key in before]
 
     def row(self, metric: Metric, before: float) -> dict[str, Any]:
@@ -158,6 +158,12 @@ class Report:
             "экземпляр": plan.instance_id,
             "заметки": [self.view.text(note) for note in plan.notes],
         }
+
+
+def _baseline(view: View) -> Plan | None:
+    computed = (plan for plan in view.all(Plan) if plan.engine.startswith("engine-baseline@") and plan.origin != "manual")
+    plans = sorted(computed, key=lambda plan: plan.basis)
+    return plans[-1] if plans else None
 
 
 def _event(event: Event) -> dict[str, Any]:

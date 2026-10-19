@@ -3,6 +3,7 @@ import itertools
 import httpx
 from planner.core.models import Transport
 from planner.core.travel import PROFILES, TravelModel
+from planner.kernel.messages import message
 from planner.kernel.runtime import day
 from planner.kernel.runtime.view import open_view
 
@@ -32,7 +33,11 @@ def test_a_day_with_car_foot_and_bike_engineers_is_planned_on_roads_and_straight
     foot = [DEPOT, POINTS[plan.routes["e2"][0]]]
     walked = TravelModel([(point.lat, point.lon) for point in foot]).distance_km(0, 1)
 
-    assert plan.notes == () and all(plan.routes.values())
+    assert sorted(plan.notes, key=lambda note: note.params["mode"]) == [
+        message("travel-basic", "estimate", mode="bike"),
+        message("travel-basic", "estimate", mode="foot"),
+    ]
+    assert all(plan.routes.values())
     assert evaluation.unassigned == () and evaluation.violations == ()
     assert evaluation.routes["e1"].distance_m == round(
         sum(grid_m((a.lon, a.lat), (b.lon, b.lat)) for a, b in itertools.pairwise(car))

@@ -23,6 +23,8 @@ REPAIR = 10
 LATE_PER_MIN_MAX = 1000
 RESPONSE_NORM_MIN = 120
 TIER_NAMES = {1: "emergency", 2: "connection", 3: "repair"}
+METRIC_NAMES = (*TIER_NAMES.values(), "addon")
+ADDON = "дозаказ"
 
 
 class Settings(BaseModel):
@@ -48,6 +50,8 @@ MANIFEST = Manifest(
             "window_start": {"type": "integer"},
             "reported_live": {"type": "boolean"},
             "reported_at": {"type": "integer"},
+            "work_type": {"type": "string"},
+            "normative": {"type": "string"},
         },
         "engineer": {"shift_start": {"type": "integer"}},
     },
@@ -84,9 +88,9 @@ def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:
     """Поставлено по ярусам и реакция на аварию от сообщения до начала работ по временам валидатора."""
     visits = [visit for route in evaluation.routes.values() for visit in route.visits]
     orders = {visit.order_id: view.get(Order, visit.order_id) for visit in visits}
-    placed = Counter(tier_of(order) for order in orders.values())
-    for tier, name in TIER_NAMES.items():
-        yield metric(name, placed[tier], "higher", "count")
+    placed = Counter(metric_name(order) for order in orders.values())
+    for name in METRIC_NAMES:
+        yield metric(name, placed[name], "higher", "count")
     response = sorted(
         visit.start - reported for visit in visits if (reported := reported_at(orders[visit.order_id])) is not None
     )
@@ -129,6 +133,19 @@ def ready(view: View, engineer: Engineer) -> int:
 def late_per_min(order: Order, settings: Settings) -> int:
     """Авария, пришедшая в течение дня, ждёт дороже аварии из утренней выгрузки."""
     return settings.live_late_per_min if order.fields.get("reported_live") else settings.late_per_min
+
+
+def metric_name(order: Order | None) -> str | None:
+    """Строка покрытия заявки: дозаказ в ярусе ремонтов считается отдельно, вес в цели у него как у ремонта."""
+    tier = tier_of(order)
+    return "addon" if tier == 3 and add_on(order) else TIER_NAMES.get(tier)
+
+
+def add_on(order: Order | None) -> bool:
+    """Дозаказ по типу работ BK или по нормативу, которым импорт классифицировал тип HD."""
+    fields = order.fields if order else {}
+    work_type, normative = (str(fields.get(name) or "").strip().casefold() for name in ("work_type", "normative"))
+    return work_type == ADDON or normative.startswith(ADDON)
 
 
 def tier_of(order: Order | None) -> int:

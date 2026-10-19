@@ -26,11 +26,13 @@ FACTORS = np.array([factor for _, factor in DETOUR_CALIBRATION])
 class Profile:
     """Поставщик travel-time одного вида: надбавка и скорость по участкам пути (до км, км/ч), как у первого этапа."""
 
+    mode: str
     overhead_min: float
     segments: tuple[tuple[float, float], ...]
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
-        """Минуты по профилю и метры по прямой с поправкой на извилистость; на месте ноль минут."""
+        """Минуты по профилю и метры по прямой с поправкой на извилистость; на месте ноль минут, заметка об оценке."""
+        view.note(message(PLUGIN, "estimate", mode=self.mode))
         km = road_km(points)
         minutes = np.array([self.minutes(float(value)) for value in km.ravel()]).reshape(km.shape)
         return TravelMatrix(time_min=whole(minutes), distance_m=whole(km * 1000.0))
@@ -56,9 +58,9 @@ class Profile:
 
 
 PROFILES = {
-    "foot": Profile(0.0, ((math.inf, 4.5),)),
-    "bike": Profile(2.0, ((math.inf, 14.0),)),
-    "public": Profile(12.0, ((3.0, 14.0), (15.0, 20.0), (math.inf, 45.0))),
+    "foot": Profile("foot", 0.0, ((math.inf, 4.5),)),
+    "bike": Profile("bike", 2.0, ((math.inf, 14.0),)),
+    "public": Profile("public", 12.0, ((3.0, 14.0), (15.0, 20.0), (math.inf, 45.0))),
 }
 
 MANIFEST = Manifest(
