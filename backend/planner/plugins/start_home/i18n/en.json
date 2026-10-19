@@ -1,0 +1,7 @@
+{
+  "title": "Start from home",
+  "description": "Chosen engineers start the shift from home; without a known home the point is placed near the field base or the area office",
+  "from-home": "Leaves from home",
+  "from-home-synthetic": "Leaves from home (estimated point)",
+  "no-home": "No home point is set, the usual start applies"
+}

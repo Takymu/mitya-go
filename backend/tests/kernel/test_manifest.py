@@ -53,7 +53,7 @@ def test_engine_manifest_with_supports_has_no_problems():
         ({"id": "Start_Home"}, "kernel.manifest.id"),
         ({"version": "1.0"}, "kernel.manifest.version"),
         ({"contract": "2.0"}, "kernel.manifest.contract"),
-        ({"contract": "1.1"}, "kernel.manifest.contract"),
+        ({"contract": "1.2"}, "kernel.manifest.contract"),
         ({"i18n": "kernel"}, "kernel.manifest.namespace"),
         ({"i18n": "parking"}, "kernel.manifest.namespace"),
         ({"id": "kernel"}, "kernel.manifest.id"),

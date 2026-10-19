@@ -1,0 +1,9 @@
+{
+  "plugins": [],
+  "required": [],
+  "settings": {
+    "kernel": {
+      "tiers": ["emergency", "coverage", "engineers", "km"]
+    }
+  }
+}

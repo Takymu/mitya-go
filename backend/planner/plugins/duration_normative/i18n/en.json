@@ -1,0 +1,6 @@
+{
+  "title": "Duration by normative",
+  "description": "Time on site from the order data, without it from the work type normative",
+  "normative": "Normative “{name}”: {tech} min of work + {docs} min of paperwork",
+  "from-data": "Duration {minutes} min from the order data"
+}

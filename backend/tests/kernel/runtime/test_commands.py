@@ -3,7 +3,11 @@ from datetime import date
 import time
 from dataclasses import dataclass, replace
 
+import pytest
+from pydantic import BaseModel
+
 from planner.kernel import KERNEL
+from planner.kernel.api import Query
 from planner.kernel.changes import REDO, UNDO, Actor, Block, CommandCall, Committed, Conflict, Put, Reply
 from planner.kernel.evaluation import Violation
 from planner.kernel.messages import message
@@ -337,6 +341,37 @@ def test_unknown_query_or_bad_minute_is_rejected(world):
     )
 
 
+class Window(BaseModel):
+    order_id: str
+
+
+def test_a_typed_query_from_the_interface_checks_its_arguments(world):
+    world.add("queries", "edit.window", Query(lambda args, view: {"order_id": args["order_id"]}, Window, Window))
+
+    assert ask(world.runtime, "edit.window", {"order_id": "o1"}, DISPATCHER) == {"order_id": "o1"}
+    assert ask(world.runtime, "edit.window", {}, DISPATCHER) == Rejected(
+        reasons=(message(KERNEL, "query.args", query="edit.window"),)
+    )
+
+
+class Strict(BaseModel):
+    model_config = {"extra": "forbid", "frozen": True}
+    order_id: str
+
+
+def test_a_typed_query_from_the_interface_does_not_see_the_routing_keys(world):
+    world.add("queries", "edit.window", Query(lambda args, view: dict(args), Strict, Strict))
+
+    assert ask(world.runtime, "edit.window", {"day_id": DAY.id, "order_id": "o1"}, DISPATCHER) == {"order_id": "o1"}
+
+
+def test_a_plain_error_inside_a_typed_query_is_not_a_reason(world):
+    world.add("queries", "edit.window", Query(lambda args, view: int(args["order_id"]), Window, int))
+
+    with pytest.raises(ValueError):
+        ask(world.runtime, "edit.window", {"order_id": "x"}, DISPATCHER)
+
+
 def tracker(body, headers, view):
     lat, lon, at_s = (float(part) for part in body.decode().split(","))
     return [Put(PositionFact(engineer_id=headers["x-engineer"], at_s=int(at_s), point=Point(lat=lat, lon=lon)))]
@@ -541,3 +576,14 @@ def test_reply_result_is_kept_in_its_json_form(world):
     world.command("edit.move", lambda args, view: Reply(changes=(), result={"when": date(2026, 10, 19)}))
 
     assert execute(world.runtime, call(), DISPATCHER).result == {"when": "2026-10-19"}
+
+
+def test_intake_writes_into_the_latest_run_of_the_day(world):
+    rerun = Day(id="d1-run2", date=DAY.date, run_of=DAY.id)
+    world.store.day_list = (DAY, rerun)
+    world.store.put(DAY.id, replace(PLAN, status="selected"))
+    world.add("intake", "field.tracker", tracker)
+
+    intake(world.runtime, "field.tracker", b"55.7,37.6,30000", {"x-engineer": "e1"}, DISPATCHER)
+
+    assert world.store.journal(DAY.id) == () and len(world.store.journal(rerun.id)) == 1

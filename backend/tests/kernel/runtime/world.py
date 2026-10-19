@@ -53,6 +53,7 @@ class MemoryStore:
     entries: dict[str, list[Entry]] = field(default_factory=dict)
     replies: dict[tuple[Actor | None, str], Committed] = field(default_factory=dict)
     changed: dict[tuple[type, str], tuple[str, int]] = field(default_factory=dict)
+    schedules: dict[tuple[str, int], Evaluation] = field(default_factory=dict)
     saved: int = 0
 
     def put(self, day_id: str, *records: Any) -> None:
@@ -110,6 +111,12 @@ class MemoryStore:
 
     def save(self) -> None:
         self.saved += 1
+
+    def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
+        self.schedules[(plan_id, version)] = evaluation
+
+    def cached(self, plan_id: str, version: int) -> Evaluation | None:
+        return self.schedules.get((plan_id, version))
 
     def _place(self, day_id: str, key: tuple[type, str]) -> dict:
         return self.shared if key[0] in self.global_kinds else self.items.setdefault(day_id, {})
@@ -196,7 +203,7 @@ class World:
         monkeypatch.setattr(http, "dictionaries", lambda registry, lang: self.dictionaries.get(lang, {}))
         return self
 
-    def _state_at(self, runtime: Runtime, day_id: str, at_s: int) -> DayState:
+    def _state_at(self, runtime: Runtime, day_id: str, at_s: int, changes=(), plan_id=None) -> DayState:
         self.states.append(at_s)
         basis = len(self.store.entries.get(day_id, []))
         return DayState(day_id=day_id, at=at_s // 60, basis=basis, pool=(), engineers={}, at_s=at_s)

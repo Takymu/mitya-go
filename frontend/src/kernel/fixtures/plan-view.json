@@ -11,7 +11,8 @@
         "address": "г. Москва, ул Юных Ленинцев, д 83с 4"
       },
       "timezone": "Europe/Moscow"
-    }
+    },
+    "run_of": null
   },
   "plan": {
     "id": "p-0102",
@@ -93,7 +94,10 @@
       "engineers",
       "km"
     ],
-    "engine": "engine-ortools 1.0.0"
+    "engine": "engine-ortools 1.0.0",
+    "instance_id": "",
+    "seed": null,
+    "time_limit_s": null
   },
   "orders": [
     {

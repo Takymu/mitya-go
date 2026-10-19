@@ -10,11 +10,13 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import Any, TypeVar
 
+from pydantic import TypeAdapter, ValidationError
+
 from planner.kernel import KERNEL
-from planner.kernel.api import Arrival, Cancel, Line, Outcome, StartPoint, View
+from planner.kernel.api import Arrival, Cancel, Line, Outcome, Query, StartPoint, View
 from planner.kernel.changes import Actor, Block, Change
 from planner.kernel.evaluation import Evaluation, Explanation
-from planner.kernel.messages import Message, Param
+from planner.kernel.messages import Message, Param, message
 from planner.kernel.records import DayState, Engineer, Event, Order, Plan, Point, Route
 from planner.kernel.runtime import assembly, loader, store, validator
 from planner.kernel.runtime.assembly import Assembled
@@ -77,13 +79,17 @@ class RuntimeView:
         """Есть ли включённый поставщик: registry.provider(capability) не None."""
         return self.registry.provider(capability) is not None
 
-    def query(self, capability: str, key: str, args: Mapping[str, Any]) -> Any:
-        """Запрос key у первого поставщика способности с таким запросом, в его виде; поставщика нет: None."""
+    def query(self, capability: str, key: str, args: Mapping[str, Any], version: int | None = None) -> Any:
+        """Запрос Query key первого поставщика способности (и версии), проверка run_query; поставщика нет: None."""
         handlers = self.registry.at("queries", key)
-        handler = next((item for item in handlers if loader.provides(self.registry, item.plugin_id, capability)), None)
+        handler = next((item for item in handlers if self._serves(item, capability, version)), None)
         if handler is None:
             return None
-        return copy.deepcopy(handler.value(copy.deepcopy(dict(args)), self.scoped(handler.plugin_id)))
+        return run_query(handler.value, handler.name, args, self.scoped(handler.plugin_id))
+
+    def _serves(self, item: loader.Contribution, capability: str, version: int | None) -> bool:
+        typed = isinstance(item.value, Query) and version in (None, item.value.version)
+        return typed and loader.provides(self.registry, item.plugin_id, capability)
 
     def start_point(self, engineer: Engineer) -> StartPoint | None:
         """Точка start-point по правилу first."""
@@ -229,6 +235,21 @@ class PluginView:
         if name not in VIEW_MEMBERS:
             raise AttributeError(name)
         return getattr(self._view, name)
+
+
+def run_query(query: Query, name: str, args: Mapping[str, Any], view: View) -> Any:
+    """Аргументы и ответ по моделям Query, обоим сторонам копии JSON; отказ ValueError с query.args или query.answer."""
+    given = TypeAdapter(query.args)
+    try:
+        checked = given.dump_python(given.validate_python(args), mode="json")
+    except ValidationError:
+        raise ValueError(message(KERNEL, "query.args", query=name)) from None
+    answer = query.handler(checked, view)
+    adapter = TypeAdapter(query.answer)
+    try:
+        return adapter.dump_python(adapter.validate_python(answer), mode="json")
+    except ValidationError:
+        raise ValueError(message(KERNEL, "query.answer", query=name)) from None
 
 
 def render(template: str, params: Mapping[str, Param]) -> str:

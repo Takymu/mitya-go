@@ -2,6 +2,6 @@
 
 from pydantic import ConfigDict
 
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 KERNEL = "kernel"
 FROZEN = ConfigDict(frozen=True, extra="forbid")

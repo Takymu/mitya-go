@@ -51,7 +51,7 @@ class FakeView:
     def provided(self, capability: str) -> bool:
         return self._serve("provided", capability)
 
-    def query(self, capability: str, key: str, args: Mapping[str, Any]) -> Any:
+    def query(self, capability: str, key: str, args: Mapping[str, Any], version: int | None = None) -> Any:
         return self._serve("query", capability, key, args)
 
     def start_point(self, engineer: Engineer) -> StartPoint | None:

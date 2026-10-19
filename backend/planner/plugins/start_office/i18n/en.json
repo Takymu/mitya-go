@@ -1,0 +1,6 @@
+{
+  "title": "Start from the base or the office",
+  "description": "An engineer starts the shift from the field base, without one from the area office",
+  "from-base": "Leaves from the base {address}",
+  "from-office": "Leaves from the office {address}"
+}

@@ -548,7 +548,7 @@ def test_soft_bounds_keep_one_per_side_and_note_the_losers():
     )
 
 
-def test_a_price_in_an_unknown_tier_drops_all_contributions_of_that_plugin():
+def test_a_price_in_an_unknown_tier_drops_only_the_objective_of_that_plugin():
     terms = (
         Terms(
             plugin_id="rating",
@@ -563,7 +563,7 @@ def test_a_price_in_an_unknown_tier_drops_all_contributions_of_that_plugin():
 
     result = merge(two_by_two(), terms, {}, KernelSettings())
 
-    assert result.instance.orders[0].window is None
+    assert result.instance.orders[0].window == Window(start=600, end=700)
     assert result.instance.orders[0].drop == {"main": 1000}
     assert result.notes == (Message(key="kernel.tier.plugin", params={"tiers": "stars", "plugin": "rating"}),)
 
@@ -619,7 +619,7 @@ def test_a_plugin_is_off_for_an_engine_that_lacks_what_it_uses():
     }
 
 
-def test_engine_order_puts_the_chosen_engine_first_then_compatible_ones():
+def test_engine_order_puts_the_chosen_engine_first_and_skips_engines_that_lack_a_mandatory_feature():
     lacking = Supports(features=frozenset({"order-window"}))
     given = registry(
         *engines("ortools", "rust", "vroom"),
@@ -627,15 +627,15 @@ def test_engine_order_puts_the_chosen_engine_first_then_compatible_ones():
         supports={"ortools": lacking, "rust": EVERYTHING, "vroom": EVERYTHING},
     )
 
-    assert engine_order(given, KernelSettings(engine="vroom")) == ("vroom", "rust", "ortools")
-    assert engine_order(given, KernelSettings(engine="ortools")) == ("ortools", "rust", "vroom")
-    assert engine_order(given, KernelSettings(engine="gone")) == ("rust", "vroom", "ortools")
+    assert engine_order(given, KernelSettings(engine="vroom")) == ("vroom", "rust")
+    assert engine_order(given, KernelSettings(engine="ortools")) == ("rust", "vroom")
+    assert engine_order(given, KernelSettings(engine="gone")) == ("rust", "vroom")
 
 
 def test_assembly_for_an_engine_leaves_out_what_it_cannot_take_and_folds_tiers():
     called = []
     rust = Supports(features=FEATURES - {"zone-return", "soft-start-lower"})
-    given = registry(
+    added = (
         (
             "coverage",
             "objective",
@@ -648,9 +648,10 @@ def test_assembly_for_an_engine_leaves_out_what_it_cannot_take_and_folds_tiers()
         ("wish", "objective", lambda view, nodes: (SoftStart("o1", "lower", 540, "main", 1),)),
         ("rust", "engine", object()),
         ("tiny", "engine", object()),
-        uses={"zones": ("zone-return",)},
-        supports={"rust": rust, "tiny": rust.model_copy(update={"limits": Limits(total=10)})},
     )
+    supports = {"rust": rust, "tiny": rust.model_copy(update={"limits": Limits(total=10)})}
+    given = registry(*added, supports=supports)
+    strict = registry(*added, uses={"zones": ("zone-return",)}, supports=supports)
     view = FakeView(
         records=(Engineer(id="e1", name="А", mode="car"), Order(id="o1", point=FLAT)),
         day=day(pool=("o1",)),
@@ -677,12 +678,14 @@ def test_assembly_for_an_engine_leaves_out_what_it_cannot_take_and_folds_tiers()
     assert for_rust.instance.orders[0].soft_lower is None
     assert for_rust.instance.zone_return is None
     assert for_rust.notes == (
-        Message(key="kernel.engine.features", params={"plugin": "zones", "engine": "rust", "features": "zone-return"}),
+        Message(key="kernel.engine.dropped", params={"plugin": "zones", "feature": "zone-return", "engine": "rust"}),
         Message(
             key="kernel.engine.dropped", params={"plugin": "wish", "feature": "soft-start-lower", "engine": "rust"}
         ),
     )
-    assert called == ["zones"]
+    assert assemble(strict, view, lambda plugin_id: view, "rust") == Message(
+        key="kernel.engine.features", params={"plugin": "zones", "engine": "rust", "features": "zone-return"}
+    )
     assert assemble(given, view, lambda plugin_id: view, "tiny") == Message(
         key="kernel.engine.limit", params={"engine": "tiny", "limit": "total", "value": 101_100, "max": 10}
     )

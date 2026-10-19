@@ -5,10 +5,10 @@ from planner.kernel.api import COLLECT, FILE_NAME, FIRST, HOOKS, POINTS, SELECT,
 from planner.kernel.vocabulary import FEATURES, VOCABULARY_VERSION
 
 
-def test_contract_1_0_points_are_frozen():
+def test_contract_1_1_keeps_the_1_0_points():
     rules = {name: (point.rule, point.keyed) for name, point in POINTS.items()}
 
-    assert CONTRACT_VERSION == "1.0"
+    assert CONTRACT_VERSION == "1.1"
     assert rules == {
         "start-point": (FIRST, False),
         "travel-time": (FIRST, True),

@@ -1,0 +1,34 @@
+# Синтетическая модель парковки; значения подобраны вручную и не являются измерениями.
+# Значение профиля occupancy это медиана занятости парковки зоны в этот час; разброс между парковками задаёт настройка плагина lot_spread_s.
+center: {lat: 55.7520, lon: 37.6175}
+max_attempts: 4
+max_walk_m: 500
+candidate_limit: 3
+walk_detour: 1.3
+walk_speed_kmh: 4.5
+street_slots: 10
+zones:
+  - name: center
+    upto_km: 3.0
+    attempt_min: 3.0
+    street_walk_m: 300
+    mean_stay_min: 90
+    occupancy: {"00:00": 0.80, "08:00": 0.90, "11:00": 0.95, "19:00": 0.90, "22:00": 0.80}
+  - name: inner
+    upto_km: 6.5
+    attempt_min: 2.5
+    street_walk_m: 200
+    mean_stay_min: 180
+    occupancy: {"00:00": 0.92, "08:00": 0.82, "11:00": 0.85, "18:00": 0.90, "21:00": 0.95}
+  - name: city
+    upto_km: 18.0
+    attempt_min: 2.0
+    street_walk_m: 120
+    mean_stay_min: 300
+    occupancy: {"00:00": 0.95, "08:00": 0.80, "10:00": 0.65, "17:00": 0.80, "20:00": 0.92}
+  - name: region
+    upto_km: .inf
+    attempt_min: 1.0
+    street_walk_m: 50
+    mean_stay_min: 240
+    occupancy: {"00:00": 0.70, "08:00": 0.50, "18:00": 0.65}

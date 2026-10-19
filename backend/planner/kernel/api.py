@@ -9,9 +9,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol, TypeVar
 
+from pydantic import TypeAdapter
+
 from planner.kernel.changes import Actor, Block, Change, CommandCall, Reply
 from planner.kernel.evaluation import Evaluation, Explanation, Metric, Recommendation, Violation
-from planner.kernel.manifest import Manifest
+from planner.kernel.manifest import Manifest, QuerySpec
 from planner.kernel.messages import Message
 from planner.kernel.records import (
     DayState,
@@ -153,7 +155,7 @@ class View(Protocol):
 
     def provided(self, capability: str) -> bool: ...
 
-    def query(self, capability: str, key: str, args: Mapping[str, Any]) -> Any: ...
+    def query(self, capability: str, key: str, args: Mapping[str, Any], version: int | None = None) -> Any: ...
 
     def start_point(self, engineer: Engineer) -> StartPoint | None: ...
 
@@ -265,6 +267,23 @@ class QueryHandler(Protocol):
     """queries: ответ JSON на запрос интерфейса или другого плагина, без изменений."""
 
     def __call__(self, args: Mapping[str, Any], view: View) -> Any: ...
+
+
+@dataclass(frozen=True)
+class Query:
+    """Запрос между плагинами: обработчик, модели аргументов и ответа и версия; схема в Manifest.queries[key]."""
+
+    handler: QueryHandler
+    args: Any
+    answer: Any
+    version: int = 1
+
+
+def query_spec(args: Any, answer: Any, version: int = 1) -> QuerySpec:
+    """Запись Manifest.queries из моделей запроса: JSON Schema аргументов и ответа."""
+    return QuerySpec(
+        version=version, args=TypeAdapter(args).json_schema(), answer=TypeAdapter(answer).json_schema()
+    )
 
 
 class IntakeHandler(Protocol):

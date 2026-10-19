@@ -1,0 +1,14 @@
+{
+  "title": "Engineer device",
+  "description": "Links an engineer's phone by a link or QR code and shows whether the engineer is online",
+  "unknown-engineer": "Engineer \"{engineer}\" is not in this day",
+  "secret.missing": "Links are not issued: the deployment settings have no secret of at least {length} characters",
+  "link-base.missing": "Links are not issued: the deployment settings have no server address with http:// or https://",
+  "not-linked": "No device linked",
+  "token.missing": "The request did not come from a linked device",
+  "token.other-engineer": "An engineer's device can act only for that engineer",
+  "token.command": "This command is not available from an engineer's device",
+  "online": "Online",
+  "offline": "Offline for {minutes} min",
+  "never-seen": "Not seen yet"
+}

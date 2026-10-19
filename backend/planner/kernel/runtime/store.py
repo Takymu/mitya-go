@@ -101,10 +101,10 @@ class Store(Protocol):
         """Записать или очистить слой плана; при выборе плана Б5 переносит слой в день через apply."""
 
     def cached(self, plan_id: str, version: int) -> Evaluation | None:
-        """Плановое расписание пары (план, версия) из кэша; дать новое может только валидатор."""
+        """Сохранённое плановое расписание пары (план, версия); переживает перезапуск и смену источников."""
 
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
-        """Положить оценку валидатора для пары (план, версия)."""
+        """Сохранить оценку валидатора для пары (план, версия) вместе с версией плана, на диск при save."""
 
     def save(self) -> None:
         """Записать изменённые дни на диск с SCHEMA_VERSION и версиями видов."""
@@ -204,6 +204,11 @@ def _write_json(path: Path, data: Mapping[str, Any]) -> None:
     temporary.replace(path)
 
 
+def _schedule_json(evaluation: Evaluation) -> dict[str, Any]:
+    plain = replace(evaluation, routes=dict(evaluation.routes), cost=dict(evaluation.cost))
+    return _adapter(Evaluation).dump_python(plain, mode="json")
+
+
 def _locked(method: Callable[Concatenate[_FileStore, P], R]) -> Callable[Concatenate[_FileStore, P], R]:
     @wraps(method)
     def run(store: _FileStore, *args: P.args, **kwargs: P.kwargs) -> R:
@@ -259,6 +264,10 @@ class _FileStore:
         self._last = {(item["kind"], item["id"]): (item["day"], item["seq"]) for item in head.get("last", ())}
         self._stored_layers = dict(head.get("layers", {}))
         self._layers = {plan_id: self._decode_changes(items) for plan_id, items in self._stored_layers.items()}
+        self._cache = {
+            (item["plan"], item["version"]): _adapter(Evaluation).validate_python(item["evaluation"])
+            for item in head.get("schedules", ())
+        }
         self._replies = {
             (Actor(**item["actor"]) if item["actor"] else None, item["request_id"]): Committed(**item["committed"])
             for item in head.get("replies", ())
@@ -293,7 +302,12 @@ class _FileStore:
         ]
         last = [{"kind": kind, "id": key, "day": day, "seq": seq} for (kind, key), (day, seq) in self._last.items()]
         records = self._encode_state(self._global)
-        return {"records": records, "last": last, "layers": self._stored_layers, "replies": replies}
+        schedules = [
+            {"plan": plan_id, "version": version, "evaluation": _schedule_json(item)}
+            for (plan_id, version), item in self._cache.items()
+        ]
+        head = {"records": records, "last": last, "layers": self._stored_layers, "replies": replies}
+        return head | {"schedules": schedules}
 
     def _encode(self, record: Any) -> dict[str, Any]:
         if isinstance(record, _Raw):
@@ -391,8 +405,10 @@ class _FileStore:
     def cached(self, plan_id: str, version: int) -> Evaluation | None:
         return self._cache.get((plan_id, version))
 
+    @_locked
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
         self._cache[(plan_id, version)] = evaluation
+        self._dirty.add(None)
 
     def layer(self, plan_id: str) -> tuple[Change, ...]:
         return self._layers.get(plan_id, ())

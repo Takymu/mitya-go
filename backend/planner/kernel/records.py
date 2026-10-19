@@ -42,13 +42,14 @@ class Point:
 
 @dataclass(frozen=True)
 class Day:
-    """Проект: один рабочий день участка; fields это данные уровня дня (офис участка, часовой пояс)."""
+    """Запуск рабочего дня участка; run_of это прежний запуск той же даты, fields это офис участка и часовой пояс."""
 
     id: str
     date: str
     title: str = ""
     folder: str | None = None
     fields: Mapping[str, Any] = field(default_factory=dict)
+    run_of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ class Vehicle:
 
 @dataclass(frozen=True)
 class Plan:
-    """Версия плана: порядок, параметры варианта, ярусы и движок деплойера, события и заметки; времена от валидатора."""
+    """Версия плана: порядок, параметры, события, заметки и происхождение расчёта; времена от валидатора."""
 
     id: str
     day_id: str
@@ -100,6 +101,9 @@ class Plan:
     notes: tuple[Message, ...] = ()
     tiers: tuple[str, ...] = ("main",)
     engine: str = ""
+    instance_id: str = ""
+    seed: int | None = None
+    time_limit_s: int | None = None
 
 
 @dataclass(frozen=True)

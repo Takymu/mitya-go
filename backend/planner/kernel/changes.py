@@ -10,8 +10,9 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, model_validator
 
-from planner.kernel import FROZEN
+from planner.kernel import FROZEN, KERNEL
 from planner.kernel.messages import Message
+from planner.kernel.records import Event, Plan, StatusFact
 from planner.kernel.vocabulary import DAY_MIN
 
 UNDO = "kernel.undo"
@@ -97,10 +98,41 @@ def undo_target(entries: Sequence[Entry], actor: Actor) -> int | None:
     for entry in own:
         if entry.action == UNDO:
             undone.add(entry.reverts)
-        elif entry.action == REDO:
+        elif entry.action == REDO and entry.reverts in by_seq:
             undone.discard(by_seq[entry.reverts].reverts)
     plain = [entry.seq for entry in own if entry.action not in (UNDO, REDO)]
     return next((seq for seq in reversed(plain) if seq not in undone), None)
+
+
+def move_target(entries: Sequence[Entry], actor: Actor, plan_id: str) -> int | None:
+    """Ctrl+Z редактора: последний неотменённый перенос плана plan_id этим actor после факта, события или ветки."""
+    start = max((entry.seq for entry in entries if _crosses(entry, plan_id)), default=0)
+    later = (entry for entry in entries if entry.seq > start)
+    return undo_target([entry for entry in later if entry.action in (UNDO, REDO) or _moves(entry, plan_id)], actor)
+
+
+def _crosses(entry: Entry, plan_id: str) -> bool:
+    """Граница Ctrl+Z: факт статуса, событие или другой план (новый расчёт, выбор и правка другой ветки)."""
+    return any(_kind(change) in (Event, StatusFact) or _other_plan(change, plan_id) for change in entry.changes)
+
+
+def _moves(entry: Entry, plan_id: str) -> bool:
+    """Запись команды меняет только план plan_id: это ручная правка порядка; расчёт и выбор базы не правка."""
+    if entry.action.startswith(f"{KERNEL}.") or not entry.changes:
+        return False
+    return all(_kind(change) is Plan and _id(change) == plan_id for change in entry.changes)
+
+
+def _other_plan(change: Change, plan_id: str) -> bool:
+    return _kind(change) is Plan and _id(change) != plan_id
+
+
+def _kind(change: Change) -> type:
+    return type(change.record) if isinstance(change, Put) else change.kind
+
+
+def _id(change: Change) -> str:
+    return change.record.id if isinstance(change, Put) else change.id
 
 
 def redo_target(entries: Sequence[Entry], actor: Actor) -> int | None:

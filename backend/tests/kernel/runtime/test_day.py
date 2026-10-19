@@ -90,6 +90,9 @@ class MemoryStore:
     def cache(self, plan_id, version, evaluation):
         self.evaluations[(plan_id, version)] = evaluation
 
+    def save(self):
+        pass
+
 
 def contribution(plugin_id, point, value, key=""):
     return Contribution(plugin_id, point, key, f"{plugin_id}.{key}" if key else plugin_id, value)
@@ -219,7 +222,7 @@ def test_a_block_from_an_after_hook_is_a_plugin_error():
     assert error.value.args[0].key == "kernel.hook.after-block"
 
 
-def test_events_go_to_the_journal_and_after_event_changes_follow_with_cause():
+def test_events_go_to_the_journal_and_after_event_changes_stay_drafts():
     crew = Engineer(id="e9", name="Crew", mode="car")
     sent = event("p22.emergency", order_id="o1")
     added = event("order-added", order_id="o3")
@@ -227,14 +230,12 @@ def test_events_go_to_the_journal_and_after_event_changes_follow_with_cause():
     reg = registry(hooks=(hook("p22", "after:event", lambda moment, view: seen.append(moment.event) or [Put(crew)]),))
     store = MemoryStore()
 
-    entry = day.take_events(stub_view(store=store, reg=reg), (added, sent))
+    entry, drafted = day.take_events(stub_view(store=store, reg=reg), (added, sent))
 
     assert entry.changes == (Put(added), Put(sent)) and entry.actor == KERNEL_ACTOR
     assert seen == [added, sent]
-    assert [(item.actor, item.changes, item.cause) for item in store.entries[1:]] == [
-        (Actor("plugin", "p22"), (Put(crew),), entry.seq),
-        (Actor("plugin", "p22"), (Put(crew),), entry.seq),
-    ]
+    assert drafted == (Put(crew), Put(crew))
+    assert store.entries == [entry]
 
 
 def test_bad_event_data_or_a_before_hook_block_writes_nothing():

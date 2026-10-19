@@ -445,14 +445,18 @@ def test_with_plugins_adds_checks_and_metrics_in_config_order_each_with_its_own_
     assert result.unassigned == ("a", "b")
 
 
-def test_a_late_visit_does_not_push_the_break_out_of_the_route():
+def test_a_route_late_anyway_gets_the_break_violation_and_no_break_as_in_the_stage_one_validator():
     rule = BreakRule(earliest=700, latest=800, minutes=30)
     plan = instance((order("a", 1, window=Window(start=480, end=485)),), (route(break_rule=rule),))
 
     evaluation = evaluate({"r1": ("a",)}, plan, NODES, empty_day())
 
-    assert keys(evaluation) == [("kernel.violation.order-window", {"order_id": "a", "start": 490, "late_min": 5})]
-    assert (evaluation.routes["r1"].break_span, evaluation.routes["r1"].end) == ((700, 730), 730)
+    assert keys(evaluation) == [
+        ("kernel.violation.order-window", {"order_id": "a", "start": 490, "late_min": 5}),
+        ("kernel.violation.break", {"engineer_id": "r1", "earliest": 700, "latest": 800}),
+    ]
+    assert evaluation.routes["r1"].visits == (Visit("a", 480, 490, 490, 520, 10, 5000),)
+    assert (evaluation.routes["r1"].break_span, evaluation.routes["r1"].end) == (None, 520)
 
 
 def test_kept_routes_with_orders_that_left_the_instance_are_recomputed():

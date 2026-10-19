@@ -8,9 +8,11 @@ import pytest
 from planner.kernel import KERNEL
 from planner.kernel.changes import Actor, Block, Put
 from planner.kernel.evaluation import Evaluation, Explanation
-from planner.kernel.manifest import Manifest, PluginStatus
+from pydantic import BaseModel
+
+from planner.kernel.manifest import Manifest, PluginStatus, QuerySpec
 from planner.kernel.messages import message
-from planner.kernel.api import Arrival, Nodes, StartPoint
+from planner.kernel.api import Arrival, Nodes, Query, StartPoint, query_spec
 from planner.kernel.records import Engineer, Event, Order, Plan, Point, Route, StatusFact
 from planner.kernel.runtime import assembly, day, loader, validator
 from planner.kernel.runtime import store as stores
@@ -56,8 +58,8 @@ class MemoryStore:
         return self.evaluations.get((plan_id, version))
 
 
-def status(plugin_id: str, provides: Sequence[str] = ()) -> PluginStatus:
-    manifest = Manifest(id=plugin_id, version="1.0.0", contract="1.0", provides=tuple(provides))
+def status(plugin_id: str, provides: Sequence[str] = (), queries: Mapping[str, QuerySpec] = MappingProxyType({})):
+    manifest = Manifest(id=plugin_id, version="1.0.0", contract="1.0", provides=tuple(provides), queries=dict(queries))
     return PluginStatus(manifest=manifest, enabled=True)
 
 
@@ -70,6 +72,11 @@ def registry(
     provides: Mapping[str, Sequence[str]] = MappingProxyType({}),
     settings: Mapping[str, Mapping[str, Any]] = MappingProxyType({}),
 ) -> Registry:
+    declared: dict[str, dict[str, QuerySpec]] = {}
+    for item in contributions:
+        if isinstance(item.value, Query):
+            spec = query_spec(item.value.args, item.value.answer, item.value.version)
+            declared.setdefault(item.plugin_id, {})[item.key] = spec
     plugins = tuple(dict.fromkeys([*provides, *(item.plugin_id for item in contributions)]))
     points: dict[str, tuple[Contribution, ...]] = {}
     for item in contributions:
@@ -80,7 +87,10 @@ def registry(
             capabilities[name] = capabilities.get(name, ()) + (plugin_id,)
     return Registry(
         plugins=plugins,
-        statuses={plugin_id: status(plugin_id, provides.get(plugin_id, ())) for plugin_id in plugins},
+        statuses={
+            plugin_id: status(plugin_id, provides.get(plugin_id, ()), declared.get(plugin_id, {}))
+            for plugin_id in plugins
+        },
         points=points,
         hooks={},
         capabilities=capabilities,
@@ -251,17 +261,39 @@ def test_duration_takes_the_first_answer_in_config_order():
     assert view_of(registry()).duration(Order(id="o1", point=None)) is None
 
 
-def test_query_asks_the_first_provider_of_the_capability_that_has_the_query():
-    def stranger(args, view):
-        return "not a provider"
+class NormArgs(BaseModel):
+    order_id: str
 
+
+class Norm(BaseModel):
+    order: str
+    minutes: int
+
+
+class Seen(BaseModel):
+    seen: list[str]
+
+
+class Ratings(BaseModel):
+    ratings: dict[str, list[int]]
+
+
+class Nothing(BaseModel):
+    pass
+
+
+def norm_query(handler, version=1):
+    return Query(handler, NormArgs, Norm, version)
+
+
+def test_query_asks_the_first_provider_of_the_capability_that_has_the_query():
     def norm(args, view):
         return {"order": args["order_id"], "minutes": view.settings["minutes"]}
 
     built = registry(
-        contribution("stranger", "queries", stranger, key="norm"),
-        contribution("norms-a", "queries", lambda args, view: "other query", key="list"),
-        contribution("norms-b", "queries", norm, key="norm"),
+        contribution("stranger", "queries", norm_query(lambda args, view: pytest.fail("not a provider")), key="norm"),
+        contribution("norms-a", "queries", norm_query(lambda args, view: pytest.fail("other query")), key="list"),
+        contribution("norms-b", "queries", norm_query(norm), key="norm"),
         provides={"stranger": (), "norms-a": ("normatives",), "norms-b": ("normatives",)},
         settings={"norms-b": {"minutes": 50}},
     )
@@ -279,7 +311,9 @@ def test_query_hands_copies_between_the_two_plugins():
         args["seen"].append("provider")
         return kept
 
-    built = registry(contribution("rating", "queries", ratings, key="all"), provides={"rating": ("rating",)})
+    built = registry(
+        contribution("rating", "queries", Query(ratings, Seen, Ratings), key="all"), provides={"rating": ("rating",)}
+    )
     args = {"seen": []}
 
     answer = view_of(built).query("rating", "all", args)
@@ -290,14 +324,57 @@ def test_query_hands_copies_between_the_two_plugins():
 
 
 def test_query_accepts_a_keyed_capability_for_a_name_without_key():
+    trip = Query(lambda args, view: {}, Nothing, Nothing)
     built = registry(
-        contribution("transit", "queries", lambda args, view: "trip", key="trip"),
-        provides={"transit": ("travel-time:public",)},
+        contribution("transit", "queries", trip, key="trip"), provides={"transit": ("travel-time:public",)}
     )
 
-    assert view_of(built).query("travel-time", "trip", {}) == "trip"
-    assert view_of(built).query("travel-time:public", "trip", {}) == "trip"
+    assert view_of(built).query("travel-time", "trip", {}) == {}
+    assert view_of(built).query("travel-time:public", "trip", {}) == {}
     assert view_of(built).query("travel-time:car", "trip", {}) is None
+
+
+def test_query_between_plugins_checks_both_sides_against_the_declared_models():
+    built = registry(
+        contribution("norms", "queries", norm_query(lambda args, view: {"order": args["order_id"]}), key="norm"),
+        provides={"norms": ("normatives",)},
+    )
+    view = view_of(built)
+
+    with pytest.raises(ValueError) as wrong_args:
+        view.query("normatives", "norm", {"order": "o1"})
+    with pytest.raises(ValueError) as wrong_answer:
+        view.query("normatives", "norm", {"order_id": "o1"})
+
+    assert wrong_args.value.args[0] == message(KERNEL, "query.args", query="norms.norm")
+    assert wrong_answer.value.args[0] == message(KERNEL, "query.answer", query="norms.norm")
+
+
+class Later(BaseModel):
+    minutes: int
+
+
+def test_query_hands_the_handler_the_checked_arguments():
+    built = registry(
+        contribution("clock", "queries", Query(lambda args, view: args["minutes"] + 1, Later, int), key="later"),
+        provides={"clock": ("clock",)},
+    )
+
+    assert view_of(built).query("clock", "later", {"minutes": "600"}) == 601
+
+
+def test_query_skips_an_undeclared_handler_and_another_version():
+    built = registry(
+        contribution("plain", "queries", lambda args, view: {"order": "o1", "minutes": 1}, key="norm"),
+        contribution("old", "queries", norm_query(lambda args, view: {"order": "o1", "minutes": 2}), key="norm"),
+        contribution("new", "queries", norm_query(lambda args, view: {"order": "o1", "minutes": 3}, 2), key="norm"),
+        provides={"plain": ("normatives",), "old": ("normatives",), "new": ("normatives",)},
+    )
+    view = view_of(built)
+
+    assert view.query("normatives", "norm", {"order_id": "o1"})["minutes"] == 2
+    assert view.query("normatives", "norm", {"order_id": "o1"}, version=2)["minutes"] == 3
+    assert view.query("normatives", "norm", {"order_id": "o1"}, version=3) is None
 
 
 def engineers_instance(view) -> Assembled:

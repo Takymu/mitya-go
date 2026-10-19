@@ -1,0 +1,13 @@
+{
+  "title": "Reachability",
+  "description": "Where an engineer can get within the free time and who can take an order",
+  "no-order": "Order {order_id} not found",
+  "locked": "The visit has already started or finished",
+  "unavailable": "The engineer is unavailable",
+  "no-room": "The order does not fit into the route",
+  "pushes": "The insertion would shift order {order_id}",
+  "no-engineer": "Engineer {engineer_id} not found",
+  "zone": "Where {name} can get in {minutes} min",
+  "no-start": "The engineer has no start point",
+  "no-travel": "No travel times for transport {mode}"
+}

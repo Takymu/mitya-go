@@ -1,0 +1,5 @@
+{
+  "title": "On foot, by bike and by public transport",
+  "description": "Walking, cycling and public transport time and distance as a straight line corrected for winding streets, at an average speed; for public transport this is a fallback estimate when there is no network data",
+  "describe": "{mode, select, foot {On foot} bike {By bike} other {By public transport}}: {overhead} min extra, speed by trip segment (km: km/h) {speeds}; distance as a straight line with a detour factor"
+}

@@ -173,7 +173,7 @@ class _Inputs:
         )
 
     def schedule(self, orders: Sequence[OrderSpec], spec: RouteSpec) -> tuple[Route, tuple[Violation, ...]]:
-        """Плановые времена с местом перерыва: раньше конец маршрута, затем раньше перерыв; иначе нарушение."""
+        """Времена с перерывом без нарушений времени: раньше конец, затем перерыв; иначе без перерыва и нарушение."""
         clock = self.ready(spec)
         timeline = self.timeline(orders, spec, clock)
         if not self.needs_break(spec, orders, clock):
@@ -181,7 +181,7 @@ class _Inputs:
         slots = range(len(orders) + 1)
         options = [option for slot in slots if (option := self.timeline(orders, spec, clock, slot)) is not None]
         best = min(options, key=lambda option: (_misses(option, orders, spec), option.end, option.break_span))
-        if _misses(best, orders, spec) <= _misses(timeline, orders, spec):
+        if _misses(best, orders, spec) == 0:
             return best, ()
         rule = spec.break_rule
         missed = message(KERNEL, "violation.break", engineer_id=spec.id, earliest=rule.earliest, latest=rule.latest)

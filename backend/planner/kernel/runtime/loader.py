@@ -16,7 +16,7 @@ from typing import Any, Protocol, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from planner.kernel import CONTRACT_VERSION, KERNEL
-from planner.kernel.api import HOOKS, POINTS, Hook, View
+from planner.kernel.api import HOOKS, POINTS, Hook, Query, View, query_spec
 from planner.kernel.changes import Change, Put
 from planner.kernel.manifest import (
     ENTITY_KINDS,
@@ -43,6 +43,7 @@ ENTITIES: Mapping[type, str] = MappingProxyType({RECORD_KINDS[entity]: entity fo
 ABSENT = object()
 LANGS = ("ru", "en")
 KERNEL_I18N = Path(__file__).parents[1] / "i18n"
+DEPLOYER_FILE = Path(__file__).with_name("deployer.json")
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,8 @@ class _Api:
     def add(self, point: str, contribution: object, key: str = "") -> None:
         if not self._fits(point, contribution, key):
             raise ValueError(message(KERNEL, "plugin.point", plugin=self.plugin_id, point=point))
+        if not self._declared(point, contribution, key):
+            raise ValueError(message(KERNEL, "query.schema", plugin=self.plugin_id, query=key))
         self.contributions.append(self._made(point, contribution, key))
 
     def forged(self) -> Contribution | None:
@@ -133,7 +136,9 @@ class _Api:
         points = (
             item
             for item in self.contributions
-            if not self._fits(item.point, item.value, item.key) or item != self._made(item.point, item.value, item.key)
+            if not self._fits(item.point, item.value, item.key)
+            or not self._declared(item.point, item.value, item.key)
+            or item != self._made(item.point, item.value, item.key)
         )
         hooks = (
             item
@@ -152,6 +157,13 @@ class _Api:
         provided = point not in CAPABILITY_POINTS or not {point, f"{point}:{key}"}.isdisjoint(self.manifest.provides)
         own_kind = isinstance(contribution, RecordType) and contribution.kind.startswith(f"{self.plugin_id}.")
         return spec is not None and spec.keyed == bool(key) and provided and (point != "records" or own_kind)
+
+    def _declared(self, point: str, contribution: object, key: str) -> bool:
+        """Запрос из Manifest.queries это Query с той же схемой; Query без записи в манифесте не годится."""
+        spec = self.manifest.queries.get(key) if point == "queries" else None
+        if not isinstance(contribution, Query):
+            return spec is None
+        return spec == query_spec(contribution.args, contribution.answer, contribution.version)
 
     def set_supports(self, supports: Supports) -> None:
         problems = validate_manifest(self.manifest.model_copy(update={"supports": supports}))
@@ -194,6 +206,11 @@ def load(plugin_ids: Sequence[str], deployer: Layer | None, data_dir: Path, cach
     enabled = {plugin_id: loaded[plugin_id] for plugin_id, status in statuses.items() if status.enabled}
     kernel = copy.deepcopy(deployer.settings.get(KERNEL, {})) if deployer else {}
     return _registry(ids, required, statuses, enabled, kernel)
+
+
+def deployer_layer(path: Path = DEPLOYER_FILE) -> Layer:
+    """Слой deployer из файла развёртывания: список плагинов, стражи и настройки; по умолчанию четыре строгих яруса."""
+    return Layer(name="deployer", **json.loads(path.read_text(encoding="utf-8")))
 
 
 def discover(plugin_ids: Sequence[str]) -> Mapping[str, ModuleType | Message]:

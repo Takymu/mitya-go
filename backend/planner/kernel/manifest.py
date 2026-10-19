@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from planner.kernel import CONTRACT_VERSION, FROZEN, KERNEL
 from planner.kernel.messages import Message, message
@@ -21,8 +21,18 @@ CAPABILITY = re.compile(r"[a-z][a-z0-9-]*(:[a-z0-9-]+)?")
 CONTRACT = re.compile(r"(\d+)\.(\d+)")
 
 
+class QuerySpec(BaseModel):
+    """Запрос между плагинами: версия и JSON Schema аргументов и ответа; база сверяет с моделями Query."""
+
+    model_config = FROZEN
+
+    version: int = Field(default=1, ge=1)
+    args: dict[str, Any]
+    answer: dict[str, Any]
+
+
 class Manifest(BaseModel):
-    """Манифест: способности, пункты словаря, закрытая схема настроек с умолчаниями, поля данных, переводы."""
+    """Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы."""
 
     model_config = FROZEN
 
@@ -38,6 +48,7 @@ class Manifest(BaseModel):
     fields: dict[str, dict[str, dict[str, Any]]] = {}
     i18n: str = ""
     frontend: bool = False
+    queries: dict[str, QuerySpec] = {}
 
 
 class PluginStatus(BaseModel):

@@ -1,0 +1,95 @@
+"""Плагин start-home: выбранные инженеры выезжают из дома."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+
+from pydantic import BaseModel
+
+from planner.kernel import FROZEN
+from planner.kernel.api import Moment, PluginApi, StartPoint, View
+from planner.kernel.changes import Change, Put
+from planner.kernel.evaluation import Evaluation, Explanation
+from planner.kernel.manifest import Manifest
+from planner.kernel.messages import message
+from planner.kernel.records import Day, Engineer, Order, RecordType
+from planner.kernel.vocabulary import Minute
+from planner.plugins.start_home.home import Home, home_of, point_of
+
+PLACE = {"type": "object"}
+
+
+class Settings(BaseModel):
+    """Кто выезжает из дома: все или список инженеров; ready_at это минута готовности выехать из дома."""
+
+    model_config = FROZEN
+
+    everyone: bool = False
+    engineers: tuple[str, ...] = ()
+    ready_at: Minute | None = None
+
+
+MANIFEST = Manifest(
+    id="start-home",
+    version="1.0.0",
+    contract="1.0",
+    provides=("start-point",),
+    settings=Settings.model_json_schema(),
+    fields={
+        "engineer": {"home": PLACE, "start": PLACE, "workforce_id": {"type": "string"}},
+        "day": {"office": PLACE},
+    },
+    i18n="start-home",
+)
+
+
+def register(api: PluginApi) -> None:
+    """Вклады плагина."""
+    api.add("records", RecordType("start-home.home", Home))
+    api.add("start-point", start_point)
+    api.add("explanations", explain)
+    api.on("after:import", remember_homes)
+
+
+def start_point(engineer: Engineer, view: View) -> StartPoint | None:
+    """Дом выбранного инженера; не выбран или дома нет: None."""
+    settings = Settings.model_validate(view.settings)
+    if not chosen(engineer, settings):
+        return None
+    home = home_in(engineer, view)
+    return StartPoint(home.point, settings.ready_at) if home else None
+
+
+def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
+    """Строка о старте для невыехавших выбранных инженеров: из дома, если старт дал этот плагин, или дома нет, а старт есть."""
+    settings = Settings.model_validate(view.settings)
+    for engineer in view.all(Engineer):
+        state = view.day.engineers.get(engineer.id)
+        if chosen(engineer, settings) and not (state and state.position):
+            home, start = home_in(engineer, view), view.start_point(engineer)
+            if home is None and start is not None:
+                yield Explanation(message("start-home", "no-home"), engineer_id=engineer.id, topic="start")
+            elif home is not None and start == StartPoint(home.point, settings.ready_at):
+                path = "from-home-synthetic" if home.synthetic else "from-home"
+                yield Explanation(message("start-home", path), engineer_id=engineer.id, topic="start")
+
+
+def remember_homes(moment: Moment, view: View) -> Sequence[Change]:
+    """Записи домов после импорта, чтобы дом не сдвигался, когда событие добавит заявку."""
+    missing = (engineer for engineer in view.all(Engineer) if view.get(Home, engineer.id) is None)
+    return [Put(home) for engineer in missing if (home := home_in(engineer, view))]
+
+
+def chosen(engineer: Engineer, settings: Settings) -> bool:
+    """Выезжает ли инженер из дома по настройкам."""
+    return settings.everyone or engineer.id in settings.engineers
+
+
+def home_in(engineer: Engineer, view: View) -> Home | None:
+    """Запомненный дом инженера, иначе дом по записям дня вида: офис дня и точки всех заявок."""
+    remembered = view.get(Home, engineer.id)
+    if remembered:
+        return remembered
+    today = view.get(Day, view.day.day_id)
+    office = point_of(today.fields.get("office")) if today else None
+    return home_of(engineer, office, (order.point for order in view.all(Order) if order.point))

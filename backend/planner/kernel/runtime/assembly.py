@@ -122,20 +122,21 @@ class Assembled:
 
 
 def assemble(registry: Registry, view: View, scope: Scope, engine_id: str | None = None) -> Assembled | Message:
-    """Без engine_id это view.instance(); с ним без несовместимых плагинов, отсев по supports, fold_tiers."""
+    """Без engine_id это view.instance(); движок без обязательного пункта плагина: engine.features; fold_tiers."""
+    unfit = incompatible(registry, engine_id) if engine_id else MappingProxyType({})
+    if unfit:
+        return next(iter(unfit.values()))
     base = frame(view)
-    excluded = incompatible(registry, engine_id) if engine_id else MappingProxyType({})
     supports = registry.supports[engine_id] if engine_id else None
-    terms = contributions(registry, scope, base.nodes, tuple(excluded))
+    terms = contributions(registry, scope, base.nodes)
     starting = initial(registry, scope, base.nodes, view.plan, view.kernel)
     merged = merge(base, terms, starting, view.kernel, supports, engine_id or "")
-    notes = (*excluded.values(), *merged.notes)
     if supports is None:
-        return Assembled(instance=merged.instance, nodes=merged.nodes, notes=notes)
+        return merged
     folded = fold_tiers(merged.instance, engine_id, supports)
     if isinstance(folded, Message):
         return folded
-    return Assembled(instance=folded, nodes=merged.nodes, notes=notes)
+    return Assembled(instance=folded, nodes=merged.nodes, notes=merged.notes)
 
 
 def frame(view: View) -> Frame:
@@ -264,7 +265,7 @@ def fold_tiers(instance: Instance, engine_id: str, supports: Supports) -> Instan
 
 
 def incompatible(registry: Registry, engine_id: str) -> Mapping[str, Message]:
-    """Плагины, выключенные для движка по incompatibility их uses, с причиной."""
+    """Плагины, чей обязательный пункт uses движок не умеет, с причиной: такой движок в расчёт не берётся."""
     supports = registry.supports[engine_id]
     reasons = (
         (plugin_id, incompatibility(plugin_id, registry.statuses[plugin_id].manifest.uses, engine_id, supports))
@@ -275,10 +276,14 @@ def incompatible(registry: Registry, engine_id: str) -> Mapping[str, Message]:
 
 
 def engine_order(registry: Registry, kernel: KernelSettings) -> tuple[str, ...]:
-    """Правило select: KernelSettings.engine, затем включённые движки по порядку конфига, первыми без incompatible."""
-    engines = tuple(dict.fromkeys(contribution.plugin_id for contribution in registry.points.get("engine", ())))
-    others = sorted((id for id in engines if id != kernel.engine), key=lambda id: bool(incompatible(registry, id)))
-    return (*(id for id in engines if id == kernel.engine), *others)
+    """Правило select: KernelSettings.engine, затем движки по порядку конфига; движок с incompatible не берётся."""
+    fitting = [id for id in engines(registry) if not incompatible(registry, id)]
+    return (*(id for id in fitting if id == kernel.engine), *(id for id in fitting if id != kernel.engine))
+
+
+def engines(registry: Registry) -> tuple[str, ...]:
+    """Включённые движки по порядку конфига."""
+    return tuple(dict.fromkeys(contribution.plugin_id for contribution in registry.points.get("engine", ())))
 
 
 def _feature(item: Constraint | Objective) -> str:
@@ -302,8 +307,7 @@ def _taken(
         unknown = sorted({item.tier for item in term.objective} - set(tiers))
         if unknown:
             notes.append(message(KERNEL, "tier.plugin", tiers=", ".join(unknown), plugin=term.plugin_id))
-            continue
-        given = (*term.constraints, *term.objective)
+        given = (*term.constraints, *(() if unknown else term.objective))
         items = tuple(item for item in given if _in_bounds(item))
         notes += (
             message(KERNEL, "term.range", plugin=term.plugin_id, feature=feature)

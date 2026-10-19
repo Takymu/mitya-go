@@ -11,7 +11,7 @@
   "manifest.settings": "Plugin settings must be described by an object schema",
   "manifest.setting-default": "Setting \"{name}\" has no default value",
   "manifest.fields": "Data fields are declared for an unknown entity \"{kind}\"",
-  "engine.features": "Engine {engine} cannot handle {features}, so plugin {plugin} is off for it",
+  "engine.features": "Engine {engine} cannot handle {features}, which plugin {plugin} requires, so this engine takes no part in the calculation",
   "engine.limit": "The calculation is too large for engine {engine}: {limit, select, routes {engineers} orders {orders} nodes {points} kinds {equipment kinds} zones {zones} total {largest cost sum} other {{limit}}} {value}, limit {max}",
   "solution.instance": "The engine answered another calculation ({instance})",
   "solution.route": "Unknown route {route} in the engine answer",
@@ -96,5 +96,10 @@
   "plan.other": "The command may change only the plan it names; plan {plan} is not named",
   "window.closed": "Engineer {engineer} is not planned: the shift ends before the engineer is ready",
   "break.empty": "The break of engineer {engineer} is not used: break windows from different rules do not meet",
-  "term.range": "The contribution of plugin {plugin} ({feature}) is not used: its values are out of bounds"
+  "term.range": "The contribution of plugin {plugin} ({feature}) is not used: its values are out of bounds",
+  "basis.stale": "The calculation is out of date: the day changed after journal entry {basis} (entry {seq}). Recalculate the plan",
+  "undo.no-move": "The move cannot be undone: a new calculation, another branch, an event or a completion mark came after it",
+  "query.schema": "Query \"{query}\" of plugin \"{plugin}\" does not match the schema in its manifest",
+  "query.args": "The arguments of query {query} do not fit its schema",
+  "query.answer": "The answer to query {query} does not fit its schema"
 }

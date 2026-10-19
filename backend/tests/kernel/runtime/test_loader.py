@@ -7,6 +7,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN, KERNEL
+from planner.kernel.api import Query, query_spec
 from planner.kernel.changes import Delete, Put
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
@@ -17,6 +18,7 @@ from planner.kernel.runtime.loader import (
     check_params,
     check_settings,
     collect,
+    deployer_layer,
     dictionaries,
     discover,
     first,
@@ -125,20 +127,20 @@ def test_discover_reports_a_plugin_without_a_module(plugin_id):
 
 def test_discover_finds_an_installed_package_by_entry_point(packaged):
     packaged(
-        "parking",
+        "kerbside",
         "from planner.kernel.manifest import Manifest\n"
-        "MANIFEST = Manifest(id='parking', version='1.0.0', contract='1.0')\n"
+        "MANIFEST = Manifest(id='kerbside', version='1.0.0', contract='1.0')\n"
         "def register(api):\n"
         "    pass\n",
     )
 
-    assert discover(["parking"])["parking"].__name__ == "parking_plugin"
+    assert discover(["kerbside"])["kerbside"].__name__ == "kerbside_plugin"
 
 
 def test_discover_reports_a_plugin_that_fails_to_import(packaged):
-    packaged("parking", "raise RuntimeError('no tiles')\n")
+    packaged("kerbside", "raise RuntimeError('no tiles')\n")
 
-    assert discover(["parking"]) == {"parking": message(KERNEL, "plugin.failed", plugin="parking")}
+    assert discover(["kerbside"]) == {"kerbside": message(KERNEL, "plugin.failed", plugin="kerbside")}
 
 
 def test_register_collects_named_contributions_and_hooks(tmp_path):
@@ -612,3 +614,45 @@ def test_a_plugin_object_that_is_not_a_module_keeps_its_manifest(monkeypatch, tm
     registry = load(["road"], None, tmp_path, tmp_path)
 
     assert registry.statuses["road"].manifest.provides == ("duration",) and registry.provider("duration") == "road"
+
+
+class NormArgs(BaseModel):
+    order_id: str
+
+
+class Norm(BaseModel):
+    minutes: int
+
+
+@pytest.mark.parametrize(
+    ("given", "declared"),
+    [
+        ("typed", {"norm": query_spec(Norm, Norm)}),
+        ("plain", {"norm": query_spec(NormArgs, Norm)}),
+        ("typed", {}),
+    ],
+    ids=["other-schema", "plain-handler", "undeclared"],
+)
+def test_register_refuses_a_query_that_does_not_match_its_manifest(tmp_path, given, declared):
+    typed = Query(lambda args, view: {"minutes": 5}, NormArgs, Norm)
+    value = typed if given == "typed" else typed.handler
+    module = plugin_module("norms", lambda api: api.add("queries", value, "norm"), queries=declared)
+
+    assert register(module, {}, tmp_path, tmp_path) == message(KERNEL, "query.schema", plugin="norms", query="norm")
+
+
+def test_register_takes_a_typed_query_declared_in_the_manifest(tmp_path):
+    typed = Query(lambda args, view: {"minutes": 5}, NormArgs, Norm)
+    module = plugin_module(
+        "norms", lambda api: api.add("queries", typed, "norm"), queries={"norm": query_spec(NormArgs, Norm)}
+    )
+
+    assert register(module, {}, tmp_path, tmp_path).contributions[0].value == typed
+
+
+def test_the_runtime_deployer_file_orders_four_strict_tiers(tmp_path):
+    deployer = deployer_layer()
+    registry = load([], deployer, tmp_path, tmp_path)
+
+    assert deployer.name == "deployer"
+    assert kernel_settings(registry, VariantParams()).tiers == ("emergency", "coverage", "engineers", "km")

@@ -70,13 +70,14 @@ export interface Conflict {
   reason: Message
 }
 
-/** Проект: один рабочий день участка; fields это данные уровня дня (офис участка, часовой пояс). */
+/** Запуск рабочего дня участка; run_of это прежний запуск той же даты, fields это офис участка и часовой пояс. */
 export interface Day {
   id: string
   date: string
   title: string
   folder: string | null
   fields: Record<string, unknown>
+  run_of: string | null
 }
 
 /** Аргументы kernel.day: день и секунда T; без at_s часы дня. */
@@ -196,7 +197,7 @@ export interface Limits {
   prices: Record<string, number>
 }
 
-/** Манифест: способности, пункты словаря, закрытая схема настроек с умолчаниями, поля данных, переводы. */
+/** Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы. */
 export interface Manifest {
   id: string
   version: string
@@ -210,6 +211,7 @@ export interface Manifest {
   fields: Record<string, Record<string, Record<string, unknown>>>
   i18n: string
   frontend: boolean
+  queries: Record<string, QuerySpec>
 }
 
 /** Ключ `<пространство>.<путь>` и параметры шаблона ICU MessageFormat. */
@@ -276,7 +278,7 @@ export interface PathsView {
   legs: Record<string, [number, number][][]>
 }
 
-/** Версия плана: порядок, параметры варианта, ярусы и движок деплойера, события и заметки; времена от валидатора. */
+/** Версия плана: порядок, параметры, события, заметки и происхождение расчёта; времена от валидатора. */
 export interface Plan {
   id: string
   day_id: string
@@ -294,6 +296,9 @@ export interface Plan {
   notes: Message[]
   tiers: string[]
   engine: string
+  instance_id: string
+  seed: number | null
+  time_limit_s: number | null
 }
 
 /** Аргументы kernel.plan и kernel.paths: день и план; без plan_id выбранный план дня или день без плана. */
@@ -348,6 +353,13 @@ export interface Point {
   lat: number
   lon: number
   address: string
+}
+
+/** Запрос между плагинами: версия и JSON Schema аргументов и ответа; база сверяет с моделями Query. */
+export interface QuerySpec {
+  version: number
+  args: Record<string, unknown>
+  answer: Record<string, unknown>
 }
 
 /** Рекомендация по заявке и команда с аргументами, которой интерфейс её применяет. */
