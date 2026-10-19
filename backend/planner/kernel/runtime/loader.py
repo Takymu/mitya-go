@@ -209,8 +209,19 @@ def load(plugin_ids: Sequence[str], deployer: Layer | None, data_dir: Path, cach
 
 
 def deployer_layer(path: Path = DEPLOYER_FILE) -> Layer:
-    """Слой deployer из файла развёртывания: список плагинов, стражи и настройки; по умолчанию четыре строгих яруса."""
-    return Layer(name="deployer", **json.loads(path.read_text(encoding="utf-8")))
+    """Слой deployer из файла развёртывания и поверх него, по ключам, необязательного <имя>.local.json с секретами."""
+    local = path.with_suffix(".local.json")
+    overlay = json.loads(local.read_text(encoding="utf-8")) if local.exists() else {}
+    return Layer(name="deployer", **_overlaid(json.loads(path.read_text(encoding="utf-8")), overlay))
+
+
+def _overlaid(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> dict[str, Any]:
+    """base, где ключи overlay заменяют значения, а словари под одним ключом сливаются по ключам."""
+    merged = dict(base)
+    for key, value in overlay.items():
+        both = isinstance(value, dict) and isinstance(merged.get(key), dict)
+        merged[key] = _overlaid(merged[key], value) if both else value
+    return merged
 
 
 def discover(plugin_ids: Sequence[str]) -> Mapping[str, ModuleType | Message]:

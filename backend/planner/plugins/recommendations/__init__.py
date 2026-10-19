@@ -1,0 +1,147 @@
+"""Плагин recommendations: заявке вне плана другое окно клиента сегодня или очередь следующего дня."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
+from typing import Annotated, Any
+
+from pydantic import BaseModel, Field, model_validator
+
+from planner.kernel import FROZEN
+from planner.kernel.api import PluginApi, View
+from planner.kernel.changes import Block, Change, Put
+from planner.kernel.evaluation import Evaluation, Explanation, Recommendation
+from planner.kernel.manifest import Manifest
+from planner.kernel.messages import Message, message
+from planner.kernel.records import ORDER_POSTPONED, Day, Engineer, Event, Order, RecordType
+from planner.kernel.settings import DEPLOYER_ONLY
+from planner.kernel.vocabulary import DAY_MIN
+from planner.plugins.recommendations.window import ID, displaced, nearest
+
+MINUTE = {"type": "integer"}
+Minute = Annotated[int, Field(ge=0, le=DAY_MIN)]
+
+
+class Settings(BaseModel):
+    """Окна клиента, которые диспетчер может предложить, в минутах от полуночи; их задаёт только деплойер."""
+
+    model_config = FROZEN
+
+    windows: tuple[tuple[Minute, Minute], ...] = Field(
+        default=tuple((hour * 60, hour * 60 + 120) for hour in range(10, 22, 2)),
+        max_length=DAY_MIN // 60,
+        json_schema_extra=DEPLOYER_ONLY,
+    )
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Settings:
+        if any(start >= end for start, end in self.windows):
+            raise ValueError("window start must come before its end")
+        return self
+
+
+@dataclass(frozen=True)
+class Agreed:
+    """Окно заявки, согласованное с клиентом, и её исходное официальное окно."""
+
+    id: str
+    start: int
+    end: int
+    official_start: int
+    official_end: int
+
+
+MANIFEST = Manifest(
+    id=ID,
+    version="1.0.0",
+    contract="1.0",
+    settings=Settings.model_json_schema(),
+    fields={"order": {"window_start": MINUTE, "window_end": MINUTE, "priority": {"type": "string"}}},
+    i18n=ID,
+)
+
+
+def register(api: PluginApi) -> None:
+    """Вклады плагина."""
+    api.add("records", RecordType(f"{ID}.agreed", Agreed))
+    api.add("recommendations", recommend)
+    api.add("queries", nearest_window, "nearest")
+    api.add("commands", today, "today")
+    api.add("commands", tomorrow, "tomorrow")
+    api.add("explanations", explain)
+
+
+def recommend(evaluation: Evaluation, view: View) -> Iterator[Recommendation]:
+    """Каждой заявке вне плана две команды: другое окно сегодня и очередь следующего дня."""
+    for order_id in evaluation.unassigned:
+        for action in ("today", "tomorrow"):
+            yield Recommendation(order_id, message(ID, action), f"{ID}.{action}", {"order_id": order_id})
+
+
+def nearest_window(args: Mapping[str, Any], view: View) -> dict[str, Any]:
+    """Карточке заявки: ближайшее окно, инженер и начало работы, иначе причина."""
+    windows = Settings.model_validate(view.settings).windows
+    found = nearest(str(args.get("order_id", "")), windows, view.day.at, view)
+    if isinstance(found, Message):
+        return {"available": False, "message": found.model_dump()}
+    (start, end), name = found.window, view.get(Engineer, found.engineer_id).name
+    return {
+        "available": True,
+        "window": [start, end],
+        "engineer_id": found.engineer_id,
+        "start": found.start,
+        "message": message(ID, "today.found", start=start, end=end, engineer=name, at=found.start).model_dump(),
+    }
+
+
+def today(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Согласованное окно в заявку и вставка в маршрут, если в этом окне ещё есть место без сдвига других клиентов."""
+    order_id = str(args.get("order_id", ""))
+    if args.get("agreed") is not True:
+        return Block(message(ID, "agreement"))
+    agreed = [window for window in Settings.model_validate(view.settings).windows if list(window) == args.get("window")]
+    found = nearest(order_id, agreed, 0, view)
+    if isinstance(found, Message):
+        return Block(message(ID, "today.changed") if found.key == f"{ID}.today.none" else found)
+    order, (start, end) = view.get(Order, order_id), found.window
+    first = Agreed(order_id, start, end, order.fields["window_start"], order.fields["window_end"])
+    return [
+        Put(replace(order, fields={**order.fields, "window_start": start, "window_end": end})),
+        Put(replace(view.get(Agreed, order_id) or first, start=start, end=end)),
+        Put(replace(view.plan, routes=found.routes, origin="manual")),
+    ]
+
+
+def tomorrow(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Событие order-postponed до конца дня: заявка уходит из пула сегодняшнего дня."""
+    order_id = str(args.get("order_id", ""))
+    if args.get("agreed") is not True:
+        return Block(message(ID, "agreement"))
+    problem = displaced(order_id, view)
+    if problem is not None:
+        return Block(problem)
+    data = {"order_id": order_id, "until": DAY_MIN}
+    return [Put(Event(f"{ID}.postpone.{order_id}", view.day.at, ORDER_POSTPONED, data))]
+
+
+def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
+    """Строки карточки заявки: согласованное окно и передача в очередь следующего дня."""
+    for agreed in view.all(Agreed):
+        line = message(
+            ID,
+            "agreed",
+            start=agreed.start,
+            end=agreed.end,
+            official_start=agreed.official_start,
+            official_end=agreed.official_end,
+        )
+        yield Explanation(line, order_id=agreed.id, topic=ID)
+    for event in view.all(Event):
+        if event.id.startswith(f"{ID}.postpone.") and event.at <= view.day.at:
+            yield Explanation(message(ID, "postponed", date=_next_day(view)), order_id=event.data["order_id"], topic=ID)
+
+
+def _next_day(view: View) -> str:
+    return (date.fromisoformat(view.get(Day, view.day.day_id).date) + timedelta(days=1)).isoformat()

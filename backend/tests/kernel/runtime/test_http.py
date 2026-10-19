@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from planner.kernel.changes import Actor, Block, Put
 from planner.kernel.editor import Operation
 from planner.kernel.messages import message
+from planner.kernel.records import Point, PositionFact
 from planner.kernel.runtime import http
 from planner.kernel.runtime.commands import MAX_BODY_BYTES, operations
 from tests.kernel.runtime.world import PLAN
@@ -40,7 +41,7 @@ def test_command_is_committed(world, client):
     response = client.post("/api/commands", json=command())
 
     assert response.status_code == 200
-    assert response.json() == {"seq": 1, "plan_id": "p1", "version": 2, "result": {}}
+    assert response.json() == {"seq": 1, "day_id": "d1", "plan_id": "p1", "version": 2, "result": {}}
 
 
 def test_stale_command_is_409_with_the_reason(world, client):
@@ -105,13 +106,26 @@ def test_streamed_large_body_is_refused_too(client):
     assert response.status_code == 413
 
 
-def test_intake_takes_the_raw_body(world, client):
+def test_intake_takes_the_raw_body_of_a_device(world, client):
     seen = []
+    world.add("actor", "devices.token", lambda token, view: Actor("device", "phone", "e1") if token == "t1" else None)
     world.add("intake", "field.tracker", lambda body, headers, view: seen.append((body, headers["x-engineer"])) or [])
 
-    response = client.post("/api/intake/field.tracker", content=b"raw", headers={"X-Engineer": "e1"})
+    response = client.post(
+        "/api/intake/field.tracker", content=b"raw", headers={"X-Engineer": "e1", "Authorization": "Bearer t1"}
+    )
 
     assert response.status_code == 200 and seen == [(b"raw", "e1")]
+
+
+def test_intake_without_a_device_is_401_and_reaches_no_handler(world, client):
+    seen = []
+    world.add("intake", "field.tracker", lambda body, headers, view: seen.append(body) or [])
+
+    response = client.post("/api/intake/field.tracker", content=b"raw", headers={"X-Session": "s1"})
+
+    assert response.status_code == 401 and response.json()["detail"] == {"key": "kernel.actor.unknown", "params": {}}
+    assert seen == []
 
 
 def test_plugins_and_dictionaries_of_the_deployer_set(world, client):
@@ -212,3 +226,12 @@ def test_import_runs_off_the_event_loop(world):
     serve(world, imports).post("/api/imports/data.beeline", files=[("files", ("orders.xlsx", b"x"))])
 
     assert imports.threads[0].name.startswith("AnyIO worker")
+
+
+def test_a_reason_with_a_non_finite_number_is_still_json(world, client):
+    world.command("edit.ping", lambda args, view: [Put(PositionFact("e1", 100, Point(float("nan"), float("-inf"))))])
+
+    response = client.post("/api/commands", json={"name": "edit.ping", "day_id": "d1", "request_id": "n1"})
+
+    assert response.status_code == 422
+    assert [reason["params"]["value"] for reason in response.json()["detail"]["reasons"]] == ["nan", "-inf"]

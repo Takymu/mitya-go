@@ -1,0 +1,12 @@
+{
+  "title": "Execution facts and reviews",
+  "description": "The dispatcher confirms finished work, the customer leaves a review of the engineer",
+  "cancelled": "A cancelled order cannot be completed",
+  "not-assigned": "An unassigned order cannot be completed",
+  "not-started": "Work on the order has not started yet",
+  "not-finished": "Work is not finished yet: planned end {finish, time, short}",
+  "stars": "The rating must be from 1 to 5",
+  "comment": "The comment is longer than {max} characters",
+  "comment-text": "The comment must be text",
+  "not-completed": "Only finished work can be rated"
+}

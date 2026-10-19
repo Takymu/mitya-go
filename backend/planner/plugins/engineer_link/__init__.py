@@ -32,6 +32,7 @@ MANIFEST = Manifest(
         "me": query_spec(NoArgs, Me),
         "presence": query_spec(NoArgs, list[Presence]),
     },
+    irreversible=("issue", "revoke"),
 )
 
 

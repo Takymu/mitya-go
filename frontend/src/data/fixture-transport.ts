@@ -43,7 +43,8 @@ export function fixture<N extends QueryName>(name: N): QueryResult<N> {
 
 export function fixtureTransport(overrides: Partial<Transport> = {}): Transport {
   let seq = 0
-  const computed: Committed = { seq: 0, plan_id: planView.plan.id, version: planView.plan.version, result: {} }
+  const { day, plan } = planView
+  const computed: Committed = { seq: 0, day_id: day.id, plan_id: plan.id, version: plan.version, result: {} }
 
   function finished(id: string, kind: string, state: Operation['state']): Operation {
     const result = state === 'done' ? JSON.stringify(computed) : null
@@ -60,7 +61,7 @@ export function fixtureTransport(overrides: Partial<Transport> = {}): Transport 
     async command(call) {
       seq += 1
       const version = call.expected_version == null ? null : call.expected_version + 1
-      return { seq, plan_id: call.plan_id ?? null, version, result: {} }
+      return { seq, day_id: call.day_id ?? day.id, plan_id: call.plan_id ?? null, version, result: {} }
     },
     startOperation: async (name) => finished(`op-${name}`, name, 'done'),
     operation: async (id) => finished(id, id.replace(/^op-/, ''), 'done'),

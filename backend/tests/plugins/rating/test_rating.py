@@ -10,16 +10,17 @@ from planner.kernel.api import Query, query_spec
 from planner.kernel.changes import Block, Delete, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point, StatusFact
-from planner.kernel.runtime import day, loader
+from planner.kernel.runtime import day, loader, read
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
-from planner.kernel.terms import DropPrice
-from planner.kernel.vocabulary import SoftBound, Solution, Supports
+from planner.kernel.terms import DropPrice, SoftStart
+from planner.kernel.vocabulary import Solution, Supports
+from planner.plugins.rating import DROPPED
 
 from tests.kernel.runtime.test_end_to_end import CLOCK, DISPATCHER, TOYS, module
 
-TIERS = ("emergency", "coverage", "response", "rating", "engineers", "km")
+TIERS = ("emergency", "pinned", "coverage", "rating", "engineers", "km")
 DAY = Day(id="d1", date="2026-10-19")
 ENGINEERS = tuple(
     Engineer(id=f"e{index}", name=name, mode="car") for index, name in enumerate(("Иванов", "Петров", "Сидоров"), 1)
@@ -66,6 +67,10 @@ def coverage(api):
     api.add("objective", drop_prices)
 
 
+def emergency_wait(view, nodes):
+    return [SoftStart("o1", "upper", 540, "km", 50)]
+
+
 @dataclass(frozen=True)
 class Cheapest:
     def solve(self, instance, progress, view):
@@ -80,6 +85,7 @@ MINE = (
     module("toy-reviews", reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, list[Review])}),
     module("toy-odd-reviews", odd_reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, Any)}),
     module("toy-tiers", coverage, uses=("drop-price",)),
+    module("toy-wait", lambda api: api.add("objective", emergency_wait)),
     module(
         "toy-cheapest",
         lambda api: api.add("engine", Cheapest()),
@@ -202,20 +208,12 @@ def test_without_a_reviews_provider_no_engineer_gets_a_tier(runtime):
     assert view_of(runtime, WITHOUT_REVIEWS).query("rating", "tiers", {}) == {}
 
 
-def test_quality_priority_prices_each_pair_of_a_good_or_lower_engineer_in_the_rating_tier(runtime):
+def test_quality_priority_prices_each_pair_of_a_good_or_lower_engineer_and_a_planned_order(runtime):
     instance = view_of(runtime, settings=PRIORITY).instance()
 
     assert {(pair.route, pair.order): dict(pair.price) for pair in instance.pairs} == {
-        **{("e1", order.id): {"rating": 6} for order in ORDERS},
-        **{("e2", order.id): {"rating": 5} for order in ORDERS},
-    }
-
-
-def test_quality_priority_prices_a_late_emergency_start_above_the_rating(runtime):
-    orders = view_of(runtime, settings=PRIORITY).instance().orders
-
-    assert {spec.id: spec.soft_upper for spec in orders if spec.soft_upper} == {
-        "o1": SoftBound(at=540, tier="response", per_min=1)
+        **{("e1", order_id): {"rating": 6} for order_id in ("o2", "o3", "o4")},
+        **{("e2", order_id): {"rating": 5} for order_id in ("o2", "o3", "o4")},
     }
 
 
@@ -233,11 +231,10 @@ def cost(evaluation):
     return tuple(evaluation.cost.get(tier, 0) for tier in TIERS)
 
 
-@pytest.mark.parametrize("left", ["o1", "o4"], ids=["emergency", "repair"])
-def test_rating_never_outweighs_coverage_of_an_emergency_or_another_order(runtime, left):
+def test_rating_never_outweighs_coverage_of_an_order(runtime):
     view = view_of(runtime, SCORED, PRIORITY)
-    rest = tuple(order.id for order in ORDERS if order.id != left)
-    lower_takes_it = view.evaluate({"e1": (left,), "e3": rest})
+    rest = ("o1", "o2", "o3")
+    lower_takes_it = view.evaluate({"e1": ("o4",), "e3": rest})
     excellent_drops_it = view.evaluate({"e3": rest})
 
     assert lower_takes_it.cost["rating"] > excellent_drops_it.cost["rating"]
@@ -245,11 +242,11 @@ def test_rating_never_outweighs_coverage_of_an_emergency_or_another_order(runtim
 
 
 def test_rating_never_outweighs_a_quick_emergency_start(runtime):
-    view = view_of(runtime, SCORED, PRIORITY)
+    view = view_of(runtime, (*SCORED, "toy-wait"), PRIORITY)
     lower_goes_now = view.evaluate({"e1": ("o1",), "e3": ("o2", "o3", "o4")})
     excellent_goes_last = view.evaluate({"e3": ("o2", "o3", "o4", "o1")})
 
-    assert lower_goes_now.cost["rating"] > excellent_goes_last.cost["rating"]
+    assert lower_goes_now.cost["rating"] == excellent_goes_last.cost["rating"] == 0
     assert cost(lower_goes_now) < cost(excellent_goes_last)
 
 
@@ -320,18 +317,15 @@ def test_without_reviews_the_plan_has_no_rating_metrics(runtime):
 
 
 def rating_lines(view):
-    lines = view.explain(view.evaluate({"e3": ("o1",), "e2": ("o2",)}))
+    lines = view.explain(view.evaluate({"e3": ("o1", "o3"), "e2": ("o2",)}))
     return {(line.order_id, line.engineer_id): view.text(line.message) for line in lines if line.topic == "rating"}
 
 
-def test_with_quality_priority_the_order_card_names_the_class_of_its_engineer(runtime):
-    after = (
-        "После покрытия аварий и заявок учитываются время начала аварий, класс рейтинга,"
-        " число занятых инженеров и пробег."
-    )
+def test_with_quality_priority_the_card_of_a_planned_order_names_the_class_of_its_engineer(runtime):
+    after = "После покрытия аварий и заявок учитываются класс рейтинга, число занятых инженеров и пробег."
 
     assert rating_lines(view_of(runtime, settings=PRIORITY)) == {
-        ("o1", "e3"): f"Приоритет качества: класс «отличный», R=4.8, оценок: 20. {after}",
+        ("o3", "e3"): f"Приоритет качества: класс «отличный», R=4.8, оценок: 20. {after}",
         ("o2", "e2"): f"Приоритет качества: класс «хороший», R=4.4, оценок: 20. {after}",
     }
 
@@ -348,48 +342,62 @@ def test_the_order_card_rates_a_reserve_engineer_who_came_as_a_draft_change(runt
     view = view_of(runtime, SCORED, PRIORITY)
     reserve = Engineer(id="R-e3-X001", name="Резерв", mode="car")
 
-    assert explained(view, view.evaluate({reserve.id: ("o1",)}, [Put(reserve)])) == {("o1", reserve.id)}
+    assert explained(view, view.evaluate({reserve.id: ("o2",)}, [Put(reserve)])) == {("o2", reserve.id)}
 
 
 def test_the_order_card_skips_an_empty_route_of_an_engineer_missing_from_the_day(runtime):
     view = view_of(runtime, SCORED, PRIORITY)
 
-    assert explained(view, view.evaluate({"ghost": (), "e3": ("o1",)})) == {("o1", "e3")}
+    assert explained(view, view.evaluate({"ghost": (), "e3": ("o2",)})) == {("o2", "e3")}
 
 
-@pytest.mark.parametrize(("settings", "taker"), [({}, "e1"), (PRIORITY, "e3")], ids=["off", "priority"])
-def test_the_deployed_plugin_steers_a_day_through_the_kernel_to_the_excellent_engineer(runtime, settings, taker):
+@pytest.mark.parametrize(
+    ("settings", "routes"),
+    [({}, {"e1": ("o1", "o2", "o3", "o4")}), (PRIORITY, {"e1": ("o1",), "e3": ("o2", "o3", "o4")})],
+    ids=["off", "priority"],
+)
+def test_the_deployed_plugin_steers_the_planned_orders_of_a_day_to_the_excellent_engineer(runtime, settings, routes):
     params = day.params_for(runtime, (Layer(name="plan", settings=settings),))
     outcome = day.compute(runtime, day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params))
 
     assert runtime.registry(params.plugins).statuses["rating"].enabled
-    assert {engineer: orders for engineer, orders in outcome.plan.routes.items() if orders} == {
-        taker: ("o1", "o2", "o3", "o4")
-    }
+    assert {engineer: orders for engineer, orders in outcome.plan.routes.items() if orders} == routes
     assert outcome.evaluation.unassigned == ()
 
 
-def test_without_the_response_and_rating_tiers_a_draft_card_has_no_class_line(runtime_for):
+def test_priority_steers_with_the_six_deployer_tiers(runtime):
+    params = day.params_for(runtime, (Layer(name="plan", settings=PRIORITY),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params)
+    plan = day.commit(runtime, request, day.compute(runtime, request))
+
+    card = read.answer(runtime, DISPATCHER, "kernel.card", {"day_id": DAY.id, "plan_id": plan.id, "order_id": "o2"})
+
+    assert runtime.deployer.settings["kernel"]["tiers"] == list(TIERS)
+    assert not [note for note in plan.notes if note.key in DROPPED and note.params.get("plugin") == "rating"]
+    assert "rating.explain.tier" in {line.message.key for line in card.explanations}
+
+
+def test_without_the_rating_tier_a_draft_card_has_no_class_line(runtime_for):
     assert rating_lines(view_of(runtime_for(STRICT), settings=PRIORITY)) == {}
 
 
 @pytest.mark.parametrize(
-    ("tiers", "deployed", "taker", "noted"),
+    ("tiers", "deployed", "takers", "noted"),
     [
-        (TIERS, DEPLOYED, "e3", set()),
-        (STRICT, DEPLOYED, "e1", {"kernel.tier.plugin"}),
-        (TIERS, PLAIN, "e1", {"kernel.engine.dropped"}),
+        (TIERS, DEPLOYED, {"e1", "e3"}, set()),
+        (STRICT, DEPLOYED, {"e1"}, {"kernel.tier.plugin"}),
+        (TIERS, PLAIN, {"e1"}, {"kernel.engine.dropped"}),
     ],
     ids=["kept", "decision-30-tiers", "engine-without-pair-price"],
 )
 def test_the_order_card_names_the_class_only_when_the_kernel_kept_the_quality_priority(
-    runtime_for, tiers, deployed, taker, noted
+    runtime_for, tiers, deployed, takers, noted
 ):
     runtime = runtime_for(tiers, deployed)
     params = day.params_for(runtime, (Layer(name="plan", settings=PRIORITY),))
     outcome = day.compute(runtime, day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params))
     view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, 0), params, outcome.plan)
 
-    assert {engineer for engineer, orders in outcome.plan.routes.items() if orders} == {taker}
+    assert {engineer for engineer, orders in outcome.plan.routes.items() if orders} == takers
     assert {note.key for note in outcome.plan.notes if note.params.get("plugin") == "rating"} == noted
-    assert explained(view, outcome.evaluation) == (set() if noted else {(order.id, "e3") for order in ORDERS})
+    assert explained(view, outcome.evaluation) == (set() if noted else {("o2", "e3"), ("o3", "e3"), ("o4", "e3")})

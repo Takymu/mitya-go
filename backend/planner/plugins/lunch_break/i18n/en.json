@@ -1,0 +1,6 @@
+{
+  "title": "Lunch break",
+  "description": "An engineer has lunch inside the midday window, or in the middle of a shift that does not cover it",
+  "planned": "Lunch {start, time, short}-{end, time, short}",
+  "no-room": "No room for lunch between {start, time, short} and {end, time, short}"
+}

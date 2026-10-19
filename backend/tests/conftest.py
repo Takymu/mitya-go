@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import ipaddress
 import os
+import socket
 import tempfile
 
 os.environ.setdefault("PLANNER_RUNTIME_DIR", tempfile.mkdtemp(prefix="planner-tests-"))
@@ -31,6 +33,7 @@ REGIONS = ("demo", "vostok", "yugo-vostok", "yugocentr")
 FAST = {"objective": "min_engineers", "time_limit_s": 3}
 
 store_module = importlib.import_module("planner.api.store")
+RESOLVE = socket.getaddrinfo
 
 BASE_LAT = 55.700
 BASE_LON = 37.700
@@ -93,6 +96,33 @@ def make_scenario(orders: list[Order], engineers: list[Engineer]) -> Scenario:
         orders=orders,
         engineers=engineers,
     )
+
+
+def local(host: str | bytes | None) -> bool:
+    """Имя или адрес этой машины: пустой, localhost, loopback или адрес для привязки на все интерфейсы."""
+    name = host.decode() if isinstance(host, bytes) else host
+    if name in (None, "", "localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_unspecified
+
+
+def resolve(host, *args, **kwargs):
+    """socket.getaddrinfo только для этой машины, иначе ошибка разрешения имени."""
+    if not local(host):
+        raise socket.gaierror(socket.EAI_NONAME, f"network is off in tests: {host}")
+    return RESOLVE(host, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def no_network():
+    """Тесты не ходят в интернет: travel-roads и геокодеры включены по умолчанию, а ответ сети не воспроизводим."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socket, "getaddrinfo", resolve)
+        yield
 
 
 @pytest.fixture

@@ -1,18 +1,23 @@
 import math
 from dataclasses import replace
+from functools import cache
 
 import pytest
+from planner.ingest import store
 from planner.kernel.changes import Block, CommandCall, Put
 from planner.kernel.records import StatusFact
-from planner.kernel.runtime import commands
+from planner.kernel.runtime import commands, loader
 
 from tests.plugins.duration_normative.kernel import (
     CLOCK,
+    DATA,
     DAY,
     DISPATCHER,
+    NORMATIVE,
     SOLVING,
     VARIABLE,
     compute,
+    from_scenario,
     make_runtime,
     order,
     params,
@@ -203,3 +208,24 @@ def test_without_the_normatives_provider_the_plugin_is_off(runtime):
     status = runtime.registry(("duration-variable",)).statuses["duration-variable"]
 
     assert (status.enabled, [reason.key for reason in status.reasons]) == (False, ["kernel.plugin.requires"])
+
+
+def shipped(tmp_path, monkeypatch, orders):
+    """Runtime с настройками плагинов из runtime/deployer.json и плагинами длительности с игрушками расчёта."""
+    runtime = make_runtime(tmp_path, monkeypatch, orders)
+    deployer = loader.deployer_layer().model_copy(update={"plugins": runtime.deployer.plugins, "required": ()})
+    registry = cache(lambda plugins: loader.load(plugins, deployer, DATA, tmp_path / "shipped"))
+    return replace(runtime, deployer=deployer, registry=registry)
+
+
+def test_the_deployer_keeps_the_demo_normatives_and_a_plan_layer_brings_synthetic_houses(tmp_path, monkeypatch):
+    orders = [from_scenario(item) for item in store.load("demo").orders]
+    runtime = shipped(tmp_path, monkeypatch, orders)
+
+    def service(plugins, settings=None):
+        return {spec.id: spec.service_min for spec in view_of(runtime, plugins, settings).instance().orders}
+
+    normative = service((*NORMATIVE, *SOLVING))
+
+    assert service((*VARIABLE, *SOLVING)) == normative
+    assert service((*VARIABLE, *SOLVING), {"duration-variable": {"synthesize": True}}) != normative

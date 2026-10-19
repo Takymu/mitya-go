@@ -1,0 +1,288 @@
+from dataclasses import replace
+
+import pytest
+from planner.kernel.changes import Put
+from planner.kernel.evaluation import Explanation, Recommendation
+from planner.kernel.messages import message
+from planner.kernel.records import Engineer, Order, Point
+from planner.kernel.runtime import day, loader
+from planner.kernel.settings import Layer
+from planner.kernel.terms import Allowed, PairPrice
+from planner.plugins.recommendations import MANIFEST, Agreed, Settings
+
+from tests.kernel.runtime.test_end_to_end import module
+from tests.plugins.recommendations.day import (
+    CLOCK,
+    DAY,
+    DISPATCHER,
+    ENGINEERS,
+    ORDERS,
+    ROUTES,
+    ask,
+    collected,
+    make_runtime,
+    plan,
+    run,
+    view_at,
+)
+
+TODAY = message("recommendations", "today")
+TOMORROW = message("recommendations", "tomorrow")
+AGREED = message("recommendations", "agreed", start=600, end=720, official_start=480, official_end=500)
+
+
+@pytest.fixture
+def runtime(tmp_path, monkeypatch):
+    return make_runtime(tmp_path, monkeypatch)
+
+
+def test_an_order_left_out_of_the_plan_gets_today_and_tomorrow_recommendations(runtime):
+    assert collected(runtime, "recommendations") == [
+        Recommendation("o4", TODAY, "recommendations.today", {"order_id": "o4"}),
+        Recommendation("o4", TOMORROW, "recommendations.tomorrow", {"order_id": "o4"}),
+    ]
+
+
+def found(start, end, engineer, at):
+    return message("recommendations", "today.found", start=start, end=end, engineer=engineer, at=at).model_dump()
+
+
+def test_the_nearest_other_window_takes_the_cheapest_insertion_that_keeps_every_visit_in_its_window(runtime):
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert answer == {
+        "available": True,
+        "window": [600, 720],
+        "engineer_id": "e2",
+        "start": 600,
+        "message": found(600, 720, "Петров", 600),
+    }
+
+
+def test_later_in_the_day_only_windows_after_now_are_offered_and_done_visits_stay_first(runtime):
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "at": 780})
+
+    assert (answer["window"], answer["engineer_id"], answer["start"]) == ([840, 960], "e2", 840)
+
+
+@pytest.mark.parametrize(("priority", "window"), [("normal", [600, 720]), ("urgent", [720, 840])])
+def test_an_emergency_is_not_moved_earlier_than_its_own_window(tmp_path, monkeypatch, priority, window):
+    urgent = Order(
+        id="o4", point=Point(55.79, 37.60), fields={"window_start": 630, "window_end": 640, "priority": priority}
+    )
+    runtime = make_runtime(tmp_path, monkeypatch, orders=(*ORDERS[:3], urgent))
+
+    assert ask(runtime, "recommendations.nearest", {"order_id": "o4"})["window"] == window
+
+
+def test_no_window_is_offered_when_no_insertion_keeps_the_customer_window(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, settings={"recommendations": {"windows": [[500, 520]]}})
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert answer == {"available": False, "message": message("recommendations", "today.none").model_dump()}
+
+
+def test_the_agreed_window_is_written_to_the_order_and_the_order_joins_the_route(runtime):
+    committed = run(runtime, "recommendations.today", {"order_id": "o4", "window": [600, 720], "agreed": True})
+    records = runtime.store.records(DAY.id)
+
+    assert committed.version == 2
+    assert plan(runtime).routes == {"e1": ("o1", "o2"), "e2": ("o3", "o4")}
+    assert records.get(Order, "o4").fields == {"window_start": 600, "window_end": 720}
+    assert records.get(Agreed, "o4") == Agreed("o4", 600, 720, 480, 500)
+    assert collected(runtime, "recommendations") == []
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ({"order_id": "o4", "window": [600, 720]}, message("recommendations", "agreement")),
+        ({"order_id": "o4", "window": [700, 800], "agreed": True}, message("recommendations", "today.changed")),
+        (
+            {"order_id": "o1", "window": [600, 720], "agreed": True},
+            message("recommendations", "not-displaced", order="o1"),
+        ),
+    ],
+)
+def test_today_is_refused_without_agreement_for_a_changed_window_or_a_planned_order(runtime, args, reason):
+    refused = run(runtime, "recommendations.today", args)
+
+    assert refused.reasons == (reason,)
+    assert plan(runtime).version == 1
+
+
+def test_a_second_agreement_keeps_the_official_window_of_the_order(runtime):
+    run(runtime, "recommendations.today", {"order_id": "o4", "window": [600, 720], "agreed": True})
+    displaced = replace(plan(runtime), routes=ROUTES, version=3)
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.replan", [Put(displaced)], CLOCK)
+
+    run(runtime, "recommendations.today", {"order_id": "o4", "window": [840, 960], "agreed": True}, at=780)
+
+    assert runtime.store.records(DAY.id).get(Agreed, "o4") == Agreed("o4", 840, 960, 480, 500)
+
+
+def test_the_order_card_says_the_window_was_agreed_with_the_customer(runtime):
+    run(runtime, "recommendations.today", {"order_id": "o4", "window": [600, 720], "agreed": True})
+
+    assert collected(runtime, "explanations") == [
+        Explanation(AGREED, order_id="o4", topic="recommendations"),
+    ]
+    assert view_at(runtime, 480).text(AGREED) == "Окно 10:00-12:00 согласовано с клиентом, официальное 08:00-08:20"
+
+
+def test_tomorrow_takes_the_order_out_of_today_and_the_card_says_when(runtime):
+    committed = run(runtime, "recommendations.tomorrow", {"order_id": "o4", "agreed": True})
+    lines = collected(runtime, "explanations")
+
+    assert committed.version == 2 and "o4" not in view_at(runtime, 480).day.pool
+    assert collected(runtime, "recommendations") == []
+    assert lines == [
+        Explanation(message("recommendations", "postponed", date="2026-10-20"), order_id="o4", topic="recommendations")
+    ]
+    assert view_at(runtime, 480).text(lines[0].message) == "Передана на 2026-10-20 после согласования с клиентом"
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ({"order_id": "o4"}, message("recommendations", "agreement")),
+        ({"order_id": "o1", "agreed": True}, message("recommendations", "not-displaced", order="o1")),
+    ],
+)
+def test_tomorrow_is_refused_without_agreement_or_for_a_planned_order(runtime, args, reason):
+    assert run(runtime, "recommendations.tomorrow", args).reasons == (reason,)
+
+
+def draft(runtime, **fields):
+    """Вариант p2 от выбранного плана p1 с полями fields."""
+    variant = replace(plan(runtime), id="p2", parent_id="p1", status="draft", **fields)
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.commit", [Put(variant)], CLOCK)
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "place"),
+    [
+        ("recommendations.tomorrow", {"order_id": "o1", "agreed": True}, {"with_plan": False}),
+        ("recommendations.tomorrow", {"order_id": "o1", "agreed": True}, {"plan_id": "p2"}),
+        ("recommendations.today", {"order_id": "o1", "window": [600, 720], "agreed": True}, {"plan_id": "p2"}),
+    ],
+)
+def test_an_order_the_selected_plan_serves_is_not_moved_from_another_variant_or_without_a_plan(
+    tmp_path, monkeypatch, name, args, place
+):
+    served = replace(ORDERS[0], fields={"window_start": 540, "window_end": 600})
+    runtime = make_runtime(tmp_path, monkeypatch, orders=(served, *ORDERS[1:]))
+    draft(runtime, routes={"e1": ("o2",), "e2": ("o3",)})
+
+    refused = run(runtime, name, args, **place)
+
+    assert refused.reasons == (message("recommendations", "not-displaced", order="o1"),)
+    assert "o1" in view_at(runtime, 480).day.pool
+    assert runtime.store.records(DAY.id).get(Order, "o1") == served
+
+
+def test_the_card_says_the_order_was_moved_only_from_the_minute_it_was_moved(runtime):
+    run(runtime, "recommendations.tomorrow", {"order_id": "o4", "agreed": True}, at=780)
+
+    assert collected(runtime, "explanations", 600) == []
+    assert [line.order_id for line in collected(runtime, "explanations", 780)] == ["o4"]
+
+
+@pytest.mark.parametrize("windows", [[[2000, 2100]], [[600, 1500]], [[-5, 50]], [[700, 600]], [[600, 720]] * 25])
+def test_customer_windows_lie_inside_the_day_in_order_and_are_few(windows):
+    problems = loader.check_settings(MANIFEST, Settings, {"windows": windows})
+
+    assert problems == (message("kernel", "plugin.settings", plugin="recommendations"),)
+
+
+def test_only_the_deployer_chooses_the_customer_windows(runtime):
+    layer = Layer(name="plan", settings={"recommendations": {"windows": [[840, 960]]}})
+    draft(runtime, params=day.params_for(runtime, (layer,)))
+
+    assert ask(runtime, "recommendations.nearest", {"order_id": "o4", "plan_id": "p2"})["window"] == [600, 720]
+
+
+def test_no_window_is_offered_while_the_plan_already_breaks_a_customer_window(tmp_path, monkeypatch):
+    late = replace(ORDERS[2], fields={"window_start": 400, "window_end": 410})
+    runtime = make_runtime(tmp_path, monkeypatch, orders=(*ORDERS[:2], late, ORDERS[3]))
+    reason = message("recommendations", "plan-violations")
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+    refused = run(runtime, "recommendations.today", {"order_id": "o4", "window": [600, 720], "agreed": True})
+
+    assert answer == {"available": False, "message": reason.model_dump()}
+    assert refused.reasons == (reason,) and refused.violations == ()
+
+
+def test_an_agreed_window_that_is_still_free_is_applied_after_the_clock_passed_its_start(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, clock="2026-10-19T10:30:00+03:00")
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "at": 480})
+
+    committed = run(runtime, "recommendations.today", {"order_id": "o4", "window": [600, 720], "agreed": True}, at=480)
+
+    assert answer["window"] == [600, 720]
+    assert committed.version == 2 and plan(runtime).routes["e2"] == ("o3", "o4")
+
+
+NOBODY = module(
+    "toy-nobody",
+    lambda api: api.add("constraints", lambda view, nodes: [Allowed("o4", frozenset())]),
+    uses=("allowed",),
+)
+
+
+def test_the_card_says_when_no_engineer_can_take_the_order_at_all(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, toys=(NOBODY,))
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert answer == {"available": False, "message": message("recommendations", "no-engineer").model_dump()}
+
+
+@pytest.mark.parametrize(("order_id", "key"), [("o1", "not-displaced"), ("o44", "unknown"), ("", "unknown")])
+def test_the_card_says_why_a_planned_or_unknown_order_gets_no_window(runtime, order_id, key):
+    answer = ask(runtime, "recommendations.nearest", {"order_id": order_id})
+
+    assert answer["message"] == message("recommendations", key, order=order_id).model_dump()
+
+
+def test_a_moved_order_gets_no_window_today(runtime):
+    run(runtime, "recommendations.tomorrow", {"order_id": "o4", "agreed": True})
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert answer["message"] == message("recommendations", "not-displaced", order="o4").model_dump()
+
+
+def test_a_working_engineer_takes_the_order_before_an_idle_one_who_is_closer(tmp_path, monkeypatch):
+    idle = Engineer(id="e3", name="Сидоров", mode="car", fields={"workforce_id": "vostok"})
+    near = replace(ORDERS[3], point=Point(55.75, 37.61))
+    runtime = make_runtime(tmp_path, monkeypatch, orders=(*ORDERS[:3], near), engineers=(*ENGINEERS, idle))
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert (answer["window"], answer["engineer_id"]) == ([600, 720], "e2")
+
+
+PRICEY = module(
+    "toy-pricey",
+    lambda api: api.add("objective", lambda view, nodes: [PairPrice("e2", "o4", "main", 100_000)]),
+    uses=("pair-price",),
+)
+
+
+def test_the_plan_prices_come_before_the_added_distance(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, toys=(PRICEY,))
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4"})
+
+    assert (answer["window"], answer["engineer_id"]) == ([600, 720], "e1")
+
+
+def test_today_needs_a_plan_to_place_the_order_in(runtime):
+    args = {"order_id": "o4", "window": [600, 720], "agreed": True}
+
+    assert run(runtime, "recommendations.today", args, with_plan=False).reasons == (
+        message("recommendations", "no-plan"),
+    )

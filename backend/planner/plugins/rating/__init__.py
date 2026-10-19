@@ -13,11 +13,11 @@ from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order
-from planner.kernel.terms import Objective, PairPrice, SoftStart
+from planner.kernel.terms import Objective, PairPrice
 
 PLUGIN = "rating"
 RATING = "rating"
-RESPONSE = "response"
+URGENT = "urgent"
 DROPPED = ("kernel.tier.plugin", "kernel.engine.dropped")
 
 Tier = Literal["excellent", "good", "lower"]
@@ -87,7 +87,7 @@ MANIFEST = Manifest(
     provides=("rating",),
     optional=("reviews",),
     settings=Settings.model_json_schema(),
-    fields={"order": {"priority": {"type": "string"}, "window_start": {"type": "integer"}}},
+    fields={"order": {"priority": {"type": "string"}}},
     queries={"engineer": query_spec(EngineerArgs, Rating), "tiers": query_spec(NoArgs, dict[str, Tier])},
     i18n=PLUGIN,
 )
@@ -103,24 +103,20 @@ def register(api: PluginApi) -> None:
 
 
 def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
-    """Приоритет качества: больше отличных, затем хороших; начало аварии в ярусе response выше рейтинга."""
+    """Приоритет качества: больше отличных, затем хороших; начало аварии решают опоздание и отправка, не рейтинг."""
     if not prioritised(view):
         return
     step = len(nodes.order_node) + 1
     price = {"excellent": 0, "good": step, "lower": step + 1}
+    planned = [order_id for order_id in nodes.order_node if not urgent(view.get(Order, order_id))]
     for engineer_id in nodes.start_node:
         amount = price[rating_of(engineer_id, view).tier]
-        yield from (PairPrice(engineer_id, order_id, RATING, amount) for order_id in nodes.order_node if amount)
-    for order_id in nodes.order_node:
-        order = view.get(Order, order_id)
-        if order and order.fields.get("priority") == "urgent":
-            yield SoftStart(order_id, "upper", response_bound(order, view), RESPONSE, 1)
+        yield from (PairPrice(engineer_id, order_id, RATING, amount) for order_id in planned if amount)
 
 
-def response_bound(order: Order, view: View) -> int:
-    """Начало окна аварии, но не раньше, чем освободится первый инженер дня."""
-    free = min((state.free_at for state in view.day.engineers.values()), default=0)
-    return max(order.fields.get("window_start", 0), free)
+def urgent(order: Order | None) -> bool:
+    """Авария: заявка с приоритетом urgent."""
+    return order is not None and order.fields.get("priority") == URGENT
 
 
 def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:
@@ -137,13 +133,14 @@ def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
-    """При приоритете качества у каждой поставленной заявки строка с классом её инженера."""
+    """При приоритете качества у каждой поставленной заявки, кроме аварии, строка с классом её инженера."""
     if not steered(view):
         return
     for engineer_id, line in routed(evaluation, view).items():
         text = message(PLUGIN, "explain.tier", tier=line.tier, score=round(line.score, 2), count=line.count)
         visits = evaluation.routes[engineer_id].visits
-        yield from (Explanation(text, visit.order_id, engineer_id, PLUGIN) for visit in visits)
+        planned = (visit.order_id for visit in visits if not urgent(view.get(Order, visit.order_id)))
+        yield from (Explanation(text, order_id, engineer_id, PLUGIN) for order_id in planned)
 
 
 def engineer_rating(args: Mapping[str, Any], view: View) -> Rating:
@@ -165,10 +162,10 @@ def prioritised(view: View) -> bool:
 
 
 def steered(view: View) -> bool:
-    """Приоритет качества вошёл в расчёт: ярусы response и rating в порядке ярусов, заметки плана не отбросили цель."""
+    """Приоритет качества вошёл в расчёт: ярус rating в порядке ярусов, заметки плана не отбросили цель."""
     notes = view.plan.notes if view.plan else ()
     dropped = any(note.key in DROPPED and note.params.get("plugin") == PLUGIN for note in notes)
-    return prioritised(view) and {RESPONSE, RATING} <= set(view.kernel.tiers) and not dropped
+    return prioritised(view) and RATING in view.kernel.tiers and not dropped
 
 
 def routed(evaluation: Evaluation, view: View) -> dict[str, Rating]:

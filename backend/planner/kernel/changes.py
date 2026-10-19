@@ -62,10 +62,11 @@ class Block:
 
 @dataclass(frozen=True)
 class Reply:
-    """Ответ команды с данными для клиента: изменения и JSON итога, который уходит в Committed.result."""
+    """Ответ команды с данными для клиента: изменения и JSON итога в Committed.result; secret не идёт в кэш повторов."""
 
     changes: tuple[Change, ...] = ()
     result: Mapping[str, Any] = field(default_factory=dict)
+    secret: bool = False
 
 
 @dataclass(frozen=True)
@@ -170,11 +171,12 @@ class CommandCall(BaseModel):
 
 
 class Committed(BaseModel):
-    """Команда применена: номер записи журнала, новая версия плана и итог обработчика."""
+    """Команда применена: номер записи журнала дня day_id, новая версия плана и итог обработчика."""
 
     model_config = FROZEN
 
     seq: int
+    day_id: str | None = None
     plan_id: str | None = None
     version: int | None = None
     result: dict[str, Any] = {}

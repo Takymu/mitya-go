@@ -1,0 +1,130 @@
+import sys
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from planner.kernel.changes import Block, Put
+from planner.kernel.messages import message
+from planner.kernel.records import StatusFact
+from planner.kernel.runtime import commands, day, http
+from planner.kernel.settings import Layer
+from tests.kernel.runtime import test_end_to_end as end_to_end
+from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DISPATCHER, PLUGINS, module, stored
+
+runtime = end_to_end.runtime
+GUARD = module(
+    "toy-guard",
+    lambda api: api.on("before:command", lambda moment, view: Block(message("toy-guard", "device.other"))),
+)
+
+
+@pytest.fixture
+def client(runtime):
+    app = FastAPI()
+    app.include_router(http.router(runtime, commands.operations(runtime)))
+    return TestClient(app, headers={"X-Session": "s1"})
+
+
+def draft(runtime, *plugins):
+    params = day.params_for(runtime, (Layer(name="plan", plugins=(*PLUGINS, *plugins)),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params)
+    return day.commit(runtime, request, day.compute(runtime, request))
+
+
+def select(client, plan, expected_version=None, request_id="s1"):
+    version = plan.version if expected_version is None else expected_version
+    body = {"name": "kernel.select", "plan_id": plan.id, "expected_version": version, "request_id": request_id}
+    return client.post("/api/commands", json=body)
+
+
+def test_select_through_the_command_route_makes_the_draft_the_day_plan(runtime, client):
+    plan = draft(runtime)
+
+    response = select(client, plan)
+
+    entry = runtime.store.journal(DAY.id)[-1]
+    shown = client.post("/api/queries/kernel.plan", json={"day_id": DAY.id, "plan_id": plan.id}).json()
+    assert response.status_code == 200
+    assert response.json() == {"seq": entry.seq, "day_id": DAY.id, "plan_id": plan.id, "version": 1, "result": {}}
+    assert entry.action == "kernel.select" and shown["plan"]["status"] == "selected"
+
+
+def test_a_repeated_select_returns_the_same_answer_without_a_new_entry(runtime, client):
+    plan = draft(runtime)
+    first = select(client, plan)
+    entries = len(runtime.store.journal(DAY.id))
+
+    again = select(client, plan)
+
+    assert first.status_code == again.status_code == 200 and again.json() == first.json()
+    assert len(runtime.store.journal(DAY.id)) == entries
+
+
+def test_select_of_a_version_the_client_did_not_see_is_a_conflict(runtime, client):
+    plan = draft(runtime)
+
+    response = select(client, plan, expected_version=0)
+
+    assert response.status_code == 409 and response.json()["detail"]["reason"]["key"] == "kernel.conflict"
+    assert stored(runtime, plan.id).status == "draft"
+
+
+def test_select_after_a_new_fact_is_a_stale_basis(runtime, client):
+    plan = draft(runtime)
+    runtime.store.apply(DAY.id, DISPATCHER, "toy-edit.mark", [Put(StatusFact("e1", "o1", "started", 36000))], CLOCK)
+
+    response = select(client, plan)
+
+    assert response.status_code == 409 and response.json()["detail"]["reason"]["key"] == "kernel.basis.stale"
+    assert stored(runtime, plan.id).status == "draft"
+
+
+def test_a_before_command_guard_blocks_select(runtime, client, monkeypatch):
+    monkeypatch.setitem(sys.modules, GUARD.__name__, GUARD)
+    plan = draft(runtime, "toy-guard")
+
+    response = select(client, plan)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["reasons"] == [{"key": "toy-guard.device.other", "params": {}}]
+    assert stored(runtime, plan.id).status == "draft"
+
+
+def test_restart_through_the_command_route_opens_a_new_run_without_plans(runtime, client):
+    day.select(runtime, DISPATCHER, draft(runtime).id)
+
+    response = client.post("/api/commands", json={"name": "kernel.restart", "day_id": DAY.id, "request_id": "r1"})
+
+    run_id = response.json()["day_id"]
+    tree = client.post("/api/queries/kernel.tree", json={}).json()
+    nodes = {node["day"]["id"]: node for folder in tree["folders"] for node in folder["days"]}
+    assert response.status_code == 200 and run_id != DAY.id
+    assert nodes[run_id]["day"]["run_of"] == DAY.id and nodes[run_id]["plans"] == []
+    assert len(nodes[DAY.id]["plans"]) == 1
+
+
+def test_a_repeated_restart_opens_no_second_run(runtime, client):
+    body = {"name": "kernel.restart", "day_id": DAY.id, "request_id": "r1"}
+
+    first = client.post("/api/commands", json=body).json()
+    again = client.post("/api/commands", json=body).json()
+
+    assert again == first and len(runtime.store.days()) == 2
+
+
+def test_restart_of_an_unknown_day_is_rejected(client):
+    response = client.post("/api/commands", json={"name": "kernel.restart", "day_id": "nope", "request_id": "r1"})
+
+    assert response.status_code == 422 and response.json()["detail"]["reasons"][0]["key"] == "kernel.day.missing"
+
+
+def test_a_plugin_query_fills_the_schedule_cache_under_the_command_queue(runtime, client, monkeypatch):
+    day.select(runtime, DISPATCHER, draft(runtime).id)
+    schedule = day.schedule
+    owned = []
+    monkeypatch.setattr(day, "schedule", lambda *args: owned.append(day.QUEUE._is_owned()) or schedule(*args))
+
+    response = client.post("/api/queries/toy-edit.routes", json={"day_id": DAY.id})
+
+    assert response.status_code == 200 and owned and all(owned)

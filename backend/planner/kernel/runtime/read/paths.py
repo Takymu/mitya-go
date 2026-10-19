@@ -6,7 +6,8 @@ from planner.kernel.api import Line
 from planner.kernel.changes import Actor
 from planner.kernel.records import Engineer, Order, Route
 from planner.kernel.runtime.commands import Rejected
-from planner.kernel.runtime.read.plan import mode_of, open_plan, planned, start_of
+from planner.kernel.runtime.day import schedule
+from planner.kernel.runtime.read.plan import mode_of, open_plan, start_of
 from planner.kernel.runtime.view import Runtime, RuntimeView
 from planner.kernel.views import PathsView, PlanArgs, PlanRef
 
@@ -18,7 +19,7 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PathsView | Rejected
         return view
     if view.plan is None:
         return PathsView(plan=None, legs={})
-    routes = planned(runtime, view.records, view.plan).routes
+    routes = schedule(runtime, view.records, view.plan).routes
     drawn = {engineer_id: _legs(view, route) for engineer_id, route in routes.items() if route.visits}
     return PathsView(
         plan=PlanRef(id=view.plan.id, version=view.plan.version),

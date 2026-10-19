@@ -1,0 +1,192 @@
+"""Плагин execution-facts: подтверждение выполненной работы фактами статуса и отзывы клиента с запуском дня."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from itertools import accumulate
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from planner.kernel import FROZEN
+from planner.kernel.api import PluginApi, Query, View, query_spec
+from planner.kernel.changes import Block, Change, Put
+from planner.kernel.manifest import Manifest
+from planner.kernel.messages import message
+from planner.kernel.records import (
+    ARRIVED,
+    DEPARTED,
+    FINISHED,
+    INTERRUPTED,
+    ORDER_CANCELLED,
+    STARTED,
+    Engineer,
+    Event,
+    Order,
+    Plan,
+    RecordType,
+    StatusFact,
+    Visit,
+)
+from planner.plugins.execution_facts.history import synthetic
+
+ID = "execution-facts"
+STAGES = (DEPARTED, ARRIVED, STARTED, FINISHED)
+SELECTED = "selected"
+MAX_COMMENT = 1000
+
+
+@dataclass(frozen=True)
+class Feedback:
+    """Отзыв клиента о работе; id это `<run>:<order_id>`, run это запуск дня (execution_id), person это человек."""
+
+    id: str
+    engineer_id: str
+    person: str
+    order_id: str
+    stars: int
+    comment: str
+    run: str
+    at: str
+
+
+class ReviewsArgs(BaseModel):
+    """Аргументы запроса of: инженер."""
+
+    model_config = FROZEN
+
+    engineer_id: str = Field(min_length=1)
+
+
+class Review(BaseModel):
+    """Отзыв в ответе of; у синтетической истории есть только оценка."""
+
+    model_config = FROZEN
+
+    stars: int = Field(ge=1, le=5)
+    comment: str = ""
+    order_id: str | None = None
+    run: str | None = None
+    at: str | None = None
+
+
+MANIFEST = Manifest(
+    id=ID,
+    version="1.0.0",
+    contract="1.0",
+    provides=("reviews",),
+    fields={"engineer": {"workforce_id": {"type": "string"}}},
+    queries={"of": query_spec(ReviewsArgs, list[Review])},
+    i18n=ID,
+)
+
+
+def register(api: PluginApi) -> None:
+    """Вклады плагина."""
+    api.add("records", RecordType(f"{ID}.feedback", Feedback, scope="global"))
+    api.add("commands", complete, "complete")
+    api.add("commands", feedback, "feedback")
+    api.add("queries", completion, "completion")
+    api.add("queries", Query(reviews_of, ReviewsArgs, list[Review]), "of")
+
+
+def complete(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Недостающие факты статуса визита по его расписанию в дне, не раньше фактов с поля; повтор ничего не меняет."""
+    order_id = str(args.get("order_id", ""))
+    if finished(order_id, view):
+        return []
+    if any(event.kind == ORDER_CANCELLED and event.data.get("order_id") == order_id for event in view.all(Event)):
+        return Block(message(ID, "cancelled"))
+    engineer_id, visit = _visit(order_id, view)
+    if visit is None:
+        return Block(message(ID, "not-started" if _assigned(order_id, view) else "not-assigned"))
+    finish = _finish(order_id, visit, view)
+    if view.day.at < finish:
+        return Block(message(ID, "not-finished", finish=finish))
+    known = _attempt(engineer_id, order_id, view)
+    minutes = (visit.depart, visit.arrive, visit.start, finish)
+    seconds = accumulate((known.get(status, minute * 60) for status, minute in zip(STAGES, minutes, strict=True)), max)
+    stages = ((status, at_s) for status, at_s in zip(STAGES, seconds, strict=True) if status not in known)
+    return [Put(StatusFact(engineer_id, order_id, status, at_s, ID)) for status, at_s in stages]
+
+
+def feedback(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Отзыв о подтверждённой работе запуска дня и заново её факт finished, чтобы чужая отмена работы получила отказ."""
+    order_id, stars = str(args.get("order_id", "")), args.get("stars")
+    comment = "" if args.get("comment") is None else args["comment"]
+    if type(stars) is not int or not 1 <= stars <= 5:
+        return Block(message(ID, "stars"))
+    if not isinstance(comment, str):
+        return Block(message(ID, "comment-text"))
+    if len(comment) > MAX_COMMENT:
+        return Block(message(ID, "comment", max=MAX_COMMENT))
+    done = finished(order_id, view)
+    if done is None:
+        return Block(message(ID, "not-completed"))
+    run = view.day.day_id
+    person = _person(done.engineer_id, view)
+    return [
+        Put(Feedback(f"{run}:{order_id}", done.engineer_id, person, order_id, stars, comment, run, view.now)),
+        Put(done),
+    ]
+
+
+def completion(args: Mapping[str, Any], view: View) -> dict[str, Any]:
+    """Карточке заявки: факт finished и отзыв этого запуска дня, или None."""
+    order_id = str(args.get("order_id", ""))
+    done, review = finished(order_id, view), view.get(Feedback, f"{view.day.day_id}:{order_id}")
+    return {"completion": asdict(done) if done else None, "feedback": asdict(review) if review else None}
+
+
+def reviews_of(args: Mapping[str, Any], view: View) -> list[Review]:
+    """Отзывы о человеке за инженером по времени: сначала синтетическая история, затем отзывы всех дней."""
+    engineer_id = args["engineer_id"]
+    person = _person(engineer_id, view)
+    given = sorted((item for item in view.all(Feedback) if item.person == person), key=lambda item: item.at)
+    history = [Review(stars=stars) for stars in synthetic(engineer_id, _workforce(engineer_id, view))]
+    return history + [
+        Review(stars=item.stars, comment=item.comment, order_id=item.order_id, run=item.run, at=item.at)
+        for item in given
+    ]
+
+
+def finished(order_id: str, view: View) -> StatusFact | None:
+    """Факт finished по заявке."""
+    return next((fact for fact in view.all(StatusFact) if fact.order_id == order_id and fact.status == FINISHED), None)
+
+
+def _visit(order_id: str, view: View) -> tuple[str, Visit | None]:
+    """Замороженный визит заявки в дне: начатый к минуте дня по фактам или по расписанию выбранного плана."""
+    done = ((state.engineer_id, visit) for state in view.day.engineers.values() for visit in state.done)
+    return next(((engineer_id, visit) for engineer_id, visit in done if visit.order_id == order_id), ("", None))
+
+
+def _finish(order_id: str, visit: Visit, view: View) -> int:
+    """Расчётный конец работы: по расписанию дня, но не раньше начала работы плюс её длительность."""
+    order = view.get(Order, order_id)
+    work = view.duration(order) if order else None
+    return max(visit.finish, visit.start + (work or 0))
+
+
+def _assigned(order_id: str, view: View) -> bool:
+    """Заявка стоит в маршруте выбранного плана дня."""
+    plans = (plan for plan in view.all(Plan) if plan.status == SELECTED)
+    return any(order_id in route for plan in plans for route in plan.routes.values())
+
+
+def _attempt(engineer_id: str, order_id: str, view: View) -> dict[str, int]:
+    """Секунды фактов текущей попытки визита по статусу: после последнего interrupted."""
+    own = [fact for fact in view.all(StatusFact) if (fact.engineer_id, fact.order_id) == (engineer_id, order_id)]
+    since = max((fact.at_s for fact in own if fact.status == INTERRUPTED), default=-1)
+    return {fact.status: fact.at_s for fact in own if fact.at_s > since}
+
+
+def _person(engineer_id: str, view: View) -> str:
+    """Человек за инженером в разных днях и участках: `<workforce_id>:<id>`."""
+    return f"{_workforce(engineer_id, view)}:{engineer_id}"
+
+
+def _workforce(engineer_id: str, view: View) -> str:
+    engineer = view.get(Engineer, engineer_id)
+    return str(engineer.fields.get("workforce_id", "")) if engineer else ""

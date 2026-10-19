@@ -112,11 +112,11 @@ def test_unavailable_and_delayed_engineers_keep_only_the_work_already_on_site(ru
     assert occupation(day_at(runtime, minute)) == expected
 
 
-def test_planned_break_replaces_the_idle_time_around_it(runtime, selected):
+def test_planned_break_replaces_the_idle_time_around_it(runtime, selected, monkeypatch):
     schedule = runtime.store.cached(selected.id, selected.version)
     visits = (Visit("o1", 540, 543, 543, 573), Visit("o3", 603, 608, 608, 638))
     routes = {**schedule.routes, "e1": Route("e1", visits=visits, break_span=(573, 603))}
-    runtime.store.cache(selected.id, selected.version, replace(schedule, routes=routes))
+    monkeypatch.setattr(runtime.store, "cached", lambda plan_id, version: replace(schedule, routes=routes))
 
     assert occupation(day_at(runtime, 580))["e1"] == ("break", "o3", 603)
 

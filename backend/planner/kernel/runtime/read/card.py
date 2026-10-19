@@ -8,7 +8,8 @@ from types import MappingProxyType
 from planner.kernel.changes import Actor
 from planner.kernel.runtime import loader
 from planner.kernel.runtime.commands import Rejected
-from planner.kernel.runtime.read.plan import open_plan, planned
+from planner.kernel.runtime.day import schedule
+from planner.kernel.runtime.read.plan import open_plan
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.views import CardArgs, CardView
 
@@ -20,7 +21,7 @@ def read(runtime: Runtime, actor: Actor, args: CardArgs) -> CardView | Rejected:
         return view
     if view.plan is None:
         return CardView(explanations=(), recommendations=())
-    evaluation = planned(runtime, view.records, view.plan)
+    evaluation = schedule(runtime, view.records, view.plan)
     sealed = replace(
         evaluation, routes=MappingProxyType(dict(evaluation.routes)), cost=MappingProxyType(dict(evaluation.cost))
     )

@@ -14,10 +14,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from planner.kernel import KERNEL
 from planner.kernel.api import Arrival, Cancel, Line, Outcome, Query, StartPoint, View
-from planner.kernel.changes import Actor, Block, Change
+from planner.kernel.changes import Actor, Block, Change, Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, Param, message
-from planner.kernel.records import DayState, Engineer, Event, Order, Plan, Point, Route
+from planner.kernel.records import DayState, Engineer, Event, Order, Plan, Point, PositionFact, Route, StatusFact
 from planner.kernel.runtime import assembly, loader, store, validator
 from planner.kernel.runtime.assembly import Assembled
 from planner.kernel.runtime.loader import Registry
@@ -26,6 +26,9 @@ from planner.kernel.settings import KernelSettings, Layer, VariantParams
 from planner.kernel.vocabulary import Instance, Supports, TravelMatrix
 
 R = TypeVar("R")
+T = TypeVar("T")
+MEMORY = 16
+DAY_KINDS = (StatusFact, PositionFact, Order, Event)
 VIEW_MEMBERS = frozenset(name for name in dir(View) if not name.startswith("_"))
 
 
@@ -41,7 +44,7 @@ class Runtime:
 
 @dataclass(frozen=True)
 class RuntimeView:
-    """View одного вызова базы; settings это настройки plugin_id, scoped даёт плагину PluginView."""
+    """View одного вызова: settings для plugin_id, scoped даёт PluginView, drafting это расчёт нового плана от plan."""
 
     registry: Registry
     store: Store
@@ -61,6 +64,9 @@ class RuntimeView:
     cancel: Cancel = field(default_factory=threading.Event)
     on_note: Callable[[Message], None] | None = None
     on_report: Callable[[float, Message | None], None] | None = None
+    layer_id: str | None = None
+    drafting: bool = False
+    memory: list[tuple[tuple[Any, ...], Any]] = field(default_factory=list, compare=False, repr=False)
 
     def scoped(self, plugin_id: str) -> View:
         """Вид плагина plugin_id с его settings из loader.plugin_settings; это Scope для loader.first и collect."""
@@ -105,6 +111,10 @@ class RuntimeView:
         """travel-time:<mode> по правилу first, плюс сумма arrival:<mode>.expected при i != j и ненулевом расстоянии."""
         places = tuple(points)
         owners = tuple(orders) if orders is not None else (None,) * len(places)
+        key = ("travel", self.registry, self.params, self.plan_layer, self.day.basis, self.changes)
+        return self._remembered((*key, mode, places, owners), lambda: self._travel(mode, places, owners))
+
+    def _travel(self, mode: str, places: tuple[Point, ...], owners: tuple[str | None, ...]) -> TravelMatrix | None:
         matrix = loader.first(
             self.registry, "travel-time", self.scoped, lambda provider, view: provider.matrix(places, view), key=mode
         )
@@ -151,8 +161,8 @@ class RuntimeView:
         )
 
     def instance(self) -> Instance:
-        """assembly.assemble без движка: сведённый словарь всех включённых плагинов до свёртки ярусов."""
-        return self._assembled().instance
+        """assembly.assemble без движка: сведённый словарь всех включённых плагинов до свёртки ярусов, копией."""
+        return self._assembled().instance.model_copy(deep=True)
 
     def evaluate(
         self,
@@ -160,11 +170,15 @@ class RuntimeView:
         changes: Sequence[Change] = (),
         only: Collection[str] | None = None,
     ) -> Evaluation:
-        """assembly.assemble на копии с changes, validator.evaluate против view.day, затем validator.with_plugins."""
-        draft = replace(self, changes=self.changes + tuple(changes))
+        """Сборка на копии с changes (факты и заявки строят день заново), validator, with_plugins; plan это _base."""
+        draft = replace(self, plan=self._base(), layer_id=self.plan_layer, changes=self.changes + tuple(changes))
+        if any(issubclass(_kind(change), DAY_KINDS) for change in changes):
+            from planner.kernel.runtime import day
+
+            draft = replace(draft, day=day.redrawn(self, draft.records))
         assembled = draft._assembled()
         previous = self.store.cached(self.plan.id, self.plan.version) if self.plan else None
-        evaluation = validator.evaluate(routes, assembled.instance, assembled.nodes, self.day, only, previous)
+        evaluation = validator.evaluate(routes, assembled.instance, assembled.nodes, draft.day, only, previous)
         return validator.with_plugins(evaluation, self.registry, draft.scoped)
 
     def replan(self, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
@@ -193,7 +207,7 @@ class RuntimeView:
         template = loader.dictionaries(self.registry, self.lang).get(namespace, {}).get(key)
         if template is None:
             return message.key
-        return render(template, message.params)
+        return render(template, message.params, self.lang)
 
     def note(self, message: Message) -> None:
         """Заметка в Plan.notes текущего расчёта через on_note; без расчёта не пишется."""
@@ -205,18 +219,54 @@ class RuntimeView:
         if self.on_report is not None:
             self.on_report(fraction, message)
 
+    @property
+    def plan_layer(self) -> str | None:
+        """План, чьи слои и слои предков видят записи вида: layer_id, иначе view.plan."""
+        return self.layer_id or (self.plan.id if self.plan else None)
+
+    def _base(self) -> Plan | None:
+        """План, от которого считается цена правок: в расчёте view.plan, иначе родитель плана на его basis."""
+        if self.drafting or self.plan is None:
+            return self.plan
+        if self.kernel.from_scratch or self.plan.parent_id is None:
+            return None
+        plan = self.plan
+        key = ("base", self.store, plan.day_id, plan.parent_id, plan.basis)
+        return self._remembered(
+            key, lambda: self.store.records(plan.day_id, None, plan.basis).get(Plan, plan.parent_id)
+        )
+
     def _assembled(self) -> Assembled:
-        """Сборка без движка на записях этого вида; отказ сборки это ValueError с Message."""
+        """Сборка без движка на записях этого вида, одна на равные входы; отказ сборки это ValueError с Message."""
+        key = (self.registry, self.params, self.kernel, self.day, self.plan, self.plan_layer, self.changes, self.events)
+        return self._remembered(("assembled", *key, self.replanning, self.supports), self._assemble)
+
+    def _assemble(self) -> Assembled:
         assembled = assembly.assemble(self.registry, self, self.scoped)
         if isinstance(assembled, Message):
             raise ValueError(assembled)
         return assembled
 
+    def _remembered(self, key: tuple[Any, ...], build: Callable[[], T]) -> T:
+        """Значение по равному ключу из памяти вида, общей у его копий replace, иначе build с записью в память."""
+        found = next((value for known, value in self.memory if known == key), _MISSING)
+        if found is not _MISSING:
+            return found
+        value = build()
+        self.memory[:] = [*self.memory[1 - MEMORY :], (key, value)]
+        return value
+
     @cached_property
     def records(self) -> Records:
-        """Записи дня на запись журнала day.basis со слоем плана и черновыми изменениями, один раз на вид."""
-        plan_id = self.plan.id if self.plan else None
-        return self.store.records(self.day.day_id, plan_id, self.day.basis, self.changes)
+        """Записи дня на запись журнала day.basis со слоями плана layer_id и черновыми изменениями, один раз на вид."""
+        return self.store.records(self.day.day_id, self.plan_layer, self.day.basis, self.changes)
+
+
+_MISSING = object()
+
+
+def _kind(change: Change) -> type:
+    return type(change.record) if isinstance(change, Put) else change.kind
 
 
 @dataclass(frozen=True)
@@ -252,24 +302,24 @@ def run_query(query: Query, name: str, args: Mapping[str, Any], view: View) -> A
         raise ValueError(message(KERNEL, "query.answer", query=name)) from None
 
 
-def render(template: str, params: Mapping[str, Param]) -> str:
-    """Шаблон ICU: простые аргументы, минута дня как ЧЧ:ММ, списки и ветки select и plural; нет параметра: как есть."""
+def render(template: str, params: Mapping[str, Param], lang: str = "ru") -> str:
+    """Шаблон ICU: аргументы, минута как ЧЧ:ММ, списки, select и plural по CLDR языка lang; нет параметра: как есть."""
     parts, index = [], 0
     while (start := template.find("{", index)) >= 0:
         end = _closing(template, start)
-        parts += [template[index:start], _placeholder(template[start + 1 : end], params)]
+        parts += [template[index:start], _placeholder(template[start + 1 : end], params, lang)]
         index = end + 1
     return "".join([*parts, template[index:]])
 
 
-def _placeholder(body: str, params: Mapping[str, Param]) -> str:
+def _placeholder(body: str, params: Mapping[str, Param], lang: str) -> str:
     name, kind, options = (part.strip() for part in (*body.split(",", 2), "", "")[:3])
     if name not in params:
         return f"{{{body}}}"
     value = params[name]
     if kind in ("select", "plural"):
-        branch = _branch(_branches(options), kind, value)
-        return render(branch.replace("#", str(value)) if kind == "plural" else branch, params)
+        branch = _branch(_branches(options), kind, value, lang)
+        return render(branch.replace("#", str(value)) if kind == "plural" else branch, params, lang)
     if kind == "time":
         return f"{int(value) // 60:02d}:{int(value) % 60:02d}"
     if isinstance(value, (tuple, list)):
@@ -277,9 +327,23 @@ def _placeholder(body: str, params: Mapping[str, Param]) -> str:
     return str(value)
 
 
-def _branch(branches: Mapping[str, str], kind: str, value: Param) -> str:
-    named = str(value) if kind == "select" else "one" if value == 1 else "other"
+def _branch(branches: Mapping[str, str], kind: str, value: Param, lang: str) -> str:
+    named = str(value) if kind == "select" else _plural(value, lang)
     return branches.get(f"={value}", branches.get(named, branches.get("other", "")))
+
+
+def _plural(value: Param, lang: str) -> str:
+    """Категория CLDR для числа: ru one, few, many, у дроби other; en one у 1, иначе other."""
+    if not isinstance(value, int):
+        return "other"
+    if lang != "ru":
+        return "one" if value == 1 else "other"
+    last, tens = abs(value) % 10, abs(value) % 100
+    if last == 1 and tens != 11:
+        return "one"
+    if 2 <= last <= 4 and not 12 <= tens <= 14:
+        return "few"
+    return "many"
 
 
 def _branches(options: str) -> dict[str, str]:
@@ -318,7 +382,7 @@ def with_arrivals(matrix: TravelMatrix, answers: Sequence[Sequence[Arrival]]) ->
 def open_view(
     runtime: Runtime, actor: Actor, day: DayState, params: VariantParams, plan: Plan | None = None
 ) -> RuntimeView:
-    """Вид базы: реестр runtime.registry(params.plugins), settings и kernel из loader, now из runtime.clock."""
+    """Вид базы: реестр по params.plugins, settings и kernel из loader, now по часам, replanning по плану и дню."""
     registry = runtime.registry(params.plugins)
     return RuntimeView(
         registry=registry,
@@ -330,4 +394,10 @@ def open_view(
         kernel=loader.kernel_settings(registry, params),
         now=runtime.clock(),
         plan=plan,
+        replanning=replanning(plan.events if plan else (), day),
     )
+
+
+def replanning(events: Sequence[object], day: DayState) -> bool:
+    """Пересчёт: план или расчёт по событиям, или день уже начат и есть замороженные визиты."""
+    return bool(events) or any(engineer.done for engineer in day.engineers.values())

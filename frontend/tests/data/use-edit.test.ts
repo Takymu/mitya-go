@@ -58,7 +58,7 @@ describe('useEdit', () => {
       query: async <T>(name: string) => (name === 'kernel.plan' ? planAt(version) : fixture('kernel.tree')) as T,
       command: async (call) => {
         version += 1
-        return { seq: 9, plan_id: call.plan_id ?? null, version, result: {} }
+        return { seq: 9, day_id: 'demo', plan_id: call.plan_id ?? null, version, result: {} }
       },
     })
     render(store, () => usePlanView('p-0102'))
@@ -122,7 +122,7 @@ describe('useEdit', () => {
       query: async <T>() => planAt(version) as T,
       command: async (call) => {
         version += 1
-        return { seq: version, plan_id: call.plan_id ?? null, version, result: {} }
+        return { seq: version, day_id: 'demo', plan_id: call.plan_id ?? null, version, result: {} }
       },
     })
     const edit = render(store, useEdit)

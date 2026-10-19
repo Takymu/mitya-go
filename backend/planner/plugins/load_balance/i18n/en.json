@@ -1,0 +1,5 @@
+{
+  "title": "Even workload",
+  "description": "Spreads the work more evenly: the busiest engineer gets less work",
+  "metric.spread": "Workload spread"
+}

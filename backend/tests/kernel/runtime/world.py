@@ -72,7 +72,7 @@ class MemoryStore:
     def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None, digest=None, reverts=None):
         added = tuple(change.record for change in changes if isinstance(change, Put) and isinstance(change.record, Day))
         gone = {change.id for change in changes if isinstance(change, Delete) and change.kind is Day}
-        self.day_list = tuple(day for day in self.day_list + added if day.id not in gone)
+        self.day_list = tuple({day.id: day for day in self.day_list + added if day.id not in gone}.values())
         undo = []
         for change in changes:
             key = key_of(change)

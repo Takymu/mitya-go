@@ -2,6 +2,7 @@
 .env
 *-key.txt
 *.key
+deployer.local.json
 
 # python
 .venv/

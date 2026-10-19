@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from planner.api import (
     export,
     geometry_routes,
+    kernel,
     manual,
     plans,
     saved_routes,
@@ -42,4 +43,5 @@ async def planning_conflict(request, exc):
 
 for module in (scenarios, plans, manual, saved_routes, geometry_routes, export, stage2):
     app.include_router(module.router)
+app.include_router(kernel.router())
 static.mount_frontend(app)

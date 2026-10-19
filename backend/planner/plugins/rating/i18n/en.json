@@ -8,7 +8,7 @@
   "metric.good": "Visits by good engineers",
   "metric.lower": "Visits by basic engineers",
   "metric.average": "Average rating per visit",
-  "explain.tier": "Quality priority: class \"{tier, select, excellent {excellent} good {good} other {basic}}\", R={score}, reviews: {count}. After emergencies and orders are covered, the emergency start time, the rating class, the number of busy engineers and the distance count.",
+  "explain.tier": "Quality priority: class \"{tier, select, excellent {excellent} good {good} other {basic}}\", R={score}, reviews: {count}. After emergencies and orders are covered, the rating class, the number of busy engineers and the distance count.",
   "unknown-engineer": "Engineer {engineer} is not among the engineers of the day",
   "source.feedback": "Client reviews",
   "source.synthetic": "Synthetic history",

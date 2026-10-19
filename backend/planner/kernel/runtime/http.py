@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
@@ -17,9 +21,9 @@ from planner.kernel.editor import Notification, Operation
 from planner.kernel.manifest import PluginStatus
 from planner.kernel.messages import message
 from planner.kernel.records import Plan
-from planner.kernel.runtime import commands
+from planner.kernel.runtime import commands, read
 from planner.kernel.runtime.commands import EMPTY_DAY, MAX_BODY_BYTES, Operations, Rejected
-from planner.kernel.runtime.loader import dictionaries
+from planner.kernel.runtime.loader import Registry, dictionaries
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import VariantParams, merge_layers
 
@@ -27,6 +31,8 @@ MEGABYTE = 1024 * 1024
 MAX_UPLOAD_BYTES = 64 * MEGABYTE
 MAX_UPLOAD_TOTAL = 4 * MAX_UPLOAD_BYTES
 MAX_UPLOAD_FILES = 16
+DEVICE = "device"
+MISSING = frozenset({f"{KERNEL}.day.missing", f"{KERNEL}.plan.missing", f"{KERNEL}.export.unknown"})
 
 
 def router(runtime: Runtime, operations: Operations) -> APIRouter:
@@ -39,7 +45,20 @@ def router(runtime: Runtime, operations: Operations) -> APIRouter:
 
     @api.post("/queries/{name}")
     async def query_route(name: str, request: Request):
-        return await run_in_threadpool(post_query, runtime, name, _json(await _body(request)), request)
+        return await _on_disk(post_query, runtime, name, _json(await _body(request)), request)
+
+    @api.get("/exports/{name}")
+    async def export_route(
+        name: str,
+        request: Request,
+        day_id: str | None = None,
+        plan_id: str | None = None,
+        at: int | None = None,
+        lang: str = "ru",
+    ):
+        given = {"day_id": day_id, "plan_id": plan_id, "at": at}
+        args = {key: value for key, value in given.items() if value is not None}
+        return await _on_disk(get_export, runtime, name, args, lang, request)
 
     @api.post("/intake/{name}")
     async def intake_route(name: str, request: Request):
@@ -48,13 +67,13 @@ def router(runtime: Runtime, operations: Operations) -> APIRouter:
     @api.post("/operations/{name}")
     async def operation_route(name: str, request: Request):
         call = _call(await _body(request))
-        return post_operation(operations, name, call, _acting(runtime, request))
+        return await _on_disk(post_operation, operations, name, call, _acting(runtime, request))
 
     @api.post("/imports/{key}")
     async def import_route(key: str, request: Request, day_id: str | None = None):
         actor = request_actor(runtime, request)
         files = await _uploads(request)
-        return await run_in_threadpool(post_import, operations, key, files, day_id, actor)
+        return await _on_disk(post_import, operations, key, files, day_id, actor)
 
     @api.get("/operations/{operation_id}")
     def operation_state_route(operation_id: str):
@@ -79,6 +98,14 @@ def router(runtime: Runtime, operations: Operations) -> APIRouter:
     return api
 
 
+async def _on_disk(work: Callable[..., Any], *args: Any) -> Any:
+    """work в пуле потоков; сбой чтения или записи диска это 503 с kernel.store.failed."""
+    try:
+        return await run_in_threadpool(work, *args)
+    except OSError as error:
+        raise HTTPException(status_code=503, detail=jsonable_encoder(message(KERNEL, "store.failed"))) from error
+
+
 def _acting(runtime: Runtime, request: Request) -> Request:
     """Копия запроса с лицом в request.state.actor для обработчиков операций, у которых нет runtime."""
     return Request({**request.scope, "state": {"actor": request_actor(runtime, request)}}, request.receive)
@@ -97,24 +124,50 @@ def request_actor(runtime: Runtime, request: Request) -> Actor:
 async def post_command(runtime: Runtime, request: Request) -> Committed:
     """POST /api/commands: тело CommandCall не больше 1 МБ в commands.execute."""
     call = _call(await _body(request))
-    return _answer(await run_in_threadpool(commands.execute, runtime, call, request_actor(runtime, request)))
+    return _answer(await _on_disk(commands.execute, runtime, call, request_actor(runtime, request)))
 
 
 def post_query(runtime: Runtime, name: str, args: dict[str, Any], request: Request) -> Any:
-    """POST /api/queries/{name}: commands.ask, ответ JSON обработчика."""
-    return _answer(commands.ask(runtime, name, args, request_actor(runtime, request)))
+    """POST /api/queries/{name}: запрос ядра из read.QUERIES через read.answer, иначе commands.ask."""
+    actor = request_actor(runtime, request)
+    if name not in read.QUERIES:
+        return _answer(commands.ask(runtime, name, args, actor))
+    try:
+        read.QUERIES[name].args.model_validate(args)
+    except ValidationError as error:
+        raise _invalid(error) from error
+    return _answer(_found_or_404(read.answer(runtime, actor, name, args)))
+
+
+def get_export(runtime: Runtime, name: str, args: dict[str, Any], lang: str, request: Request) -> Response:
+    """GET /api/exports/{name}?day_id=&plan_id=&at=&lang=: файл вложением; нет выгрузки, дня или плана 404."""
+    answer = _answer(_found_or_404(commands.export(runtime, name, args, request_actor(runtime, request), lang)))
+    disposition = f"attachment; filename*=UTF-8''{quote(answer.filename, safe='')}"
+    return Response(answer.content, media_type=answer.media_type, headers={"Content-Disposition": disposition})
+
+
+def _found_or_404(answer: Any) -> Any:
+    """Отказ с первой причиной из MISSING это 404 с этой причиной, остальное как есть."""
+    if isinstance(answer, Rejected) and answer.reasons and answer.reasons[0].key in MISSING:
+        raise HTTPException(status_code=404, detail=jsonable_encoder(answer.reasons[0]))
+    return answer
 
 
 async def post_intake(runtime: Runtime, name: str, request: Request) -> Committed:
-    """POST /api/intake/{name}: сырое тело до 1 МБ и заголовки в commands.intake."""
+    """POST /api/intake/{name}: сырое тело до 1 МБ и заголовки устройства в commands.intake; не устройство 401."""
     body = await _body(request)
     actor = request_actor(runtime, request)
-    return _answer(await run_in_threadpool(commands.intake, runtime, name, body, dict(request.headers), actor))
+    if actor.kind != DEVICE:
+        raise HTTPException(status_code=401, detail=jsonable_encoder(message(KERNEL, "actor.unknown")))
+    return _answer(await _on_disk(commands.intake, runtime, name, body, dict(request.headers), actor))
 
 
 def post_operation(operations: Operations, name: str, call: CommandCall, request: Request) -> Operation:
-    """POST /api/operations/{name}: Operations.start с CommandCall запроса под именем name."""
-    return operations.start(call.model_copy(update={"name": name}), request.state.actor)
+    """POST /api/operations/{name}: Operations.start с CommandCall запроса под именем name; ошибка схемы args 422."""
+    try:
+        return _answer(operations.start(call.model_copy(update={"name": name}), request.state.actor))
+    except ValidationError as error:
+        raise _invalid(error, "args") from error
 
 
 def post_import(
@@ -180,9 +233,30 @@ def get_plugins(runtime: Runtime, plan_id: str | None = None) -> list[PluginStat
 
 
 def get_i18n(runtime: Runtime, lang: str, plan_id: str | None = None) -> dict[str, dict[str, str]]:
-    """GET /api/i18n/{lang}?plan_id=: loader.dictionaries включённых плагинов одной конечной точкой."""
-    words = dictionaries(runtime.registry(_params(runtime, plan_id).plugins), lang)
-    return {namespace: dict(texts) for namespace, texts in words.items()}
+    """GET /api/i18n/{lang}?plan_id=: словари kernel и включённых плагинов, у выключенных только title и description."""
+    registry = runtime.registry(_params(runtime, plan_id).plugins)
+    words = dict(dictionaries(registry, lang))
+    for status in registry.statuses.values():
+        if not status.enabled:
+            words |= _disabled_texts(registry, status, lang)
+    return {namespace: _shown(texts, registry.statuses.get(namespace)) for namespace, texts in words.items()}
+
+
+def _disabled_texts(registry: Registry, status: PluginStatus, lang: str) -> Mapping[str, Mapping[str, str]]:
+    """Словарь выключенного плагина; битый (kernel.plugin.i18n) пропускается и не роняет остальные."""
+    shown = replace(registry, statuses={status.manifest.id: status.model_copy(update={"enabled": True})})
+    try:
+        words = dictionaries(shown, lang)
+    except (OSError, ValueError):
+        return {}
+    return {namespace: texts for namespace, texts in words.items() if namespace != KERNEL}
+
+
+def _shown(texts: Mapping[str, str], status: PluginStatus | None) -> dict[str, str]:
+    """Весь словарь kernel и включённого плагина; выключенного плагина страница "Плагины" только называет."""
+    if status is None or status.enabled:
+        return dict(texts)
+    return {key: texts[key] for key in ("title", "description") if key in texts}
 
 
 def _params(runtime: Runtime, plan_id: str | None) -> VariantParams:
@@ -216,13 +290,13 @@ def _too_large(limit: int = MAX_BODY_BYTES) -> HTTPException:
 
 
 def _json(body: bytes) -> dict[str, Any]:
-    """Объект JSON из тела, иначе 422."""
+    """Объект JSON из тела, иначе 422 kernel.request.invalid без полей."""
     try:
         value = json.loads(body or b"{}")
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    except ValueError:
+        value = None
     if not isinstance(value, dict):
-        raise HTTPException(status_code=422, detail="object expected")
+        raise HTTPException(status_code=422, detail=jsonable_encoder(message(KERNEL, "request.invalid", fields=())))
     return value
 
 
@@ -231,13 +305,31 @@ def _call(body: bytes) -> CommandCall:
     try:
         return CommandCall.model_validate_json(body)
     except ValidationError as error:
-        raise HTTPException(status_code=422, detail=jsonable_encoder(error.errors(include_url=False))) from error
+        raise _invalid(error) from error
+
+
+def _invalid(error: ValidationError, *root: str) -> HTTPException:
+    """422 с kernel.request.invalid и путями полей от тела запроса (root) вместо сырого списка pydantic."""
+    paths = (".".join(map(str, (*root, *item["loc"]))) for item in error.errors() if item["loc"])
+    fields = tuple(dict.fromkeys(paths))
+    return HTTPException(status_code=422, detail=jsonable_encoder(message(KERNEL, "request.invalid", fields=fields)))
 
 
 def _answer(answer: Any) -> Any:
     """Conflict в 409, Rejected в 422 с сообщениями, остальное как есть."""
     if isinstance(answer, Conflict):
-        raise HTTPException(status_code=409, detail=jsonable_encoder(answer))
+        raise HTTPException(status_code=409, detail=_finite(jsonable_encoder(answer)))
     if isinstance(answer, Rejected):
-        raise HTTPException(status_code=422, detail=jsonable_encoder(answer))
+        raise HTTPException(status_code=422, detail=_finite(jsonable_encoder(answer)))
     return answer
+
+
+def _finite(value: Any) -> Any:
+    """JSON без NaN и бесконечностей: такие числа идут строкой "nan", "inf", "-inf"."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_finite(item) for item in value]
+    return value

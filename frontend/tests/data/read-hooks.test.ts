@@ -50,7 +50,7 @@ describe.each(HOOKS)('%s', (_, hook, name, args) => {
   })
 
   it('gives the kernel reason as the error', async () => {
-    const store = failing(new KernelError(422, { reasons: [PLAN_MISSING] }))
+    const store = failing(new KernelError(404, { reasons: [PLAN_MISSING] }))
 
     render(store, hook)
     await settle()

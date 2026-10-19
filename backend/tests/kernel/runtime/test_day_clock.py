@@ -1,0 +1,140 @@
+from dataclasses import replace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from planner.kernel import KERNEL
+from planner.kernel.changes import CommandCall
+from planner.kernel.messages import message
+from planner.kernel.records import Day, Plan, Point, PositionFact
+from planner.kernel.runtime import commands, http
+from planner.kernel.runtime.commands import Rejected, execute, tick
+from tests.kernel.runtime import test_end_to_end as end_to_end
+from tests.kernel.runtime.world import DAY, DISPATCHER, PLAN
+
+runtime = end_to_end.runtime
+
+TEN = "2026-10-19T10:00:00+03:00"
+FIVE_PAST_TEN = "2026-10-19T10:05:00+03:00"
+SELECTED = replace(PLAN, status="selected")
+OFFICE = Point(55.75, 37.6)
+
+
+@pytest.fixture
+def seen(world):
+    asked = []
+
+    def source(since_s, until_s, view):
+        asked.append((since_s, until_s, view.plan.id, view.day.at))
+        return [PositionFact("e1", since_s, OFFICE), PositionFact("e1", until_s - 1, OFFICE)]
+
+    world.add("field-sources", "sim.field", source)
+    world.clock = TEN
+    return asked
+
+
+def facts(world):
+    entries = [entry for entry in world.store.journal(DAY.id) if entry.action == "kernel.facts"]
+    return [[change.record.id for change in entry.changes] for entry in entries]
+
+
+def test_ticks_pull_the_field_facts_of_the_selected_plan_up_to_the_day_clock(world, seen):
+    world.store.put(DAY.id, SELECTED)
+
+    since = tick(world.runtime, {})
+    world.clock = FIVE_PAST_TEN
+    since = tick(world.runtime, since)
+
+    pulled = facts(world)
+    assert since == {DAY.id: 36300}
+    assert seen == [(0, 36000, PLAN.id, 0), (36000, 36300, PLAN.id, 600)]
+    assert pulled == [["e1:person:0", "e1:person:35999"], ["e1:person:36000", "e1:person:36299"]]
+    assert world.store.saved == 2
+
+
+def test_the_first_tick_starts_after_the_last_fact_already_in_the_day(world, seen):
+    world.store.put(DAY.id, SELECTED, PositionFact("e1", 30000, OFFICE))
+
+    tick(world.runtime, {})
+
+    assert seen == [(30001, 36000, PLAN.id, 500)]
+
+
+@pytest.mark.parametrize(
+    "case", ["no selected plan", "another date", "a later run"]
+)
+def test_a_day_that_is_not_todays_running_plan_gets_no_facts(world, seen, case):
+    if case != "no selected plan":
+        world.store.put(DAY.id, SELECTED)
+    if case == "another date":
+        world.clock = "2026-10-20T10:00:00+03:00"
+    if case == "a later run":
+        world.store.day_list = (DAY, Day(id="d2", date=DAY.date, run_of=DAY.id))
+
+    since = tick(world.runtime, {})
+
+    assert since == {} and seen == [] and world.store.journal(DAY.id) == ()
+
+
+def test_a_tick_without_a_field_source_writes_nothing_and_does_not_save(world):
+    world.store.put(DAY.id, SELECTED)
+    world.clock = TEN
+
+    tick(world.runtime, {})
+
+    assert world.store.journal(DAY.id) == () and world.store.saved == 0
+    assert world.store.records(DAY.id).all(Plan) == (SELECTED,)
+
+
+def clock(at_s, request_id="k1"):
+    return CommandCall(name="kernel.clock", day_id=DAY.id, request_id=request_id, args={"at_s": at_s})
+
+
+def test_the_simulation_clock_set_by_a_command_is_the_day_clock(runtime):
+    app = FastAPI()
+    app.include_router(http.router(runtime, commands.operations(runtime)))
+    client = TestClient(app, headers={"X-Session": "s1"})
+    before = client.post("/api/queries/kernel.day", json={"day_id": DAY.id}).json()
+
+    response = client.post("/api/commands", content=clock(45000).model_dump_json())
+
+    after = client.post("/api/queries/kernel.day", json={"day_id": DAY.id}).json()
+    assert response.status_code == 200
+    assert (before["clock_s"], after["clock_s"]) == (8 * 3600, 45000)
+
+
+def test_a_move_on_a_day_with_a_simulation_clock_is_protected_at_the_simulation_minute(world):
+    world.command("edit.move", lambda args, view: [])
+    execute(world.runtime, clock(45000), DISPATCHER)
+    move = CommandCall(name="edit.move", plan_id=PLAN.id, expected_version=PLAN.version, at=700, request_id="m1")
+
+    execute(world.runtime, move, DISPATCHER)
+
+    assert world.states[-1] == 45000
+
+
+def test_the_day_clock_tick_stops_at_the_simulation_clock(world, seen):
+    world.store.put(DAY.id, SELECTED)
+    execute(world.runtime, clock(30000), DISPATCHER)
+
+    tick(world.runtime, {})
+
+    assert seen == [(0, 30000, PLAN.id, 0)]
+
+
+def test_the_simulation_clock_does_not_go_back(world):
+    execute(world.runtime, clock(45000), DISPATCHER)
+
+    refused = execute(world.runtime, clock(44999, "k2"), DISPATCHER)
+
+    assert refused == Rejected(reasons=(message(KERNEL, "clock.back", at=749, clock=750),))
+    assert world.store.records(DAY.id).get(Day, DAY.id).fields == {"clock_s": 45000}
+
+
+@pytest.mark.parametrize("at_s", [-1, 86400, "noon", None])
+def test_a_simulation_clock_outside_the_day_is_rejected(world, at_s):
+    refused = execute(world.runtime, clock(at_s), DISPATCHER)
+
+    assert refused.reasons[0].key == "kernel.request.invalid"
+    assert world.store.journal(DAY.id) == ()

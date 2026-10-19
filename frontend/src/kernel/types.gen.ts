@@ -32,9 +32,10 @@ export interface CommandCall {
   request_id: string
 }
 
-/** Команда применена: номер записи журнала, новая версия плана и итог обработчика. */
+/** Команда применена: номер записи журнала дня day_id, новая версия плана и итог обработчика. */
 export interface Committed {
   seq: number
+  day_id: string | null
   plan_id: string | null
   version: number | null
   result: Record<string, unknown>
@@ -197,7 +198,7 @@ export interface Limits {
   prices: Record<string, number>
 }
 
-/** Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы. */
+/** Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы, необратимые команды. */
 export interface Manifest {
   id: string
   version: string
@@ -212,6 +213,7 @@ export interface Manifest {
   i18n: string
   frontend: boolean
   queries: Record<string, QuerySpec>
+  irreversible: string[]
 }
 
 /** Ключ `<пространство>.<путь>` и параметры шаблона ICU MessageFormat. */

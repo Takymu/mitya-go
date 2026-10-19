@@ -11,8 +11,8 @@ from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Day, DayState, Engineer, Event, Order, Plan, Vehicle
 from planner.kernel.runtime.commands import Rejected, clock_s
-from planner.kernel.runtime.day import QUEUE, SELECTED, apply_events, schedule, state_at
-from planner.kernel.runtime.store import Records, day_state
+from planner.kernel.runtime.day import SELECTED, apply_events, schedule, state_at
+from planner.kernel.runtime.store import day_state
 from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
 from planner.kernel.settings import merge_layers
 from planner.kernel.views import Edit, EngineerView, OrderView, PlanArgs, PlanView, Unplaced
@@ -25,7 +25,7 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PlanView | Rejected:
     if isinstance(view, Rejected):
         return view
     plan = view.plan
-    evaluation = planned(runtime, view.records, plan) if plan else Evaluation(routes={}, unassigned=view.day.pool)
+    evaluation = schedule(runtime, view.records, plan) if plan else Evaluation(routes={}, unassigned=view.day.pool)
     instance = view.instance()
     entries = runtime.store.journal(view.day.day_id) if plan else ()
     plan_id = plan.id if plan else ""
@@ -60,15 +60,6 @@ def open_plan(runtime: Runtime, actor: Actor, day_id: str, plan_id: str | None) 
         return Rejected(reasons=(message(KERNEL, "plan.missing", plan=plan_id),))
     state = state_at(runtime, day_id, clock_s(runtime, day))
     return open_view(runtime, actor, state, merge_layers((runtime.deployer,)))
-
-
-def planned(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
-    """day.schedule; промах кэша под QUEUE, чтобы чтение не затёрло оценку, которую команда пишет после apply."""
-    found = runtime.store.cached(plan.id, plan.version)
-    if found is not None:
-        return found
-    with QUEUE:
-        return schedule(runtime, records, plan)
 
 
 def _plan_state(runtime: Runtime, plan: Plan) -> DayState:

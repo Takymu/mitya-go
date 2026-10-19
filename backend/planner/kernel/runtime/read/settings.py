@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from planner.kernel.changes import Actor
-from planner.kernel.runtime.commands import Rejected
+from planner.kernel.changes import Actor, Block
+from planner.kernel.runtime.commands import Rejected, in_set
+from planner.kernel.runtime.day import params_for
 from planner.kernel.runtime.view import Runtime
+from planner.kernel.settings import KernelSettings
 from planner.kernel.views import NoArgs, SettingsView
 
 
 def read(runtime: Runtime, actor: Actor, args: NoArgs) -> SettingsView | Rejected:
-    """merge_layers слоёв default и deployer с locked_keys, Layer.required, KernelSettings.model_json_schema()."""
-    raise NotImplementedError
+    """params_for слоёв default и deployer без ключей деплойера и чужих пространств, Layer.required, KernelSettings."""
+    params = params_for(runtime, ())
+    if isinstance(params, Block):
+        return Rejected(reasons=(params.reason,))
+    schema = KernelSettings.model_json_schema()
+    return SettingsView(params=in_set(params), required=runtime.deployer.required, kernel_schema=schema)

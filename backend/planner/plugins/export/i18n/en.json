@@ -1,0 +1,12 @@
+{
+  "title": "Plan export",
+  "description": "A JSON file with routes and validator times, reasons for unplaced orders, totals, comparison with the parent plan and the day's events",
+  "unplaced": "Not placed in this run",
+  "unit.km": "km",
+  "unit.min": "min",
+  "unit.percent": "%",
+  "mode.car": "car",
+  "mode.foot": "on foot",
+  "mode.bike": "bicycle",
+  "mode.public": "public transport"
+}

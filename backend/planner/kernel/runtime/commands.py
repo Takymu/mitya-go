@@ -14,11 +14,11 @@ from functools import partial
 from types import MappingProxyType
 from typing import Any, Protocol
 
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from pydantic_core import to_jsonable_python
 
 from planner.kernel import KERNEL
-from planner.kernel.api import Moment, Query
+from planner.kernel.api import Export, Moment, Query
 from planner.kernel.changes import (
     REDO,
     UNDO,
@@ -40,18 +40,38 @@ from planner.kernel.editor import Notification, Operation
 from planner.kernel.evaluation import Evaluation, Violation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import EVENT_DATA, Day, DayState, Event, Plan, PositionFact, StatusFact
-from planner.kernel.runtime.day import KERNEL_ACTOR, QUEUE, SELECTED, run_hooks, state_at
+from planner.kernel.runtime.day import (
+    KERNEL_ACTOR,
+    QUEUE,
+    SELECTED,
+    PlanRequest,
+    commit,
+    compute,
+    params_for,
+    pull_facts,
+    restart,
+    run_hooks,
+    select,
+    state_at,
+)
 from planner.kernel.runtime.loader import first, foreign_changes
 from planner.kernel.runtime.store import Records, Store
 from planner.kernel.runtime.view import Runtime, RuntimeView, open_view, run_query
-from planner.kernel.settings import merge_layers
+from planner.kernel.settings import Layer, VariantParams, merge_layers
 from planner.kernel.vocabulary import DAY_MIN
 
 MAX_BODY_BYTES = 1024 * 1024
+MAX_PLUGINS = 64
+MAX_COMPUTES = 2
 DAY_S = DAY_MIN * 60
 EMPTY_DAY = DayState(day_id="", at=0, basis=0, pool=(), engineers=MappingProxyType({}), at_s=0)
 LOG = logging.getLogger(__name__)
 ROUTING = ("day_id", "plan_id", "at")
+COMPUTE = f"{KERNEL}.compute"
+SELECT = f"{KERNEL}.select"
+RESTART = f"{KERNEL}.restart"
+CLOCK = f"{KERNEL}.clock"
+CLOCK_FIELD = "clock_s"
 
 
 @dataclass(frozen=True)
@@ -60,6 +80,13 @@ class Rejected:
 
     reasons: tuple[Message, ...] = ()
     violations: tuple[Violation, ...] = ()
+
+
+class _ComputeArgs(BaseModel):
+    """Набор plugins kernel.compute не длиннее MAX_PLUGINS и события: id событий дня или тела; прочее у Layer."""
+
+    plugins: tuple[str, ...] | None = Field(default=None, max_length=MAX_PLUGINS)
+    events: tuple[str | Event, ...] = ()
 
 
 Answer = Sequence[Change] | Reply | Block
@@ -71,8 +98,15 @@ _QUEUE = QUEUE
 
 def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Conflict | Rejected:
     """reply, conflict, before:command, обработчик, foreign_changes, прошлое и checks, apply, after:command с cause."""
-    reversing = _reversing(call.name == REDO, call.plan_id)
-    produce = reversing if call.name in (UNDO, REDO) else _handled("commands", call.name, call.args)
+    if call.name in (SELECT, RESTART):
+        with _QUEUE:
+            return _day_step(runtime, call, actor)
+    if call.name in (UNDO, REDO):
+        produce = _reversing(call.name == REDO, call.plan_id)
+    elif call.name == CLOCK:
+        produce = partial(_clocked, call.args.get("at_s"))
+    else:
+        produce = _handled("commands", call.name, call.args)
     with _QUEUE:
         return _commit(runtime, call, actor, produce)
 
@@ -82,9 +116,22 @@ def _reversing(redo: bool, plan_id: str | None) -> Produce:
 
     def produce(view: RuntimeView) -> tuple[str, Answer]:
         kinds = frozenset(kind.cls for kind in view.registry.record_types() if kind.scope == "global")
-        return KERNEL, reverse(view.store, view.day.day_id, view.actor, redo, kinds, plan_id)
+        statuses = view.registry.statuses.items()
+        final = {SELECT, CLOCK, *(f"{id}.{key}" for id, status in statuses for key in status.manifest.irreversible)}
+        return KERNEL, reverse(view.store, view.day.day_id, view.actor, redo, kinds, plan_id, final)
 
     return produce
+
+
+def _clocked(at_s: Any, view: RuntimeView) -> tuple[str, Answer]:
+    """kernel.clock: время симуляции дня в Day.fields["clock_s"], оно идёт только вперёд; kernel.clock.back."""
+    if type(at_s) is not int or not 0 <= at_s < DAY_S:
+        return KERNEL, Block(message(KERNEL, "request.invalid", fields=("args.at_s",)))
+    day = next(day for day in view.store.days() if day.id == view.day.day_id)
+    current = day.fields.get(CLOCK_FIELD)
+    if current is not None and at_s < current:
+        return KERNEL, Block(message(KERNEL, "clock.back", at=at_s // 60, clock=current // 60))
+    return KERNEL, [Put(replace(day, fields={**day.fields, CLOCK_FIELD: at_s}))]
 
 
 def _handled(point: str, name: str, *inputs: Any) -> Produce:
@@ -103,6 +150,17 @@ def _commit(
     runtime: Runtime, call: CommandCall, actor: Actor, produce: Produce, step: str = "command"
 ) -> Committed | Conflict | Rejected:
     """Порядок исполнения команды из contracts.md для любого источника изменений."""
+    gated = _gated(runtime, call, actor, step)
+    if not isinstance(gated, tuple):
+        return gated
+    view, before = gated
+    return _run(runtime, call, view, produce, before, step)
+
+
+def _gated(
+    runtime: Runtime, call: CommandCall, actor: Actor, step: str
+) -> tuple[RuntimeView, Groups] | Committed | Conflict | Rejected:
+    """Прежний итог, день и план, версия плана, затем хуки before шага в виде команды."""
     earlier = _replay(runtime.store, call, actor)
     if earlier is not None:
         return earlier
@@ -113,11 +171,40 @@ def _commit(
     clash = conflict(plan, call.expected_version) if plan else None
     if clash:
         return clash
-    view = _open(runtime, actor, day, plan, max((call.at or 0) * 60, clock_s(runtime, day)))
-    before = _hooks(view, f"before:{step}", Moment(f"before:{step}", command=call, plan=plan))
+    view, before = _before(runtime, call, actor, day, plan, step)
     if isinstance(before, Block):
         return Rejected(reasons=(before.reason,))
-    return _run(runtime, call, view, produce, before, step)
+    return view, before
+
+
+def _before(
+    runtime: Runtime, call: CommandCall, actor: Actor, day: Day, plan: Plan | None, step: str
+) -> tuple[RuntimeView, Block | Groups]:
+    """Вид команды в минуту max(at, часы дня) и ответы хуков before шага."""
+    view = _open(runtime, actor, day, plan, max((call.at or 0) * 60, clock_s(runtime, day)))
+    return view, _hooks(view, f"before:{step}", Moment(f"before:{step}", command=call, plan=plan))
+
+
+def _day_step(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Conflict | Rejected:
+    """kernel.select и kernel.restart по правилам команды: повтор, версия, before:command, затем шаг дня."""
+    gated = _gated(runtime, call, actor, "command")
+    if not isinstance(gated, tuple):
+        return gated
+    view, before = gated
+    if call.name == SELECT:
+        done = select(runtime, actor, call.plan_id or "")
+    else:
+        done = restart(runtime, actor, view.day.day_id)
+    if isinstance(done, Block):
+        return Rejected(reasons=(done.reason,))
+    if isinstance(done, Conflict):
+        return done
+    day_id = done.day_id if isinstance(done, Entry) else done.id
+    seq = runtime.store.journal(day_id)[-1].seq
+    _journal_groups(runtime, day_id, before, seq)
+    version = view.plan.version if view.plan else None
+    committed = Committed(seq=seq, day_id=day_id, plan_id=call.plan_id, version=version)
+    return _remember(runtime.store, call, actor, committed)
 
 
 def _run(
@@ -127,7 +214,7 @@ def _run(
     plugin_id, answer = produce(view)
     if isinstance(answer, Block):
         return Rejected(reasons=(answer.reason,))
-    changes, result = _outcome(answer)
+    changes, reply = _outcome(answer)
     changes = _versioned(changes, view.plan, runtime.store.records(view.day.day_id))
     events = () if call.name in (UNDO, REDO) else _event_hooks(view, call, "before:event", changes)
     if isinstance(events, Block):
@@ -138,9 +225,11 @@ def _run(
     if not changes:
         last = max((entry.seq for entry in runtime.store.journal(view.day.day_id)), default=0)
         version = view.plan.version if view.plan else None
-        committed = Committed(seq=last, plan_id=call.plan_id, version=version, result=result)
-        return _remember(runtime.store, call, view.actor, committed)
-    return _apply(runtime, call, view, changes, early + events, result, step, refused)
+        committed = Committed(
+            seq=last, day_id=view.day.day_id, plan_id=call.plan_id, version=version, result=reply.result
+        )
+        return _remember(runtime.store, call, view.actor, committed, reply.secret)
+    return _apply(runtime, call, view, changes, early + events, reply, step, refused)
 
 
 def _apply(
@@ -149,7 +238,7 @@ def _apply(
     view: RuntimeView,
     changes: tuple[Change, ...],
     early: Groups,
-    result: dict[str, Any],
+    reply: Reply,
     step: str,
     schedule: Evaluation | None,
 ) -> Committed:
@@ -170,11 +259,12 @@ def _apply(
     plan = _new_plan(changes, view.plan) if view.plan else None
     if plan is not None and schedule is not None:
         store.cache(plan.id, plan.version, schedule)
-    committed = Committed(seq=entry.seq, plan_id=call.plan_id, version=plan.version if plan else None, result=result)
-    _remember(store, call, view.actor, committed)
+    version = plan.version if plan else None
+    committed = Committed(seq=entry.seq, day_id=day_id, plan_id=call.plan_id, version=version, result=reply.result)
+    _remember(store, call, view.actor, committed, reply.secret)
     if reverts is None:
         after = replace(view, plan=plan, day=replace(view.day, basis=entry.seq))
-        _journal_groups(runtime, day_id, _late(call, after, entry, step), entry.seq)
+        _journal_groups(runtime, day_id, _late(call, after, step), entry.seq)
         store.save()
     return committed
 
@@ -185,10 +275,10 @@ def _journal_groups(runtime: Runtime, day_id: str, groups: Groups, cause: int) -
         runtime.store.apply(day_id, Actor(kind="plugin", id=plugin_id), hook, group, runtime.clock(), cause=cause)
 
 
-def _late(call: CommandCall, view: RuntimeView, entry: Entry, step: str) -> Groups:
-    """Хуки after после записанной команды; сбой плагина идёт в журнал процесса и не отменяет команду."""
+def _late(call: CommandCall, view: RuntimeView, step: str) -> Groups:
+    """Хуки after шага (command или import) после записи; after:event только в расчёте с событиями (ревизия 1.1)."""
     try:
-        return _after(call, view, entry, step)
+        return _hooks(view, f"after:{step}", Moment(f"after:{step}", command=call, plan=view.plan))
     except Exception:
         LOG.exception("after hooks of %s failed", call.name)
         return ()
@@ -200,12 +290,6 @@ def _hooks(view: RuntimeView, hook: str, moment: Moment) -> Block | Groups:
     if isinstance(answer, Block):
         return answer
     return tuple((hook, plugin_id, changes) for plugin_id, changes in answer if changes)
-
-
-def _after(call: CommandCall, view: RuntimeView, entry: Entry, step: str) -> Groups:
-    """Хуки after:event и after шага (command или import) в виде после записи."""
-    events = _event_hooks(view, call, "after:event", entry.changes)
-    return events + _hooks(view, f"after:{step}", Moment(f"after:{step}", command=call, plan=view.plan))
 
 
 def _event_hooks(view: RuntimeView, call: CommandCall, hook: str, changes: Sequence[Change]) -> Block | Groups:
@@ -263,14 +347,19 @@ def _replay(store: Store, call: CommandCall, actor: Actor) -> Committed | Reject
     """Прежний итог того же отпечатка по лицу; тот же request_id с другим отпечатком это kernel.request.reused."""
     if store.reply(call.request_id, actor) is None:
         return None
-    same = store.reply(f"{call.request_id}:{call.digest()}", actor)
-    return same or Rejected(reasons=(message(KERNEL, "request.reused", request_id=call.request_id),))
+    return store.reply(f"{call.request_id}:{call.digest()}", actor) or _reused(call)
 
 
-def _remember(store: Store, call: CommandCall, actor: Actor, committed: Committed) -> Committed:
-    """Итог по request_id и по request_id с отпечатком у этого лица, сразу на диск: повтор переживает перезапуск."""
-    store.remember(call.request_id, committed, actor)
-    store.remember(f"{call.request_id}:{call.digest()}", committed, actor)
+def _reused(call: CommandCall) -> Rejected:
+    """422 kernel.request.reused: тот же request_id с другим отпечатком."""
+    return Rejected(reasons=(message(KERNEL, "request.reused", request_id=call.request_id),))
+
+
+def _remember(store: Store, call: CommandCall, actor: Actor, committed: Committed, secret: bool = False) -> Committed:
+    """Итог по request_id и с отпечатком у этого лица сразу на диск; секретный итог хранится без result."""
+    kept = committed.model_copy(update={"result": {}}) if secret else committed
+    store.remember(call.request_id, kept, actor)
+    store.remember(f"{call.request_id}:{call.digest()}", kept, actor)
     store.save()
     return committed
 
@@ -287,8 +376,16 @@ def _place(store: Store, day_id: str | None, plan_id: str | None) -> tuple[Day, 
     return days[0], None
 
 
+def in_set(params: VariantParams) -> VariantParams:
+    """Параметры только с настройками kernel и плагинов набора: чужие пространства не идут ни в план, ни клиенту."""
+    kept = {namespace: values for namespace, values in params.settings.items() if namespace in (KERNEL, *params.plugins)}
+    return params.model_copy(update={"settings": kept})
+
+
 def clock_s(runtime: Runtime, day: Day) -> int:
-    """Часы дня в секундах по runtime.clock: прошедший день целиком в прошлом, будущий ещё не начат."""
+    """Часы дня в секундах: время симуляции дня, иначе runtime.clock; прошедший день в прошлом, будущий не начат."""
+    if CLOCK_FIELD in day.fields:
+        return day.fields[CLOCK_FIELD]
     now = datetime.fromisoformat(runtime.clock())
     today = now.date().isoformat()
     if today != day.date:
@@ -302,11 +399,11 @@ def _open(runtime: Runtime, actor: Actor, day: Day, plan: Plan | None, at_s: int
     return open_view(runtime, actor, state_at(runtime, day.id, at_s, plan_id=plan.id if plan else None), params, plan)
 
 
-def _outcome(answer: Answer) -> tuple[tuple[Change, ...], dict[str, Any]]:
-    """Изменения и итог для клиента из ответа обработчика."""
+def _outcome(answer: Answer) -> tuple[tuple[Change, ...], Reply]:
+    """Изменения и ответ для клиента: итог JSON и признак секрета."""
     if isinstance(answer, Reply):
-        return tuple(answer.changes), to_jsonable_python(dict(answer.result))
-    return tuple(answer), {}
+        return tuple(answer.changes), Reply(result=to_jsonable_python(dict(answer.result)), secret=answer.secret)
+    return tuple(answer), Reply()
 
 
 def _versioned(changes: tuple[Change, ...], plan: Plan | None, records: Records) -> tuple[Change, ...]:
@@ -337,6 +434,13 @@ def _new_plan(changes: Sequence[Change], plan: Plan) -> Plan:
     return next((record for record in puts if _is_plan(record, plan)), plan)
 
 
+def _moved(store: Store, day_id: str, base: Plan | None, expected_version: int | None) -> Message | None:
+    """kernel.conflict, если план-основа в хранилище уже не той версии, которую видел клиент."""
+    current = store.records(day_id).get(Plan, base.id) if base else None
+    clash = conflict(current, expected_version) if current else None
+    return clash.reason if clash else None
+
+
 def conflict(plan: Plan, expected_version: int | None) -> Conflict | None:
     """409 с kernel.conflict (plan, expected, actual), если expected_version задана и не равна Plan.version."""
     if expected_version is None or expected_version == plan.version:
@@ -352,13 +456,16 @@ def reverse(
     redo: bool = False,
     global_kinds: Collection[type] = (),
     plan_id: str | None = None,
+    final: Collection[str] = (),
 ) -> tuple[Change, ...] | Block:
-    """undo и redo с хуками цели; undo.nothing, undo.no-move (Ctrl+Z с plan_id), redo.nothing, undo.changed."""
+    """undo и redo с хуками цели; undo.nothing, undo.no-move, redo.nothing, undo.changed, undo.final у final."""
     entries = store.journal(day_id)
     target = _target(entries, actor, REDO if redo else UNDO, plan_id)
     if target is None:
         return Block(_nothing(redo, plan_id))
     group = [entry for entry in entries if target in (entry.seq, entry.cause)]
+    if group[0].action in final:
+        return Block(message(KERNEL, "undo.final"))
     if _changed_later(store, entries, group, actor, global_kinds):
         return Block(message(KERNEL, "undo.changed"))
     return tuple(change for entry in reversed(group) for change in entry.undo)
@@ -409,9 +516,6 @@ def _key(change: Change) -> tuple[type, str]:
 
 def ask(runtime: Runtime, name: str, args: Mapping[str, Any], actor: Actor) -> Any:
     """Запрос `<plugin-id>.<key>`: день в минуту args["at"], план args["plan_id"] или выбранный; Query их не видит."""
-    at = args.get("at")
-    if at is not None and not (type(at) is int and 0 <= at < DAY_MIN):
-        return Rejected(reasons=(message(KERNEL, "query.at", at=str(at)),))
     view = _query_view(runtime, args, actor)
     if isinstance(view, Rejected):
         return view
@@ -430,19 +534,31 @@ def ask(runtime: Runtime, name: str, args: Mapping[str, Any], actor: Actor) -> A
         return Rejected(reasons=(reason,))
 
 
+def export(runtime: Runtime, name: str, args: Mapping[str, Any], actor: Actor, lang: str) -> Export | Rejected:
+    """Выгрузка `<plugin-id>.<key>` точки exporters в виде запроса на языке lang; нет такой: kernel.export.unknown."""
+    view = _query_view(runtime, args, actor)
+    if isinstance(view, Rejected):
+        return view
+    found = view.registry.named("exporters", name)
+    if found is None:
+        return Rejected(reasons=(message(KERNEL, "export.unknown", name=name),))
+    return found.value(replace(view, lang=lang).scoped(found.plugin_id))
+
+
 def _query_view(runtime: Runtime, args: Mapping[str, Any], actor: Actor) -> RuntimeView | Rejected:
-    """Вид запроса: план из args или выбранный план дня; без дня пустой день и параметры деплойера."""
-    day_id, plan_id = args.get("day_id"), args.get("plan_id")
+    """Вид запроса под очередью команд: план из args или выбранный план дня; без дня пустой день и слой деплойера."""
+    day_id, plan_id, at = args.get("day_id"), args.get("plan_id"), args.get("at")
+    if at is not None and not (type(at) is int and 0 <= at < DAY_MIN):
+        return Rejected(reasons=(message(KERNEL, "query.at", at=str(at)),))
     if day_id is None and plan_id is None:
         return open_view(runtime, actor, EMPTY_DAY, merge_layers((runtime.deployer,)))
-    place = _place(runtime.store, day_id, plan_id)
-    if isinstance(place, Rejected):
-        return place
-    day, plan = place
-    plans = runtime.store.records(day.id).all(Plan)
-    plan = plan or next((item for item in plans if item.status == "selected"), None)
-    at = args.get("at")
-    return _open(runtime, actor, day, plan, at * 60 if at is not None else clock_s(runtime, day))
+    with _QUEUE:
+        place = _place(runtime.store, day_id, plan_id)
+        if isinstance(place, Rejected):
+            return place
+        day, plan = place
+        plan = plan or _selected(runtime.store, day.id)
+        return _open(runtime, actor, day, plan, at * 60 if at is not None else clock_s(runtime, day))
 
 
 def resolve_actor(view: RuntimeView, token: str | None, session_id: str) -> Actor | None:
@@ -453,24 +569,66 @@ def resolve_actor(view: RuntimeView, token: str | None, session_id: str) -> Acto
 
 
 def intake(runtime: Runtime, name: str, body: bytes, headers: Mapping[str, str], actor: Actor) -> Committed | Rejected:
-    """Тело больше MAX_BODY_BYTES: kernel.body.too-large; обработчик intake, fact_problems, журнал как у команды."""
+    """Тело больше MAX_BODY_BYTES: kernel.body.too-large; обработчик, before:command с его записями в args.changes."""
     if len(body) > MAX_BODY_BYTES:
         return Rejected(reasons=(message(KERNEL, "body.too-large", max_mb=MAX_BODY_BYTES // (1024 * 1024)),))
-    today = datetime.fromisoformat(runtime.clock()).date().isoformat()
-    runs = [day for day in runtime.store.days() if day.date == today]
-    days = [day for day in runs if day.id not in {run.run_of for run in runs}]
-    day = next((day for day in days if _has_selected(runtime.store, day)), next(iter(days), None))
+    day = _today(runtime)
     if day is None:
-        return Rejected(reasons=(message(KERNEL, "day.missing", day=today),))
+        return Rejected(reasons=(message(KERNEL, "day.missing", day=_date(runtime)),))
     sent = json.dumps([day.id, name, sorted(headers.items())]).encode() + body
-    call = CommandCall(name=name, day_id=day.id, request_id=f"intake:{hashlib.sha256(sent).hexdigest()}")
+    request_id = f"intake:{hashlib.sha256(sent).hexdigest()}"
     with _QUEUE:
-        return _commit(runtime, call, actor, _handled("intake", name, body, headers))
+        earlier = runtime.store.reply(request_id, actor)
+        if earlier is not None:
+            return earlier
+        view = _open(runtime, actor, day, None, clock_s(runtime, day))
+        produced = _handled("intake", name, body, headers)(view)
+        call = CommandCall(name=name, day_id=day.id, request_id=request_id, args={"changes": _records(produced[1])})
+        return _commit(runtime, call, actor, lambda view: produced)
 
 
-def _has_selected(store: Store, day: Day) -> bool:
-    """В дне есть выбранный план."""
-    return any(plan.status == SELECTED for plan in store.records(day.id).all(Plan))
+def _records(answer: Answer) -> list[Any]:
+    """Записи Put ответа обработчика в виде JSON для хуков before:command; у блока пусто."""
+    changes = () if isinstance(answer, Block) else _outcome(answer)[0]
+    return [to_jsonable_python(change.record, fallback=str) for change in changes if isinstance(change, Put)]
+
+
+def tick(runtime: Runtime, since: Mapping[str, int]) -> dict[str, int]:
+    """Часы дня: field-sources выбранного плана сегодняшнего запуска с since[день] до часов дня; новые since."""
+    with _QUEUE:
+        day = _today(runtime)
+        plan = _selected(runtime.store, day.id) if day else None
+        if plan is None:
+            return dict(since)
+        start = since.get(day.id, 1 + _last_fact_s(runtime.store.records(day.id)))
+        until = clock_s(runtime, day)
+        if until <= start:
+            return dict(since)
+        if pull_facts(_open(runtime, KERNEL_ACTOR, day, plan, start), start, until) is not None:
+            runtime.store.save()
+        return {**since, day.id: until}
+
+
+def _last_fact_s(records: Records) -> int:
+    """Секунда последнего факта с поля в дне, без фактов -1."""
+    return max((fact.at_s for kind in (PositionFact, StatusFact) for fact in records.all(kind)), default=-1)
+
+
+def _today(runtime: Runtime) -> Day | None:
+    """Последний запуск сегодняшней даты с выбранным планом, иначе первый; запуск с преемником пропускается."""
+    runs = [day for day in runtime.store.days() if day.date == _date(runtime)]
+    days = [day for day in runs if day.id not in {run.run_of for run in runs}]
+    return next((day for day in days if _selected(runtime.store, day.id)), next(iter(days), None))
+
+
+def _date(runtime: Runtime) -> str:
+    """Сегодняшняя дата по runtime.clock."""
+    return datetime.fromisoformat(runtime.clock()).date().isoformat()
+
+
+def _selected(store: Store, day_id: str) -> Plan | None:
+    """Выбранный план дня или None."""
+    return next((plan for plan in store.records(day_id).all(Plan) if plan.status == SELECTED), None)
 
 
 def fact_problems(changes: Sequence[Change]) -> tuple[Message, ...]:
@@ -491,11 +649,25 @@ def _outside(name: str, value: float, low: float, high: float) -> list[Message]:
     return [] if low <= value <= high else [message(KERNEL, "fact.range", field=name, value=value)]
 
 
+def _plan_layer(args: Mapping[str, Any]) -> tuple[Layer, tuple[str | Event, ...]]:
+    """Слой plan и события из args kernel.compute; длинный набор или событие не по схеме это ValidationError."""
+    events = _ComputeArgs.model_validate(args).events
+    layer = {key: value for key, value in args.items() if key != "events"} | {"name": "plan"}
+    return Layer.model_validate(layer), events
+
+
+def _taken(records: Records, given: Sequence[str | Event]) -> tuple[Event, ...] | Message:
+    """События расчёта: тела как есть, id из записей дня; нет такого события: kernel.event.missing."""
+    found = tuple(item if isinstance(item, Event) else records.get(Event, item) for item in given)
+    missing = next((item for item, event in zip(given, found, strict=True) if event is None), None)
+    return found if missing is None else message(KERNEL, "event.missing", event=missing)
+
+
 class Operations(Protocol):
     """Длинные операции процесса: ход и отмена через вид, изменения в конце одной записью по правилам команды."""
 
-    def start(self, call: CommandCall, actor: Actor) -> Operation:
-        """Точка operations call.name в фоне с днём, планом, версией и request_id команды; kernel.operation.unknown."""
+    def start(self, call: CommandCall, actor: Actor) -> Operation | Rejected:
+        """kernel.compute или точка operations в фоне; тот же request_id лица: прежняя операция, другой отпечаток 422."""
 
     def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation:
         """Точка importers с хуками before:import и after:import; без day_id новый день, который не переживёт сбой."""
@@ -523,10 +695,52 @@ class _Runner:
     states: dict[str, Operation] = field(default_factory=dict)
     cancels: dict[str, threading.Event] = field(default_factory=dict)
     done: list[Notification] = field(default_factory=list)
+    started: dict[tuple[Actor, str], tuple[str, str]] = field(default_factory=dict)
+    computing: threading.BoundedSemaphore = field(default_factory=lambda: threading.BoundedSemaphore(MAX_COMPUTES))
 
-    def start(self, call: CommandCall, actor: Actor) -> Operation:
-        """Операция в фоновом потоке; очередь команд она берёт только на запись итога."""
-        return self._launch(call, actor, "operations", (dict(call.args),), "command")
+    def start(self, call: CommandCall, actor: Actor) -> Operation | Rejected:
+        """Операция в фоновом потоке; повтор request_id ничего не запускает; расчётов сразу не больше MAX_COMPUTES."""
+        earlier = self._earlier(call, actor)
+        if earlier is not None:
+            return earlier
+        if call.name == COMPUTE:
+            layer, events = _plan_layer(call.args)
+            blocked = self._gate(call, actor)
+            if blocked is not None:
+                return blocked
+            if not self.computing.acquire(blocking=False):
+                return Rejected(reasons=(message(KERNEL, "compute.busy", limit=MAX_COMPUTES),))
+            run = partial(self._compute, call, layer, events)
+        else:
+            run = partial(self._operation, call, "operations", (dict(call.args),), "command")
+        return self._started(call, actor, self._launch(call.name, actor, run))
+
+    def _gate(self, call: CommandCall, actor: Actor) -> Rejected | None:
+        """before:command расчёта до запуска; неизвестный день или план расчёт отдаст сам состоянием failed."""
+        place = _place(self.runtime.store, call.day_id, call.plan_id)
+        if isinstance(place, Rejected):
+            return None
+        with _QUEUE:
+            before = _before(self.runtime, call, actor, *place, "command")[1]
+        return Rejected(reasons=(before.reason,)) if isinstance(before, Block) else None
+
+    def _earlier(self, call: CommandCall, actor: Actor) -> Operation | Rejected | None:
+        """Идущая или готовая операция того же отпечатка, итог из хранилища, другой отпечаток kernel.request.reused."""
+        digest, known = self.started.get((actor, call.request_id), ("", ""))
+        operation = self.states.get(known)
+        if operation is not None and operation.state in ("running", "done"):
+            return operation if digest == call.digest() else _reused(call)
+        replayed = _replay(self.runtime.store, call, actor)
+        if not isinstance(replayed, Committed):
+            return replayed
+        done = self._done(Operation(id=uuid.uuid4().hex, kind=call.name, actor=actor), replayed)
+        self.states[done.id] = done
+        return self._started(call, actor, done)
+
+    def _started(self, call: CommandCall, actor: Actor, operation: Operation) -> Operation:
+        """Операция под request_id и отпечатком лица."""
+        self.started[(actor, call.request_id)] = (call.digest(), operation.id)
+        return operation
 
     def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation:
         """Импортёр в фоне с хуками before:import и after:import; без day_id сначала пустой день с новым id."""
@@ -536,7 +750,7 @@ class _Runner:
             created = Day(id=uuid.uuid4().hex, date=today)
             self._write(created.id, "kernel.day", Put(created))
         call = CommandCall(name=key, day_id=day_id or created.id, request_id=f"import:{uuid.uuid4().hex}")
-        return self._launch(call, actor, "importers", (dict(files),), "import", created)
+        return self._launch(key, actor, partial(self._operation, call, "importers", (dict(files),), "import"), created)
 
     def _write(self, day_id: str, action: str, change: Change) -> None:
         """Изменение от базы одной записью журнала под очередью команд и сразу на диск."""
@@ -545,14 +759,13 @@ class _Runner:
             self.runtime.store.save()
 
     def _launch(
-        self, call: CommandCall, actor: Actor, point: str, inputs: tuple, step: str, created: Day | None = None
+        self, kind: str, actor: Actor, run: Callable[[Operation], Operation], created: Day | None = None
     ) -> Operation:
         """Состояние, флаг отмены и поток операции."""
-        operation = Operation(id=uuid.uuid4().hex, kind=call.name, actor=actor)
+        operation = Operation(id=uuid.uuid4().hex, kind=kind, actor=actor)
         self.states[operation.id] = operation
         self.cancels[operation.id] = threading.Event()
-        work = (operation, call, point, inputs, step, created)
-        threading.Thread(target=self._work, args=work, daemon=True).start()
+        threading.Thread(target=self._work, args=(operation, run, created), daemon=True).start()
         return operation
 
     def get(self, operation_id: str) -> Operation | None:
@@ -569,19 +782,81 @@ class _Runner:
         """Уведомления позже момента since."""
         return tuple(note for note in self.done if note.at > since)
 
-    def _work(
-        self, operation: Operation, call: CommandCall, point: str, inputs: tuple, step: str, created: Day | None
-    ) -> None:
-        """Обработчик вне очереди, запись по правилам команды; сбой это failed, созданный под него день удаляется."""
+    def _work(self, operation: Operation, run: Callable[[Operation], Operation], created: Day | None) -> None:
+        """Итог операции и уведомление; сбой это failed, созданный под неё день удаляется."""
         try:
-            answer = self._answer(operation, call, point, inputs)
-            ended = self._end(operation, call, answer, step)
+            ended = run(operation)
         except Exception:
-            ended = operation.model_copy(update={"state": "failed", "message": self._failed(call)})
+            ended = operation.model_copy(update={"state": "failed", "message": self._failed(operation.kind)})
         if created is not None and ended.state != "done":
             self._write(created.id, "kernel.day", Delete(Day, created.id))
         self.states[operation.id] = ended
         self.done.append(Notification(id=uuid.uuid4().hex, at=self.runtime.clock(), message=ended.message))
+
+    def _operation(self, call: CommandCall, point: str, inputs: tuple, step: str, operation: Operation) -> Operation:
+        """Обработчик точки вне очереди, запись по правилам команды."""
+        return self._end(operation, call, self._answer(operation, call, point, inputs), step)
+
+    def _compute(
+        self, call: CommandCall, layer: Layer, events: tuple[str | Event, ...], operation: Operation
+    ) -> Operation:
+        """kernel.compute: Committed нового плана; отмена до записи это cancelled, отказ расчёта failed с причиной."""
+        cancel = self.cancels[operation.id]
+        try:
+            written = self._computed(call, layer, events, operation, cancel)
+        finally:
+            self.computing.release()
+        if isinstance(written, Committed):
+            return self._done(operation, written)
+        if cancel.is_set():
+            return operation.model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
+        return operation.model_copy(update={"state": "failed", "message": written})
+
+    def _computed(
+        self,
+        call: CommandCall,
+        layer: Layer,
+        given: tuple[str | Event, ...],
+        operation: Operation,
+        cancel: threading.Event,
+    ) -> Committed | Message:
+        """day.compute от плана-основы или с нуля со слоем plan и событиями, ход в операцию, затем day.commit."""
+        actor = operation.actor
+        place = _place(self.runtime.store, call.day_id, call.plan_id)
+        if isinstance(place, Rejected):
+            return place.reasons[0]
+        events = _taken(self.runtime.store.records(place[0].id), given)
+        if isinstance(events, Message):
+            return events
+        params = params_for(self.runtime, (layer,))
+        if isinstance(params, Block):
+            return params.reason
+        params = in_set(params)
+        day, base = place
+        moved = _moved(self.runtime.store, day.id, base, call.expected_version)
+        if moved is not None:
+            return moved
+        at_s = max((call.at or 0) * 60, clock_s(self.runtime, day))
+        base_id = base.id if base else None
+        origin = "event" if events else "engine"
+        request = PlanRequest(
+            day_id=day.id, actor=actor, params=params, events=events, base_id=base_id, origin=origin, at_s=at_s
+        )
+        outcome = compute(self.runtime, request, cancel, partial(self._report, operation.id))
+        if isinstance(outcome, Block):
+            return outcome.reason
+        with _QUEUE:
+            if cancel.is_set():
+                return message(KERNEL, "cancelled")
+            moved = _moved(self.runtime.store, day.id, base, call.expected_version)
+            if moved is not None:
+                return moved
+            plan = commit(self.runtime, request, outcome)
+            if not isinstance(plan, Plan):
+                return plan.reason
+            seq = max(entry.seq for entry in self.runtime.store.journal(day.id))
+            committed = Committed(seq=seq, day_id=day.id, plan_id=plan.id, version=plan.version)
+            return _remember(self.runtime.store, call, actor, committed)
 
     def _answer(self, operation: Operation, call: CommandCall, point: str, inputs: tuple) -> tuple[str, Answer]:
         """Ответ обработчика операции с ходом через on_report и отменой через cancel."""
@@ -606,16 +881,20 @@ class _Runner:
         with _QUEUE:
             outcome = _commit(self.runtime, call, operation.actor, lambda view: answer, step)
         if not isinstance(outcome, Committed):
-            return operation.model_copy(update={"state": "failed", "message": self._failed(call)})
-        done = message(KERNEL, "operation.done", kind=call.name)
+            return operation.model_copy(update={"state": "failed", "message": self._failed(call.name)})
+        return self._done(operation, outcome)
+
+    def _done(self, operation: Operation, committed: Committed) -> Operation:
+        """Операция done с Committed в итоге."""
+        done = message(KERNEL, "operation.done", kind=operation.kind)
         return operation.model_copy(
-            update={"state": "done", "progress": 1, "message": done, "result": outcome.model_dump_json()}
+            update={"state": "done", "progress": 1, "message": done, "result": committed.model_dump_json()}
         )
 
     def _report(self, operation_id: str, fraction: float, note: Message | None = None) -> None:
         """Ход операции из view.report."""
         self.states[operation_id] = self.states[operation_id].model_copy(update={"progress": fraction, "message": note})
 
-    def _failed(self, call: CommandCall) -> Message:
+    def _failed(self, kind: str) -> Message:
         """Причина сбоя операции."""
-        return message(KERNEL, "operation.failed", kind=call.name)
+        return message(KERNEL, "operation.failed", kind=kind)

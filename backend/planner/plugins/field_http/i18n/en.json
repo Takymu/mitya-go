@@ -1,0 +1,15 @@
+{
+  "title": "Field events intake",
+  "description": "Takes GPS marks and visit statuses from the engineer's phone and car trackers; a repeated event is not written twice",
+  "bad-batch": "The event batch cannot be read",
+  "bad-event": "Event {number} of the batch cannot be read",
+  "batch-too-large": "The batch has more than {max} events",
+  "plan-bound": "Field events are taken without a plan",
+  "unknown-engineer": "Engineer {engineer} is not in this day",
+  "unknown-order": "Order {order} is not in this day",
+  "bad-status": "Status {status} is unknown",
+  "unknown-device": "Device {device} is linked to no car and no engineer",
+  "foreign-device": "Device {device} does not belong to the sender",
+  "bad-time": "Time {value} cannot be read",
+  "bad-timezone": "The day's time zone {zone} is unknown"
+}

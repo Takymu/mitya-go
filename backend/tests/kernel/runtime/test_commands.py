@@ -45,7 +45,7 @@ def test_command_changes_land_as_one_entry_with_a_new_plan_version(world):
 
     committed = execute(world.runtime, call(), DISPATCHER)
 
-    assert committed == Committed(seq=1, plan_id=PLAN.id, version=2)
+    assert committed == Committed(seq=1, day_id="d1", plan_id=PLAN.id, version=2)
     assert world.plan().routes == {"e1": ("o2", "o1")} and world.plan().version == 2
     [entry] = world.store.journal(DAY.id)
     assert (entry.actor, entry.action, entry.request_id) == (DISPATCHER, "edit.move", "r1")
@@ -119,7 +119,7 @@ def test_reply_result_goes_to_the_client(world):
 def test_empty_change_list_commits_without_a_new_version(world):
     world.command("edit.move", lambda args, view: [])
 
-    assert execute(world.runtime, call(), DISPATCHER) == Committed(seq=0, plan_id=PLAN.id, version=1)
+    assert execute(world.runtime, call(), DISPATCHER) == Committed(seq=0, day_id="d1", plan_id=PLAN.id, version=1)
     assert world.store.journal(DAY.id) == () and world.plan() == PLAN
 
 
@@ -172,7 +172,7 @@ def test_after_command_hook_changes_are_grouped_by_cause(world):
     assert committed.seq == command.seq and world.store.records(DAY.id).get(Note, PLAN.id).text == "moved"
 
 
-def test_event_from_a_command_takes_the_event_step_in_the_same_entry(world):
+def test_event_from_a_command_passes_the_before_event_gate_and_leaves_after_event_to_a_compute(world):
     event = Event(id="ev1", at=600, kind="order-cancelled", data={"order_id": "o1"})
     world.command("edit.cancel", lambda args, view: [Put(event), Put(Note(id="o1", text="cancelled"))])
     seen = []
@@ -181,9 +181,9 @@ def test_event_from_a_command_takes_the_event_step_in_the_same_entry(world):
 
     execute(world.runtime, call("edit.cancel", plan_id=None, expected_version=None, day_id=DAY.id), DISPATCHER)
 
-    command, hook = world.store.journal(DAY.id)
+    [command] = world.store.journal(DAY.id)
     assert command.changes == (Put(event), Put(Note(id="o1", text="cancelled")))
-    assert (hook.action, hook.cause, hook.changes) == ("after:event", command.seq, (Put(Note(id="o9", text="ev1")),))
+    assert world.store.records(DAY.id).get(Note, "o9") is None
     assert seen == ["ev1"] and world.evaluated == []
 
 
@@ -491,7 +491,7 @@ def test_an_after_hook_failure_keeps_the_commit_and_its_reply(world):
     committed = execute(world.runtime, call(), DISPATCHER)
     again = execute(world.runtime, call(), DISPATCHER)
 
-    assert committed == Committed(seq=1, plan_id=PLAN.id, version=2) and again == committed
+    assert committed == Committed(seq=1, day_id="d1", plan_id=PLAN.id, version=2) and again == committed
     assert [entry.action for entry in world.store.journal(DAY.id)] == ["edit.move", "before:command"]
     assert world.store.saved >= 1
 

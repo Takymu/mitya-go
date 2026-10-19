@@ -120,12 +120,12 @@ def test_the_token_is_shown_only_in_the_issue_answer(client, anyone):
     assert token not in asked.text
 
 
-def test_the_device_record_and_the_journal_keep_only_the_hash_of_the_token(client, tmp_path):
+def test_the_device_record_the_journal_and_the_replies_keep_only_the_hash_of_the_token(client, tmp_path):
     token = token_of(issued(client, "e1"))
 
-    head = json.loads((tmp_path / "store" / "store.json").read_text())
+    head = (tmp_path / "store" / "store.json").read_text()
     days = "".join(path.read_text() for path in (tmp_path / "store" / "days").glob("*.json"))
-    written = json.dumps(head["records"]) + days
+    written = head + days
 
     assert token not in written and hashlib.sha256(token.encode()).hexdigest() in written
 
@@ -150,6 +150,17 @@ def test_a_revoked_device_is_not_let_in(client):
     assert command(client, "engineer-link.revoke", engineer_id="e1").status_code == 200
 
     assert query(client, "engineer-link.me", token).status_code == 401
+
+
+def test_undo_never_brings_back_a_revoked_or_replaced_token(client):
+    old = token_of(issued(client, "e1"))
+    new = token_of(issued(client, "e1"))
+    undo_issue = command(client, "kernel.undo")
+    command(client, "engineer-link.revoke", engineer_id="e1")
+    undo_revoke = command(client, "kernel.undo")
+
+    assert reasons(undo_issue) == reasons(undo_revoke) == ["kernel.undo.final"]
+    assert [query(client, "engineer-link.me", token).status_code for token in (old, new)] == [401, 401]
 
 
 def reasons(response):
@@ -246,14 +257,17 @@ def test_a_device_cannot_run_a_dispatcher_command_even_for_its_own_engineer(clie
     assert reasons(command(client, name, token, engineer_id="e1")) == ["engineer-link.token.command"]
 
 
-def test_a_device_cannot_send_a_raw_body_to_intake(client):
+def test_a_device_sends_its_own_engineer_to_intake_but_not_another(client):
     token = token_of(issued(client, "e1"))
-    body = json.dumps({"events": [position("e1", NOW_S)]})
 
-    refused = client.post("/api/intake/field-http.tracker", content=body, headers=headers(token))
-    taken = client.post("/api/intake/field-http.tracker", content=body, headers=headers(None))
+    def sent(engineer_id, auth):
+        body = json.dumps({"events": [position(engineer_id, NOW_S - 30)]})
+        return client.post("/api/intake/field-http.tracker", content=body, headers=headers(auth))
 
-    assert reasons(refused) == ["engineer-link.token.command"] and taken.status_code == 200
+    own, other, anonymous = sent("e1", token), sent("e2", token), sent("e1", None)
+
+    assert own.status_code == 200 and badge_of(client, "e1") == "engineer-link.online"
+    assert reasons(other) == ["engineer-link.token.other-engineer"] and anonymous.status_code == 401
 
 
 def test_presence_tells_who_of_the_linked_engineers_is_online_by_the_last_fact(client):
@@ -261,7 +275,7 @@ def test_presence_tells_who_of_the_linked_engineers_is_online_by_the_last_fact(c
         issued(client, engineer_id)
     status = {"type": "status", "engineer_id": "e2", "order_id": "o1", "status": "arrived", "at_s": NOW_S - 600}
     events = [position("e1", NOW_S - 30), status, position("e3", NOW_S + 300), position("e4", NOW_S - 10)]
-    client.post("/api/intake/field-http.tracker", content=json.dumps({"events": events}), headers=headers(None))
+    command(client, "field-http.push", events=events)
 
     answer = query(client, "engineer-link.presence", day_id=DAY.id).json()
 

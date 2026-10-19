@@ -22,7 +22,7 @@ from planner.kernel.settings import DEPLOYER_ONLY
 PLUGIN = "engineer-link"
 DEVICE = "device"
 PAGE = "engineer-app.day"
-FIELD_COMMANDS = frozenset({"field-http.push", "engineer-app.mark"})
+FIELD_COMMANDS = frozenset({"field-http.push", "field-http.tracker", "engineer-app.mark"})
 MIN_SECRET = 32
 
 
@@ -92,7 +92,7 @@ def issue(args: Mapping[str, Any], view: View) -> Reply | Block:
     token = token_for(secret, engineer_id, device_id)
     url = f"{base}/?page={PAGE}&engineers={quote(engineer_id, safe='')}#token={token}"
     shown = Link(engineer_id=engineer_id, url=url, issued_at=view.now)
-    return Reply((Put(DeviceLink(engineer_id, device_id, sha256(token), view.now)),), shown.model_dump())
+    return Reply((Put(DeviceLink(engineer_id, device_id, sha256(token), view.now)),), shown.model_dump(), secret=True)
 
 
 def revoke(args: Mapping[str, Any], view: View) -> list[Change]:

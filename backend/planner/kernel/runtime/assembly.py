@@ -210,7 +210,7 @@ def merge(
         per_m=_totals(_group(taken, DistancePrice).get((), ()), "tier", "per_m"),
         load_spread=_totals(_group(taken, LoadSpread).get((), ()), "tier", "per_min"),
         zone_return=_zone(taken),
-        initial=_known_initial(initial, frame.modes, known) if _supported("initial-solution", supports) else {},
+        initial=_known_initial(initial, frame.modes, orders) if _supported("initial-solution", supports) else {},
         search=Search(time_limit_s=kernel.time_limit_s, no_improve_s=kernel.no_improve_s, seed=kernel.seed),
     )
     instance = _with_load(instance, frame.load_min)
@@ -517,13 +517,20 @@ def _matrix_sum(matrices: Iterable[Matrix]) -> Matrix:
 
 
 def _known_initial(
-    initial: Mapping[str, Sequence[str]], routes: Collection[str], orders: Collection[str]
+    initial: Mapping[str, Sequence[str]], routes: Collection[str], orders: Sequence[OrderSpec]
 ) -> dict[str, tuple[str, ...]]:
-    return {
-        route_id: tuple(order_id for order_id in order_ids if order_id in orders)
+    """Стартовые маршруты известных инженеров без чужих и запрещённых allowed визитов; пустой маршрут убирается."""
+    allowed = {spec.id: spec.allowed for spec in orders}
+    kept = {
+        route_id: tuple(order_id for order_id in order_ids if _may(allowed, order_id, route_id))
         for route_id, order_ids in initial.items()
         if route_id in routes
     }
+    return {route_id: order_ids for route_id, order_ids in kept.items() if order_ids}
+
+
+def _may(allowed: Mapping[str, Collection[str] | None], order_id: str, route_id: str) -> bool:
+    return order_id in allowed and (allowed[order_id] is None or route_id in allowed[order_id])
 
 
 def _with_load(instance: Instance, load_min: Mapping[str, int]) -> Instance:

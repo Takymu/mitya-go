@@ -650,9 +650,11 @@ def test_register_takes_a_typed_query_declared_in_the_manifest(tmp_path):
     assert register(module, {}, tmp_path, tmp_path).contributions[0].value == typed
 
 
-def test_the_runtime_deployer_file_orders_four_strict_tiers(tmp_path):
+def test_the_runtime_deployer_file_orders_six_strict_tiers(tmp_path):
     deployer = deployer_layer()
     registry = load([], deployer, tmp_path, tmp_path)
 
     assert deployer.name == "deployer"
-    assert kernel_settings(registry, VariantParams()).tiers == ("emergency", "coverage", "engineers", "km")
+    assert kernel_settings(registry, VariantParams()).tiers == (
+        "emergency", "pinned", "coverage", "rating", "engineers", "km"
+    )

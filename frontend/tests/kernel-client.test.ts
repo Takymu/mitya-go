@@ -17,7 +17,7 @@ import pluginsFixture from './fixtures/kernel/plugins.json'
 import i18nRu from './fixtures/kernel/i18n-ru.json'
 
 const HEX_ID = /^[0-9a-f]{32}$/
-const committed: Committed = { seq: 7, plan_id: 'p1', version: 4, result: {} }
+const committed: Committed = { seq: 7, day_id: 'demo', plan_id: 'p1', version: 4, result: {} }
 
 function answer(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

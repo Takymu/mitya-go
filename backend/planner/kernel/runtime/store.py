@@ -104,7 +104,7 @@ class Store(Protocol):
         """Сохранённое плановое расписание пары (план, версия); переживает перезапуск и смену источников."""
 
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
-        """Сохранить оценку валидатора для пары (план, версия) вместе с версией плана, на диск при save."""
+        """Сохранить оценку валидатора для пары (план, версия), на диск при save; уже сохранённую не заменяет."""
 
     def save(self) -> None:
         """Записать изменённые дни на диск с SCHEMA_VERSION и версиями видов."""
@@ -407,6 +407,8 @@ class _FileStore:
 
     @_locked
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
+        if (plan_id, version) in self._cache:
+            return
         self._cache[(plan_id, version)] = evaluation
         self._dirty.add(None)
 
@@ -555,17 +557,15 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
     """Состояние по визитам в at_s: факты, иначе planned, заморозка, начатый перерыв и положение; pool без заморозки."""
     actual = actual_routes(records, at_s)
     orders = {order.id: order for order in records.all(Order)}
-    finished = {
-        (fact.engineer_id, fact.order_id)
-        for fact in records.all(StatusFact)
-        if fact.status == FINISHED and fact.at_s <= at_s
-    }
+    statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
+    latest = {(fact.engineer_id, fact.order_id): fact.status for fact in statuses if fact.status in STAGES}
     marks = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
     engineers: dict[str, EngineerState] = {}
     for engineer in records.all(Engineer):
         own = actual.get(engineer.id, Route(engineer.id))
         plan = planned.get(engineer.id, Route(engineer.id))
-        done = _frozen_visits(own, plan, {order for engineer_id, order in finished if engineer_id == engineer.id}, at_s)
+        reached = {order: STAGES.index(status) for (whose, order), status in latest.items() if whose == engineer.id}
+        done = _frozen_visits(own, plan, reached, at_s)
         mark = next((fact for fact in reversed(marks) if fact.engineer_id == engineer.id), None)
         engineers[engineer.id] = EngineerState(
             engineer_id=engineer.id,
@@ -588,12 +588,11 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
     )
 
 
-def _frozen_visits(actual: Route, planned: Route, finished: set[str], at_s: int) -> tuple[Visit, ...]:
+def _frozen_visits(actual: Route, planned: Route, reached: Mapping[str, int], at_s: int) -> tuple[Visit, ...]:
     with_facts = {visit.order_id for visit in actual.visits}
     plan = {visit.order_id: visit for visit in planned.visits}
     from_facts = [
-        visit if visit.order_id in finished or visit.order_id not in plan
-        else replace(visit, finish=max(visit.finish, plan[visit.order_id].finish))
+        _rest_from_plan(visit, plan[visit.order_id], reached[visit.order_id]) if visit.order_id in plan else visit
         for visit in actual.visits
         if visit.frozen
     ]
@@ -603,6 +602,16 @@ def _frozen_visits(actual: Route, planned: Route, finished: set[str], at_s: int)
         if visit.order_id not in with_facts and visit.depart * 60 <= at_s
     ]
     return tuple(sorted(from_facts + from_plan, key=lambda visit: (visit.depart, visit.finish)))
+
+
+def _rest_from_plan(visit: Visit, planned: Visit, reached: int) -> Visit:
+    """Визит в работе: этапы после последнего факта из планового визита, но не раньше этого факта."""
+    times = (visit.depart, visit.arrive, visit.start, visit.finish)
+    plan = (planned.depart, planned.arrive, planned.start, planned.finish)
+    _, arrive, start, finish = (
+        time if index <= reached else max(plan[index], times[reached]) for index, time in enumerate(times)
+    )
+    return replace(visit, arrive=arrive, start=start, finish=finish, travel_min=arrive - visit.depart)
 
 
 def _position(done: tuple[Visit, ...], mark: PositionFact | None, orders: Mapping[str, Order]) -> Point | None:

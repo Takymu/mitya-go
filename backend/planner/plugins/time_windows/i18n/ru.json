@@ -1,0 +1,12 @@
+{
+  "title": "Окна клиента и смены",
+  "description": "Работа начинается в окне клиента и заканчивается до конца смены инженера",
+  "window": "Окно {start, time, short}-{end, time, short}: прибытие {arrival, time, short}, начало {begin, time, short}",
+  "late": "Начало {begin, time, short} позже конца окна {end, time, short}: опоздание {minutes} мин",
+  "shift-mismatch": "Окно {start, time, short}-{end, time, short} и {minutes} мин работы не помещаются в смены инженеров, которые могут взять заявку",
+  "too-late": "Окно {start, time, short}-{end, time, short} заканчивается раньше, чем освобождаются инженеры, которые могут взять заявку",
+  "unreachable": "До адреса {km} км: даже самый быстрый инженер доедет за {minutes} мин и не успеет к концу окна {end, time, short}",
+  "blocks-lunch": "Заявка помещается в окно клиента, но тогда не помещается обед",
+  "metric.late-orders": "Заявки позже окна",
+  "metric.late-min": "Опоздание к окнам, мин"
+}

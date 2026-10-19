@@ -8,7 +8,7 @@ import { COMPUTE, POLL_MS, useCompute } from '../../src/data/useCompute'
 import { render } from './render'
 
 const PARAMS = { day_id: 'demo', plan_id: 'p-0102', args: { settings: { kernel: { seed: 7 } } } }
-const BUSY = { key: 'kernel.engine.busy', params: {} }
+const INVALID = { key: 'kernel.request.invalid', params: { fields: ['args.plugin'] } }
 
 function operation(state: Operation['state'], progress: number | null, extra: Partial<Operation> = {}): Operation {
   const actor = { kind: 'session', id: 's1', subject: null }
@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('useCompute', () => {
   it('follows the calculation to the new plan and refreshes the tree', async () => {
-    const committed = { seq: 12, plan_id: 'p-0103', version: 1, result: {} }
+    const committed = { seq: 12, day_id: 'demo', plan_id: 'p-0103', version: 1, result: {} }
     const polls = [operation('running', 0.4), operation('done', 1, { result: JSON.stringify(committed) })]
     const { store, start, query } = computing({
       startOperation: async () => operation('running', null),
@@ -92,12 +92,12 @@ describe('useCompute', () => {
 
   it('gives the reason when the kernel refuses to start', async () => {
     const { store } = computing({
-      startOperation: () => Promise.reject(new KernelError(422, { reasons: [BUSY] })),
+      startOperation: () => Promise.reject(new KernelError(422, { reasons: [INVALID] })),
     })
 
     await render(store, () => useCompute(PARAMS)).start()
 
-    expect(render(store, () => useCompute(PARAMS))).toMatchObject({ state: 'failed', message: BUSY })
+    expect(render(store, () => useCompute(PARAMS))).toMatchObject({ state: 'failed', message: INVALID })
   })
 
   it('starts again with the same request id after a start lost on the network', async () => {

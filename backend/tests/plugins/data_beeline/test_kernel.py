@@ -1,0 +1,112 @@
+import sys
+import time
+from functools import cache
+
+import pytest
+from planner.kernel.changes import Actor, CommandCall, Committed
+from planner.kernel.messages import message
+from planner.kernel.records import Engineer, Event, Order
+from planner.kernel.runtime import commands, day, loader
+from planner.kernel.runtime.commands import Rejected
+from planner.kernel.runtime.store import open_store
+from planner.kernel.runtime.view import Runtime
+from planner.kernel.settings import Layer
+from planner.plugins.data_beeline.records import DaySource
+
+from tests.kernel.runtime.test_end_to_end import TOYS, StraightLine, module
+from tests.plugins.data_beeline.test_beeline import export_files
+from tests.plugins.data_beeline.test_scenario import DATA
+
+CLOCK = "2026-10-19T08:00:00+03:00"
+DISPATCHER = Actor(kind="session", id="s1")
+MODES = ("car", "foot", "bike", "public")
+ROADS = module(
+    "toy-roads",
+    lambda api: [api.add("travel-time", StraightLine(), key=mode) for mode in MODES],
+    provides=tuple(f"travel-time:{mode}" for mode in MODES),
+)
+PLUGINS = ("data-beeline", "toy-start", "toy-roads", "toy-duration", "toy-coverage", "toy-engine")
+
+
+@pytest.fixture
+def runtime(tmp_path, monkeypatch):
+    for plugin in (*TOYS, ROADS):
+        monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
+    deployer = Layer(name="deployer", plugins=PLUGINS)
+    registry = cache(lambda plugins: loader.load(plugins, deployer, DATA, tmp_path / "cache"))
+    store = open_store(tmp_path / "store", registry(PLUGINS).record_types())
+    return Runtime(store=store, registry=registry, deployer=deployer, clock=lambda: CLOCK)
+
+
+def finished(runner, operation_id):
+    deadline = time.monotonic() + 5
+    while runner.get(operation_id).state == "running" and time.monotonic() < deadline:
+        time.sleep(0.005)
+    return runner.get(operation_id)
+
+
+def test_a_builtin_day_imported_through_the_kernel_is_planned_and_takes_a_preset(runtime):
+    runner = commands.operations(runtime)
+
+    done = finished(
+        runner, runner.start_import("data-beeline.scenario-json", {"stage2-demo": b""}, DISPATCHER, None).id
+    )
+    [today] = runtime.store.days()
+    records = runtime.store.records(today.id)
+    request = day.PlanRequest(day_id=today.id, actor=DISPATCHER, params=day.params_for(runtime, ()))
+    outcome = day.compute(runtime, request)
+    fired = commands.execute(
+        runtime,
+        CommandCall(name="data-beeline.fire-preset", args={"index": 0}, day_id=today.id, request_id="r1"),
+        DISPATCHER,
+    )
+
+    assert done.state == "done", done.message
+    assert (today.date, today.title) == ("2026-10-19", "Второй этап · аварии и восстановление заявок")
+    assert {order.id for order in records.all(Order)} == {"S-A", "S-B", "S-C"}
+    assert {engineer.id for engineer in records.all(Engineer)} == {"S-LEAD", "S-CONNECT"}
+    assert records.get(DaySource, today.id).date == "2026-08-18"
+    assert sorted(order for route in outcome.plan.routes.values() for order in route) == ["S-A", "S-B", "S-C"]
+    assert isinstance(fired, Committed)
+    assert runtime.store.records(today.id).get(Event, "data-beeline.preset-0").data == {"order_id": "S-U1"}
+    assert runtime.store.records(today.id).get(Order, "S-U1") is not None
+
+
+def call(runtime, name, args, day_id):
+    command = CommandCall(name=f"data-beeline.{name}", args=args, day_id=day_id, request_id=f"{name}-{day_id}")
+    return commands.execute(runtime, command, DISPATCHER)
+
+
+def restarted(runtime, name):
+    """Id дня, импортированного из встроенного дня name, и id его нового запуска."""
+    runner = commands.operations(runtime)
+    finished(runner, runner.start_import("data-beeline.scenario-json", {name: b""}, DISPATCHER, None).id)
+    [today] = runtime.store.days()
+    return today.id, day.restart(runtime, DISPATCHER, today.id).id
+
+
+def test_a_restarted_run_keeps_the_area_of_the_imported_day(runtime):
+    before, after = restarted(runtime, "yugo-vostok")
+
+    answers = [call(runtime, "resize-crew", {"count": 3}, day_id) for day_id in (before, after)]
+
+    assert answers == [Rejected(reasons=(message("data-beeline", "crew.too-small", min=9, cars=5),))] * 2
+
+
+def test_a_restarted_run_keeps_the_presets_of_the_imported_day(runtime):
+    _, run = restarted(runtime, "stage2-demo")
+
+    assert isinstance(call(runtime, "fire-preset", {"index": 0}, run), Committed)
+
+
+def test_an_export_imported_through_the_kernel_writes_only_declared_fields(runtime):
+    runner = commands.operations(runtime)
+
+    done = finished(
+        runner, runner.start_import("data-beeline.beeline-csv", export_files("vostok"), DISPATCHER, None).id
+    )
+    [today] = runtime.store.days()
+
+    assert done.state == "done", done.message
+    assert len(runtime.store.records(today.id).all(Order)) == 66
+    assert len(runtime.store.records(today.id).all(Engineer)) == 12

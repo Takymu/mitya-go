@@ -1,0 +1,12 @@
+{
+  "title": "Coverage tiers",
+  "description": "Emergencies first, then connections and repairs, then mileage; a connection weighs several repairs",
+  "metric.emergency": "Emergencies in the plan",
+  "metric.connection": "Connections in the plan",
+  "metric.repair": "Repairs and other jobs in the plan",
+  "metric.response-median": "Emergency response, median",
+  "metric.response-max": "Emergency response, longest",
+  "metric.response-over-norm": "Emergencies with response over {norm} min",
+  "explain.connection-weight": "Emergencies are placed first, then jobs: a connection weighs {weight} where a repair weighs 1",
+  "explain.emergency-not-placed": "The emergency is not placed in this run"
+}

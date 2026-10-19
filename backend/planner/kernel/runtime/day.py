@@ -6,7 +6,7 @@ import math
 import threading
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
@@ -39,15 +39,17 @@ from planner.kernel.records import (
 from planner.kernel.runtime import assembly, loader, store, validator
 from planner.kernel.runtime.assembly import Assembled
 from planner.kernel.runtime.store import Records
-from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
+from planner.kernel.runtime.view import Runtime, RuntimeView, open_view, replanning
 from planner.kernel.settings import GUARDING, KernelSettings, Layer, VariantParams, merge_layers
 from planner.kernel.vocabulary import Instance, Solution, solution_problem
 
 HookChanges = tuple[tuple[str, tuple[Change, ...]], ...]
+Report = Callable[[float, Message | None], None]
 OVERFLOW = f"{KERNEL}.tier.overflow"
 SELECTED = "selected"
 KERNEL_ACTOR = Actor(kind="kernel", id=KERNEL)
 RUN_KINDS = (Day, Plan, Event, PositionFact, StatusFact)
+EVENT_STEPS = ("kernel.select", "before:event", "after:event")
 QUEUE = threading.RLock()
 
 
@@ -91,14 +93,35 @@ def _selected(records: Records) -> Plan | None:
 
 
 def schedule(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
-    """Плановое расписание версии плана из кэша хранилища, иначе оценка валидатора с записью в кэш."""
+    """Плановое расписание версии плана из кэша, иначе под QUEUE оценка в состоянии дня её расчёта и запись в кэш."""
     cached = runtime.store.cached(plan.id, plan.version)
     if cached is not None:
         return cached
-    state = _state(records, {}, plan.planned_from * 60, plan.basis)
-    evaluation = open_view(runtime, KERNEL_ACTOR, state, plan.params, plan).evaluate(plan.routes)
-    runtime.store.cache(plan.id, plan.version, evaluation)
-    return evaluation
+    with QUEUE:
+        cached = runtime.store.cached(plan.id, plan.version)
+        if cached is not None:
+            return cached
+        evaluation = _scheduled(runtime, plan)
+        runtime.store.cache(plan.id, plan.version, evaluation)
+        return evaluation
+
+
+def _scheduled(runtime: Runtime, plan: Plan) -> Evaluation:
+    """Оценка как при записи плана: записи со слоями на basis, расписание выбранного тогда плана, события расчёта."""
+    records = runtime.store.records(plan.day_id, plan.id, plan.basis)
+    selected = _selected(records)
+    planned = {} if selected is None or selected.id == plan.id else schedule(runtime, records, selected).routes
+    state = _state(records, planned, plan.planned_from * 60, plan.basis)
+    events = tuple(found for found in (records.get(Event, event_id) for event_id in plan.events) if found)
+    view = open_view(runtime, KERNEL_ACTOR, state, plan.params, plan)
+    return replace(view, events=events).evaluate(plan.routes)
+
+
+def redrawn(view: RuntimeView, records: Records) -> DayState:
+    """Состояние дня вида в его секунду по записям records и расписанию выбранного в виде плана из кэша."""
+    selected = _selected(view.records)
+    cached = view.store.cached(selected.id, selected.version) if selected else None
+    return _state(records, cached.routes if cached else {}, view.day.at_s, view.day.basis)
 
 
 def _state(records: Records, planned: Mapping[str, Route], at_s: int, basis: int) -> DayState:
@@ -348,12 +371,14 @@ def run_strategy(view: RuntimeView, attempt: Attempt) -> Outcome | Block:
     return attempt() if answer is None else answer
 
 
-def compute(runtime: Runtime, request: PlanRequest, cancel: Cancel | None = None) -> Outcome | Block:
-    """Расчёт: take_events пишет только события, ответы хуков идут в Outcome.changes; run_strategy без записи."""
+def compute(
+    runtime: Runtime, request: PlanRequest, cancel: Cancel | None = None, report: Report | None = None
+) -> Outcome | Block:
+    """Расчёт: take_events пишет только события, хуки в Outcome.changes; ход view.report плагинов идёт в report."""
     prepared = _prepared(runtime, request)
     if isinstance(prepared, Block):
         return prepared
-    return _calculate(runtime, request, *prepared, cancel)
+    return _calculate(runtime, request, *prepared, cancel, report)
 
 
 def _base(runtime: Runtime, request: PlanRequest) -> Plan | Block | None:
@@ -376,38 +401,49 @@ def _prepared(runtime: Runtime, request: PlanRequest) -> tuple[Plan | None, tupl
     if not request.events:
         return base, ()
     state = state_at(runtime, request.day_id, _at_s(request), plan_id=request.base_id)
-    taken = take_events(open_view(runtime, request.actor, state, request.params, base), request.events)
+    taken = take_events(_drafting(runtime, request, state, base), request.events)
     return taken if isinstance(taken, Block) else (base, taken[1])
 
 
+def _drafting(runtime: Runtime, request: PlanRequest, state: DayState, base: Plan | None) -> RuntimeView:
+    """Вид расчёта нового плана: записи со слоями основы, view.plan это основа или None при расчёте с нуля."""
+    view = open_view(runtime, request.actor, state, request.params, base)
+    return replace(
+        view, plan=None if view.kernel.from_scratch else base, layer_id=base.id if base else None, drafting=True
+    )
+
+
 def _calculate(
-    runtime: Runtime, request: PlanRequest, base: Plan | None, drafted: tuple[Change, ...], cancel: Cancel | None
+    runtime: Runtime,
+    request: PlanRequest,
+    base: Plan | None,
+    drafted: tuple[Change, ...],
+    cancel: Cancel | None,
+    report: Report | None = None,
 ) -> Outcome | Block:
     notes: list[Message] = []
     state = state_at(runtime, request.day_id, _at_s(request), drafted, request.base_id)
     view = replace(
-        open_view(runtime, request.actor, state, request.params, base),
+        _drafting(runtime, request, state, base),
         changes=drafted,
         events=request.events,
-        replanning=_replanning(request.events, state),
+        replanning=replanning(request.events, state),
         on_note=notes.append,
+        on_report=report,
     )
     view = view if cancel is None else replace(view, cancel=cancel)
     outcome = run_strategy(view, make_attempt(view, time.monotonic() + view.kernel.time_limit_s))
     if isinstance(outcome, Block):
         return outcome
     noted = (*_disabled(view.registry), *outcome.plan.notes, *notes)
-    return replace(outcome, plan=replace(outcome.plan, notes=noted), changes=(*drafted, *outcome.changes))
+    unique = tuple(note for index, note in enumerate(noted) if note not in noted[:index])
+    return replace(outcome, plan=replace(outcome.plan, notes=unique), changes=(*drafted, *outcome.changes))
 
 
 def _disabled(registry: loader.Registry) -> tuple[Message, ...]:
     """Решение 26: причины выключенных плагинов набора варианта идут в Plan.notes, план строится без них."""
     statuses = (registry.statuses[id] for id in registry.plugins if id in registry.statuses)
     return tuple(reason for status in statuses if not status.enabled for reason in status.reasons)
-
-
-def _replanning(events: Sequence[Event], state: DayState) -> bool:
-    return bool(events) or any(engineer.done for engineer in state.engineers.values())
 
 
 def commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | Block | Conflict:
@@ -519,12 +555,23 @@ def restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     plugins = runtime.registry(merge_layers((runtime.deployer,)).plugins).record_types()
     own = (kind.cls for kind in plugins if kind.scope == "day")
     kinds = (*(cls for cls in RECORD_KINDS.values() if cls not in RUN_KINDS), *own)
-    added = {item.data.get("order_id") for item in records.all(Event) if item.kind == ORDER_ADDED}
-    inputs = (item for kind in kinds for item in records.all(kind) if not (kind is Order and item.id in added))
+    brought = _brought(runtime, day_id, records)
+    inputs = (item for kind in kinds for item in records.all(kind) if not (kind is Order and item.id in brought))
     run = replace(old, id=uuid.uuid4().hex, run_of=day_id)
     runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", (Put(run), *map(Put, inputs)), runtime.clock())
     runtime.store.save()
     return run
+
+
+def _brought(runtime: Runtime, day_id: str, records: Records) -> set[str]:
+    """Заявки из событий: по order-added и впервые пришедшие в день выбором плана или хуком события."""
+    added = {item.data.get("order_id") for item in records.all(Event) if item.kind == ORDER_ADDED}
+    first: dict[str, str] = {}
+    for entry in runtime.store.journal(day_id):
+        for change in entry.changes:
+            if isinstance(change, Put) and isinstance(change.record, Order):
+                first.setdefault(change.record.id, entry.action)
+    return added | {order_id for order_id, action in first.items() if action in EVENT_STEPS}
 
 
 def params_for(runtime: Runtime, layers: Sequence[Layer]) -> VariantParams | Block:
@@ -532,7 +579,8 @@ def params_for(runtime: Runtime, layers: Sequence[Layer]) -> VariantParams | Blo
     given = tuple(layer for layer in layers if layer.name not in GUARDING)
     registry = runtime.registry(merge_layers((runtime.deployer, *given)).plugins)
     plugins = {key: dict(value) for key, value in registry.settings.items()}
-    defaults = Layer(name="default", settings={KERNEL: KernelSettings().model_dump(mode="json")} | plugins)
+    kernel = KernelSettings().model_dump(mode="json") | plugins.get(KERNEL, {})
+    defaults = Layer(name="default", settings=plugins | {KERNEL: kernel})
     layered = (defaults, runtime.deployer, *given)
     params = merge_layers(layered, loader.locked_keys(registry))
     problems = loader.check_params(registry, params)
@@ -540,9 +588,9 @@ def params_for(runtime: Runtime, layers: Sequence[Layer]) -> VariantParams | Blo
 
 
 def variants(
-    runtime: Runtime, request: PlanRequest, params: Sequence[VariantParams]
+    runtime: Runtime, request: PlanRequest, params: Sequence[VariantParams], report: Report | None = None
 ) -> tuple[Plan, ...] | Block | Conflict:
-    """Варианты одного расчёта с общим group_id; каждый VariantParams сначала проходит loader.check_params."""
+    """Варианты одного расчёта с общим group_id после loader.check_params; ход каждого расчёта идёт в report."""
     problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
     if problems:
         return Block(problems[0])
@@ -551,7 +599,7 @@ def variants(
         return prepared
     group_id = request.group_id or uuid.uuid4().hex
     requests = tuple(replace(request, params=item, group_id=group_id) for item in params)
-    outcomes = tuple(_calculate(runtime, item, *prepared, None) for item in requests)
+    outcomes = tuple(_calculate(runtime, item, *prepared, None, report) for item in requests)
     blocked = next((item for item in outcomes if isinstance(item, Block)), None)
     if blocked is not None:
         return blocked
@@ -565,12 +613,12 @@ def replan(view: RuntimeView, events: Sequence[Event], changes: Sequence[Change]
     if isinstance(before, Block):
         return before
     drafted = (*view.changes, *changes, *(Put(item) for item in events), *_flat(before))
-    sandbox = replace(view, changes=drafted, events=tuple(events), replanning=True)
+    sandbox = replace(view, changes=drafted, events=tuple(events), replanning=True, drafting=True)
     after = tuple(
         answer for item in events for answer in run_hooks(sandbox, "after:event", Moment("after:event", event=item))
     )
     sandbox = replace(sandbox, changes=(*drafted, *_flat(after)))
-    records = view.store.records(view.day.day_id, view.plan.id if view.plan else None, None, sandbox.changes)
+    records = view.store.records(view.day.day_id, view.plan_layer, None, sandbox.changes)
     selected = _selected(records)
     cached = view.store.cached(selected.id, selected.version) if selected else None
     at = min((item.at for item in events), default=view.day.at)

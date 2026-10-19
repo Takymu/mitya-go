@@ -32,7 +32,7 @@ class QuerySpec(BaseModel):
 
 
 class Manifest(BaseModel):
-    """Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы."""
+    """Манифест: способности, пункты словаря, схемы настроек и запросов, поля данных, переводы, необратимые команды."""
 
     model_config = FROZEN
 
@@ -49,6 +49,7 @@ class Manifest(BaseModel):
     i18n: str = ""
     frontend: bool = False
     queries: dict[str, QuerySpec] = {}
+    irreversible: tuple[str, ...] = ()
 
 
 class PluginStatus(BaseModel):

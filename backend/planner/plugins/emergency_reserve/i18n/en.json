@@ -1,0 +1,11 @@
+{
+  "title": "Emergency reserve",
+  "description": "Keeps engineers with the emergency skill free: whole, with a ceiling on the ordinary work of senior engineers, or for a target response time",
+  "held": "Held for emergencies: gets no ordinary orders",
+  "partial": "Senior engineer: no more than {cap} min of ordinary work",
+  "unreachable": "The {target} min target cannot be reached from the start points: the best engineer reaches {best}% of the addresses",
+  "target": "{target} min target: engineers held {count}, {share}% of emergencies within the target, senior engineers do {margin} min less ordinary work",
+  "margin-missing": "Nobody can keep the {margin} min margin for emergencies beyond the reserve: no other engineer with the skill is within the target",
+  "metric.count": "Engineers held",
+  "metric.reach-max": "Longest trip from the reserve to an emergency"
+}

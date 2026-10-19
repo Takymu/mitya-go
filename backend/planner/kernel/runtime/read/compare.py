@@ -66,9 +66,7 @@ def _find(runtime: Runtime, plan_id: str) -> Plan | None:
 
 
 def _schedule(runtime: Runtime, plan: Plan) -> Evaluation:
-    """Под QUEUE: оценка при промахе кэша не затирает расписание, которое команда ещё не записала."""
-    with day.QUEUE:
-        return day.schedule(runtime, runtime.store.records(plan.day_id, plan.id), plan)
+    return day.schedule(runtime, runtime.store.records(plan.day_id, plan.id), plan)
 
 
 def _engineers(runtime: Runtime, plan: Plan) -> set[str]:
