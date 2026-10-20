@@ -51,14 +51,14 @@ export function OrderItem({ order, engineers, selected, onPick }: OrderItemProps
         ? t('ui.compare.orders.placed', { to })
         : order.to === UNPLACED
           ? t('ui.compare.orders.dropped', { from })
-          : from === to && order.before && order.after && order.shifted
+          : order.from === order.to && order.before && order.after && order.shifted
             ? t('ui.compare.orders.shifted', {
                 name: from,
                 before: order.before.stop.start,
                 after: order.after.stop.start,
                 delta: (shift > 0 ? '+' : '−') + Math.abs(shift),
               })
-            : from === to
+            : order.from === order.to
               ? t('ui.compare.orders.same', { name: from })
               : t('ui.compare.orders.moved', { from, to })
 

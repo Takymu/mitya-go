@@ -122,7 +122,7 @@ export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | nul
 
   const kernel = (settings.kernel ??= {})
   kernel.time_limit_s = params.timeLimit
-  kernel.no_improve_s = Math.min(params.timeLimit, Math.max(NO_IMPROVE_MIN_S, Math.floor(params.timeLimit / 3)))
+  kernel.no_improve_s ??= Math.min(params.timeLimit, Math.max(NO_IMPROVE_MIN_S, Math.floor(params.timeLimit / 3)))
 
   if (presets !== undefined && presets.length > 0) {
     const variants = presets.map((preset) => ({

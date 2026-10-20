@@ -1,22 +1,24 @@
 import { useSyncExternalStore } from 'react'
 
-import type { ComputeStatus } from './useCompute'
+import type { Compute, ComputeStatus } from './useCompute'
 
-let last: ComputeStatus | null = null
+type LastCompute = ComputeStatus & { cancel?: Compute['cancel'] }
+
+let last: LastCompute | null = null
 const listeners = new Set<() => void>()
 
-export function rememberCompute(status: ComputeStatus): void {
-  last = status
+export function rememberCompute(status: ComputeStatus, cancel?: Compute['cancel']): void {
+  last = { ...status, cancel }
   for (const listener of listeners) {
     listener()
   }
 }
 
-export function useLastCompute(): ComputeStatus | null {
+export function useLastCompute(): LastCompute | null {
   return useSyncExternalStore(subscribe, current, current)
 }
 
-export function lastCompute(): ComputeStatus | null {
+export function lastCompute(): LastCompute | null {
   return last
 }
 
@@ -32,6 +34,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function current(): ComputeStatus | null {
+function current(): LastCompute | null {
   return last
 }

@@ -102,6 +102,23 @@ describe('useCompute', () => {
     expect(render(store, () => useCompute(PARAMS))).toMatchObject({ state: 'cancelled', planId: null })
   })
 
+  it.each([undefined, 2])('remembers cancellation before the start response for variant %s', async (variant) => {
+    let resolve!: (operation: Operation) => void
+    const { store, cancel } = computing({
+      startOperation: () => new Promise((done) => { resolve = done }),
+      operation: async () => operation('cancelled', 0),
+    })
+    const compute = render(store, () => useCompute(PARAMS))
+    const started = compute.start()
+    await compute.cancel(variant)
+    expect(cancel).not.toHaveBeenCalled()
+
+    resolve(operation('running', 0))
+    await started
+
+    expect(cancel.mock.calls).toEqual([['op-1', variant]])
+  })
+
   it('cancels one variant and retains completed previews after a batch cancellation', async () => {
     const variants = {
       variant_total: 2, variant_index: 2, variant_label: 'Меньший пробег', previews: [],

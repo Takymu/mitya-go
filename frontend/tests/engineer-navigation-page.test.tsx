@@ -12,7 +12,7 @@ const camera = vi.hoisted(() => ({ fitBounds: vi.fn(), setView: vi.fn(), invalid
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children: ReactNode }) => <div className="navigation-map" tabIndex={0}>{children}</div>,
-  TileLayer: () => null,
+  TileLayer: ({ attribution }: { attribution: string }) => <div data-attribution={attribution} />,
   Tooltip: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   Marker: ({ position, title }: { position: number[]; title: string }) => <span data-position={JSON.stringify(position)} title={title} />,
   Polyline: ({ positions }: { positions: number[][] }) => <div data-route={JSON.stringify(positions)} />,
@@ -99,6 +99,10 @@ describe('engineer in-app navigator', () => {
     expect(stages).toContain('ожидание 8 мин')
     expect(stages).toContain('Пешком 2 мин')
     expect(stages).not.toContain('travel-transit.')
+    const attribution = host!.querySelector('[data-attribution]')!.getAttribute('data-attribution')!
+    expect(attribution).toContain('data.mos.ru')
+    expect(attribution).toContain('creativecommons.org/licenses/by/4.0/')
+    expect(attribution).toContain('расписание сжато в дневные интервалы')
   })
 
   it('opens by keyboard activation, focuses Back and returns focus to Navigator on Escape', async () => {

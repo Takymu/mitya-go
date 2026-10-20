@@ -28,14 +28,14 @@ export interface TagIndex {
 
 export const TAG_GROUPS: TagGroupId[] = ['skill', 'transport', 'district', 'work', 'priority', 'status', 'own']
 
-export const EMPTY_TAG_INDEX: TagIndex = { order: {}, engineer: {} }
+export const EMPTY_TAG_INDEX: TagIndex = { order: Object.create(null), engineer: Object.create(null) }
 
 export function tagToken(group: TagGroupId, value: string): string {
   return `${group}:${value.trim().toLowerCase()}`
 }
 
 export function tagIndex(groups: DayTag[]): TagIndex {
-  const index: TagIndex = { order: {}, engineer: {} }
+  const index: TagIndex = { order: Object.create(null), engineer: Object.create(null) }
   for (const group of groups) {
     for (const target of group.targets) {
       const tags = index[target.target_kind][target.target_id] ?? []

@@ -1,0 +1,14 @@
+{
+  "settings.mode": "Mode",
+  "settings.mode.off": "Off",
+  "settings.mode.full": "Full shifts",
+  "settings.mode.partial": "Part of shift",
+  "settings.mode.target": "Response time target",
+  "settings.count": "Reserve engineers",
+  "settings.load_cap_min": "Regular work limit, min",
+  "settings.margin_min": "Emergency buffer, min",
+  "settings.target_min": "Response time, min",
+  "settings.share": "Share within target",
+  "settings.per_day": "Emergencies per day",
+  "settings.skill": "Skill"
+}

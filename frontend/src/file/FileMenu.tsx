@@ -31,7 +31,7 @@ const SAVED_MARK_MS = 2000
 const MENU_ITEM = '[role="menuitem"]:not(:disabled)'
 
 export function FileMenu() {
-  const { actions, dialogs, panels, selection, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
+  const { actions, dialogs, panels, selection, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job, kernelDay } = useEditor()
   const t = useT()
   const commands = useCommandList()
   const shortcuts = new Map<string, Command>()
@@ -122,16 +122,20 @@ export function FileMenu() {
     setOpen(true)
   }
 
-  const link = async (name: string) => {
+  const link = async (name: string, savedId?: string | void) => {
+    if (savedId !== undefined) {
+      setLinked({ day: dayId, name, id: savedId })
+      return
+    }
     const items = await actions.listSaved().catch(() => [])
     setLinked({ day: dayId, name, id: newestSavedId(items, name) })
   }
 
   const commitSave = async (name: string, copy: boolean) => {
-    await (copy ? actions.saveCopy(name) : actions.save(name))
+    const savedId = await (copy ? actions.saveCopy(name) : actions.save(name))
     close()
     trigger.current?.focus()
-    await link(name)
+    await link(name, savedId)
   }
 
   const overwrite = async (target: Linked) => {
@@ -140,12 +144,12 @@ export function FileMenu() {
     }
     overwriting.current = true
     try {
-      await actions.save(target.name)
-      if (target.id) {
+      const savedId = await actions.save(target.name)
+      if (target.id && !kernelDay) {
         await actions.removeSaved(target.id)
       }
       setSavedMark(true)
-      await link(target.name)
+      await link(target.name, savedId)
     } finally {
       overwriting.current = false
     }
@@ -170,10 +174,7 @@ export function FileMenu() {
   }
 
   const exportReport = () => {
-    const url = actions.exportUrl('json')
-    if (url) {
-      window.open(url, '_blank', 'noreferrer')
-    }
+    void actions.exportReport()
   }
 
   const exportCsv = () => {

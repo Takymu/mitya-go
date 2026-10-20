@@ -50,7 +50,6 @@ export interface Dialogs {
   close: () => void
 }
 
-export type ExportFormat = 'json' | 'csv'
 
 export interface AnalysisPair {
   a: string | null
@@ -76,12 +75,12 @@ export interface EditorActions {
   togglePinned: (orderId: string) => void
   changeSettings: ChangePlan
   undo: () => Promise<void>
-  save: (name?: string) => Promise<void>
-  saveCopy: (name: string) => Promise<void>
+  save: (name?: string) => Promise<string | void>
+  saveCopy: (name: string) => Promise<string | void>
   listSaved: () => Promise<SavedPlan[]>
   openSaved: (item: SavedPlan) => Promise<void>
   removeSaved: (id: string) => Promise<void>
-  exportUrl: (format: ExportFormat) => string | null
+  exportReport: () => Promise<void>
   compare: (a: string, b: string, dayId?: string) => void
 }
 

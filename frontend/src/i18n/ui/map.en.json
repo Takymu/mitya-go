@@ -57,6 +57,8 @@
   "trail.bike": "Bicycle",
   "trail.car": "Car",
   "trail.public": "Public transport",
+  "attribution.moscow": "Moscow Open Data Portal, datasets 60661-60666, release 11.08.2026",
+  "attribution.changed": "timetables condensed into daytime intervals",
   "trail.estimated": "Estimated leg",
   "trail.turn": "Turning point",
   "trail.parking": "Parking",

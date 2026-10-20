@@ -9,6 +9,7 @@ import { useSlotContext } from '../slots/Slot'
 import { hhmm, minutes } from '../time'
 import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
 import { EngineerReviews, type Review } from './EngineerReviews'
+import { KernelRecovery } from './KernelRecovery'
 import './Stage2Details.css'
 
 export type ChangePlan = (work: () => Promise<PlanResponse>, notice?: string) => Promise<void>
@@ -38,14 +39,14 @@ interface KernelCompletionState {
   feedback: { stars: number; comment: string } | null
 }
 
-async function completionState(plan: Plan, orderId: string, engineerName?: string): Promise<CompletionState> {
+async function completionState(plan: Plan, orderId: string, engineers?: Engineer[]): Promise<CompletionState> {
   if (plan.params.travel_model !== 'kernel') {
     return api.completion(plan.id, orderId)
   }
   const data = await query<KernelCompletionState>('execution-facts.completion', { day_id: plan.scenario_id, order_id: orderId })
   const done = data.completion
   return {
-    completion: done ? { id: `${plan.scenario_id}:${orderId}`, engineer_name: engineerName ?? done.engineer_id, finished_at: hhmm(Math.floor(done.at_s / 60)) } : null,
+    completion: done ? { id: `${plan.scenario_id}:${orderId}`, engineer_name: engineers?.find((engineer) => engineer.id === done.engineer_id)?.name ?? done.engineer_id, finished_at: hhmm(Math.floor(done.at_s / 60)) } : null,
     feedback: data.feedback,
   }
 }
@@ -110,7 +111,7 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
       {ratingEnabled && <EngineerReviews key={`${plan?.id ?? dayId}:${engineer.id}`} reviews={!plan && !dayRating ? [] : rating?.reviews ?? null} error={error}>
         <RatingLine score={rating?.score ?? engineer.rating_score ?? 0} count={rating?.count ?? engineer.rating_count ?? 0} tier={rating?.tier ?? engineer.rating_tier} />
       </EngineerReviews>}
-      {plan ? <label className="field">
+      {plan && plan.params.travel_model !== 'kernel' ? <label className="field">
         <span className="field-label">{t('ui.planning.start.label')}</span>
         <select
           value={startMode}
@@ -145,10 +146,10 @@ interface OrderDetailsProps {
   busy: boolean
   reviewDisabled?: boolean
   onChange?: ChangePlan
-  engineerName?: string
+  engineers?: Engineer[]
 }
 
-export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisabled = false, onChange, engineerName }: OrderDetailsProps) {
+export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisabled = false, onChange, engineers }: OrderDetailsProps) {
   const t = useT()
   const store = useContext(DataContext)
   const kernel = plan.params.travel_model === 'kernel'
@@ -170,7 +171,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
   }, [plan.id, order.id])
   useEffect(() => {
     let active = true
-    completionState(plan, order.id, engineerName)
+    completionState(plan, order.id, engineers)
       .then((data: CompletionState) => {
         if (!active) {
           return
@@ -185,7 +186,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
     return () => {
       active = false
     }
-  }, [plan.id, plan.scenario_id, order.id, engineerName, liveTime, liveDay, revision])
+  }, [plan.id, plan.scenario_id, order.id, engineers, liveTime, liveDay, revision])
   const completion = result?.completion ?? null
   const locked = completion !== null || !!stop?.locked || (now !== null && !!stop && now >= minutes(stop.start))
   const canRate = !reviewDisabled && (completion !== null || (!!stop && now !== null && now >= minutes(stop.finish)))
@@ -200,7 +201,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
         done = { completion, feedback: result?.feedback ?? null }
       } else if (kernel) {
         await command({ name: 'execution-facts.complete', day_id: plan.scenario_id, at: now, args: { order_id: order.id } })
-        done = await completionState(plan, order.id, engineerName)
+        done = await completionState(plan, order.id, engineers)
       } else {
         done = await api.complete(plan.id, order.id, hhmm(now ?? 0))
       }
@@ -211,7 +212,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
       setResult(done)
       if (kernel) {
         await command({ name: 'execution-facts.feedback', day_id: plan.scenario_id, at: now, args: { order_id: order.id, stars, comment } })
-        setResult(await completionState(plan, order.id, engineerName))
+        setResult(await completionState(plan, order.id, engineers))
         store.invalidate()
       } else {
         const feedback = await api.feedback(finished.id, stars, comment)
@@ -259,7 +260,9 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
 
   return (
     <div className="stage2-details">
-      {!stop && !order.attributes.cancelled_at && (
+      {!stop && !order.attributes.cancelled_at && (kernel ? (
+        plan.params.plugins?.includes('recommendations') && <KernelRecovery key={`${plan.id}:${order.id}`} plan={plan} orderId={order.id} now={now} busy={busy} />
+      ) : (
         <details open>
           <summary>{t('ui.planning.recovery.title')}</summary>
           <p>{nearest?.text ?? t('ui.planning.recovery.searching')}</p>
@@ -282,7 +285,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
             </>
           )}
         </details>
-      )}
+      ))}
       <details>
         <summary>
           {(order.complexity_factor ?? 1) === 1

@@ -65,6 +65,78 @@ afterEach(async () => {
 })
 
 describe('E1 plan settings', () => {
+  it('keeps advanced time and no-improvement limits in the submitted calculation', async () => {
+    await click('Сбросить к умолчанию')
+    for (const [query, value] of [['Время на поиск, с', '60'], ['Остановить без улучшения', '30']]) {
+      await search(query)
+      const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await search('')
+    await click('Спланировать с этими настройками')
+    const used = vi.mocked(mocks.editor.actions.planDay).mock.calls[0][0]!
+    const args = kernelComputeArgs(used.params, used.variant ?? null, used.variants) as { variants: { settings: { kernel: Record<string, unknown> } }[] }
+
+    expect(used.params.timeLimit).toBe(60)
+    expect(args.variants[0].settings.kernel).toMatchObject({ time_limit_s: 60, no_improve_s: 30 })
+  })
+
+  it.each(['lunch-break', 'duration-variable'])('keeps the advanced %s toggle in sync with the basic form', async (plugin) => {
+    setServerDictionaries({ ru: { [plugin]: { title: 'Проверяемая настройка' } } })
+    const template = pluginsFixture.find((item) => item.manifest.id === 'lunch-break')!
+    const status = { ...template, manifest: { ...template.manifest, id: plugin } } as unknown as PluginStatus
+    mocks.editor.kernel.plugins = [status]
+    await act(async () => root.render(<PlanSettingsDialog />))
+    await click('Сбросить к умолчанию')
+    const advanced = host.querySelector<HTMLInputElement>('.st-toggles input[type="checkbox"]')!
+    if (!advanced.checked) {
+      await act(async () => advanced.click())
+    }
+    await click('Спланировать с этими настройками')
+    const used = vi.mocked(mocks.editor.actions.planDay).mock.calls[0][0]!
+    const args = kernelComputeArgs(used.params, used.variant ?? null, used.variants) as { variants: { plugins: string[] }[] }
+
+    expect(used.params[plugin === 'lunch-break' ? 'lunch' : 'variableDuration']).toBe(true)
+    expect(args.variants[0].plugins).toContain(plugin)
+  })
+
+  it('updates advanced values when the basic controls change', async () => {
+    await click('Сбросить к умолчанию')
+    const range = host.querySelector<HTMLInputElement>('#st-plan-calc-panel input[type="range"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, '60')
+      range.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    for (const checked of [true, false]) {
+      const basic = [...host.querySelectorAll<HTMLLabelElement>('#st-plan-calc-panel label.check')].find((label) => label.textContent?.includes('Обед'))!.querySelector<HTMLInputElement>('input')!
+      await act(async () => basic.click())
+      expect(host.querySelector<HTMLInputElement>('.st-toggles input')!.checked).toBe(checked)
+    }
+    await search('Время на поиск, с')
+    expect(host.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('60')
+    await search('')
+    await click('Спланировать с этими настройками')
+    const used = vi.mocked(mocks.editor.actions.planDay).mock.calls[0][0]!
+    expect(used.params.timeLimit).toBe(60)
+    expect(used.variant!.settings.kernel.time_limit_s).toBe(60)
+    expect(used.variant!.plugins).not.toContain('lunch-break')
+  })
+
+  it('keeps a cleared advanced search limit invalid until corrected', async () => {
+    await click('Сбросить к умолчанию')
+    await search('Время на поиск, с')
+    const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(input.value).toBe('')
+    expect([...host.querySelectorAll('button')].find((button) => button.textContent === 'Спланировать с этими настройками')!.disabled).toBe(true)
+  })
+
   it('runs one plan without replacing the saved folder settings', async () => {
     const original = { params: { ...DEFAULT_PARAMS, timeLimit: 12 } }
     setFolderPreset('zone:east', original)
@@ -118,6 +190,8 @@ describe('E1 plan settings', () => {
     expect(calculation.getAttribute('aria-expanded')).toBe('false')
     expect(host.querySelector('#st-plan-calc-panel')?.hasAttribute('hidden')).toBe(true)
 
+    const lunch = [...host.querySelectorAll<HTMLLabelElement>('#st-plan-calc-panel label.check')].find((label) => label.textContent?.includes('Обед'))!.querySelector<HTMLInputElement>('input')!
+    await act(async () => lunch.click())
     await search('время отдыха')
     expect(host.textContent).toContain('Длительность перерыва')
     expect(host.textContent).not.toContain('Зерно поиска')

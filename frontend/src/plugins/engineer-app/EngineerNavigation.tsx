@@ -12,6 +12,7 @@ import { formatDuration, formatKm } from '../../i18n/format'
 import type { EngineerView, PathsView, PlanView } from '../../kernel/types'
 import { useParking } from '../../map/useParking'
 import { usePublicTrips } from '../../map/usePublicTrips'
+import { groundTransitAttribution } from '../../map/groundTransitAttribution'
 import type { DayRow } from './engineer-day'
 import { navigationLeg, navigationStages, navigatorUrl, type NavigationSegment } from './navigation'
 import './navigation.css'
@@ -78,7 +79,7 @@ export function EngineerNavigation({ view, engineer, rows, current, onBack }: En
       </header>
       <div className="ea-nav-map" role="region" aria-label={t('ui.engineer-app.navigation.map')}>
         <MapContainer center={origin ?? destination} zoom={15} zoomControl={false} className="ea-navigation-map">
-          <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
+          <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution={`&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>${groundTransitAttribution(trips, t)}`} />
           <NavigationCamera points={frame} position={location.point} following={following} onDrag={() => setFollowing(false)} />
           {leg.segments.map((segment, index) => <Polyline key={index} positions={segment.path} className={`ea-nav-line ea-nav-line-${segment.mode}${segment.estimated ? ' ea-nav-line-estimated' : ''}`} interactive={false} />)}
           {origin && <Marker position={origin} icon={startIcon} title={t('ui.engineer-app.navigation.origin')} interactive={false} keyboard={false}><Tooltip>{leg.origin!.address}</Tooltip></Marker>}

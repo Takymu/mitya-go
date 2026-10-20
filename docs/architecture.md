@@ -4,13 +4,14 @@
 
 ## Ядро и приложение
 
-Второй этап добавляет ядро `backend/planner/kernel/` и предметные плагины `backend/planner/plugins/`. FastAPI подключает его через [api/kernel.py](../backend/planner/api/kernel.py). Прежние маршруты `/api/plans` и React-приложение также сохранены: [main.tsx](../frontend/src/main.tsx) запускает [App.tsx](../frontend/src/App.tsx), использующий [api.ts](../frontend/src/api.ts). Наличие функции в ядре ещё не означает наличие её страницы в этом интерфейсе. Путь пользователя для каждого пункта задания указан в [stage2-implementation.md](stage2-implementation.md).
+Второй этап добавляет ядро `backend/planner/kernel/` и предметные плагины `backend/planner/plugins/`. FastAPI подключает его через [api/kernel.py](../backend/planner/api/kernel.py): встроенные сценарии импортируются как дни с базовыми планами. [main.tsx](../frontend/src/main.tsx) запускает [App.tsx](../frontend/src/App.tsx), который читает дни и планы ядра и запускает `kernel.compute` через [useKernelPlanning.ts](../frontend/src/data/useKernelPlanning.ts). Прежние маршруты `/api/plans` сохранены для прежних планов; [api.ts](../frontend/src/api.ts) обслуживает этот путь и оставшиеся совместимые действия. Путь пользователя для каждого пункта задания указан в [stage2-implementation.md](stage2-implementation.md).
 
 ```mermaid
 flowchart TD
-    UI["React: карта, расписание, карточки"] --> LEGACY["Прежний API /api/plans"]
+    UI["React: карта, расписание, карточки"] --> HTTP["Команды, операции, запросы ядра"]
+    UI --> LEGACY["Прежние планы: /api/plans"]
     LEGACY --> CORE["planner/core"]
-    HTTP["Команды, операции, запросы ядра"] --> RUNTIME["kernel/runtime"]
+    HTTP --> RUNTIME["kernel/runtime"]
     CONFIG["deployer.json и слои настроек"] --> RUNTIME
     PLUGINS["Предметные плагины"] --> RUNTIME
     RUNTIME --> INSTANCE["Instance: ограничения и цены"]

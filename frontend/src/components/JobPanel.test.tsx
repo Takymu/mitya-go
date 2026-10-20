@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 
+import { api } from '../api'
 import { kernelDisplay } from '../data/kernel-display'
 import { fixture } from '../data/fixture-transport'
 import { JobPanel } from './JobPanel'
@@ -39,4 +40,18 @@ it('clears the map preview when transfer is cancelled with a candidate focused',
   expect(onPreview.mock.lastCall?.[0]).toBeNull()
 
   act(() => root.unmount())
+})
+
+it('does not request a legacy nearest window for an unassigned kernel order', async () => {
+  const display = kernelDisplay(fixture('kernel.plan'), null)!
+  const orderId = display.plan.unassigned[0].order_id
+  const nearest = vi.spyOn(api, 'nearest').mockResolvedValue({ available: false, text: '', window_start: null, window_end: null, engineer_id: null, start: null })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  await act(async () => root.render(<JobPanel plan={display.plan} scenario={display.scenario} orderId={orderId} change={null} busy={false} onGoToOrder={() => undefined} onSelectEngineer={() => undefined} onPreview={() => undefined} onAssign={async () => ({ ok: true, text: '' })} />))
+
+  expect(nearest).not.toHaveBeenCalled()
+
+  act(() => root.unmount())
+  nearest.mockRestore()
 })

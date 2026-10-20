@@ -39,6 +39,7 @@ import { useParking } from '../map/useParking'
 import { MapZoom } from '../map/MapZoom'
 import { useCursorStates } from '../map/useCursorStates'
 import { publicTripSegments, usePublicTrips, type TripSegment } from '../map/usePublicTrips'
+import { groundTransitAttribution } from '../map/groundTransitAttribution'
 import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day'
 import { useRealDay } from '../day/use-real-day'
 import { MapControls, useRouteTrails } from './MapControls'
@@ -576,7 +577,7 @@ function MapViewInner({
       >
         <AttributionControl position="bottomright" prefix={false} />
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          attribution={`&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>${routesVisible ? groundTransitAttribution(publicTrips, t) : ''}`}
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <KeepFramed scenario={scenario} keep={selectedOrder ? orderPoint(orders[selectedOrder]) : null} />

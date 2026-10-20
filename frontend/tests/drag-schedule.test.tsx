@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Gantt } from '../src/components/Gantt'
 import { Schedule } from '../src/components/Schedule'
+import * as candidates from '../src/components/useJobCandidates'
 import type { Candidate, Engineer, Plan, Scenario } from '../src/types'
 
 const engineer = (id: string, name: string): Engineer => ({
@@ -169,6 +170,78 @@ afterEach(() => {
 })
 
 describe('drag an order to the schedule', () => {
+  const schedule = (current: Plan, assign = vi.fn(async () => ({ ok: true, text: 'Готово' })), draggingOrder: string | null = null, onRefusal?: (text: string) => void) => (
+    <Schedule scenario={scenario} plan={current} now={null} nowLabel="" selectedOrder={null} selectedEngineer={null} changed={new Set()} unavailable={new Set()} busy={false} previewing={false} onSelectOrder={noop} onGoToOrder={noop} onSelectEngineer={noop} onAssign={assign} draggingOrder={draggingOrder} onRefusal={onRefusal} />
+  )
+
+  it.each(['plan', 'version', 'unmount'])('discards a delayed drop after a source %s change', async (change) => {
+    let resolve!: (value: Awaited<ReturnType<typeof candidates.fetchCandidates>>) => void
+    vi.spyOn(candidates, 'fetchCandidates').mockImplementation(() => new Promise((done) => { resolve = done }))
+    const assign = vi.fn(async () => ({ ok: true, text: 'Готово' }))
+    mount(schedule({ ...plan, version: 1 }, assign))
+    const target = host!.querySelector('.g-row')!
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'V-001' } })
+    act(() => target.dispatchEvent(drop))
+    act(() => root!.render(change === 'unmount' ? null : schedule({ ...plan, id: change === 'plan' ? 'p2' : plan.id, version: 2 }, assign)))
+
+    await act(async () => resolve({ state: 'ready', rows }))
+
+    expect(assign).not.toHaveBeenCalled()
+    expect(host!.querySelector('.drop-card')).toBeNull()
+  })
+
+  it.each(['mounted', 'plan', 'version', 'unmount'])('handles an already started assignment refusal after %s', async (change) => {
+    const fetch = vi.spyOn(candidates, 'fetchCandidates').mockResolvedValue({ state: 'ready', rows })
+    let finish!: (value: { ok: boolean; text: string }) => void
+    const assign = vi.fn(() => new Promise<{ ok: boolean; text: string }>((resolve) => { finish = resolve }))
+    const refusal = vi.fn()
+    const current = { ...plan, version: 1 }
+    mount(schedule(current, assign, 'V-001', refusal))
+    await flush()
+    const target = host!.querySelector('.g-row')!
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'V-001' } })
+    act(() => target.dispatchEvent(drop))
+    expect(assign).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    if (change !== 'mounted') {
+      act(() => root!.render(change === 'unmount' ? null : schedule({ ...current, id: change === 'plan' ? 'p2' : current.id, version: 2 }, assign, null, refusal)))
+    }
+    await act(async () => finish({ ok: false, text: 'Назначение отклонено' }))
+
+    if (change === 'mounted' || change === 'unmount') {
+      expect(refusal).toHaveBeenCalledWith('Назначение отклонено')
+    } else {
+      expect(refusal).not.toHaveBeenCalled()
+    }
+  })
+
+  it('reloads cached previews after the version of the same plan changes', async () => {
+    const fetch = vi.spyOn(candidates, 'fetchCandidates').mockResolvedValue({ state: 'ready', rows })
+    mount(schedule({ ...plan, version: 1 }, undefined, 'V-001'))
+    await flush()
+    act(() => root!.render(schedule({ ...plan, version: 1 })))
+    act(() => root!.render(schedule({ ...plan, version: 2 }, undefined, 'V-001')))
+    await flush()
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('discards a pending preview after the version of the same plan changes', async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof candidates.fetchCandidates>>) => void
+    const fetch = vi.spyOn(candidates, 'fetchCandidates')
+      .mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+      .mockResolvedValue({ state: 'ready', rows: rows.filter((row) => row.engineer_id !== 'E1') })
+    mount(schedule({ ...plan, version: 1 }, undefined, 'V-001'))
+    act(() => root!.render(schedule({ ...plan, version: 2 }, undefined, 'V-001')))
+    await flush()
+    await act(async () => resolve({ state: 'ready', rows }))
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(host!.querySelectorAll('.g-row.cannot')).toHaveLength(2)
+  })
+
   it('puts suitable engineers first by arrival and keeps the unsuitable below the divider', () => {
     const box = mount(
       <Gantt

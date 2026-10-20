@@ -10,7 +10,7 @@ import type { RunningJob } from '../types'
 import { useEditor, type Upload } from './editor-context'
 
 export function StatusBar() {
-  const { job, uploading, compute } = useEditor()
+  const { job, uploading } = useEditor()
   const last = useLastCompute()
   const running = job === null && last?.state === 'running' ? last : null
   const finished = job === null && uploading === null && running === null ? finishedCompute(last) : null
@@ -20,7 +20,7 @@ export function StatusBar() {
       <div className="sh-status-left">
         {job && <RunProgress job={job} />}
         {!job && uploading && <UploadProgressLine upload={uploading} />}
-        {running && <ComputeProgress compute={running} onCancel={() => { void compute.cancel() }} />}
+        {running && <ComputeProgress compute={running} onCancel={() => { void running.cancel?.() }} />}
         {finished && <FinishedRun compute={finished} />}
       </div>
       <StatusTray />

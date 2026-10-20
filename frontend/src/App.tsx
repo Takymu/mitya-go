@@ -16,8 +16,9 @@ import { SwitchConfirm } from './components/SwitchConfirm'
 import { Toasts } from './components/Toasts'
 import { useKernelAssign } from './data/useKernelAssign'
 import { I18nProvider, useT } from './i18n/I18nProvider'
-import { tr } from './i18n/i18n'
-import { KernelError } from './kernel/client'
+import { currentLang, tr } from './i18n/i18n'
+import { downloadText } from './file/project-files'
+import { exportPlanReport, KernelError } from './kernel/client'
 import { useKernel } from './kernel/useKernel'
 import { useDayTags } from './lists/use-day-tags'
 import { useCursorStates } from './map/useCursorStates'
@@ -324,6 +325,23 @@ export default function App() {
 
   const listSaved = useCallback(() => api.savedPlans(scenarioId), [scenarioId])
 
+  const savePlan = async (name: string): Promise<string | void> => {
+    if (kernelPlan === null) {
+      if (kernelDayId !== null) {
+        throw new Error(t('ui.tree.plan.action-failed'))
+      }
+      return saveCurrent(name)
+    }
+    try {
+      const saved = await store.transport.command({ name: 'kernel.save', day_id: kernelPlan.day_id, plan_id: kernelPlan.id, expected_version: kernelPlan.version, args: { name } })
+      store.invalidate()
+      return saved.result.saved_id as string
+    } catch (failure) {
+      setError(tr(messageOf(failure)))
+      throw failure
+    }
+  }
+
   const actions: EditorActions = {
     planDay: async (preset) => {
       if (kernelDayActive) {
@@ -354,15 +372,28 @@ export default function App() {
     togglePinned,
     changeSettings,
     undo,
-    save: (name) => saveCurrent(name ?? mine?.title ?? plan?.id ?? scenarioId),
+    save: (name) => savePlan(name ?? kernelPlan?.name ?? mine?.title ?? shownPlan?.id ?? scenarioId),
     saveCopy: async (name) => {
-      copyPlan()
-      await saveCurrent(name)
+      if (kernelDayId === null) {
+        copyPlan()
+      }
+      return savePlan(name)
     },
     listSaved,
     openSaved,
     removeSaved,
-    exportUrl: (format) => (plan && format === 'json' ? api.exportUrl(plan.id) : null),
+    exportReport: async () => {
+      try {
+        if (kernelPlan !== null) {
+          const report = await exportPlanReport(kernelPlan.day_id, kernelPlan.id, currentLang())
+          downloadText(`${kernelPlan.name ?? kernelPlan.id}.json`, report, 'application/json;charset=utf-8')
+        } else if (plan !== null) {
+          window.open(api.exportUrl(plan.id), '_blank', 'noreferrer')
+        }
+      } catch (failure) {
+        setError(tr(messageOf(failure)))
+      }
+    },
     compare: (a, b, dayId) => {
       if (dayId !== undefined && dayId !== scenarioId) {
         catalog.setScenarioId(dayId)

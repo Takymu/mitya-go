@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { useObjectContextMenu } from '../shell/useObjectContextMenu'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
+import { DataContext } from '../data/hooks'
 import { matchesFilter, type EngineerFilter } from '../engineer-filter'
 import { ordersById, placeLabel } from '../derive'
 import { formatDuration, formatKm } from '../i18n/format'
@@ -119,9 +120,11 @@ function useRatingSource(plan: Plan | null): { dayId: string | null; kernel: boo
 }
 
 function useKernelRatings(plan: Plan | null, ids: string[]): Record<string, CandidateRating> {
+  const store = useContext(DataContext)
+  const revision = useSyncExternalStore(store.subscribeRevision, store.revision, store.revision)
   const [ratings, setRatings] = useState<Record<string, CandidateRating>>({})
   const { dayId, kernel } = useRatingSource(plan)
-  const key = ids.join(' ')
+  const key = JSON.stringify(ids)
   useEffect(() => {
     if (!kernel || dayId === null) {
       return
@@ -129,7 +132,7 @@ function useKernelRatings(plan: Plan | null, ids: string[]): Record<string, Cand
     let active = true
     setRatings({})
     const ask = (id: string) => kernelQuery<CandidateRating>('rating.engineer', { day_id: dayId, ...(plan ? { plan_id: plan.id } : {}), engineer_id: id }).then((rating) => [id, rating] as const)
-    void Promise.allSettled(key.split(' ').filter(Boolean).map(ask)).then((answers) => {
+    void Promise.allSettled(ids.map(ask)).then((answers) => {
       if (active) {
         setRatings(Object.fromEntries(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : []))))
       }
@@ -137,7 +140,7 @@ function useKernelRatings(plan: Plan | null, ids: string[]): Record<string, Cand
     return () => {
       active = false
     }
-  }, [kernel, dayId, plan?.id, key])
+  }, [kernel, dayId, plan?.id, key, revision])
   return ratings
 }
 

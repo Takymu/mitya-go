@@ -15,7 +15,7 @@ import { EditorContext, type EditorContextValue } from '../src/shell/editor-cont
 import { StatusBar, finishedCompute } from '../src/shell/StatusBar'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-import { render, settle } from './data/render'
+import { render } from './data/render'
 
 const PARAMS = { day_id: 'demo', plan_id: 'p-0102', args: {} }
 const SEARCH: Message = { key: 'kernel.search.limited', params: { seconds: 2 } }
@@ -56,7 +56,6 @@ async function draw(workspace: 'planning' | 'day', compute: Compute) {
         </EditorContext.Provider>
       </I18nProvider>,
     )
-    await new Promise((resolve) => setTimeout(resolve, 0))
   })
   return host
 }
@@ -66,6 +65,7 @@ function operation(state: Operation['state'], message: Message | null): Operatio
 }
 
 beforeEach(() => {
+  vi.useFakeTimers()
   forgetCompute()
   setServerDictionaries(SERVER)
 })
@@ -76,6 +76,8 @@ afterEach(async () => {
   root = null
   host = null
   setServerDictionaries({ ru: {}, en: {} })
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('last compute message', () => {
@@ -90,7 +92,7 @@ describe('last compute message', () => {
     const store = createDataStore(transport)
 
     await render(store, () => useCompute(PARAMS)).start()
-    await settle()
+    await vi.advanceTimersByTimeAsync(0)
 
     expect(render(store, useLastCompute)).toMatchObject({ state: 'done', message: SEARCH })
     expect(finishedCompute(lastCompute())).toMatchObject({ state: 'done', message: SEARCH })
@@ -118,6 +120,24 @@ describe('last compute message', () => {
 })
 
 describe('the status line of a kernel compute', () => {
+  it('cancels the displayed factors calculation instead of the main planning session', async () => {
+    const transport = fixtureTransport({
+      startOperation: async () => operation('running', null),
+      operation: async () => operation('cancelled', null),
+    })
+    const cancelFactors = vi.spyOn(transport, 'cancelOperation')
+    const store = createDataStore(transport)
+    const main = render(store, () => useCompute(PARAMS))
+    const cancelMain = vi.fn(main.cancel)
+    await render(store, () => useCompute({ ...PARAMS, args: { factors: true } })).start()
+    const line = await draw('planning', { ...main, cancel: cancelMain })
+
+    await act(async () => line.querySelector<HTMLButtonElement>('.sh-run-stop')!.click())
+
+    expect(cancelFactors).toHaveBeenCalledWith('op-1', undefined)
+    expect(cancelMain).not.toHaveBeenCalled()
+  })
+
   it('shows the active variant, determinate percent and remaining seconds with a labelled cancel icon', async () => {
     const compute = computeStatus({
       state: 'running', progress: 0.6,
@@ -152,7 +172,7 @@ describe('the status line of a kernel compute', () => {
     expect((await draw('planning', computeStatus({ state: 'done', message: SEARCH, planId: 'p-0102', cancel }))).textContent).toContain('Поиск остановлен по пределу времени 2 с')
     expect((await draw('day', computeStatus({ state: 'done', message: SEARCH, planId: 'p-0102', cancel }))).textContent).toContain('Поиск остановлен по пределу времени 2 с')
 
-    act(() => rememberCompute({ state: 'running', progress: 0.4, message: null, planId: null, dayId: 'demo' }))
+    act(() => rememberCompute({ state: 'running', progress: 0.4, message: null, planId: null, dayId: 'demo' }, cancel))
     const running = await draw('planning', computeStatus({ state: 'running', progress: 0.4, cancel }))
     expect(running.textContent).toContain('Идёт расчёт')
     expect(running.textContent).toContain('40 %')
@@ -160,7 +180,6 @@ describe('the status line of a kernel compute', () => {
 
     await act(async () => {
       running.querySelector<HTMLButtonElement>('.sh-run-stop')!.click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(cancel).toHaveBeenCalledTimes(1)
   })

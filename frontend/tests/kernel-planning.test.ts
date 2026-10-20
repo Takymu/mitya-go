@@ -11,6 +11,26 @@ function params(patch: Partial<PlanParamsUi> = {}): PlanParamsUi {
 }
 
 describe('kernel compute parameters', () => {
+  it('keeps the configured no-improvement search limit', () => {
+    const base = { ...BASE, settings: { ...BASE.settings, kernel: { ...BASE.settings.kernel, no_improve_s: 30 } } }
+    const args = kernelComputeArgs(params({ timeLimit: 60 }), base) as { settings: { kernel: Record<string, unknown> } }
+
+    expect(args.settings.kernel).toMatchObject({ time_limit_s: 60, no_improve_s: 30 })
+  })
+  it('keeps zero as an explicit no-improvement limit', () => {
+    const base = { ...BASE, settings: { ...BASE.settings, kernel: { no_improve_s: 0 } } }
+    const args = kernelComputeArgs(params(), base) as { settings: { kernel: Record<string, unknown> } }
+
+    expect(args.settings.kernel.no_improve_s).toBe(0)
+  })
+
+  it('derives a search stop only when no value is configured', () => {
+    const base = { ...BASE, settings: { ...BASE.settings, kernel: {} } }
+    const args = kernelComputeArgs(params({ timeLimit: 35 }), base) as { settings: { kernel: Record<string, unknown> } }
+
+    expect(args.settings.kernel.no_improve_s).toBe(11)
+  })
+
   it('builds the named selected presets with their own goals and common settings', () => {
     const goals = ['min_engineers', 'min_distance', 'balanced', 'rating_priority'] as const
     const selected = goals.map((objective) => ({ name: objective, params: params({ objective, timeLimit: 12, lunch: true }) }))
@@ -43,11 +63,11 @@ describe('kernel compute parameters', () => {
     }
   })
 
-  it('maps the planning form time limit and search stop to the kernel layer', () => {
+  it('maps the planning form time limit and preserves the configured search stop', () => {
     const args = kernelComputeArgs(params({ timeLimit: 35 }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
 
     expect(args.settings.kernel.time_limit_s).toBe(35)
-    expect(args.settings.kernel.no_improve_s).toBe(11)
+    expect(args.settings.kernel.no_improve_s).toBe(6)
     expect(args.settings.kernel.engine).toBe('engine-ortools')
     expect(args.plugins).toContain('engine-ortools')
   })

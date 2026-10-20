@@ -54,12 +54,12 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
   const single = oneOff || !kernelDay
   const objective = initial.objective === 'auto' ? 'min_engineers' : initial.objective
   const [draft, setDraft] = useState<PlanParamsUi>({ ...initial, objective: single ? objective : 'auto' })
-  const [edited, setEdited] = useState<VariantDraft | null>(folder === null ? lastVariant : null)
+  const [edited, setEdited] = useState<VariantDraft | null>(folder === null && lastVariant !== null ? variantWithParams(lastVariant, initial) : null)
   const [continuing, setContinuing] = useState(false)
   const [search, setSearch] = useState('')
   const query = search.trim()
   const ready = kernelDay && kernel.state === 'on' && view.data !== null
-  const variant = ready ? edited ?? variantFrom(view.data!, saved?.variant) : null
+  const variant = ready ? edited ?? variantWithParams(variantFrom(view.data!, saved?.variant), draft) : null
   const kernelSchema = view.data?.kernel_schema as unknown as SettingsSchema | undefined
   const problems = variant === null || kernelSchema === undefined ? {} : variantProblems(variant, kernelSchema, kernel.plugins)
   const invalid = Object.keys(problems).length > 0
@@ -78,6 +78,23 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
     }
   }, [continuing, params, draft, dialogs, actions])
 
+  const editParams = (next: PlanParamsUi) => {
+    setDraft(next)
+    if (variant !== null) {
+      setEdited(variantWithParams(variant, next))
+    }
+  }
+
+  const editVariant = (next: VariantDraft) => {
+    setEdited(next)
+    setDraft({
+      ...draft,
+      timeLimit: Number(next.settings[KERNEL]?.time_limit_s ?? draft.timeLimit),
+      lunch: next.plugins.includes('lunch-break'),
+      variableDuration: next.plugins.includes('duration-variable'),
+    })
+  }
+
   const preset = (): PlanPreset => ({
     params: { ...draft, objective: draft.objective === 'auto' ? 'min_engineers' : draft.objective },
     variant: variant === null || kernelSchema === undefined ? undefined : variantOf(variant, kernelSchema, kernel.plugins),
@@ -95,7 +112,7 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
   }
   const reset = () => {
     setDraft({ ...DEFAULT_PARAMS, objective: single ? 'min_engineers' : 'auto' })
-    setEdited(view.data === null ? null : variantFrom(view.data))
+    setEdited(view.data === null ? null : variantWithParams(variantFrom(view.data), DEFAULT_PARAMS))
   }
 
   const footer = (
@@ -143,7 +160,7 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
           <PresetsPage query={query} />
         </SettingsGroup>}
         <SettingsGroup id="st-plan-calc" title={t('ui.settings.plan.calc')} query={query} hidden={!calculationMatches}>
-          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} objectives={single ? BUILTIN_PRESETS : []} />
+          <PlanParamsFields brief={brief} params={draft} onParams={editParams} kernel={kernelDay} query={query} objectives={single ? BUILTIN_PRESETS : []} />
         </SettingsGroup>
         {variant !== null && kernelSchema !== undefined && (
           <VariantSections
@@ -153,7 +170,7 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
             required={view.data?.required ?? []}
             statuses={kernel.plugins}
             problems={problems}
-            onVariant={setEdited}
+            onVariant={editVariant}
             t={t}
           />
         )}
@@ -260,7 +277,7 @@ function PluginSettings({ query, status, values, problems, onChange }: PluginSet
 
 export function toggled(variant: VariantDraft, id: string, on: boolean): VariantDraft {
   if (on) {
-    return { ...variant, plugins: [...variant.plugins, id] }
+    return variant.plugins.includes(id) ? variant : { ...variant, plugins: [...variant.plugins, id] }
   }
   const plugins = variant.plugins.filter((plugin) => plugin !== id)
   const kernel = variant.settings[KERNEL]
@@ -278,6 +295,11 @@ function folderOf(arg: unknown): string | null {
 
 function schemaOf(status: PluginStatus): SettingsSchema {
   return status.manifest.settings as unknown as SettingsSchema
+}
+
+function variantWithParams(variant: VariantDraft, params: PlanParamsUi): VariantDraft {
+  const next = toggled(toggled(variant, 'lunch-break', params.lunch), 'duration-variable', params.variableDuration)
+  return { ...next, settings: { ...next.settings, [KERNEL]: { ...next.settings[KERNEL], time_limit_s: params.timeLimit } } }
 }
 
 function variantFrom(view: SettingsView, saved?: PlanVariant): VariantDraft {

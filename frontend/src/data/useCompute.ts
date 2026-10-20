@@ -70,11 +70,13 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
   let status = IDLE
   let operationId: string | null = null
   let lostStart: string | null = null
+  let pendingCancel = false
+  let pendingVariant: number | undefined
 
   function show(next: ComputeStatus) {
     status = { ...next, dayId: next.dayId ?? params.day_id ?? null }
     store.emit(key)
-    rememberCompute(status)
+    rememberCompute(status, cancel)
   }
 
   function follow(operation: Operation) {
@@ -103,6 +105,18 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
     }
   }
 
+  async function cancel(variantIndex?: number) {
+    if (status.state !== 'running') {
+      return
+    }
+    if (operationId === null) {
+      pendingCancel = true
+      pendingVariant = variantIndex
+      return
+    }
+    await store.transport.cancelOperation(operationId, variantIndex).catch(() => undefined)
+  }
+
   return {
     status: () => status,
     async start() {
@@ -110,12 +124,16 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
         return false
       }
       operationId = null
+      pendingCancel = false
       const id = lostStart ?? requestId()
       show({ ...IDLE, state: 'running' })
       try {
         const operation = await store.transport.startOperation(COMPUTE, params, id)
         lostStart = null
         follow(operation)
+        if (pendingCancel) {
+          await cancel(pendingVariant)
+        }
         return operation.state !== 'failed' && operation.state !== 'cancelled'
       } catch (error) {
         lostStart = isLost(error) ? id : null
@@ -123,12 +141,7 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
         return false
       }
     },
-    async cancel(variantIndex) {
-      if (status.state !== 'running' || operationId === null) {
-        return
-      }
-      await store.transport.cancelOperation(operationId, variantIndex).catch(() => undefined)
-    },
+    cancel,
   }
 }
 

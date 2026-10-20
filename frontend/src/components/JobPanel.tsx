@@ -96,7 +96,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
     onAssign,
   })
 
-  const nearest = useNearestWindow(plan.id, orderId, !ref, atTime)
+  const nearest = useNearestWindow(plan.id, orderId, !ref && plan.params.travel_model !== 'kernel', atTime)
   const toggleTransfer = () => {
     if (transferOpen) {
       setPicked(null)
@@ -297,7 +297,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           </button>
         )}
         {!planLabel && <KernelFactors key={`factors:${plan.id}:${order.id}`} planId={plan.id} orderId={order.id} />}
-        <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} reviewDisabled={reviewDisabled} onChange={onChange} engineerName={scenario.engineers.find((engineer) => engineer.id === ref?.engineerId)?.name} />
+        <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} reviewDisabled={reviewDisabled} onChange={onChange} engineers={scenario.engineers} />
       </div>
       {transferOpen && rows.state === 'ready' && (
         <div className="cand-dock" aria-live="polite">

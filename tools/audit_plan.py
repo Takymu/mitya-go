@@ -50,8 +50,8 @@ def visit_findings(order, engineer, route, visit, previous):
     if window and not window["start"] <= visit["start"] <= window["end"]:
         found.append(("окно", f"начало {visit['start']}, окно {window['start']}-{window['end']}"))
     shift = engineer["window"]
-    if shift and (visit["start"] < shift["start"] or visit["finish"] > shift["end"]):
-        found.append(("смена", f"визит {visit['start']}-{visit['finish']}, смена {shift['start']}-{shift['end']}"))
+    if shift and (visit["depart"] < shift["start"] or visit["start"] < shift["start"] or visit["finish"] > shift["end"]):
+        found.append(("смена", f"выезд {visit['depart']}, визит {visit['start']}-{visit['finish']}, смена {shift['start']}-{shift['end']}"))
     stages = [visit["depart"], visit["arrive"], visit["start"], visit["finish"]]
     if stages != sorted(stages) or (previous and visit["depart"] < previous["finish"]):
         found.append(("порядок времён", f"отъезд, прибытие, начало, конец {stages}"))

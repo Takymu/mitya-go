@@ -47,7 +47,7 @@ export function SchemaForm({ namespace, schema, values, problems, onChange, choi
           field,
           value: values[field.name],
           label: fieldLabel(t, namespace, field),
-          choices: choices[field.name],
+          choices: choices[field.name] ?? (field.kind === 'enum' ? field.options.map((option) => ({ value: String(option), label: translatedOr(t, `${namespace}.settings.${field.name}.${option}`, String(option)) })) : undefined),
           describedBy: [problem ? problemId : '', description === '' ? '' : descriptionId].filter(Boolean).join(' ') || undefined,
           invalid: Boolean(problem),
           onValue: (value) => onChange({ ...values, [field.name]: value }),

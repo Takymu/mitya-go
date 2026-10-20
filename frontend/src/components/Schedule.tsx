@@ -59,6 +59,9 @@ export function Schedule(props: ScheduleProps) {
   const cache = useRef(new Map<string, Candidate[]>())
   const carriedId = useRef<string | null>(null)
   const carrySeq = useRef(0)
+  const dropSeq = useRef(0)
+  const source = useRef(plan)
+  source.current = plan
   const busyRef = useRef(props.busy)
   busyRef.current = props.busy
   const layout = useRef<HTMLDivElement>(null)
@@ -121,9 +124,17 @@ export function Schedule(props: ScheduleProps) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [open])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     cache.current.clear()
-  }, [plan.id])
+    setCarried(null)
+    setDrop(null)
+    setPending(false)
+    setOver(null)
+    return () => {
+      carrySeq.current += 1
+      dropSeq.current += 1
+    }
+  }, [plan.id, plan.version])
 
   useEffect(() => {
     if (props.draggingOrder) {
@@ -131,7 +142,7 @@ export function Schedule(props: ScheduleProps) {
       return
     }
     onCarryVisit(null)
-  }, [props.draggingOrder])
+  }, [props.draggingOrder, plan.id, plan.version])
 
   async function onCarryVisit(orderId: string | null) {
     const seq = ++carrySeq.current
@@ -148,7 +159,7 @@ export function Schedule(props: ScheduleProps) {
       setCarried({ orderId, rows: supplied })
       return
     }
-    const key = `${plan.id}:${orderId}:${now === null ? '' : hhmm(now)}`
+    const key = `${plan.id}:${plan.version ?? ''}:${orderId}:${now === null ? '' : hhmm(now)}`
     const known = cache.current.get(key)
     if (known) {
       setCarried({ orderId, rows: known })
@@ -167,13 +178,18 @@ export function Schedule(props: ScheduleProps) {
     if (previewing || pending || busyRef.current) {
       return
     }
+    const seq = ++dropSeq.current
     const refuse = (text: string) => {
       setDrop({ orderId, engineerId, state: 'error', text })
       props.onRefusal?.(text)
     }
     setDrop({ orderId, engineerId, state: 'loading' })
-    const supplied = props.dragRows?.orderId === orderId ? props.dragRows.rows : null
+    const key = `${plan.id}:${plan.version ?? ''}:${orderId}:${now === null ? '' : hhmm(now)}`
+    const supplied = (props.dragRows?.orderId === orderId ? props.dragRows.rows : null) ?? cache.current.get(key)
     const loaded = supplied ? { state: 'ready' as const, rows: supplied } : await fetchCandidates(plan.id, orderId, now === null ? null : hhmm(now))
+    if (dropSeq.current !== seq) {
+      return
+    }
     if (loaded.state === 'error') {
       refuse(loaded.text)
       return
@@ -193,16 +209,23 @@ export function Schedule(props: ScheduleProps) {
     }
     setPending(true)
     const outcome = await onAssign(orderId, engineerId, row.position ?? 'best')
-    setPending(false)
-    setDrop({ orderId, engineerId, state: outcome.ok ? 'done' : 'error', text: outcome.text })
-    if (!outcome.ok) {
+    if (!outcome.ok && source.current.id === plan.id && source.current.version === plan.version) {
       props.onRefusal?.(outcome.text)
     }
+    if (dropSeq.current !== seq) {
+      return
+    }
+    setPending(false)
+    setDrop({ orderId, engineerId, state: outcome.ok ? 'done' : 'error', text: outcome.text })
     setCarried(null)
     setOver(null)
     props.onOrderDragEnd?.()
     if (outcome.ok) {
-      window.setTimeout(() => setDrop((current) => (current?.orderId === orderId && current.state === 'done' ? null : current)), 2500)
+      window.setTimeout(() => {
+        if (dropSeq.current === seq) {
+          setDrop((current) => (current?.orderId === orderId && current.state === 'done' ? null : current))
+        }
+      }, 2500)
     }
   }
 

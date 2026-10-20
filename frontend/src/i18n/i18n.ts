@@ -26,6 +26,8 @@ const MINUTE_MS = 60_000
 
 const UI_NAMESPACES = uiNamespaces(import.meta.glob<Dictionary>('./ui/*.json', { eager: true, import: 'default' }))
 
+const PLUGIN_NAMESPACES = pluginNamespaces(import.meta.glob<Dictionary>('../plugins/*/i18n/*.json', { eager: true, import: 'default' }))
+
 let lang: Lang = storedLang()
 let server: ServerDictionaries = {}
 let active: Translator = createTranslator(lang, dictionariesWith(server))
@@ -127,6 +129,17 @@ function uiNamespaces(files: Record<string, Dictionary>): Record<Lang, Namespace
   return namespaces
 }
 
+function pluginNamespaces(files: Record<string, Dictionary>): Record<Lang, Namespaces> {
+  const namespaces: Record<Lang, Namespaces> = { ru: {}, en: {} }
+  for (const [path, entries] of Object.entries(files)) {
+    const match = /\/plugins\/([a-z0-9-]+)\/i18n\/(ru|en)\.json$/.exec(path)
+    if (match) {
+      namespaces[match[2] as Lang][match[1]] = entries
+    }
+  }
+  return namespaces
+}
+
 function storedLang(): Lang {
   try {
     const stored = localStorage.getItem(LANG_KEY)
@@ -153,8 +166,8 @@ function activate() {
 
 function dictionariesWith(server: ServerDictionaries): Dictionaries {
   return {
-    ru: flatten({ ...UI_NAMESPACES.ru, ...server.ru }),
-    en: flatten({ ...UI_NAMESPACES.en, ...server.en }),
+    ru: { ...flatten(PLUGIN_NAMESPACES.ru), ...flatten({ ...UI_NAMESPACES.ru, ...server.ru }) },
+    en: { ...flatten(PLUGIN_NAMESPACES.en), ...flatten({ ...UI_NAMESPACES.en, ...server.en }) },
   }
 }
 

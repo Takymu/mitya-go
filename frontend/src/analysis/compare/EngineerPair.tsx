@@ -32,8 +32,8 @@ export function EngineerPair({ model, engineers, from, to, focusOrder, beforeLab
   const sourceName = from === UNPLACED ? t('ui.compare.flow.unplaced') : nameOf(engineers, from)
   const targetName = to === UNPLACED ? t('ui.compare.flow.unplaced') : nameOf(engineers, to)
   const moved = view.sourceToTarget.length + (same ? 0 : view.targetToSource.length)
-  const gained = view.sourceGained.length + view.targetGained.length
-  const lost = view.sourceLost.length + view.targetLost.length
+  const gained = view.sourceGained.length + (same ? 0 : view.targetGained.length)
+  const lost = view.sourceLost.length + (same ? 0 : view.targetLost.length)
   const list = (title: string, kind: string, orders: OrderMove[]) =>
     orders.length > 0 ? (
       <PairList title={title} kind={kind} orders={orders} engineers={engineers} focusOrder={focusOrder} onPickOrder={onPickOrder} />

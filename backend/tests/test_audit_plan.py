@@ -74,7 +74,7 @@ def test_each_broken_rule_is_reported_once(case):
 
 def replanned(plan):
     plan["plan"]["planned_from"] = 600
-    plan["engineers"][0]["window"]["start"] = 600
+    plan["engineers"][0]["window"]["start"] = 590
     plan["orders"].append({"id": "o4", "fields": {"skill": "connection"}, "window": {"start": 540, "end": 545}})
     done = {"order_id": "o4", "depart": 530, "arrive": 551, "start": 551, "finish": 581, "frozen": True}
     plan["routes"]["e1"]["visits"].insert(0, done)
@@ -82,6 +82,14 @@ def replanned(plan):
 
 def test_a_done_visit_before_the_replan_minute_is_a_fact_and_is_not_checked():
     assert audit_plan.audit(broken(replanned), {**DAY, "at_s": 600 * 60}) == []
+
+
+def test_travel_before_the_shift_is_reported_only_for_a_planned_visit():
+    plan = broken(lambda p: p["engineers"][0]["window"].update(start=600))
+
+    assert [finding[0] for finding in audit_plan.audit(plan)] == ["смена"]
+    first_visit(plan)["frozen"] = True
+    assert audit_plan.audit(plan) == []
 
 
 def test_an_order_without_a_skill_fits_any_engineer():
