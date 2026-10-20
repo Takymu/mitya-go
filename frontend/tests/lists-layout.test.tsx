@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { kernelOf } from '../src/kernel/useKernel'
 import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
+import { setDayMode } from '../src/day/day-mode'
 import { ListsPanel } from '../src/lists/ListsPanel'
 import { listTabs, nextTab } from '../src/lists/lists-view'
 import { OrdersTable, visibleOrders } from '../src/lists/OrdersTable'
@@ -18,6 +19,7 @@ import type { FrontendPlugin, SlotProps } from '../src/slots/types'
 import { readUrlState, writeUrlState } from '../src/state/url-state'
 import type { Plan, Scenario } from '../src/types'
 import { NO_FILTER } from '../src/engineer-filter'
+import fieldPlugins from './fixtures/kernel/field-events-plugins.json'
 
 const EMPTY = { day: null, plan: null, selection: { orders: [], engineers: [] }, at: null, page: null }
 
@@ -125,14 +127,17 @@ const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, sel
 const pluginStatus = { enabled: true, manifest: { id: 'stress', frontend: true } } as unknown as PluginStatus
 const stressPlugin: FrontendPlugin = { id: 'stress', panels: [{ id: 'load', title: 'Нагрузка', Component: () => <p>нагрузка</p> }] }
 
-function Editor({ workspace, startOpen, plugins = [] }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[] }) {
+function Editor({ workspace, startOpen, plugins = [], real = false }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean }) {
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [open, setOpen] = useState(startOpen)
   const editor = {
     workspace,
-    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: false },
+    plan,
+    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: false, nowLabel: '' },
     live: { liveRoutes: null },
     sim: { events: [] },
+    hoverPlan: null,
+    review: null,
     map: {
       queueFilter: 'all',
       setQueueFilter: () => undefined,
@@ -146,13 +151,14 @@ function Editor({ workspace, startOpen, plugins = [] }: { workspace: Workspace; 
       setEngineerFilter: () => undefined,
       setHoverEngineer: () => undefined,
     },
-    changes: { changed: new Set(), unavailable: new Set() },
+    changes: { changed: new Set(), unavailable: new Set(), scheduleChanged: new Set() },
     cursor: null,
     now: null,
-    actions: { togglePinned: () => undefined, changeSettings: () => undefined },
+    actions: { togglePinned: () => undefined, changeSettings: () => undefined, assign: async () => ({ ok: true, text: '' }) },
     required: new Set(),
     selection: selectionOf(selectedOrder, null),
-    kernel: kernelOf({ state: 'on', plugins: plugins.length > 0 ? [pluginStatus] : [] } as never),
+    kernel: kernelOf({ state: 'on', plugins: real ? fieldPlugins as never : plugins.length > 0 ? [pluginStatus] : [] } as never),
+    kernelDay: real,
     panels: { bottom: { open, size: 300 }, toggle: () => setOpen((value) => !value) },
   } as unknown as EditorContextValue
 
@@ -179,6 +185,7 @@ function mount(element: ReactNode): HTMLElement {
 }
 
 afterEach(() => {
+  act(() => setDayMode('simulation'))
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -191,6 +198,20 @@ const tab = (box: HTMLElement, name: string) => [...box.querySelectorAll<HTMLBut
 function press(target: Element, key: string) {
   act(() => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+}
+
+function dragStart(target: Element) {
+  const event = new Event('dragstart', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: { setData: () => undefined, effectAllowed: '' } })
+  act(() => {
+    target.dispatchEvent(event)
+  })
+}
+
+function dragEnd(target: Element) {
+  act(() => {
+    target.dispatchEvent(new Event('dragend', { bubbles: true }))
   })
 }
 
@@ -228,6 +249,8 @@ describe('lists tabs', () => {
   it('shows the schedule in planning and day, events only in day and plugin panels after them', () => {
     expect(listTabs('planning', false, ['stress.load'])).toEqual(['orders', 'engineers', 'schedule', 'stress.load'])
     expect(listTabs('day', false)).toEqual(['orders', 'engineers', 'schedule', 'events'])
+    expect(listTabs('day', false, [], true)).toEqual(['orders', 'engineers', 'schedule', 'events', 'field'])
+    expect(listTabs('planning', false, [], true)).toEqual(['orders', 'engineers', 'schedule'])
     expect(listTabs('analysis', false, ['stress.load'])).toEqual(['orders', 'engineers'])
   })
 
@@ -252,6 +275,18 @@ describe('lists tabs', () => {
     expect(tabNames(host!)).toEqual(['Заявки', 'Инженеры', 'Расписание', 'События'])
     act(() => root!.render(<Editor workspace="analysis" startOpen={false} />))
     expect(tabNames(host!)).toEqual(['Заявки', 'Инженеры'])
+  })
+
+  it('adds the field data tab only in day execution mode', () => {
+    setDayMode('execution')
+    const box = mount(<Editor workspace="day" startOpen={false} real />)
+    expect(tabNames(box)).toEqual(['Заявки', 'Инженеры', 'Расписание', 'События', 'Данные с поля'])
+
+    act(() => root!.render(<Editor workspace="planning" startOpen={false} real />))
+    expect(tabNames(host!)).not.toContain('Данные с поля')
+
+    act(() => root!.render(<Editor workspace="day" startOpen={false} />))
+    expect(tabNames(host!)).not.toContain('Данные с поля')
   })
 
   it('adds plugin panels as tabs after the schedule', () => {
@@ -326,6 +361,24 @@ describe('lists tabs', () => {
 
     expect(tab(box, 'Заявки').textContent).toBe('Заявки1')
     expect(tab(box, 'Инженеры').textContent).toBe('Инженеры0')
+  })
+
+  it('keeps the dragged order row mounted and shows the schedule above it on narrow panels', () => {
+    const box = mount(<Editor workspace="planning" startOpen />)
+    const source = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-001"]')!
+
+    dragStart(source)
+
+    expect(box.contains(source)).toBe(true)
+    expect(tab(box, 'Заявки').getAttribute('aria-selected')).toBe('true')
+    expect(tab(box, 'Расписание').getAttribute('aria-selected')).toBe('false')
+    const layer = box.querySelector('.ls-drag-layer')
+    expect(layer).not.toBeNull()
+    expect(layer!.querySelector('.gantt')).not.toBeNull()
+
+    dragEnd(source)
+
+    expect(box.querySelector('.ls-drag-layer')).toBeNull()
   })
 })
 

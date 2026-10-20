@@ -33,6 +33,8 @@ import { TrailLegend } from '../map/TrailLegend'
 import { TrailsLayer } from '../map/TrailsLayer'
 import { pathsFromPlan } from '../map/trailPaths'
 import { trailStyle } from '../map/trailStyle'
+import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day'
+import { useRealDay } from '../day/use-real-day'
 import { MapControls } from './MapControls'
 import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
@@ -381,6 +383,7 @@ function MapViewInner({
   const renderer = useMemo(() => L.canvas({ tolerance: 6, padding: 0.5 }), [])
   const [map, setMap] = useState<L.Map | null>(null)
   const { cursor } = useEditor()
+  const real = useRealDay()
   const tool = useActiveTool()
   const { moving } = useToolMarks()
   const { props: slotProps } = useSlotContext()
@@ -396,6 +399,8 @@ function MapViewInner({
       : null,
     [pathsView, plan, scenario, orders, geometry, routesOverride],
   )
+  const realTrails = useMemo(() => (real.active ? fieldPaths(real.field) : null), [real.active, real.field])
+  const shownTrails = realTrails ?? trails
 
   const sequences = useMemo(() => routeSequences(plan, routesOverride), [plan, routesOverride])
   const stopInfo = useMemo(() => stopDetailsByOrder(plan), [plan])
@@ -469,7 +474,9 @@ function MapViewInner({
           sim?.onClearGroup()
         }
       : null
-  const engineerStates = sim?.states ?? (cursor ? Object.values(cursor.engineers) : [])
+  const engineerStates = real.active
+    ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field))
+    : sim?.states ?? (cursor ? Object.values(cursor.engineers) : [])
   const pending = sim ? EMPTY : cursor?.pendingOrders ?? EMPTY
 
   const center: LatLon = [scenario.office.lat ?? 55.75, scenario.office.lon ?? 37.62]
@@ -486,12 +493,12 @@ function MapViewInner({
     return ids.flatMap((id) => (sequences[id] ? straightPath(id, sequences[id], scenario, orders) : []))
   }, [focus.active, focus.selected, selectedEngineer, sequences, scenario, orders])
 
-  const simDone = useMemo(() => completedOrderIdsAt(plan, sim?.clock ?? null), [sim, plan])
+  const simDone = useMemo(() => (real.active ? completedActual(real.day) : completedOrderIdsAt(plan, sim?.clock ?? null)), [real.active, real.day, sim, plan])
 
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
       {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode} />}
-      {trails && <TrailLegend />}
+      {shownTrails && <TrailLegend />}
       <MapContainer
         ref={setMap}
         center={center}
@@ -544,7 +551,7 @@ function MapViewInner({
             />
           )
         })}
-        {trails && <TrailsLayer paths={trails} engineers={engineersById} dimmed={faded} />}
+        {shownTrails && <TrailsLayer paths={shownTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null} />}
         {preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline

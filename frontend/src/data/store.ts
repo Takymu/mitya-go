@@ -18,6 +18,7 @@ export interface DataStore {
   read<N extends QueryName>(name: N, args: QueryArgs<N>): Loaded<QueryResult<N>>
   load<N extends QueryName>(name: N, args: QueryArgs<N>): Promise<Loaded<QueryResult<N>>>
   invalidate(): void
+  refresh<N extends QueryName>(name: N, args: QueryArgs<N>): void
   revision(): number
   subscribeRevision(listener: () => void): () => void
   session<T>(key: string, create: () => T): T
@@ -143,6 +144,15 @@ export function createDataStore(transport: Transport = kernelTransport): DataSto
       revisions.add(listener)
       return () => {
         revisions.delete(listener)
+      }
+    },
+    refresh(name, args) {
+      const key = queryKey(name, args)
+      const entry = entries.get(key)
+      if (entry) {
+        request(key, entry)
+      } else {
+        entryOf(name, args)
       }
     },
     session<T>(key: string, create: () => T): T {

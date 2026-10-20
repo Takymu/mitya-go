@@ -19,6 +19,7 @@ export interface PluginPanel {
   id: string
   title: string
   Component: ComponentType<SlotProps>
+  workspaces?: Workspace[]
 }
 
 export interface FrontendPlugin {

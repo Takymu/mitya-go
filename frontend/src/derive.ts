@@ -176,6 +176,7 @@ export interface EventReview {
   added?: string
   decide: (apply: boolean) => void
   variants: Variant[]
+  recommended: string
   chosen: string
   dropsByPlan: Record<string, string[]>
   onChoose: (planId: string) => void

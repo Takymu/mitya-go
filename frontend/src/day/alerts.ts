@@ -1,5 +1,6 @@
 import { ordersById } from '../derive'
 import { tr } from '../i18n/i18n'
+import type { DriftView } from '../kernel/types'
 import { effectiveTier } from '../labels'
 import { describeEvent, eventKindTitle, type SimEvent } from '../sim'
 import type { Plan, PlanEvent, Scenario } from '../types'
@@ -8,7 +9,7 @@ export type AlertGroup = 'decision' | 'problems' | 'journal'
 
 export type AlertTone = 'decision' | 'bad' | 'warn' | 'info'
 
-export type AlertTarget = { kind: 'order'; id: string } | { kind: 'engineer'; id: string }
+export type AlertTarget = { kind: 'order'; id: string } | { kind: 'engineer'; id: string } | { kind: 'drift'; id: string }
 
 export interface DayAlert {
   id: string
@@ -30,22 +31,34 @@ export interface AlertInput {
   scenario: Scenario | null
   review: PlanEvent | null
   events: SimEvent[]
+  drift?: DriftView | null
 }
 
 const URGENT_TIER = 1
 
-export function dayAlerts({ plan, scenario, review, events }: AlertInput): AlertSection[] {
+export function dayAlerts({ plan, scenario, review, events, drift = null }: AlertInput): AlertSection[] {
   if (!scenario) {
     return []
   }
 
+  const decision = [...(review ? [decisionAlert(review, scenario)] : []), ...(drift ? [driftAlert(drift)] : [])]
   const sections: AlertSection[] = [
-    { group: 'decision', alerts: review ? [decisionAlert(review, scenario)] : [] },
+    { group: 'decision', alerts: decision },
     { group: 'problems', alerts: plan ? planAlerts(plan, scenario) : [] },
     { group: 'journal', alerts: journalAlerts(events, review, scenario) },
   ]
 
   return sections.filter((section) => section.alerts.length > 0)
+}
+
+export function driftAlert(drift: DriftView): DayAlert {
+  return {
+    id: `drift:${drift.plan.id}`,
+    tone: 'decision',
+    title: tr('ui.day.drift.title'),
+    text: tr(drift.reason),
+    target: { kind: 'drift', id: drift.plan.id },
+  }
 }
 
 export function eventTarget(event: PlanEvent): AlertTarget | undefined {

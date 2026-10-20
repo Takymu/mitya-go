@@ -28,6 +28,8 @@ interface OrdersTableProps {
   onToggleRequired: (orderId: string) => void
   selectedTags?: string[]
   tagIndex?: TagIndex
+  draggingOrder?: string | null
+  onDragOrder?: (orderId: string | null) => void
 }
 
 function cancelledAt(order: Order): string | undefined {
@@ -89,7 +91,7 @@ function textOfQuery(query: string, value: string): boolean {
   return text !== '' && value.toLowerCase().includes(text)
 }
 
-export function OrdersTable({ scenario, plan, filter, onFilter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX }: OrdersTableProps) {
+export function OrdersTable({ scenario, plan, filter, onFilter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX, draggingOrder = null, onDragOrder }: OrdersTableProps) {
   const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
   const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
@@ -150,6 +152,8 @@ export function OrdersTable({ scenario, plan, filter, onFilter, query, selectedO
                 onSelect={() => onSelectOrder(order.id)}
                 onGo={() => onGoToOrder(order.id)}
                 onToggleRequired={() => onToggleRequired(order.id)}
+                dragging={draggingOrder === order.id}
+                onDragOrder={onDragOrder}
               />
             ))}
           </tbody>
@@ -172,6 +176,8 @@ interface OrderRowProps {
   onSelect: () => void
   onGo: () => void
   onToggleRequired: () => void
+  dragging: boolean
+  onDragOrder?: (orderId: string | null) => void
 }
 
 function OrderRow(p: OrderRowProps) {
@@ -186,8 +192,15 @@ function OrderRow(p: OrderRowProps) {
 
   return (
     <tr
-      className={cx('ls-row', p.selected && 'selected', !ref_ && p.hasPlan && !cancelled && 'unplaced', cancelled && 'cancelled')}
+      className={cx('ls-row', p.selected && 'selected', !ref_ && p.hasPlan && !cancelled && 'unplaced', cancelled && 'cancelled', p.dragging && 'dragging')}
       tabIndex={0}
+      draggable={!cancelled}
+      onDragStart={(event) => {
+        event.dataTransfer.setData('text/plain', order.id)
+        event.dataTransfer.effectAllowed = 'move'
+        p.onDragOrder?.(order.id)
+      }}
+      onDragEnd={() => p.onDragOrder?.(null)}
       aria-current={p.selected || undefined}
       aria-label={t('ui.shell.lists.selectOrder', { id: order.id })}
       onClick={p.onSelect}

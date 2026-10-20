@@ -55,6 +55,8 @@
   vertical-align: middle;
 }
 .ls-row { cursor: pointer; }
+.ls-row[draggable='true'] { cursor: grab; }
+.ls-row.dragging { opacity: 0.55; }
 .ls-row:hover td { background: var(--surface-2); }
 .ls-row.selected td { background: var(--signal-soft); }
 .ls-row.unplaced td:first-child { box-shadow: inset 3px 0 0 var(--amber); }

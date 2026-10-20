@@ -46,6 +46,7 @@ export function useEventReview() {
       added: placedLabel(shown.event, shown.after, pending.scenario),
       decide: (apply) => pending.decide(apply ? chosen : null),
       variants: pending.variants,
+      recommended: pending.recommended,
       chosen,
       dropsByPlan: Object.fromEntries(Object.entries(pending.records).map(([id, record]) => [id, record.diff.newly_unassigned])),
       changesByPlan,

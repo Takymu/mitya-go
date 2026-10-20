@@ -86,8 +86,10 @@ button.dy-alert:hover:not(:disabled) { border-color: var(--signal); border-left-
 .dy-radio { width: var(--space-4); height: var(--space-4); border: 2px solid var(--faint); border-radius: 50%; }
 .dy-variant.on .dy-radio { border-color: var(--signal); background: var(--signal); box-shadow: inset 0 0 0 var(--space-1) var(--surface); }
 .dy-variant-title { font-weight: 600; font-size: var(--font-m); }
+.dy-variant-mark { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-s); background: var(--signal-soft); color: var(--signal-ink); font-size: var(--font-s); font-weight: 500; }
 .dy-variant-figures { grid-column: 2 / -1; font-size: var(--font-s); color: var(--muted); font-variant-numeric: tabular-nums; }
 .dy-variant-drops { grid-column: 2 / -1; font-size: var(--font-s); color: var(--bad); }
+.dy-variant-loss { grid-column: 2 / -1; font-size: var(--font-s); color: var(--warn); }
 
 .dy-late { display: grid; gap: var(--dy-inside); padding-top: var(--space-3); border-top: 1px solid var(--line-soft); }
 .dy-late h3 { margin: 0; font-size: var(--font-m); color: var(--warn); }
@@ -100,3 +102,14 @@ button.dy-alert:hover:not(:disabled) { border-color: var(--signal); border-left-
 
 .dy-kinds { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .dy-key { margin-left: var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-xs); font: inherit; font-size: var(--font-2xs); color: var(--muted); }
+
+.fd-panel { padding: var(--space-4); min-width: 0; overflow: auto; }
+.fd-table { width: 100%; border-collapse: collapse; font-size: var(--font-s); }
+.fd-table th, .fd-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.fd-table thead th { color: var(--muted); font-size: var(--font-xs); font-weight: 600; text-transform: uppercase; }
+.fd-table tbody th { font-weight: 600; }
+.fd-name { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.fd-name:hover { color: var(--signal-ink); }
+.fd-place { color: var(--muted); overflow-wrap: anywhere; }
+.fd-mark { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fd-empty { margin: 0; padding: var(--space-4); color: var(--muted); font-size: var(--font-s); }

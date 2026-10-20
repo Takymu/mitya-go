@@ -155,7 +155,7 @@ function playLabel(sim: Simulation, t: Translator): string {
 interface StatusLegendProps {
   states: EngineerState[]
   active: EngineerState['status'] | null
-  onPick: (status: EngineerState['status']) => void
+  onPick?: (status: EngineerState['status']) => void
 }
 
 export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
@@ -166,15 +166,21 @@ export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
       {(Object.keys(STATUS_RU) as EngineerState['status'][])
         .filter((key) => counts.get(key) || key === active)
         .map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`status s-${key} ${key === active ? 'on' : ''}`}
-            aria-pressed={key === active}
-            onClick={() => onPick(key)}
-          >
-            {STATUS_RU[key]} {counts.get(key) ?? 0}
-          </button>
+          onPick === undefined ? (
+            <span key={key} className={`status s-${key}`}>
+              {STATUS_RU[key]} {counts.get(key) ?? 0}
+            </span>
+          ) : (
+            <button
+              key={key}
+              type="button"
+              className={`status s-${key} ${key === active ? 'on' : ''}`}
+              aria-pressed={key === active}
+              onClick={() => onPick(key)}
+            >
+              {STATUS_RU[key]} {counts.get(key) ?? 0}
+            </button>
+          )
         ))}
     </div>
   )

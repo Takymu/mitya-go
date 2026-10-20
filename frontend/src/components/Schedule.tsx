@@ -6,6 +6,7 @@ import { useT } from '../i18n/I18nProvider'
 import { candidateDeltaKm, engineerName, shiftedVisits, signed, type ScheduleView } from '../labels'
 import type { Candidate, Plan, Scenario } from '../types'
 import { useStoredChoice } from '../useStoredChoice'
+import { DragPreview } from './DragPreview'
 import { Gantt } from './Gantt'
 import type { AssignResult } from './JobPanel'
 import { RouteTable } from './RouteTable'
@@ -29,6 +30,9 @@ interface ScheduleProps {
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string | null) => void
   onAssign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
+  draggingOrder?: string | null
+  onOrderDragEnd?: () => void
+  dragRows?: { orderId: string; rows: Candidate[] } | null
   dock?: boolean
 }
 
@@ -42,13 +46,17 @@ type Drop =
   | { orderId: string; engineerId: string; state: 'done'; text: string }
 
 export function Schedule(props: ScheduleProps) {
-  const { scenario, plan, busy, previewing, onAssign, now } = props
+  const { scenario, plan, previewing, onAssign, now } = props
   const t = useT()
   const [drop, setDrop] = useState<Drop | null>(null)
   const [pending, setPending] = useState(false)
   const [carried, setCarried] = useState<{ orderId: string; rows: Candidate[] } | null>(null)
+  const [over, setOver] = useState<string | null>(null)
   const cache = useRef(new Map<string, Candidate[]>())
   const carriedId = useRef<string | null>(null)
+  const carrySeq = useRef(0)
+  const busyRef = useRef(props.busy)
+  busyRef.current = props.busy
   const layout = useRef<HTMLDivElement>(null)
   const [share, setShare, resetShare] = useSplitShare('schedule-split', 0.56)
   const [open, setOpen] = useState(false)
@@ -112,13 +120,27 @@ export function Schedule(props: ScheduleProps) {
     cache.current.clear()
   }, [plan.id])
 
+  useEffect(() => {
+    if (props.draggingOrder) {
+      void onCarryVisit(props.draggingOrder)
+      return
+    }
+    onCarryVisit(null)
+  }, [props.draggingOrder])
+
   async function onCarryVisit(orderId: string | null) {
+    const seq = ++carrySeq.current
+    carriedId.current = orderId
     if (previewing) {
       return
     }
-    carriedId.current = orderId
     if (!orderId) {
       setCarried(null)
+      return
+    }
+    const supplied = props.dragRows?.orderId === orderId ? props.dragRows.rows : null
+    if (supplied) {
+      setCarried({ orderId, rows: supplied })
       return
     }
     const key = `${plan.id}:${orderId}:${now === null ? '' : hhmm(now)}`
@@ -129,41 +151,47 @@ export function Schedule(props: ScheduleProps) {
     }
     setCarried(null)
     const loaded = await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
-    if (loaded.state === 'error') {
+    if (loaded.state === 'error' || carrySeq.current !== seq || carriedId.current !== orderId) {
       return
     }
     cache.current.set(key, loaded.rows)
-    if (carriedId.current === orderId) {
-      setCarried({ orderId, rows: loaded.rows })
-    }
+    setCarried({ orderId, rows: loaded.rows })
   }
 
   async function onDropVisit(orderId: string, engineerId: string) {
-    if (previewing) {
+    if (previewing || pending || busyRef.current) {
       return
     }
     setDrop({ orderId, engineerId, state: 'loading' })
-    const loaded = await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
+    const supplied = props.dragRows?.orderId === orderId ? props.dragRows.rows : null
+    const loaded = supplied ? { state: 'ready' as const, rows: supplied } : await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
     if (loaded.state === 'error') {
       setDrop({ orderId, engineerId, state: 'error', text: loaded.text })
       return
     }
-    const row = loaded.rows.find((r) => r.engineer_id === engineerId)
+    const row = loaded.rows.find((item) => item.engineer_id === engineerId)
     if (!row) {
       setDrop({ orderId, engineerId, state: 'error', text: t('ui.planning.schedule.notCandidate', { name: name(engineerId) }) })
-    } else {
-      setDrop({ orderId, engineerId, state: 'ready', row })
+      return
     }
-  }
-
-  async function confirm(row: Candidate) {
-    if (!drop) {
+    if (!row.feasible) {
+      setDrop({ orderId, engineerId, state: 'error', text: t('ui.planning.schedule.cannot', { name: name(engineerId), order: orderId, reason: row.reason ?? t('ui.planning.cands.unfit') }) })
+      return
+    }
+    if (busyRef.current) {
+      setDrop(null)
       return
     }
     setPending(true)
-    const outcome = await onAssign(drop.orderId, row.engineer_id, row.position ?? 'best')
+    const outcome = await onAssign(orderId, engineerId, row.position ?? 'best')
     setPending(false)
-    setDrop(outcome.ok ? { ...drop, state: 'done', text: outcome.text } : { ...drop, state: 'error', text: outcome.text })
+    setDrop({ orderId, engineerId, state: outcome.ok ? 'done' : 'error', text: outcome.text })
+    setCarried(null)
+    setOver(null)
+    props.onOrderDragEnd?.()
+    if (outcome.ok) {
+      window.setTimeout(() => setDrop((current) => (current?.orderId === orderId && current.state === 'done' ? null : current)), 2500)
+    }
   }
 
   const body = (
@@ -206,7 +234,10 @@ export function Schedule(props: ScheduleProps) {
             </div>
             {controls}
           </div>
-          {drop && <DropCard drop={drop} name={name} busy={busy} pending={pending} previewing={previewing} onConfirm={confirm} onClose={() => setDrop(null)} />}
+          {drop && <DropCard drop={drop} name={name} pending={pending} onClose={() => setDrop(null)} />}
+          {carried && over && (
+            <DragPreview scenario={scenario} plan={plan} orderId={carried.orderId} engineerId={over} row={carried.rows.find((row) => row.engineer_id === over) ?? null} />
+          )}
           <div className="sched-scroll">
             <Gantt
               scenario={scenario}
@@ -221,6 +252,7 @@ export function Schedule(props: ScheduleProps) {
               onSelectEngineer={props.onSelectEngineer}
               onDropVisit={onDropVisit}
               onCarryVisit={onCarryVisit}
+              onOverEngineer={setOver}
               carried={carried}
               dropTarget={drop && drop.state !== 'done' ? { orderId: drop.orderId, engineerId: drop.engineerId } : null}
               detailed={open}
@@ -263,20 +295,12 @@ export function Schedule(props: ScheduleProps) {
 interface DropCardProps {
   drop: Drop
   name: (id: string) => string
-  busy: boolean
   pending: boolean
-  previewing: boolean
-  onConfirm: (row: Candidate) => void
   onClose: () => void
 }
 
-function DropCard({ drop, name, busy, pending, previewing, onConfirm, onClose }: DropCardProps) {
+function DropCard({ drop, name, pending, onClose }: DropCardProps) {
   const t = useT()
-  const close = (
-    <button type="button" className="ghost small" onClick={onClose}>
-      {t(drop.state === 'ready' && drop.row.feasible ? 'ui.planning.schedule.cancel' : 'ui.planning.schedule.close')}
-    </button>
-  )
 
   return (
     <div className={`drop-card ${drop.state}`} role="status">
@@ -285,29 +309,17 @@ function DropCard({ drop, name, busy, pending, previewing, onConfirm, onClose }:
           <span className="spinner" /> {t('ui.planning.schedule.checking', { order: drop.orderId, name: name(drop.engineerId) })}
         </>
       )}
-      {drop.state === 'ready' && drop.row.feasible && (
-        <>
-          <span>
-            {t('ui.planning.schedule.give', { order: drop.orderId, name: name(drop.engineerId), km: signed(candidateDeltaKm(drop.row)) })}
-            {drop.row.arrival && t('ui.planning.cands.arrival', { time: drop.row.arrival })}, {shiftedVisits(drop.row)}
-          </span>
-          <button type="button" className="primary small" disabled={busy || pending || previewing} onClick={() => onConfirm(drop.row)}>
-            {pending ? '…' : t('ui.planning.cands.giveButton')}
-          </button>
-          {close}
-        </>
+      {drop.state === 'ready' && (
+        <span>
+          {t('ui.planning.schedule.give', { order: drop.orderId, name: name(drop.engineerId), km: signed(candidateDeltaKm(drop.row)) })}
+          {drop.row.arrival && t('ui.planning.cands.arrival', { time: drop.row.arrival })}, {shiftedVisits(drop.row)}
+        </span>
       )}
-      {drop.state === 'ready' && !drop.row.feasible && (
-        <>
-          <span>{t('ui.planning.schedule.cannot', { name: name(drop.engineerId), order: drop.orderId, reason: drop.row.reason ?? t('ui.planning.cands.unfit') })}</span>
-          {close}
-        </>
-      )}
-      {(drop.state === 'error' || drop.state === 'done') && (
-        <>
-          <span>{drop.text}</span>
-          {close}
-        </>
+      {(drop.state === 'error' || drop.state === 'done') && <span>{pending ? '…' : drop.text}</span>}
+      {drop.state !== 'done' && (
+        <button type="button" className="ghost small" onClick={onClose}>
+          {t('ui.planning.schedule.close')}
+        </button>
       )}
     </div>
   )

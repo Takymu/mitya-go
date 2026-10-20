@@ -10,3 +10,4 @@
 .stage2-grid input { width: 100%; }
 .rating-stars { display: flex; gap: var(--space-2); }
 .rating-stars button { color: var(--amber); font-size: var(--font-2xl); padding: var(--space-1) var(--space-2); }
+.factor-source { font-size: var(--font-xs); color: var(--faint); font-weight: 500; }

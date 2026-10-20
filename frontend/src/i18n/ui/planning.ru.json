@@ -149,5 +149,20 @@
   "cands.activates": "выведет на линию",
   "cands.byEngineer": "По инженерам",
   "schedule.urgent": "аварии и срочные",
-  "schedule.changed": "изменено событием"
+  "schedule.changed": "изменено событием",
+  "factors.title": "Характеристики дома",
+  "factors.source.manual": "вручную",
+  "factors.source.import": "из импорта",
+  "factors.source.synthetic": "расчётные",
+  "factors.source.none": "нет данных",
+  "factors.save": "Сохранить и пересчитать",
+  "factors.saved": "Сохранено, план пересчитывается",
+  "factors.recomputing": "Пересчитываем план: {percent} %",
+  "factors.draftReady": "Черновик плана готов",
+  "drag.cannot": "Не могут взять: {count}",
+  "drag.checking": "проверяем маршрут",
+  "drag.summary": "прибудет {arrival} · {km} км",
+  "drag.refused": "не может взять: {reason}",
+  "drag.assigned": "Заявка отдана",
+  "drag.added": "{minutes} мин"
 }

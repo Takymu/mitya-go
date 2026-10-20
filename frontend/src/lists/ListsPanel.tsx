@@ -1,7 +1,12 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 
 import { cx } from '../classes'
 import { DayPanel } from '../day/DayPanel'
+import { RECOVERY_TAB, subscribeRecovery, takeRecoveryRequest } from '../plugins/recommendations/affected'
+import { useDayMode } from '../day/day-mode'
+import { FieldData } from '../day/FieldData'
+import { realEngineerStates } from '../day/real-day'
+import { useRealDay } from '../day/use-real-day'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
 import { useUrlState } from '../state/useUrlState'
@@ -16,6 +21,10 @@ import { availableTags, engineerRowTags, orderRowTags } from './tags-filter'
 import { NO_DAY_TAGS } from './use-day-tags'
 import { listTabs, nextTab, WIDE_LISTS } from './lists-view'
 import './lists.css'
+
+function realUnavailable(states: ReturnType<typeof realEngineerStates> | null): Set<string> {
+  return new Set(Object.values(states ?? {}).filter((state) => state.status === 'unavailable').map((state) => state.engineerId))
+}
 
 const tabId = (id: string) => `ls-tab-${id}`
 const panelId = (id: string) => `ls-panel-${id}`
@@ -35,17 +44,26 @@ function useWide(box: RefObject<HTMLElement>): boolean {
 }
 
 export function ListsPanel() {
-  const { workspace, view, live, sim, map, changes, cursor, now, actions, required, panels, kernel, tags: foundTags } = useEditor()
+  const { workspace, view, live, sim, map, changes, cursor, now, actions, required, panels, kernel, kernelDay, tags: foundTags } = useEditor()
   const tags = foundTags ?? NO_DAY_TAGS
   const [url, setUrl] = useUrlState()
   const { props, plugins } = useSlotContext()
   const t = useT()
+  const dayMode = useDayMode(kernel)
+  const mode = kernelDay ? dayMode : 'simulation'
+  const real = useRealDay()
+  const realStates = real.active && real.state === 'ready' && real.day !== null ? realEngineerStates(real.day, real.field) : null
   const box = useRef<HTMLElement>(null)
   const wide = useWide(box)
   const [tab, setTab] = useState('orders')
   const [query, setQuery] = useState('')
-  const pluginPanels = activePlugins(kernel, plugins).flatMap((plugin) => (plugin.panels ?? []).map((panel) => ({ ...panel, key: `${plugin.id}.${panel.id}`, pluginId: plugin.id })))
-  const tabs = listTabs(workspace, wide, pluginPanels.map((panel) => panel.key))
+  const [dragOrder, setDragOrder] = useState<string | null>(null)
+  const pluginPanels = activePlugins(kernel, plugins).filter((plugin) => plugin.id !== 'recommendations' || (props.dayId !== null && props.planId !== null)).flatMap((plugin) =>
+    (plugin.panels ?? [])
+      .filter((panel) => panel.workspaces === undefined || panel.workspaces.includes(workspace))
+      .map((panel) => ({ ...panel, key: `${plugin.id}.${panel.id}`, pluginId: plugin.id })),
+  )
+  const tabs = listTabs(workspace, wide, pluginPanels.map((panel) => panel.key), mode === 'execution')
   const active = tabs.includes(tab) ? tab : tabs[0]
   const scenario = view.workspaceScenario
   const shownPlan = live.liveRoutes ? null : view.displayPlan
@@ -62,17 +80,37 @@ export function ListsPanel() {
   ]
   const tagsForBar = availableTags(tagRows)
   const showTags = open && (ordersShown || active === 'engineers')
+  const dragSchedule = dragOrder !== null && !wide && active !== 'schedule'
   const counts: Record<string, number> = { orders: orders.length, engineers: engineers.length, events: sim.events.length }
   const titleOf = (id: string) => {
     const panel = pluginPanels.find((item) => item.key === id)
     return panel ? t(panel.title) : t(id === 'schedule' ? 'ui.shell.dock.schedule' : `ui.shell.lists.${id}`)
   }
   const expandLabel = t(open ? 'ui.shell.lists.collapse' : 'ui.shell.lists.expand')
+  const openRecovery = useCallback(() => {
+    if (workspace !== 'planning' || !takeRecoveryRequest()) {
+      return
+    }
+    setTab(RECOVERY_TAB)
+    if (!open) {
+      panels.toggle('bottom')
+    }
+  }, [workspace, open, panels])
+
+  useEffect(() => subscribeRecovery(openRecovery), [openRecovery])
+  useEffect(openRecovery, [openRecovery])
 
   const select = (id: string) => {
     setTab(id)
     if (!open) {
       panels.toggle('bottom')
+    }
+  }
+
+  const dragOrderRow = (id: string | null) => {
+    setDragOrder(id)
+    if (id !== null && wide && active !== 'schedule') {
+      select('schedule')
     }
   }
 
@@ -114,6 +152,8 @@ export function ListsPanel() {
           onToggleRequired={actions.togglePinned}
           selectedTags={filterTags}
           tagIndex={tags.index}
+          draggingOrder={dragOrder}
+          onDragOrder={dragOrderRow}
         />
       )
     }
@@ -129,8 +169,8 @@ export function ListsPanel() {
           selectedOrder={map.selectedOrder}
           onSelect={map.selectEngineer}
           onSelectOrder={map.selectOrder}
-          unavailable={view.simMode ? view.simView.unavailable : changes.unavailable}
-          simStates={view.simMode ? view.simView.byId : cursor?.engineers ?? null}
+          unavailable={view.simMode ? view.simView.unavailable : real.active ? realUnavailable(realStates) : changes.unavailable}
+          simStates={view.simMode ? view.simView.byId : real.active ? realStates : cursor?.engineers ?? null}
           group={view.simMode ? view.simView.group : null}
           onGoToPlace={map.focusPlace}
           filter={map.engineerFilter}
@@ -146,12 +186,15 @@ export function ListsPanel() {
     if (id === 'schedule') {
       return (
         <Maximizable className="sh-dock">
-          <ScheduleDock />
+          <ScheduleDock draggingOrder={dragOrder} onOrderDragEnd={() => setDragOrder(null)} />
         </Maximizable>
       )
     }
     if (id === 'events') {
       return <DayPanel />
+    }
+    if (id === 'field') {
+      return <FieldData />
     }
     const panel = pluginPanels.find((item) => item.key === id)
     return (
@@ -206,6 +249,7 @@ export function ListsPanel() {
           <div key={active} id={panelId(active)} className={cx('ls-section', active)} role="tabpanel" aria-labelledby={tabId(active)}>
             {content(active)}
           </div>
+          {dragSchedule && <div className="ls-drag-layer">{content('schedule')}</div>}
         </div>
       )}
     </section>

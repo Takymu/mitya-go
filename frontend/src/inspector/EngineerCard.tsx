@@ -9,17 +9,27 @@ import { SKILL_RU, TRANSPORT_RU } from '../labels'
 import { useEditor } from '../shell/editor-context'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { Slot } from '../slots/Slot'
+import { hhmm } from '../time'
+import { markAge, realEngineerState } from '../day/real-day'
+import { useRealDay } from '../day/use-real-day'
 import { TagEditor } from './TagEditor'
 import type { Engineer } from '../types'
+
+export interface FieldMarkView {
+  lastSeenS: number
+  stale: boolean
+  minutes: number | null
+}
 
 interface FactsProps {
   engineer: Engineer
   state: EngineerState | null
   unavailable: boolean
   planLabel: string | null
+  mark: FieldMarkView | null
 }
 
-function Facts({ engineer, state, unavailable, planLabel }: FactsProps) {
+function Facts({ engineer, state, unavailable, planLabel, mark }: FactsProps) {
   const t = useT()
   const shift = t('ui.planning.shift', { start: engineer.shift_start, end: engineer.shift_end })
 
@@ -42,12 +52,25 @@ function Facts({ engineer, state, unavailable, planLabel }: FactsProps) {
         </div>
       )}
       {!state && unavailable && <div className="fact warn-text">{t('ui.planning.engineers.off')}</div>}
+      {mark && <FieldMark mark={mark} />}
     </div>
+  )
+}
+
+export function FieldMark({ mark }: { mark: FieldMarkView }) {
+  const t = useT()
+
+  return (
+    <>
+      <div className="fact muted">{t('ui.day.field.mark', { time: hhmm(Math.floor(mark.lastSeenS / 60)) })}</div>
+      {mark.stale && <div className="fact warn-text">{t('ui.day.field.offline', { minutes: mark.minutes ?? 0 })}</div>}
+    </>
   )
 }
 
 export function EngineerCard({ engineerId, planLabel }: { engineerId: string; planLabel: string | null }) {
   const { view, map, cursor, changes, now, actions } = useEditor()
+  const real = useRealDay()
   const colorOf = useEngineerColor()
   const t = useT()
   const scenario = view.workspaceScenario
@@ -59,19 +82,26 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
 
   const color = colorOf(engineer.id)
   const route = plan.routes.find((candidate) => candidate.engineer_id === engineer.id)
-  const state = (view.simMode ? view.simView.byId[engineer.id] : cursor?.engineers[engineer.id]) ?? null
-  const unavailable = (view.simMode ? view.simView.unavailable : changes.unavailable).has(engineer.id)
+  const actual = real.day?.actual[engineer.id]
+  const facts = real.field?.engineers[engineer.id]
+  const state = real.active
+    ? real.day === null ? null : realEngineerState(engineer.id, facts, actual, actual?.visits.length ?? 0)
+    : (view.simMode ? view.simView.byId[engineer.id] : cursor?.engineers[engineer.id]) ?? null
+  const unavailable = real.active ? false : (view.simMode ? view.simView.unavailable : changes.unavailable).has(engineer.id)
+  const seenS = facts?.last_mark_s ?? null
+  const age = real.day !== null && seenS !== null ? markAge(real.day.at_s, seenS) : null
+  const mark = seenS !== null && age ? { lastSeenS: seenS, stale: age.stale, minutes: age.minutes } : null
 
   return (
     <div className="panel" aria-label={engineer.name}>
       <div className="panel-scroll">
-        <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} />
+        <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} mark={mark} />
         <TagEditor kind="engineer" id={engineer.id} />
         <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
           <MiniSchedule engineer={engineer} route={route} range={dayRange(scenario, plan.routes)} color={color} />
         </div>
         {route && route.stops.length > 0 && <EngineerRoute route={route} color={color} orders={ordersById(scenario)} selectedOrder={map.selectedOrder} onSelectOrder={map.selectOrder} />}
-        <EngineerDetails engineer={engineer} plan={plan} now={now} onChange={planLabel ? undefined : actions.changeSettings} />
+        <EngineerDetails engineer={engineer} plan={plan} now={real.day ? Math.floor(real.day.at_s / 60) : now} onChange={planLabel ? undefined : actions.changeSettings} />
         <Slot name="engineer-card" />
       </div>
     </div>

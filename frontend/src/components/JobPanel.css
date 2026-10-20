@@ -51,6 +51,7 @@
 .cand-name { font-weight: 600; font-size: var(--font-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cand-sub { font-size: var(--font-s); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cand-cost { font-size: var(--font-s); color: var(--ink); }
+.cand-rating { font-size: var(--font-s); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .give { padding: var(--space-2) var(--space-4); }
 .shifted { margin-top: var(--space-1); }
 .shifted li { display: grid; grid-template-columns: 64px 1fr auto; gap: var(--space-3); padding: var(--space-1) 0; color: var(--ink); }

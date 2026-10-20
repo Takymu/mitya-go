@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '../api'
 import { routeSequenceKey } from '../derive'
-import type { Candidate, CandidateReasonCode, Plan } from '../types'
+import { tr } from '../i18n/i18n'
+import { query } from '../kernel/client'
+import type { Message } from '../kernel/types'
+import { hhmm, minutes } from '../time'
+import type { Candidate, CandidateRating, CandidateReasonCode, Plan, ShiftedVisit } from '../types'
 import type { CandidatePreview } from './MapView'
 
 export type AssignResult = { ok: boolean; text: string }
@@ -27,7 +31,69 @@ type CandidateRows = { state: 'loading' } | Loaded
 
 type Loaded = { state: 'ready'; rows: Candidate[] } | { state: 'error'; text: string }
 
+interface KernelShift {
+  order_id: string
+  from_start: number
+  to_start: number
+}
+
+export interface KernelCandidate {
+  engineer_id: string
+  feasible: boolean
+  reason: Message | null
+  cause: Message | null
+  position: number | null
+  arrive: number | null
+  start: number | null
+  added_m: number | null
+  added_min?: number | null
+  donor_removed_m: number
+  total_delta_m: number | null
+  shifted: KernelShift[]
+  preview: Record<string, string[]>
+  rating: CandidateRating | null
+}
+
+const REASON_CODES: Record<string, CandidateReasonCode> = {
+  'reachability.locked': 'LOCKED',
+  'reachability.unavailable': 'ENGINEER_UNAVAILABLE',
+  'reachability.pushes': 'CAPACITY',
+  'reachability.no-room': 'CAPACITY',
+}
+
+export function candidateFromKernel(row: KernelCandidate): Candidate {
+  return {
+    engineer_id: row.engineer_id,
+    feasible: row.feasible,
+    reason_code: row.reason ? (REASON_CODES[row.reason.key] ?? null) : null,
+    reason: row.reason ? tr(row.reason) : null,
+    position: row.position,
+    arrival: row.arrive === null ? null : hhmm(row.arrive),
+    start: row.start === null ? null : hhmm(row.start),
+    added_km: row.added_m === null ? null : row.added_m / 1000,
+    added_min: row.added_min ?? null,
+    donor_removed_km: row.donor_removed_m / 1000,
+    total_delta_km: row.total_delta_m === null ? null : row.total_delta_m / 1000,
+    shifted: row.shifted.map((visit): ShiftedVisit => ({ order_id: visit.order_id, from_start: hhmm(visit.from_start), to_start: hhmm(visit.to_start) })),
+    preview_routes: row.preview,
+    rating: row.rating,
+  }
+}
+
 export async function fetchCandidates(planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null): Promise<Loaded> {
+  try {
+    const args = { plan_id: planId, order_id: orderId, ...(atTime ? { at: minutes(atTime) } : {}) }
+    const rows = await query<KernelCandidate[]>('reachability.candidates', args)
+    if (Array.isArray(rows)) {
+      return { state: 'ready', rows: rows.map(candidateFromKernel) }
+    }
+  } catch {
+    return legacyCandidates(planId, orderId, signal, atTime)
+  }
+  return legacyCandidates(planId, orderId, signal, atTime)
+}
+
+async function legacyCandidates(planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null): Promise<Loaded> {
   try {
     return { state: 'ready', rows: await api.candidates(planId, orderId, signal, atTime) }
   } catch (error) {

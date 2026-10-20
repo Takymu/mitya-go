@@ -1,7 +1,7 @@
 import { Schedule } from '../components/Schedule'
 import { useEditor } from '../shell/editor-context'
 
-export function ScheduleDock() {
+export function ScheduleDock({ draggingOrder = null, onOrderDragEnd }: { draggingOrder?: string | null; onOrderDragEnd?: () => void }) {
   const { view, map, plan, changes, busy, now, hoverPlan, review, actions } = useEditor()
   const shownPlan = view.workspacePlan ?? plan
   if (!shownPlan || !view.workspaceScenario) {
@@ -25,6 +25,8 @@ export function ScheduleDock() {
       onGoToOrder={map.focusOrder}
       onSelectEngineer={map.selectEngineer}
       onAssign={actions.assign}
+      draggingOrder={draggingOrder}
+      onOrderDragEnd={onOrderDragEnd}
     />
   )
 }

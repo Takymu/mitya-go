@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { VariantSchedule } from '../components/VariantSchedule'
+import { useKernelPlan } from '../data/hooks'
 import { comparePair, type PairComparison } from '../derive'
 import { formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
@@ -17,7 +18,7 @@ import { trayLevel, unservedEmergencies } from './tray'
 import './analysis.css'
 
 export function AnalysisView() {
-  const { plan, variants, mine, review, sim, analysisPair, compared, map } = useEditor()
+  const { plan, variants, mine, review, sim, analysisPair, compared, map, kernelDay } = useEditor()
   const slot = useSlotContext()
   const t = useT()
   const [scheduleOpen, setScheduleOpen] = useState(false)
@@ -26,8 +27,12 @@ export function AnalysisView() {
   const pair = currentId === null ? null : shownPair(analysisPair, currentId, proposal?.plan.id ?? null)
   const loadA = pair && currentId ? sourceOf(pair.a, currentId, proposal) : null
   const loadB = pair && currentId ? sourceOf(pair.b, currentId, proposal) : null
-  const slotPlanId = pair && pair.a !== BASELINE && pair.a !== proposal?.plan.id ? pair.a : null
-  const slotProps = useMemo(() => ({ ...slot.props, planId: slotPlanId }), [slot.props, slotPlanId])
+  const slotCandidate = kernelDay && pair && pair.a !== BASELINE && pair.a !== proposal?.plan.id ? pair.a : null
+  const otherPlan = useKernelPlan(kernelDay && slotCandidate !== slot.props.planId ? slot.props.dayId : null, slotCandidate)
+  const slotPlanId = slotCandidate === slot.props.planId ? slotCandidate : otherPlan.state === 'ready' && otherPlan.data?.plan?.id === slotCandidate ? slotCandidate : null
+  const slotVersion = slotPlanId === slot.props.planId ? slot.props.planVersion : otherPlan.data?.plan?.version ?? null
+  const slotProps = useMemo(() => ({ ...slot.props, planId: slotPlanId, planVersion: slotVersion }), [slot.props, slotPlanId, slotVersion])
+  const analysisPlugins = useMemo(() => kernelDay ? slot.plugins : slot.plugins.filter((plugin) => plugin.id !== 'emergency-stress'), [kernelDay, slot.plugins])
 
   useEffect(() => {
     for (const id of [loadA, loadB]) {
@@ -65,7 +70,7 @@ export function AnalysisView() {
             onSelectOrder={map.selectOrder}
             onSelectEngineers={map.selectEngineers}
           />
-          <SlotContextProvider value={slotProps} kernel={slot.kernel} plugins={slot.plugins}>
+          <SlotContextProvider value={slotProps} kernel={slot.kernel} plugins={analysisPlugins}>
             <div className="an-slot an-kpi-cards">
               <Slot name="kpi-card" />
             </div>

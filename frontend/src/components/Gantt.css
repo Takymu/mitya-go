@@ -1,7 +1,7 @@
 .gantt { min-width: 720px; position: relative; }
 .g-axis, .g-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); }
 .g-axis { position: sticky; top: 0; z-index: 4; background: var(--surface); height: 24px; border-bottom: 1px solid var(--line-soft); }
-.g-row { height: 30px; border-bottom: 1px solid var(--line-soft); align-items: stretch; }
+.g-row { height: 30px; border-bottom: 1px solid var(--line-soft); align-items: stretch; transition: transform 220ms ease; }
 .g-row.dim { opacity: 0.6; }
 .g-row.over { background: var(--signal-soft); }
 .g-row.target { background: var(--warn-soft); }
@@ -117,4 +117,36 @@
 
 @media (max-width: 900px) {
   .g-shift-head { grid-template-columns: 132px minmax(0, 1fr); }
+}
+.g-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 22px;
+  padding: 0 var(--space-4);
+  background: var(--bad-soft);
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--bad);
+  font-size: var(--font-xs);
+}
+.g-divider::after { content: ''; flex: 1; height: 1px; background: var(--bad); opacity: 0.35; }
+.g-row.cannot { height: 44px; }
+.g-row.cannot .g-name { flex-wrap: wrap; align-content: center; }
+.g-refusal {
+  flex: 1 1 100%;
+  overflow: hidden;
+  color: var(--bad);
+  font-size: var(--font-2xs);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gantt.settling .g-row { animation: g-settle 220ms ease; }
+@keyframes g-settle {
+  from { background: var(--signal-soft); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-row { transition: none; }
+  .gantt.settling .g-row { animation: none; }
 }

@@ -92,5 +92,6 @@
   "tags.suggestions": "Метки дня",
   "tags.error": "Не удалось изменить метки",
   "tags.priority.normal": "обычная",
+  "lists.field": "Данные с поля",
   "run.percent": "{percent} %"
 }

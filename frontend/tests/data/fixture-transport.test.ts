@@ -29,6 +29,15 @@ describe('fixture transport', () => {
     expect(error).toMatchObject({ status: 422, reasons: [{ key: 'kernel.query.unknown', params: { name: 'reachability.zone' } }] })
   })
 
+  it('rejects a query with an unknown kernel day or plan id', async () => {
+    const transport = fixtureTransport()
+    const missingDay = await transport.query('kernel.day', { day_id: 'demo-legacy' }).catch((caught: unknown) => caught)
+    const missingPlan = await transport.query('kernel.plan', { day_id: 'demo', plan_id: 'p-9999' }).catch((caught: unknown) => caught)
+
+    expect(missingDay).toMatchObject({ status: 404, reasons: [{ key: 'kernel.day.missing', params: { day: 'demo-legacy' } }] })
+    expect(missingPlan).toMatchObject({ status: 404, reasons: [{ key: 'kernel.plan.missing', params: { plan: 'p-9999' } }] })
+  })
+
   it('lets a screen edit the fixture plan and finish a calculation without the backend', async () => {
     atUrl('?day=demo&plan=p-0102')
     const store = createDataStore(fixtureTransport())

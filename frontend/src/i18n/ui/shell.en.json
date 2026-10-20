@@ -92,5 +92,6 @@
   "tags.suggestions": "Tags of the day",
   "tags.error": "The tags could not be changed",
   "tags.priority.normal": "normal",
+  "lists.field": "Field data",
   "run.percent": "{percent}%"
 }

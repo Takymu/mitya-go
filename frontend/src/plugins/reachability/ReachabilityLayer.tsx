@@ -14,7 +14,8 @@ const EDGE_OPACITY = 0.7
 const RING_RADIUS = 13
 
 export default function ReachabilityLayer({ dayId, planId, at, selection }: SlotProps) {
-  const active = useActiveTool()?.id === ZONE_TOOL
+  const tool = useActiveTool()
+  const active = dayId !== null && planId !== null && tool?.id === ZONE_TOOL
   const engineerId = useZoneEngineer(active, selection.engineers[0] ?? null, selection.orders.length > 0)
   const zone = useZone(engineerId === null ? null : { day_id: dayId, plan_id: planId, at, engineer_id: engineerId })
   if (zone === null || zone.engineer_id !== engineerId) {

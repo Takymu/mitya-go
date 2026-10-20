@@ -1,5 +1,6 @@
 .an-view { display: flex; flex-direction: column; gap: var(--gap); height: 100%; min-height: 0; padding: var(--gap); overflow: auto; background: var(--ground); }
 .an-view .kpis { padding: 0; }
+.an-view > .cf { min-height: calc(var(--row-xl) * 8); }
 .sh-view.sh-full > .sh-view-max { top: calc(var(--gap) + var(--space-1)); bottom: auto; right: calc(var(--gap) + var(--space-1)); }
 .sh-view.sh-full.is-max > .sh-view-max { top: calc(var(--gap) * 2 + var(--space-1)); bottom: auto; }
 
@@ -36,7 +37,7 @@
 .an-tray-box { position: relative; display: flex; }
 .an-tray { display: flex; align-items: center; gap: var(--space-4); height: 100%; padding: 0 var(--space-4); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--font-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
 .an-tray:hover { color: var(--ink); background: var(--surface-2); }
-.an-tray:focus-visible { outline-offset: -2px; }
+.an-tray:focus-visible { outline-offset: calc(var(--line-2) * -1); }
 .an-tray-tip { display: none; position: absolute; right: var(--space-2); bottom: calc(100% + var(--space-2)); z-index: 1200; width: max-content; max-width: 40ch; padding: var(--space-2) var(--space-3); background: var(--ink); color: var(--surface); border-radius: var(--radius-s); font-size: var(--font-s); line-height: 1.4; pointer-events: none; }
 .an-tray:is(:hover, :focus-visible) + .an-tray-tip { display: block; }
 .an-tray-dot { width: var(--space-3); height: var(--space-3); border-radius: 50%; }

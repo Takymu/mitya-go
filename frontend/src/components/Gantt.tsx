@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { cx } from '../classes'
 import { useEngineerFocus } from '../colors'
@@ -9,7 +9,6 @@ import { startPlaces, type StartPlace } from '../geo'
 import type { Candidate, Engineer, Plan, Scenario } from '../types'
 import { LockIcon } from './common'
 import { PLACE_TITLE, PlaceMark } from './PlaceCard'
-import { canTake, takeReason } from './useJobCandidates'
 import './Gantt.css'
 
 export interface Ghost {
@@ -25,8 +24,31 @@ type Line =
   | { kind: 'place'; place: StartPlace; count: number }
   | { kind: 'shift'; key: string; start: string; end: string; count: number }
   | { kind: 'engineer'; engineer: Engineer }
+  | { kind: 'divider'; key: string; count: number }
 
 const shiftKey = (engineer: Engineer) => `${engineer.shift_start}-${engineer.shift_end}`
+
+function dragLines(shown: Engineer[], rows: Map<string, Candidate>): Line[] {
+  const ordered = [...shown].sort((a, b) => {
+    const left = rows.get(a.id)
+    const right = rows.get(b.id)
+    if (Boolean(left?.feasible) !== Boolean(right?.feasible)) {
+      return left?.feasible ? -1 : 1
+    }
+    if (!left?.feasible || !right?.feasible) {
+      return 0
+    }
+    return minutes(left.arrival ?? '99:99') - minutes(right.arrival ?? '99:99')
+  })
+  const firstRefused = ordered.findIndex((engineer) => !rows.get(engineer.id)?.feasible)
+  return ordered.flatMap((engineer, index): Line[] => {
+    const row: Line = { kind: 'engineer', engineer }
+    if (index !== firstRefused) {
+      return [row]
+    }
+    return [{ kind: 'divider', key: 'divider', count: ordered.length - firstRefused }, row]
+  })
+}
 
 function groupedLines(scenario: Scenario, shown: Engineer[]): Line[] {
   const visible = new Set(shown.map((engineer) => engineer.id))
@@ -64,6 +86,7 @@ interface GanttProps {
   onCarryVisit: (orderId: string | null) => void
   carried: { orderId: string; rows: Candidate[] } | null
   dropTarget: { orderId: string; engineerId: string } | null
+  onOverEngineer?: (engineerId: string | null) => void
   ghosts?: Ghost[]
   added?: Set<string>
   received?: Set<string>
@@ -112,6 +135,7 @@ export function Gantt({
   onCarryVisit,
   carried,
   dropTarget,
+  onOverEngineer,
   ghosts = [],
   added,
   received,
@@ -124,9 +148,44 @@ export function Gantt({
   const focus = useEngineerFocus()
   const [dragging, setDragging] = useState<{ orderId: string; from: string } | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  const [settling, setSettling] = useState(false)
+  const wasCarried = useRef(carried)
 
-  const shown = scenario.engineers.filter((engineer) => !rows || rows.has(engineer.id))
-  const isShown = (engineerId: string) => shown.some((engineer) => engineer.id === engineerId)
+  useEffect(() => {
+    const was = wasCarried.current
+    wasCarried.current = carried
+    if (was !== null && carried === null) {
+      setSettling(true)
+      const timer = window.setTimeout(() => setSettling(false), 220)
+      return () => window.clearTimeout(timer)
+    }
+  }, [carried])
+
+  const rowNodes = useRef(new Map<string, HTMLDivElement>())
+  const rowTops = useRef(new Map<string, number>())
+
+  useLayoutEffect(() => {
+    const animate = typeof window.matchMedia !== 'function' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const next = new Map<string, number>()
+    for (const [id, node] of rowNodes.current) {
+      const top = node.offsetTop
+      next.set(id, top)
+      const previous = rowTops.current.get(id)
+      if (!animate || previous === undefined || previous === top) {
+        continue
+      }
+      node.style.transition = 'none'
+      node.style.transform = `translateY(${previous - top}px)`
+      node.getBoundingClientRect()
+      node.style.transition = ''
+      node.style.transform = ''
+    }
+    rowTops.current = next
+  })
+
+  const shown = useMemo(() => scenario.engineers.filter((engineer) => !rows || rows.has(engineer.id)), [scenario.engineers, rows])
+  const shownIds = useMemo(() => new Set(shown.map((engineer) => engineer.id)), [shown])
+  const isShown = (engineerId: string) => shownIds.has(engineerId)
   const finishes = [
     ...plan.routes.filter((r) => isShown(r.engineer_id)).flatMap((r) => r.stops.map((s) => minutes(s.finish))),
     ...ghosts.filter((g) => isShown(g.engineerId)).map((g) => minutes(g.finish)),
@@ -140,10 +199,14 @@ export function Gantt({
   const hours: number[] = []
   for (let h = from / 60; h <= to / 60; h += 1) hours.push(h)
   const orders = ordersById(scenario)
-  const lines: Line[] = readOnly ? shown.map((engineer) => ({ kind: 'engineer', engineer })) : groupedLines(scenario, shown)
+  const carriedRows = useMemo(() => new Map((carried?.rows ?? []).map((row) => [row.engineer_id, row] as const)), [carried])
+  const lines: Line[] = useMemo(
+    () => (readOnly ? shown.map((engineer) => ({ kind: 'engineer', engineer })) : carried ? dragLines(shown, carriedRows) : groupedLines(scenario, shown)),
+    [readOnly, shown, carried, carriedRows, scenario],
+  )
 
   return (
-    <div className={cx('gantt', dragging && 'dragging', detailed && 'detailed')}>
+    <div className={cx('gantt', dragging && 'dragging', detailed && 'detailed', settling && 'settling')}>
       <div className="g-axis">
         <div className="g-name" />
         <div className="g-track">
@@ -170,6 +233,13 @@ export function Gantt({
             </div>
           )
         }
+        if (line.kind === 'divider') {
+          return (
+            <div key={line.key} className="g-divider" role="separator">
+              <span>{t('ui.planning.drag.cannot', { count: line.count })}</span>
+            </div>
+          )
+        }
         if (line.kind === 'shift') {
           return (
             <div key={`shift-${line.key}`} className="g-shift-head">
@@ -191,29 +261,43 @@ export function Gantt({
         const dim = focus.dimmed(engineer.id)
         const cue = focus.cueOf(engineer.id)
         const nameSelected = focus.active ? focus.selected.has(engineer.id) : selectedEngineer === engineer.id
-        const isOver = over === engineer.id && dragging && dragging.from !== engineer.id
-        const verdictKnown = dragging !== null && carried?.orderId === dragging.orderId && dragging.from !== engineer.id
-        const allowed = verdictKnown && canTake(carried.rows, engineer.id)
+        const isOver = over === engineer.id && carried !== null
+        const verdictKnown = carried !== null
+        const carriedRow = carriedRows.get(engineer.id)
+        const allowed = verdictKnown && carriedRow?.feasible === true
         const refused = verdictKnown && !allowed
+        const refusal = refused ? (carriedRow?.reason ?? t('ui.planning.cands.unfit')) : null
         const isTarget = dropTarget?.engineerId === engineer.id
         return (
           <div
             key={engineer.id}
+            ref={(node) => {
+              if (node === null) {
+                rowNodes.current.delete(engineer.id)
+              } else {
+                rowNodes.current.set(engineer.id, node)
+              }
+            }}
             className={cx('g-row', dim && 'dim', isOver && 'over', isTarget && 'target', allowed && 'can', refused && 'cannot', unavailable.has(engineer.id) && 'off')}
-            title={refused ? (takeReason(carried.rows, engineer.id) ?? t('ui.planning.cands.unfit')) : undefined}
+            title={refusal ?? undefined}
             onDragOver={(e) => {
-              if (!dragging) {
+              if (!dragging && carried === null) {
                 return
               }
               e.preventDefault()
               setOver(engineer.id)
+              onOverEngineer?.(engineer.id)
             }}
-            onDragLeave={() => setOver((v) => (v === engineer.id ? null : v))}
+            onDragLeave={() => {
+              setOver((v) => (v === engineer.id ? null : v))
+              onOverEngineer?.(null)
+            }}
             onDrop={(e) => {
               e.preventDefault()
-              const orderId = e.dataTransfer.getData('text/plain') || dragging?.orderId
+              const orderId = e.dataTransfer.getData('text/plain') || dragging?.orderId || carried?.orderId
               setOver(null)
               setDragging(null)
+              onOverEngineer?.(null)
               onCarryVisit(null)
               if (orderId && dragging?.from !== engineer.id) {
                 onDropVisit(orderId, engineer.id)
@@ -227,6 +311,7 @@ export function Gantt({
             >
               <i className="dot" style={{ background: route?.stops.length ? color : 'transparent', borderColor: color }} />
               <span className="g-name-text">{engineer.name}</span>
+              {refused && <span className="g-refusal">{refusal}</span>}
               <span className="g-count">{route?.stops.length || ''}</span>
             </button>
             <div className="g-track">

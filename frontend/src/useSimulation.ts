@@ -28,9 +28,11 @@ export function eventId(event: PlanEvent): string {
 interface Options {
   range: [number, number]
   run: (event: PlanEvent) => Promise<SimEvent['summary']>
+  onClock?: (minute: number) => void
+  minClock?: number | null
 }
 
-export function useSimulation({ range, run }: Options): Simulation {
+export function useSimulation({ range, run, onClock, minClock = null }: Options): Simulation {
   const [clock, setClockState] = useState(range[0])
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<Speed>(60)
@@ -42,8 +44,14 @@ export function useSimulation({ range, run }: Options): Simulation {
   const runningRef = useRef(false)
   const wasPlayingRef = useRef(false)
   const runRef = useRef(run)
+  const playingRef = useRef(playing)
+  const onClockRef = useRef(onClock)
+  const minClockRef = useRef(range[0])
   const generationRef = useRef(0)
   clockRef.current = clock
+  playingRef.current = playing
+  onClockRef.current = onClock
+  minClockRef.current = Math.max(range[0], minClock ?? range[0])
   eventsRef.current = events
   runRef.current = run
 
@@ -73,6 +81,7 @@ export function useSimulation({ range, run }: Options): Simulation {
       }
     }
     runningRef.current = true
+    onClockRef.current?.(clockRef.current)
     setEvents((list) => list.map((e) => (e.id === item.id ? { ...e, status: 'running' } : e)))
     try {
       const summary = await runRef.current(item.event)
@@ -89,7 +98,7 @@ export function useSimulation({ range, run }: Options): Simulation {
       if (runningRef.current) {
         return
       }
-      const boundedTarget = Math.max(range[0], Math.min(range[1], target))
+      const boundedTarget = Math.max(range[0], minClockRef.current, Math.min(range[1], target))
       const nextPendingEvent = eventsRef.current
         .filter((event) => event.status === 'pending' && minutes(event.event.time) <= boundedTarget)
         .sort((a, b) => minutes(a.event.time) - minutes(b.event.time))[0]
@@ -104,12 +113,24 @@ export function useSimulation({ range, run }: Options): Simulation {
       }
       clockRef.current = boundedTarget
       setClockState(boundedTarget)
+      if (!fromPlayback) {
+        onClockRef.current?.(boundedTarget)
+      }
       if (boundedTarget >= range[1]) {
         setPlaying(false)
       }
     },
     [range, fire],
   )
+
+  useEffect(() => {
+    const floor = Math.max(range[0], minClock ?? range[0])
+    if (runningRef.current || clockRef.current >= floor) {
+      return
+    }
+    clockRef.current = floor
+    setClockState(floor)
+  }, [minClock, range])
 
   useEffect(() => {
     if (!playing) {
@@ -171,6 +192,9 @@ export function useSimulation({ range, run }: Options): Simulation {
     setResumeIn(null)
     if (runningRef.current) {
       return
+    }
+    if (playingRef.current) {
+      onClockRef.current?.(clockRef.current)
     }
     setPlaying((p) => {
       if (!p && clockRef.current >= range[1]) {

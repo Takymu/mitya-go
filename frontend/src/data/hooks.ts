@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
-import type { CardArgs, CardView, CompareView, DayView, PathsView, PlanTree, PlanView, SettingsView } from '../kernel/types'
+import type { CardArgs, CardView, CompareView, DayView, FieldView, PathsView, PlanTree, PlanView, SettingsView } from '../kernel/types'
 import { useUrlState } from '../state/useUrlState'
 import { createDataStore, queryKey, type DataStore, type Loaded, type QueryArgs, type QueryName, type QueryResult } from './store'
 
 export const DataContext = createContext<DataStore>(createDataStore())
+
+export type PluginQueryName = `${string}.${string}`
 
 const NO_DAY: Loaded<never> = { state: 'error', data: null, error: { key: 'ui.data.no-day', params: {} } }
 const NO_PLAN: Loaded<never> = { state: 'error', data: null, error: { key: 'ui.data.no-plan', params: {} } }
@@ -20,6 +22,10 @@ export function useKernelPlan(dayId: string | null, planId: string | null): Load
 
 export function useDayView(dayId: string | null, atSecond: number | null): Loaded<DayView> {
   return useQuery('kernel.day', dayId === null ? NO_DAY : { day_id: dayId, at_s: atSecond })
+}
+
+export function useFieldView(dayId: string | null): Loaded<FieldView> {
+  return useQuery('kernel.field', dayId === null ? NO_DAY : { day_id: dayId })
 }
 
 export function usePlanTree(): Loaded<PlanTree> {
@@ -52,6 +58,12 @@ export function useCard(target: Omit<CardArgs, 'day_id'>): Loaded<CardView> {
 
 export function useSettingsView(): Loaded<SettingsView> {
   return useQuery('kernel.settings', NO_ARGS)
+}
+
+export function usePluginQuery<T>(name: PluginQueryName, args: Record<string, unknown> | null): Loaded<T> {
+  const query = name as QueryName
+  const answer = useQuery(query, args === null ? NO_PLAN : (args as QueryArgs<typeof query>))
+  return answer as unknown as Loaded<T>
 }
 
 function useQuery<N extends QueryName>(name: N, args: QueryArgs<N> | Loaded<never>): Loaded<QueryResult<N>> {

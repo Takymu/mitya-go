@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 
 import { cx } from '../classes'
 import { SimulationEventForm } from '../components/SimulationEventForm'
@@ -7,29 +7,43 @@ import { engineerName } from '../labels'
 import { PresenceBadge } from '../plugins/engineer-link/EngineerLinkSection'
 import { usePresence, type Presence } from '../plugins/engineer-link/presence'
 import { eventKindTitle } from '../sim'
-import { useEditor } from '../shell/editor-context'
+import { EditorContext, useEditor } from '../shell/editor-context'
 import { useActiveTool } from '../tools/registry'
 import type { EventKind } from '../types'
 import { AlertFeed } from './AlertFeed'
 import { dayAlerts, type AlertTarget } from './alerts'
 import { useDayMode } from './day-mode'
-import { DecisionCard } from './DecisionCard'
+import { DecisionCard, DriftCard } from './DecisionCard'
+import { useDayDrift, type DayDrift } from './drift'
 import { EMERGENCY_TOOL, setEmergencyTool } from './emergency-tool'
 import './day.css'
 
 const EVENT_KINDS: EventKind[] = ['urgent_order', 'new_order', 'cancel_order', 'engineer_unavailable', 'engineer_delayed']
 
 export function DayPanel() {
-  const { kernel } = useEditor()
-  if (useDayMode(kernel) === 'execution') {
-    return <ExecutionPanel />
+  const { kernelDayId, kernel, kernelDay } = useEditor()
+  const drift = useDayDrift(kernelDayId, kernelDayId !== null && kernel.state === 'on')
+  const mode = useDayMode(kernel)
+  if (kernelDay && mode === 'execution') {
+    return <ExecutionPanel drift={drift} />
   }
-  return <SimulationPanel />
+  return <SimulationPanel drift={drift} />
 }
 
-function SimulationPanel() {
+export function RecoveryDecision() {
+  const editor = useContext(EditorContext)
+  return editor?.review && editor.recoveryPlanId ? <PendingRecoveryDecision /> : null
+}
+
+function PendingRecoveryDecision() {
   const { review } = useEditor()
   const feed = useDayFeed()
+  return review && feed?.decision ? <DecisionCard review={review} alert={feed.decision} onPick={feed.pick} /> : null
+}
+
+function SimulationPanel({ drift }: { drift: DayDrift }) {
+  const { review, kernelDayId, activePlanId } = useEditor()
+  const feed = useDayFeed(drift)
   const panel = useRef<HTMLDivElement>(null)
   const decided = useRef(false)
 
@@ -47,13 +61,19 @@ function SimulationPanel() {
 
   return (
     <div ref={panel} className="dy-panel">
-      {review && decision ? <DecisionCard review={review} alert={decision} onPick={pick} /> : <AddEvent />}
+      {drift.drift && drift.open ? (
+        <DriftCard drift={drift.drift} dayId={kernelDayId} currentPlanId={activePlanId} onAccept={() => void drift.accept()} onDismiss={drift.dismiss} />
+      ) : review && decision ? (
+        <DecisionCard review={review} alert={decision} onPick={pick} />
+      ) : (
+        <AddEvent />
+      )}
       <AlertFeed sections={sections} onPick={pick} />
     </div>
   )
 }
 
-function useDayFeed() {
+function useDayFeed(drift?: DayDrift) {
   const { sim, view, review, selectOrder, selectEngineer } = useEditor()
   const plan = view.workspacePlan
   const scenario = view.workspaceScenario
@@ -61,10 +81,20 @@ function useDayFeed() {
     return null
   }
 
-  const pick = (target: AlertTarget) => (target.kind === 'order' ? selectOrder(target.id) : selectEngineer(target.id))
-  const all = dayAlerts({ plan, scenario, review: review?.record.event ?? null, events: sim.events })
-  const decision = all.find((section) => section.group === 'decision')?.alerts[0]
-  const sections = all.filter((section) => section.group !== 'decision')
+  const pick = (target: AlertTarget) => {
+    if (target.kind === 'drift') {
+      drift?.show()
+    } else if (target.kind === 'order') {
+      selectOrder(target.id)
+    } else {
+      selectEngineer(target.id)
+    }
+  }
+  const all = dayAlerts({ plan, scenario, review: review?.record.event ?? null, events: sim.events, drift: drift?.drift ?? null })
+  const decision = all.find((section) => section.group === 'decision')?.alerts.find((alert) => alert.target?.kind !== 'drift')
+  const sections = all
+    .map((section) => ({ ...section, alerts: section.alerts.filter((alert) => alert !== decision) }))
+    .filter((section) => section.alerts.length > 0)
   return { decision, sections, pick }
 }
 
@@ -119,16 +149,17 @@ function AddEvent() {
   )
 }
 
-function ExecutionPanel() {
-  const { dayId, scenario, selection, selectEngineer } = useEditor()
+function ExecutionPanel({ drift }: { drift: DayDrift }) {
+  const { kernelDayId, activePlanId, scenario, selection, selectEngineer, openRecovery } = useEditor()
   const t = useT()
-  const presence = usePresence(dayId, null)
-  const feed = useDayFeed()
+  const presence = usePresence(kernelDayId, null)
+  const feed = useDayFeed(drift)
   const people = Array.isArray(presence) ? [...presence].sort((a, b) => presenceRank(a) - presenceRank(b)) : []
   const online = people.filter((item) => item.online).length
 
   return (
     <div className="dy-panel">
+      {drift.drift && drift.open && <DriftCard drift={drift.drift} dayId={kernelDayId} currentPlanId={activePlanId} onAccept={() => void drift.accept()} onDismiss={drift.dismiss} />}
       <section className="dy-group" aria-label={t('ui.day.execution.title')}>
         <h3 className="dy-group-title">{presence === null ? t('ui.day.execution.title') : t('ui.day.execution.online', { online, total: people.length })}</h3>
         {presence instanceof Error && <p className="dy-alert-text">{t('ui.day.execution.failed')}</p>}
@@ -145,6 +176,11 @@ function ExecutionPanel() {
           ))}
         </ol>
       </section>
+      {openRecovery && (
+        <button type="button" className="dy-recovery" onClick={openRecovery}>
+          {t('ui.recovery.title')}
+        </button>
+      )}
       {feed && <AlertFeed sections={feed.sections} onPick={feed.pick} />}
     </div>
   )

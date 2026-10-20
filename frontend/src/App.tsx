@@ -3,14 +3,16 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { api } from './api'
 import { EngineerColorContext, EngineerSelectionContext } from './colors'
 import { useUndoCommand } from './commands/undo'
-import { DataContext, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
+import { DataContext, useDayView, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
 import { kernelDisplay } from './data/kernel-display'
 import { useEdit } from './data/useEdit'
 import { useKernelPlanning } from './data/useKernelPlanning'
 import { DEFAULT_PARAMS, type PlanParamsUi } from './components/PlanControl'
 import { EventReviewSchedule } from './components/ReviewSchedule'
+import { useKernelClock } from './day/kernel-commands'
 import { SwitchConfirm } from './components/SwitchConfirm'
 import { Toasts } from './components/Toasts'
+import { useKernelAssign } from './data/useKernelAssign'
 import { I18nProvider } from './i18n/I18nProvider'
 import { tr } from './i18n/i18n'
 import { KernelError } from './kernel/client'
@@ -18,12 +20,14 @@ import { useKernel } from './kernel/useKernel'
 import { useDayTags } from './lists/use-day-tags'
 import { useCursorStates } from './map/useCursorStates'
 import { stripStatus } from './plan-session'
+import { RECOVERY_TAB, requestRecoveryTab } from './plugins/recommendations/affected'
 import { EditorContext, type AnalysisPair, type EditorActions, type EditorContextValue, type OpenDialog } from './shell/editor-context'
 import { EditorShell } from './shell/EditorShell'
 import { usePanelLayout } from './shell/usePanelLayout'
 import { planOfDay, selectionOf, useEditorUrl } from './shell/useEditorUrl'
 import { useServerDictionaries } from './shell/useServerDictionaries'
 import { SlotContextProvider } from './slots/Slot'
+import { activePlugins } from './slots/registry'
 import type { SlotProps } from './slots/types'
 import { useComparedPlans } from './useComparedPlans'
 import { useDaySimulation } from './useDaySimulation'
@@ -67,10 +71,14 @@ export default function App() {
       setKernelPlanId(null)
     }
   }, [scenarioId])
-  const kernelPlanView = useKernelPlan(kernelDayActive ? scenarioId : null, kernelPlanId)
-  const kernelPaths = useKernelPaths(kernelDayActive ? scenarioId : null, kernelPlanId)
+  const kernelDayId = kernelDayActive ? scenarioId : kernelPlanDay(tree.data, kernelPlanId)
+  const kernelPlanView = useKernelPlan(kernelDayId, kernelPlanId)
+  const kernelPaths = useKernelPaths(kernelDayId, kernelPlanId)
   const display = useMemo(() => (kernelPlanView.data === null ? null : kernelDisplay(kernelPlanView.data, kernelPaths.data)), [kernelPlanView.data, kernelPaths.data])
-  const activePlanId = kernelDayActive ? kernelPlanView.data?.plan?.id ?? kernelPlanId : plan?.id ?? null
+  const activePlanId = kernelDayId !== null ? kernelPlanView.data?.plan?.id ?? kernelPlanId : plan?.id ?? null
+  const kernelPlan = kernelDayId === null ? null : kernelPlanView.data?.plan ?? null
+  const kernelDayView = useDayView(kernelDayId, null)
+  const kernelClock = kernelDayView.data === null ? null : kernelDayView.data.clock_s / 60
   const map = useMapInteraction()
   const previews = useVariantPreviews(plan?.id ?? null)
   const { hoverVariant, setHoverVariant, hovered } = previews
@@ -78,6 +86,12 @@ export default function App() {
   const { workspace, setWorkspace, tab, mapMode } = nav
   const eventReview = useEventReview()
   const { review } = eventReview
+  const [reviewRecoveryOpen, setReviewRecoveryOpen] = useState(false)
+  useEffect(() => {
+    if (workspace !== 'planning' || review === null) {
+      setReviewRecoveryOpen(false)
+    }
+  }, [workspace, review === null])
   const requests = usePlanningRequests()
   const { job } = requests
   const live = useLiveRun(job)
@@ -87,27 +101,13 @@ export default function App() {
   const [analysisPair, setAnalysisPair] = useState<AnalysisPair>({ a: null, b: null })
   useEffect(() => setAnalysisPair({ a: null, b: null }), [scenarioId, state.initial])
   const compareTarget = analysisPair.b ?? (review ? eventReview.shownId : hoverVariant ?? plan?.id ?? null)
-  const compared = useComparedPlans({ tab, targetId: compareTarget, dayId: scenarioId, kernelDay: kernelDayActive, plan, onError: setError })
+  const compared = useComparedPlans({ tab, targetId: compareTarget, dayId: kernelDayId ?? scenarioId, kernelDay: kernelDayId !== null, plan, onError: setError })
 
   const { showPlan, accept, stopRun, run } = usePlanLoading({ state, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
   const applyEvent = useEventApply({ state, previews, requests, eventReview, setError })
-  const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job })
-  const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, setError })
-  const { copyPlan, saveCurrent, openSaved, removeSaved } = useSavedPlans({ state, accept, showPlan, map, previews, setError })
-  const { pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
-
-  const changes = usePlanChanges({ history, review, hovered, plan })
-  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display })
-  const { busy, colorOf, now } = view
-
-  const [cursorAt, setAt] = useState<number | null>(null)
-  const at = workspace === 'day' && simTouched ? Math.floor(sim.clock) : cursorAt
-  const cursor = useCursorStates(at)
-  const selection = useMemo(() => selectionOf(map.selectedOrder, map.selectedEngineers), [map.selectedOrder, map.selectedEngineers])
   const kernel = useKernel(activePlanId)
-  const kernelDayId = kernelDayActive ? scenarioId : kernelPlanDay(tree.data, activePlanId)
   const tags = useDayTags(kernelDayId, kernel)
-  const edit = useEdit()
+  const edit = useEdit(kernelDayId === null || activePlanId === null ? undefined : { day_id: kernelDayId, plan_id: activePlanId })
   const kernelUndo = useCallback(
     async () => {
       if (tags.enabled) {
@@ -119,8 +119,29 @@ export default function App() {
     [edit, tags],
   )
   const kernelOwned = activePlanId !== null && kernelDayId !== null
+  const recoveryTargetId = review?.chosen ?? activePlanId
+  const recoveryDayId = kernelPlanDay(tree.data, recoveryTargetId)
+  const recoveryAvailable = recoveryDayId !== null && recoveryDayId === kernelDayId && activePlugins(kernel).some((plugin) =>
+    plugin.panels?.some((panel) => `${plugin.id}.${panel.id}` === RECOVERY_TAB && (panel.workspaces === undefined || panel.workspaces.includes('planning'))),
+  )
+  const recoveryPlanId = reviewRecoveryOpen && workspace === 'planning' && review !== null && recoveryAvailable ? review.chosen : null
   const kernelReady = kernelOwned && kernelPlanView.state === 'ready'
   const kernelAvailable = kernelPlanView.data?.undo != null || tags.enabled
+  const dayClock = useKernelClock(kernelDayId, kernel)
+  const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job, onClock: dayClock, minClock: kernelClock })
+  const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, setError })
+  const assignRoute = useKernelAssign(assign)
+  const { copyPlan, saveCurrent, openSaved, removeSaved } = useSavedPlans({ state, accept, showPlan, map, previews, setError })
+  const { pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
+
+  const changes = usePlanChanges({ history, review, hovered, plan })
+  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display })
+  const { busy, colorOf, now } = view
+
+  const [cursorAt, setAt] = useState<number | null>(null)
+  const at = workspace === 'day' && simTouched ? Math.floor(sim.clock) : cursorAt
+  const cursor = useCursorStates(at)
+  const selection = useMemo(() => selectionOf(map.selectedOrder, map.selectedEngineers), [map.selectedOrder, map.selectedEngineers])
   const routeCanUndo = Boolean(undoPlanId) && !review && operationalClock.current === undoAt
   useUndoCommand({
     tags,
@@ -176,12 +197,12 @@ export default function App() {
   const enabledPlugins = kernel.plugins.filter((status) => status.enabled).map((status) => status.manifest.id)
   const baseParams = kernelPlanView.data?.plan?.params ?? settings.data?.params ?? (enabledPlugins.length > 0 ? { plugins: enabledPlugins, settings: {} } : null)
   const planning = useKernelPlanning({
-    dayId: scenarioId,
-    enabled: kernelDayActive,
+    dayId: kernelDayId ?? scenarioId,
+    enabled: kernelDayActive && kernelDayId !== null,
     base: baseParams,
-    currentPlanId: kernelPlanView.data?.plan?.id ?? kernelPlanId,
-    currentPlanVersion: kernelPlanView.data?.plan?.version ?? null,
-    onDone: (id) => openKernelPlan(id, scenarioId),
+    currentPlanId: kernelPlan?.id ?? kernelPlanId,
+    currentPlanVersion: kernelPlan?.version ?? null,
+    onDone: (id) => openKernelPlan(id, kernelDayId),
   })
   const store = useContext(DataContext)
   const pinWrites = useRef<Promise<boolean>>(Promise.resolve(true))
@@ -192,7 +213,10 @@ export default function App() {
     (orderId: string, pinned: boolean): Promise<boolean> => {
       const write = pinWrites.current.then(async () => {
         try {
-          await store.transport.command({ name: pinned ? 'manual-edit.pin' : 'manual-edit.unpin', day_id: scenarioId, args: { order_id: orderId } })
+          if (kernelDayId === null) {
+            return false
+          }
+          await store.transport.command({ name: pinned ? 'manual-edit.pin' : 'manual-edit.unpin', day_id: kernelDayId, args: { order_id: orderId } })
           store.invalidate()
           return true
         } catch (e) {
@@ -204,7 +228,7 @@ export default function App() {
       pinWrites.current = write
       return write
     },
-    [store, scenarioId],
+    [store, kernelDayId],
   )
   const togglePinned = useCallback(
     (orderId: string) => {
@@ -259,8 +283,8 @@ export default function App() {
     cancelRun: kernelDayActive ? planning.cancel : stopRun,
     openPlan,
     selectForExecution: requestVariant,
-    assign,
-    unassign: (orderId) => assign(orderId, null, 'best'),
+    assign: assignRoute,
+    unassign: (orderId) => assignRoute(orderId, null, 'best'),
     togglePinned,
     changeSettings,
     undo,
@@ -317,6 +341,12 @@ export default function App() {
     simTouched,
     review,
     openReviewDetails: () => eventReview.setDetails(true),
+    openRecovery: recoveryAvailable ? () => {
+      setReviewRecoveryOpen(review !== null)
+      requestRecoveryTab()
+      setWorkspace('planning')
+    } : null,
+    recoveryPlanId,
     actions,
     dialogs: { open: openDialog, openDialog: (name, arg) => setOpenDialog({ name, arg }), close: closeDialog },
     analysisPair,
@@ -331,13 +361,15 @@ export default function App() {
     compared,
     required,
     compute: planning.compute,
+    activePlanId,
     kernelPlanId,
+    kernelDayId,
     kernelDay: kernelDayActive,
   }
 
   const slotProps = useMemo<SlotProps>(
-    () => ({ dayId: scenarioId, planId: activePlanId, planVersion: kernelPlanView.data?.plan?.version ?? null, selection, at, workspace }),
-    [scenarioId, activePlanId, kernelPlanView.data?.plan?.version, selection, at, workspace],
+    () => ({ dayId: kernelDayId, planId: recoveryPlanId ?? (kernelDayId === null ? null : activePlanId), planVersion: recoveryPlanId === null ? kernelPlan?.version ?? null : null, selection, at, workspace }),
+    [kernelDayId, recoveryPlanId, activePlanId, kernelPlan?.version, selection, at, workspace],
   )
 
   return (

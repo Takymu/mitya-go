@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { setDayMode, useDayMode, useDecisionShown } from '../day/day-mode'
+import { setDayMode, useDecisionShown } from '../day/day-mode'
 import type { EventReview } from '../derive'
 import { useT } from '../i18n/I18nProvider'
 import { tr } from '../i18n/i18n'
@@ -35,24 +35,23 @@ interface ReviewCardProps {
 }
 
 export function ReviewCard({ review, scenario }: ReviewCardProps) {
-  const { workspace, setWorkspace, panels, kernel } = useEditor()
+  const { workspace, setWorkspace } = useEditor()
   const t = useT()
   const { record } = review
   const count = useMemo(() => planChanges(record.before, record.after).count, [record])
-  const mode = useDayMode(kernel)
   const shown = useDecisionShown()
   if (shown) {
     return null
   }
-  const reachable = workspace !== 'day' || !panels.right.open || mode === 'execution'
 
   const open = () => {
     setDayMode('simulation')
     if (workspace !== 'day') {
       setWorkspace('day')
-    } else if (!panels.right.open) {
-      panels.toggle('right')
+      window.setTimeout(() => document.getElementById('ls-tab-events')?.click(), 0)
+      return
     }
+    document.getElementById('ls-tab-events')?.click()
   }
 
   return (
@@ -60,11 +59,9 @@ export function ReviewCard({ review, scenario }: ReviewCardProps) {
       <b className="review-banner-badge">{t('ui.day.alert.decision')}</b>
       <span className="review-banner-text">{reviewTitle(review, scenario)}</span>
       <span className="review-banner-count">{t('ui.day.changes.count', { count })}</span>
-      {reachable && (
-        <button type="button" className="primary small" onClick={open}>
-          {t('ui.day.decision.open')}
-        </button>
-      )}
+      <button type="button" className="primary small" onClick={open}>
+        {t('ui.day.decision.open')}
+      </button>
     </div>
   )
 }

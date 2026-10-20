@@ -1,9 +1,10 @@
 export const WIDE_LISTS = 1600
 
-export function listTabs(workspace: string, wide: boolean, plugins: string[] = []): string[] {
+export function listTabs(workspace: string, wide: boolean, plugins: string[] = [], field = false): string[] {
   const own = workspace === 'day' ? ['orders', 'engineers', 'schedule', 'events'] : workspace === 'planning' ? ['orders', 'engineers', 'schedule'] : ['orders', 'engineers']
   const tabs = workspace === 'analysis' ? own : [...own, ...plugins]
-  return wide ? tabs.filter((tab) => tab !== 'orders') : tabs
+  const withField = workspace === 'day' && field ? [...tabs, 'field'] : tabs
+  return wide ? withField.filter((tab) => tab !== 'orders') : withField
 }
 
 const TAB_MOVES: Record<string, (index: number, count: number) => number> = {

@@ -14,16 +14,18 @@ interface DaySimulationInput {
   eventReview: ReturnType<typeof useEventReview>
   run: (continueDay: boolean) => Promise<void>
   job: RunningJob | null
+  onClock?: (minute: number) => void
+  minClock?: number | null
 }
 
-export function useDaySimulation({ state, applyEvent, eventReview, run, job }: DaySimulationInput) {
+export function useDaySimulation({ state, applyEvent, eventReview, run, job, onClock, minClock = null }: DaySimulationInput) {
   const { initial, plan, history, operationalClock, pauseSimulation } = state
 
   const range = useMemo<[number, number]>(
     () => (initial ? dayRange(initial.scenario, initial.optimized.routes) : [8 * 60, 22 * 60]),
     [initial],
   )
-  const sim = useSimulation({ range, run: applyEvent })
+  const sim = useSimulation({ range, run: applyEvent, onClock, minClock })
   const simTouched = !!plan?.event || history.length > 0 || sim.clock > range[0] || sim.playing
   operationalClock.current = simTouched ? hhmm(sim.clock) : null
   pauseSimulation.current = () => { if (sim.playing) sim.toggle() }

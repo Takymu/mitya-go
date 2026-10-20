@@ -27,6 +27,8 @@ import type { CandidatePreview } from './MapView'
 import { TagEditor } from '../inspector/TagEditor'
 import { PriorityTag } from '../lists/OrdersTable'
 import { blockedReasons, useJobCandidates, type AssignResult } from './useJobCandidates'
+import { CandidateRating } from './CandidateRating'
+import { KernelFactors } from './KernelFactors'
 import { OrderDetails, type ChangePlan } from './Stage2Details'
 import './JobPanel.css'
 
@@ -227,6 +229,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                           <span className="cand-name">{name(row.engineer_id)}</span>
                           <span className="cand-sub">{reach.filter(Boolean).join(' · ')}</span>
                           <span className="cand-cost">{idle(row.engineer_id) ? t('ui.planning.cands.activates') : shiftedVisits(row)}</span>
+                          <CandidateRating rating={row.rating} />
                         </span>
                       </button>
                       {!planLabel && (
@@ -260,6 +263,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                               <span className="cand-name">{name(row.engineer_id)}</span>
                               <span className="cand-reason">{row.reason_code ? CANDIDATE_REASON[row.reason_code] : t('ui.planning.cands.unfit')}</span>
                             </span>
+                            <CandidateRating rating={row.rating} />
                           </li>
                         ))}
                       </ul>
@@ -275,6 +279,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
             )}
           </section>
         )}
+        {!planLabel && <KernelFactors key={`factors:${plan.id}:${order.id}`} planId={plan.id} orderId={order.id} />}
         <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} onChange={onChange} />
       </div>
       {active && active.feasible && (

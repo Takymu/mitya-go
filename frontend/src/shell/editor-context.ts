@@ -111,6 +111,8 @@ export interface EditorContextValue {
   simTouched: boolean
   review: EventReview | null
   openReviewDetails: () => void
+  openRecovery: (() => void) | null
+  recoveryPlanId: string | null
 
   actions: EditorActions
   dialogs: Dialogs
@@ -128,7 +130,9 @@ export interface EditorContextValue {
   compared: ReturnType<typeof useComparedPlans>
   required: Set<string>
   compute: Compute
+  activePlanId: string | null
   kernelPlanId: string | null
+  kernelDayId: string | null
   kernelDay: boolean
 }
 

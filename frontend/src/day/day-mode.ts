@@ -14,7 +14,7 @@ let decisionCards = 0
 
 export function hasFieldEvents(kernel: Kernel): boolean {
   const enabled = kernel.plugins.filter((status) => status.enabled)
-  return enabled.some((status) => status.manifest.provides.includes(FIELD_EVENTS)) && enabled.some((status) => status.manifest.id === ENGINEER_LINK)
+  return enabled.some((status) => (status.manifest.provides ?? []).includes(FIELD_EVENTS)) && enabled.some((status) => status.manifest.id === ENGINEER_LINK)
 }
 
 export function useDayMode(kernel: Kernel): DayMode {

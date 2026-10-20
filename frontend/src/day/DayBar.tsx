@@ -9,8 +9,9 @@ import './day.css'
 const MODES: DayMode[] = ['simulation', 'execution']
 
 export function DayBar() {
-  const { sim, review, actions, kernel } = useEditor()
-  const mode = useDayMode(kernel)
+  const { sim, review, actions, kernel, kernelDay } = useEditor()
+  const dayMode = useDayMode(kernel)
+  const mode = kernelDay ? dayMode : 'simulation'
   useEmergencyTool(mode === 'simulation')
 
   const reset = () => {
@@ -25,7 +26,7 @@ export function DayBar() {
     }
     setDayMode(next)
   }
-  const lead = hasFieldEvents(kernel) ? <ModeSwitch mode={mode} onChange={switchMode} /> : null
+  const lead = kernelDay && hasFieldEvents(kernel) ? <ModeSwitch mode={mode} onChange={switchMode} /> : null
 
   if (mode === 'execution') {
     return <div className="sim-bar">{lead}</div>

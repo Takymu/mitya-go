@@ -33,11 +33,13 @@ const IDLE: EditStatus = { state: 'idle', reasons: [], violations: [] }
 const SENDING: EditStatus = { state: 'sending', reasons: [], violations: [] }
 const NO_DAY: Message = { key: 'ui.data.no-day', params: {} }
 
-export function useEdit(): Edit {
+export function useEdit(target?: PlanArgs | null): Edit {
   const store = useContext(DataContext)
   const [{ day, plan }] = useUrlState()
-  const key = `edit ${JSON.stringify([day, plan])}`
-  const session = store.session(key, () => editSession(store, key, day === null ? null : { day_id: day, plan_id: plan }))
+  const targetDay = target === undefined ? day : target?.day_id ?? null
+  const targetPlan = target === undefined ? plan : target?.plan_id ?? null
+  const key = `edit ${JSON.stringify([targetDay, targetPlan])}`
+  const session = store.session(key, () => editSession(store, key, targetDay === null ? null : { day_id: targetDay, plan_id: targetPlan }))
   const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key])
   const status = useSyncExternalStore(subscribe, session.status, session.status)
   return { ...status, run: session.run, retry: session.retry, reload: session.reload }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../src/App'
 import { DEFAULT_PARAMS } from '../src/components/PlanControl'
 import { DataContext } from '../src/data/hooks'
-import { fixtureTransport } from '../src/data/fixture-transport'
+import { fixture, fixtureTransport } from '../src/data/fixture-transport'
 import { forgetCompute } from '../src/data/last-compute'
 import { createDataStore, type DataStore } from '../src/data/store'
 import { KernelError } from '../src/kernel/client'
@@ -128,6 +128,47 @@ describe('planning button on a kernel day', () => {
     const [, call] = start.mock.calls[0]
     expect(call.args).toMatchObject({ plugins: expect.arrayContaining(['manual-edit']) })
     expect(command.mock.calls[0][0].name).toBe('manual-edit.pin')
+  })
+
+  it('uses the kernel day id when the selected day is a kernel day', async () => {
+    const tree = fixture('kernel.tree')
+    tree.folders[0].days[0].day.id = 'day-1'
+    const plan = fixture('kernel.plan')
+    plan.day.id = 'day-1'
+    const base = fixtureTransport({}, { days: ['day-1'] })
+    const transport = fixtureTransport(
+      {
+        query: async (name, args) => {
+          if (name === 'kernel.tree') {
+            return tree as never
+          }
+          if (name === 'kernel.plan' && (args as { day_id?: string }).day_id === 'day-1') {
+            return plan as never
+          }
+          return base.query(name, args)
+        },
+      },
+      { days: ['day-1'] },
+    )
+    const start = vi.spyOn(transport, 'startOperation')
+    const command = vi.spyOn(transport, 'command')
+    window.history.replaceState(null, '', '/?day=day-1&plan=p-0102')
+    const store = createDataStore(transport)
+    await mount(store)
+
+    const toggle = find<HTMLElement>('.req-toggle')
+    const order = toggle.closest('tr')?.querySelector('.ls-id b')?.textContent ?? ''
+    await act(async () => {
+      toggle.click()
+    })
+    await tick(2)
+    expect(command.mock.calls[0][0]).toMatchObject({ name: 'manual-edit.pin', day_id: 'day-1', args: { order_id: order } })
+
+    await act(async () => {
+      find<HTMLButtonElement>('.tr-plan-new').click()
+    })
+    await tick(4)
+    expect(start.mock.calls[0][1]).toMatchObject({ day_id: 'day-1' })
   })
 
   it('rolls a failed pin back and does not start the compute until the pin is persisted', async () => {

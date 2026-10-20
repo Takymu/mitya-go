@@ -14,7 +14,7 @@ export function EngineerLinkSection({ selection, dayId, at }: SlotProps) {
   const t = useT()
   const presence = usePresence(dayId, at)
   const engineerId = selection.engineers[0]
-  if (!engineerId) {
+  if (dayId === null || !engineerId) {
     return null
   }
   const url = engineerAppUrl(engineerId)

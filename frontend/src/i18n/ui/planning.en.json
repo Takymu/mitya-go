@@ -149,5 +149,20 @@
   "cands.activates": "starts a new route",
   "cands.byEngineer": "By engineer",
   "schedule.urgent": "emergencies and urgent",
-  "schedule.changed": "changed by event"
+  "schedule.changed": "changed by event",
+  "factors.title": "House details",
+  "factors.source.manual": "manual",
+  "factors.source.import": "imported",
+  "factors.source.synthetic": "synthetic",
+  "factors.source.none": "no data",
+  "factors.save": "Save and replan",
+  "factors.saved": "Saved, replanning",
+  "factors.recomputing": "Replanning: {percent}%",
+  "factors.draftReady": "Plan draft is ready",
+  "drag.cannot": "Cannot take it: {count}",
+  "drag.checking": "checking the route",
+  "drag.summary": "arrives {arrival} · {km} km",
+  "drag.refused": "cannot take it: {reason}",
+  "drag.assigned": "Order assigned",
+  "drag.added": "{minutes} min"
 }

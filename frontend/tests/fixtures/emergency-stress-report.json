@@ -1,0 +1,16 @@
+{
+  "plan_id": "kernel-plan-17",
+  "version": 2,
+  "stale": false,
+  "cells": [
+    { "moment": 630, "order_id": "V-009", "reaction": 150, "lost": 2, "failure": null },
+    { "moment": 750, "order_id": "V-009", "reaction": null, "lost": 1, "failure": null },
+    { "moment": 630, "order_id": "V-045", "reaction": 30, "lost": 0, "failure": null },
+    { "moment": 750, "order_id": "V-045", "reaction": 90, "lost": 0, "failure": null },
+    { "moment": 630, "order_id": "V-047", "reaction": null, "lost": 0, "failure": "kernel.budget.spent" },
+    { "moment": 750, "order_id": "V-047", "reaction": 45, "lost": 1, "failure": null }
+  ],
+  "worst_at": 750,
+  "worst_address": "V-009",
+  "failed": 1
+}

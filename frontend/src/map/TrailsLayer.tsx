@@ -18,9 +18,10 @@ interface TrailsLayerProps {
   paths: PathsView
   engineers: Record<string, Engineer>
   dimmed: (engineerId: string) => boolean
+  allLegs?: boolean
 }
 
-export function TrailsLayer({ paths, engineers, dimmed }: TrailsLayerProps) {
+export function TrailsLayer({ paths, engineers, dimmed, allLegs = false }: TrailsLayerProps) {
   const map = useMap()
   const colors = useMapColors()
   const t = useT()
@@ -50,10 +51,11 @@ export function TrailsLayer({ paths, engineers, dimmed }: TrailsLayerProps) {
         const simulated = paths.estimated[engineerId] ?? []
 
         return legs.map((line, index) => {
-          if (simulated[index] !== true || line.length < 2) {
+          const estimated = !allLegs && simulated[index] === true
+          if ((!allLegs && !estimated) || line.length < 2) {
             return null
           }
-          const style = trailStyle({ transport: engineer.transport, travelled: false, estimated: true })
+          const style = trailStyle({ transport: engineer.transport, travelled: allLegs, estimated })
           return (
             <Polyline
               key={`trail-${engineerId}-${index}`}

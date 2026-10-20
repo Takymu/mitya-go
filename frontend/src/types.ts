@@ -319,6 +319,12 @@ export interface ShiftedVisit {
 
 export type CandidateReasonCode = 'NO_SKILL' | 'NO_TRANSPORT' | 'NO_EQUIPMENT' | 'WINDOW' | 'SHIFT' | 'LUNCH' | 'CAPACITY' | 'LOCKED' | 'ENGINEER_UNAVAILABLE'
 
+export interface CandidateRating {
+  tier: string
+  score: number
+  count: number
+}
+
 export interface Candidate {
   engineer_id: string
   feasible: boolean
@@ -328,10 +334,12 @@ export interface Candidate {
   arrival: string | null
   start: string | null
   added_km: number | null
+  added_min?: number | null
   donor_removed_km: number | null
   total_delta_km: number | null
   shifted: ShiftedVisit[]
   preview_routes: Record<string, string[]>
+  rating?: CandidateRating | null
 }
 
 export interface Change {
