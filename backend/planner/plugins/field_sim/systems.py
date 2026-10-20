@@ -72,6 +72,11 @@ def driven(args: Mapping[str, Any], view: View) -> list[str]:
     return sorted(engineer for engineer, orders in view.plan.routes.items() if orders and engineer not in skipped)
 
 
+def enabled(args: Mapping[str, Any], view: View) -> bool:
+    """Состояние переключателя имитации независимо от выданных инженерам ссылок."""
+    return settings_of(view).enabled
+
+
 def settings_of(view: View) -> Settings:
     """Настройки плагина с переключателем дня поверх enabled."""
     settings = Settings.model_validate(view.settings)

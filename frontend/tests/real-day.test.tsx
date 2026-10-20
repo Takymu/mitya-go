@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import { fixture } from '../src/data/fixture-transport'
+import { kernelDisplay } from '../src/data/kernel-display'
 import { FieldMark } from '../src/inspector/EngineerCard'
 import type { DayView, FieldView } from '../src/kernel/types'
 import { completedActual, fieldPaths, fieldRows, markAge, realEngineerStates } from '../src/day/real-day'
@@ -34,6 +35,25 @@ describe('real day from kernel.field', () => {
     finished.actual.E02.visits[1].finished = false
 
     expect([...completedActual(finished)]).toEqual(['V-012'])
+  })
+
+  it('shows a completed visit as idle while other assigned jobs remain', () => {
+    const field = structuredClone(FIELD)
+    field.engineers.E01.status = { order_id: 'V-057', status: 'finished', t_s: DAY.at_s }
+
+    expect(realEngineerStates(DAY, field).E01.status).toBe('idle')
+    expect(fieldRows(DAY, field, addressOf).find((row) => row.engineerId === 'E01')?.status).toBe('idle')
+  })
+
+  it('counts assigned jobs independently of attempted visits', () => {
+    const day = structuredClone(DAY)
+    const visit = { ...day.actual.E02.visits[0], finished: true }
+    day.actual.E02.visits = [{ ...visit, finished: false }, visit, { ...visit }]
+    const assigned = kernelDisplay(fixture('kernel.plan'), null)!.plan.routes.find((route) => route.engineer_id === 'E02')!
+    const stops = Array.from({ length: 5 }, (_, index) => ({ ...assigned.stops[0], order_id: `job-${index}` }))
+    const states = realEngineerStates(day, FIELD, [{ ...assigned, stops }])
+
+    expect(states.E02).toMatchObject({ done: 1, total: 5 })
   })
 
   it('counts silence from the last mark and calls it offline after five minutes', () => {

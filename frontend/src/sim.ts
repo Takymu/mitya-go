@@ -31,6 +31,7 @@ export interface Simulation {
   resumeIn: number | null
   setClock: (minute: number) => void
   toggle: () => void
+  pause: () => void
   reset: (prepared: PlanEvent[], start: number, applied?: PlanEvent[]) => void
   add: (event: PlanEvent) => void
   annotate: (event: PlanEvent, changes: PlanChanges, placed?: string) => void

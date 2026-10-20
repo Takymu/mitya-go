@@ -31,6 +31,7 @@ from planner.kernel.records import (
     StatusFact,
     Visit,
 )
+from planner.kernel.views import NoArgs
 from planner.plugins.execution_facts.history import past_orders, synthetic
 
 ID = "execution-facts"
@@ -102,7 +103,7 @@ MANIFEST = Manifest(
         "engineer": {"workforce_id": {"type": "string"}},
         "order": {"work_type": {"type": "string"}, "hd_type": {"type": "string"}},
     },
-    queries={"of": query_spec(ReviewsArgs, list[Review])},
+    queries={"of": query_spec(ReviewsArgs, list[Review]), "mine": query_spec(NoArgs, list[Review])},
     i18n=ID,
 )
 
@@ -115,6 +116,7 @@ def register(api: PluginApi) -> None:
     api.add("commands", withdraw, "withdraw")
     api.add("queries", completion, "completion")
     api.add("queries", Query(reviews_of, ReviewsArgs, list[Review]), "of")
+    api.add("queries", Query(my_reviews, NoArgs, list[Review]), "mine")
 
 
 def complete(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
@@ -181,12 +183,16 @@ def completion(args: Mapping[str, Any], view: View) -> dict[str, Any]:
     """Карточке заявки: факт finished и отзыв этого запуска дня, или None."""
     order_id = str(args.get("order_id", ""))
     done, review = finished(order_id, view), view.get(Feedback, f"{view.day.day_id}:{order_id}")
+    if view.actor.kind == "device" and review and review.engineer_id != view.actor.subject:
+        review = None
     return {"completion": asdict(done) if done else None, "feedback": asdict(review) if review else None}
 
 
 def reviews_of(args: Mapping[str, Any], view: View) -> list[Review]:
     """Отзывы о человеке за инженером по времени: сначала синтетическая история, затем отзывы всех дней."""
     engineer_id = args["engineer_id"]
+    if view.actor.kind == "device":
+        return my_reviews(args, view) if engineer_id == view.actor.subject else []
     person = _person(engineer_id, view)
     given = sorted((item for item in view.all(Feedback) if item.person == person), key=lambda item: item.at)
     engineer = view.get(Engineer, engineer_id)
@@ -197,6 +203,17 @@ def reviews_of(args: Mapping[str, Any], view: View) -> list[Review]:
     return history + [
         Review(stars=item.stars, comment=item.comment, order_id=item.order_id, run=item.run, at=item.at)
         for item in given
+    ]
+
+
+def my_reviews(args: Mapping[str, Any], view: View) -> list[Review]:
+    """Отзывы текущего дня только для инженера устройства из проверенного токена."""
+    if view.actor.kind != "device" or not view.actor.subject:
+        return []
+    return [
+        Review(stars=item.stars, comment=item.comment, order_id=item.order_id, run=item.run, at=item.at)
+        for item in sorted(view.all(Feedback), key=lambda item: item.at)
+        if item.engineer_id == view.actor.subject and item.run == view.day.day_id
     ]
 
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixture } from '../src/data/fixture-transport'
 import type { Route, Visit } from '../src/kernel/types'
-import { canPress, currentIndex, dayRows, lateMinutes, latestDay, routeChanges, shiftOf, stampFor, steps, type Marks } from '../src/plugins/engineer-app/engineer-day'
+import { canPress, currentIndex, dayRows, lateMinutes, latestDay, nextDay, routeChanges, shiftOf, stampFor, steps, type Marks } from '../src/plugins/engineer-app/engineer-day'
 import { createMarkStore, pushFieldEvents, statusEvent } from '../src/plugins/engineer-app/field'
 import { KernelError } from '../src/kernel/client'
 
@@ -66,9 +66,36 @@ describe('engineer day steps', () => {
     expect(steps(row).map((step) => step.state)).toEqual(['done', 'done', 'next'])
   })
 
+  it('restores each confirmed time from the current unfinished actual attempt', () => {
+    const actual = { ...ROUTE, visits: [{ ...visit('A', 540), depart: 600, arrive: 630 }] }
+    const [row] = dayRows(ROUTE, [], actual, {}, { order_id: 'A', status: 'arrived', t_s: 630 * 60 })
+
+    expect(steps(row).map((step) => [step.state, step.minute])).toEqual([['done', 600], ['done', 630], ['next', 620]])
+  })
+
   it('stamps a press at the day clock and never before the last press', () => {
     expect(stampFor(50000, {})).toBe(50000)
     expect(stampFor(50000, { A: { departed: sent(50000) } })).toBe(50001)
+  })
+
+  it('never creates a timestamp outside the day after its last second', () => {
+    expect(stampFor(86399, {})).toBe(86399)
+    expect(stampFor(86399, { A: { departed: sent(86399) } })).toBeNull()
+    expect(stampFor(86400, {})).toBeNull()
+    expect(stampFor(86399, {}, 86399)).toBeNull()
+    expect(canPress(86400, null)).toBe(false)
+  })
+
+  it('offers the first planned day after the ended day', () => {
+    const tree = structuredClone(fixture('kernel.tree'))
+    const node = tree.folders.flatMap((folder) => folder.days).find((day) => day.plans.length > 0)!
+    const withDate = (id: string, date: string) => ({ ...node, day: { ...node.day, id, date } })
+    tree.folders = [{ name: null, days: [withDate('later', '2026-10-22'), withDate('ended', '2026-10-20'), withDate('next', '2026-10-21')] }]
+
+    expect(nextDay(tree, '2026-10-20')).toBe('next')
+    expect(nextDay(tree, '2026-10-22')).toBeNull()
+    tree.folders[0].days[2].plans = []
+    expect(nextDay(tree, '2026-10-20')).toBe('later')
   })
 
   it('opens the steps only once the day clock reaches the shift start', () => {
@@ -95,6 +122,14 @@ describe('engineer day steps', () => {
 })
 
 describe('field marks', () => {
+  it('does not send or persist an out-of-day timestamp', async () => {
+    const send = vi.fn()
+    const store = createMarkStore('midnight.E1', send)
+    await store.press('A', 'departed', 86400)
+    expect(send).not.toHaveBeenCalled()
+    expect(store.marks()).toEqual({})
+  })
+
   it('sends a repeated press once and retries a failed one with the same request', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
     const store = createMarkStore('demo.E1', send)

@@ -7,7 +7,7 @@ import { useT } from '../../i18n/I18nProvider'
 import type { PlanTree, PlanView } from '../../kernel/types'
 import { useUrlState } from '../../state/useUrlState'
 import { EngineerDay } from './EngineerDay'
-import { latestDay } from './engineer-day'
+import { latestDay, nextDay } from './engineer-day'
 import { forgetToken, queryField, takeToken } from './field'
 import './engineer-app.css'
 
@@ -57,6 +57,7 @@ function DevicePage({ engineerId }: { engineerId: string }) {
 function DeviceAccess({ engineerId, token, onDenied }: { engineerId: string; token: string; onDenied: () => void }) {
   const t = useT()
   const store = useContext(DataContext)
+
   const identity = usePluginQuery<{ engineer_id: string }>('engineer-link.me', {})
   if (identity.state === 'off' || (identity.error !== null && (identity.error.key !== 'ui.data.unreachable' || identity.data === null))) {
     const denied = identity.state === 'off' || identity.error?.key !== 'ui.data.unreachable'
@@ -78,6 +79,7 @@ function EngineerRoute({ engineerId, token, onDenied }: { engineerId: string; to
   const plan = usePlanView(null)
   const day = useDayView(url.day, null)
   const store = useContext(DataContext)
+  const next = tree.data === null || plan.data === null ? null : nextDay(tree.data, plan.data.day.date)
 
   useEffect(() => {
     const found = tree.data === null ? null : latestDay(tree.data)
@@ -91,7 +93,7 @@ function EngineerRoute({ engineerId, token, onDenied }: { engineerId: string; to
   }, [store])
 
   return (
-    <Screen engineerId={engineerId} dayState={dayState(url.day, tree)} plan={plan} day={day} token={token} onDenied={onDenied} onRetry={() => store.invalidate()} />
+    <Screen engineerId={engineerId} dayState={dayState(url.day, tree)} plan={plan} day={day} token={token} onDenied={onDenied} onRetry={() => store.invalidate()} onNextDay={next === null ? undefined : () => setUrl((previous) => ({ ...previous, day: next, plan: null }))} />
   )
 }
 
@@ -116,9 +118,10 @@ interface ScreenProps {
   token: string
   onDenied: () => void
   onRetry: () => void
+  onNextDay?: () => void
 }
 
-function Screen({ engineerId, dayState, plan, day, token, onDenied, onRetry }: ScreenProps) {
+function Screen({ engineerId, dayState, plan, day, token, onDenied, onRetry, onNextDay }: ScreenProps) {
   const t = useT()
   if (engineerId === null) {
     return <Notice text={t('ui.engineer-app.not-found')} />
@@ -144,7 +147,7 @@ function Screen({ engineerId, dayState, plan, day, token, onDenied, onRetry }: S
     return <Notice text={t('ui.engineer-app.no-plan')} onRetry={onRetry} />
   }
 
-  return <EngineerDay view={plan.data} plan={plan.data.plan} day={day.data} engineer={engineer} token={token} onDenied={onDenied} />
+  return <EngineerDay key={`${plan.data.day.id}:${engineer.id}`} view={plan.data} plan={plan.data.plan} day={day.data} engineer={engineer} token={token} onDenied={onDenied} onNextDay={onNextDay} />
 }
 
 function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {

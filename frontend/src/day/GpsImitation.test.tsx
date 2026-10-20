@@ -7,7 +7,7 @@ import { GpsImitation } from './GpsImitation'
 
 const { command, query } = vi.hoisted(() => ({
   command: vi.fn(async () => ({})),
-  query: vi.fn(async (): Promise<string[]> => []),
+  query: vi.fn(async (name: string): Promise<string[] | boolean> => name.endsWith('.enabled') ? false : []),
 }))
 
 vi.mock('../kernel/client', () => ({ command, query }))
@@ -30,7 +30,7 @@ async function mounted() {
 }
 
 it('connects the engineers without a link to the GPS simulation and shows how many it drives', async () => {
-  query.mockResolvedValueOnce([]).mockResolvedValueOnce(['e2', 'e3'])
+  query.mockResolvedValueOnce([]).mockResolvedValueOnce(false).mockResolvedValueOnce(['e2', 'e3']).mockResolvedValueOnce(true)
   const { host, root } = await mounted()
 
   await act(async () => {
@@ -38,13 +38,13 @@ it('connects the engineers without a link to the GPS simulation and shows how ma
   })
 
   expect(command).toHaveBeenCalledWith({ name: 'field-sim.connect', day_id: 'd1' })
-  expect(query).toHaveBeenLastCalledWith('field-sim.driven', { day_id: 'd1' })
+  expect(query).toHaveBeenCalledWith('field-sim.driven', { day_id: 'd1' })
   expect(host.textContent).toContain('2')
   act(() => root.unmount())
 })
 
 it('turns the GPS simulation off from the compact state', async () => {
-  query.mockResolvedValueOnce(['e2']).mockResolvedValueOnce([])
+  query.mockResolvedValueOnce(['e2']).mockResolvedValueOnce(true).mockResolvedValueOnce([]).mockResolvedValueOnce(false)
   const { host, root } = await mounted()
 
   await act(async () => {
@@ -53,5 +53,16 @@ it('turns the GPS simulation off from the compact state', async () => {
 
   expect(command).toHaveBeenCalledWith({ name: 'field-sim.disconnect', day_id: 'd1' })
   expect(host.querySelector('.dy-gps-off')).toBeNull()
+  act(() => root.unmount())
+})
+
+it('keeps the off action when imitation is enabled but every engineer has a phone link', async () => {
+  query.mockImplementation(async (name: string) => name === 'field-sim.enabled' ? true : [])
+  const { host, root } = await mounted()
+
+  expect(host.querySelector('.dy-gps-off')).not.toBeNull()
+  await act(async () => host.querySelector<HTMLButtonElement>('.dy-gps-off')!.click())
+
+  expect(command).toHaveBeenCalledWith({ name: 'field-sim.disconnect', day_id: 'd1' })
   act(() => root.unmount())
 })

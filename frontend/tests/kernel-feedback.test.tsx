@@ -49,9 +49,11 @@ it('saves and withdraws a completed kernel order review through execution facts'
   await act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Подтвердить выполнение и сохранить отзыв')!.click())
   expect(feedback).toEqual({ stars: 5, comment: '' })
   expect(host.textContent).toContain('Отозвать отзыв')
+  expect(host.querySelector('.order-feedback')?.textContent).toContain('Оценка клиента: 5 из 5')
 
   await act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Отозвать отзыв')!.click())
   expect(feedback).toBeNull()
+  expect(host.querySelector('.order-feedback')).toBeNull()
   expect(calls.every((url) => url.startsWith('/api/queries/') || url === '/api/commands')).toBe(true)
 
   await act(async () => root.render(<OrderDetails order={order} plan={plan} stop={stop} nearest={null} now={720} busy={false} reviewDisabled />))

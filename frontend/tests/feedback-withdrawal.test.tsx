@@ -44,11 +44,13 @@ it('withdraws a saved review and keeps the completion visible', async () => {
   await draw()
   const button = withdrawButton()
   expect(button).toBeDefined()
+  expect(host.querySelector('.order-feedback')?.textContent).toContain('Оценка клиента: 1 из 5')
 
   await act(async () => button!.click())
 
   expect(fetch).toHaveBeenCalledWith('/api/completions/completed-a/feedback', expect.objectContaining({ method: 'DELETE' }))
   expect(withdrawButton()).toBeUndefined()
+  expect(host.querySelector('.order-feedback')).toBeNull()
   expect(host.textContent).toContain('Выполнил Инженер, окончание 11:00.')
   expect(host.textContent).toContain('Отзыв отозван')
   expect(host.querySelector('textarea')!.value).toBe('')
@@ -66,4 +68,5 @@ it('keeps the review when withdrawal fails and disables the action while busy', 
   expect(host.querySelector('[role="alert"]')!.textContent).toBe('Нет связи')
   expect(withdrawButton()!.disabled).toBe(false)
   expect(host.querySelector('textarea')!.value).toBe('Old review')
+  expect(host.querySelector('.order-feedback p')?.textContent).toBe('Old review')
 })

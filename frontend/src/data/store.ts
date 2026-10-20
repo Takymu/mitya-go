@@ -1,6 +1,7 @@
 import * as client from '../kernel/client'
 import { KernelError } from '../kernel/client'
-import type { KernelQueries, Message } from '../kernel/types'
+import type { FieldArgs, KernelQueries, Message } from '../kernel/types'
+import { readField } from './field'
 
 export type Transport = Pick<typeof client, 'query' | 'command' | 'startOperation' | 'operation' | 'cancelOperation'>
 export type QueryName = keyof KernelQueries
@@ -88,7 +89,10 @@ export function createDataStore(transport: Transport = kernelTransport): DataSto
         emit(key)
       }
     }
-    entry.promise = transport.query(entry.name, entry.args as Record<string, unknown>).then(
+    const response = entry.name === 'kernel.field'
+      ? readField(transport, entry.args as FieldArgs)
+      : transport.query(entry.name, entry.args as Record<string, unknown>)
+    entry.promise = response.then(
       (data) => settle({ state: 'ready', data, error: null }),
       (error: unknown) => settle(failed(error, entry.result.data)),
     )

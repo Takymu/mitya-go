@@ -61,5 +61,8 @@
   "navigation.mode.public": "Общественным транспортом",
   "navigation.meters": "{distance, number} м",
   "navigation.walk": "{minutes, plural, =0 {Пешком меньше минуты} other {Пешком {minutes} мин}}",
-  "navigation.ride": "{mode, select, metro {Метро} mcd {МЦД} bus {Автобус} tram {Трамвай} other {Линия}} {line}: от «{board}» до «{alight}», ожидание {wait} мин, в пути {minutes} мин"
+  "navigation.ride": "{mode, select, metro {Метро} mcd {МЦД} bus {Автобус} tram {Трамвай} other {Линия}} {line}: от «{board}» до «{alight}», ожидание {wait} мин, в пути {minutes} мин",
+  "review.score": "Оценка {stars} из 5",
+  "review.received": "Вам поставили оценку {stars} за заявку №{order}",
+  "review.close": "Закрыть уведомление"
 }

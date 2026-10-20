@@ -1,6 +1,6 @@
 import { KernelError, requestId } from '../../kernel/client'
 import type { Message } from '../../kernel/types'
-import { STAGES, type Mark, type Marks, type OrderMarks, type Stage } from './engineer-day'
+import { DAY_SECONDS, STAGES, type Mark, type Marks, type OrderMarks, type Stage } from './engineer-day'
 
 export interface FieldEvent {
   type: 'status' | 'position'
@@ -48,6 +48,9 @@ export function createMarkStore(key: string, send: SendStage): MarkStore {
       return
     }
     const mark: Mark = known ?? { atS, requestId: requestId(), state: 'sending' }
+    if (!Number.isInteger(mark.atS) || mark.atS < 0 || mark.atS >= DAY_SECONDS) {
+      return
+    }
 
     put(orderId, stage, { ...mark, state: 'sending' })
     try {
@@ -213,7 +216,7 @@ function unsent(marks: Marks): Marks {
   for (const [orderId, own] of Object.entries(marks)) {
     const restored: OrderMarks = {}
     for (const [stage, mark] of Object.entries(own ?? {})) {
-      if (!isStage(stage) || mark === undefined || typeof mark.atS !== 'number' || typeof mark.requestId !== 'string') {
+      if (!isStage(stage) || mark === undefined || !Number.isInteger(mark.atS) || mark.atS < 0 || mark.atS >= DAY_SECONDS || typeof mark.requestId !== 'string') {
         continue
       }
       restored[stage] = { atS: mark.atS, requestId: mark.requestId, state: mark.state === 'sent' ? 'sent' : 'failed' }

@@ -10,6 +10,7 @@ import { hhmm, minutes } from '../time'
 import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
 import { EngineerReviews, type Review } from './EngineerReviews'
 import { KernelRecovery } from './KernelRecovery'
+import { SavedOrderFeedback } from './OrderFeedback'
 import './Stage2Details.css'
 
 export type ChangePlan = (work: () => Promise<PlanResponse>, notice?: string) => Promise<void>
@@ -260,6 +261,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
 
   return (
     <div className="stage2-details">
+      <SavedOrderFeedback feedback={result?.feedback ?? null} />
       {!stop && !order.attributes.cancelled_at && (kernel ? (
         plan.params.plugins?.includes('recommendations') && <KernelRecovery key={`${plan.id}:${order.id}`} plan={plan} orderId={order.id} now={now} busy={busy} />
       ) : (

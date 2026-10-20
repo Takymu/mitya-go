@@ -344,6 +344,17 @@ body:has(.ea-stage) {
   color: var(--muted);
 }
 
+.ea-review { grid-column: 2 / -1; display: grid; gap: var(--space-2); color: var(--ink); font-size: var(--ea-text-s); min-width: 0; overflow-wrap: anywhere; }
+.ea-review-score { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.ea-review-stars { display: flex; color: var(--ink); }
+.ea-review svg, .ea-review-notice svg { width: var(--icon-m); height: var(--icon-m); stroke-width: var(--line-2); }
+.ea-review-stars .filled { fill: currentColor; }
+.ea-review p { margin: 0; white-space: pre-wrap; }
+.ea-review-notice { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: var(--line-1) solid var(--line); border-radius: var(--radius-m); background: var(--signal-soft); color: var(--ink); font-size: var(--ea-text-s); }
+.ea-review-notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ea-review-notice .ea-quiet { flex: none; display: grid; place-items: center; min-width: var(--ea-touch); min-height: var(--ea-touch); margin: 0; padding: 0; }
+.ea-review-notice .ea-quiet:hover, .ea-review-notice .ea-quiet:active { background: var(--surface); color: var(--ink); }
+
 .ea-row-current {
   background: var(--signal-soft);
 }

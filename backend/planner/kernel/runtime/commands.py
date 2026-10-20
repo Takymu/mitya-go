@@ -45,6 +45,7 @@ from planner.kernel.records import EVENT_DATA, Day, DayState, Engineer, Event, O
 from planner.kernel.runtime import drift, saved
 from planner.kernel.runtime.day import (
     CLOCK_FIELD,
+    CLOCK_STARTED,
     FLEET,
     FLEET_COUNT,
     KERNEL_ACTOR,
@@ -131,7 +132,7 @@ def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Co
     if call.name in (UNDO, REDO):
         produce = _reversing(call.name == REDO, call.plan_id)
     elif call.name == CLOCK:
-        produce = partial(_clocked, call.args.get("at_s"))
+        produce = partial(_clocked, call.args.get("at_s"), call.args.get("running"))
     else:
         produce = _handled("commands", call.name, call.args)
     with _QUEUE, runtime.store.transaction():
@@ -161,15 +162,25 @@ def _reversing(redo: bool, plan_id: str | None) -> Produce:
     return produce
 
 
-def _clocked(at_s: Any, view: RuntimeView) -> tuple[str, Answer]:
+def _clocked(at_s: Any, running: Any, view: RuntimeView) -> tuple[str, Answer]:
     """kernel.clock: время симуляции дня в Day.fields["clock_s"], оно идёт только вперёд; kernel.clock.back."""
+    if running is not None and type(running) is not bool:
+        return KERNEL, Block(message(KERNEL, "request.invalid", fields=("args.running",)))
+    day = next(day for day in view.store.days() if day.id == view.day.day_id)
+    current = _clock_at(view.now, day) if CLOCK_FIELD in day.fields else None
+    if at_s is None and running is not None:
+        at_s = _clock_at(view.now, day)
     if type(at_s) is not int or not 0 <= at_s < DAY_S:
         return KERNEL, Block(message(KERNEL, "request.invalid", fields=("args.at_s",)))
-    day = next(day for day in view.store.days() if day.id == view.day.day_id)
-    current = day.fields.get(CLOCK_FIELD)
+    if running is not None and current is not None:
+        at_s = max(at_s, current)
     if current is not None and at_s < current:
         return KERNEL, Block(message(KERNEL, "clock.back", at=at_s // 60, clock=current // 60))
-    return KERNEL, [Put(replace(day, fields={**day.fields, CLOCK_FIELD: at_s}))]
+    fields = {key: value for key, value in day.fields.items() if key != CLOCK_STARTED}
+    fields[CLOCK_FIELD] = at_s
+    if running:
+        fields[CLOCK_STARTED] = view.now
+    return KERNEL, [Put(replace(day, fields=fields))]
 
 
 def _handled(point: str, name: str, *inputs: Any) -> Produce:
@@ -492,9 +503,15 @@ def in_set(params: VariantParams) -> VariantParams:
 
 def clock_s(runtime: Runtime, day: Day) -> int:
     """Часы дня в секундах: время симуляции дня, иначе runtime.clock; прошедший день в прошлом, будущий не начат."""
+    return _clock_at(runtime.clock(), day)
+
+
+def _clock_at(now: str, day: Day) -> int:
     if CLOCK_FIELD in day.fields:
-        return day.fields[CLOCK_FIELD]
-    now = datetime.fromisoformat(runtime.clock())
+        start = day.fields.get(CLOCK_STARTED)
+        elapsed = 0 if start is None else max(0, int((datetime.fromisoformat(now) - datetime.fromisoformat(start)).total_seconds()))
+        return min(DAY_S - 1, day.fields[CLOCK_FIELD] + elapsed)
+    now = datetime.fromisoformat(now)
     today = now.date().isoformat()
     if today != day.date:
         return 0 if today < day.date else DAY_S - 1

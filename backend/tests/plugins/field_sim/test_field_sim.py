@@ -456,3 +456,20 @@ def test_the_day_switch_connects_and_disconnects_the_unlinked_engineers(tmp_path
     switch(runtime, "disconnect")
 
     assert day.pull_facts(view_at(runtime, selected(runtime, plan), NOON), NOON, EVENING) is None
+
+
+def test_enabled_state_survives_when_every_engineer_has_a_phone_link(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, LINKED)
+    plan = selected_plan(runtime)
+    for engineer_id in plan.routes:
+        device = DeviceLink(engineer_id, f"phone-{engineer_id}", "0" * 64, "2026-10-19T07:00:00+03:00")
+        runtime.store.apply(DAY.id, DISPATCHER, "engineer-link.issue", [Put(device)], "2026-10-19T07:00:00+03:00")
+
+    switch(runtime, "connect")
+
+    assert commands.ask(runtime, "field-sim.driven", {"day_id": DAY.id}, DISPATCHER) == []
+    assert commands.ask(runtime, "field-sim.enabled", {"day_id": DAY.id}, DISPATCHER) is True
+
+    switch(runtime, "disconnect")
+
+    assert commands.ask(runtime, "field-sim.enabled", {"day_id": DAY.id}, DISPATCHER) is False

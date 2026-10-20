@@ -197,5 +197,6 @@
   "confirmation.label": "Клиент подтвердил время",
   "confirmation.confirm": "Подтвердить",
   "confirmation.cancel": "Снять",
-  "confirmation.saving": "Сохраняем подтверждение"
+  "confirmation.saving": "Сохраняем подтверждение",
+  "feedback.score": "Оценка клиента: {stars} из 5"
 }

@@ -86,7 +86,7 @@ function decisionTransport(): Transport {
       return base.query(name, args)
     },
     async command(call) {
-      if (call.day_id !== KERNEL_DAY) {
+      if (call.day_id !== KERNEL_DAY && !(call.name === 'kernel.clock' && call.day_id === RESTARTED_DAY)) {
         throw missing('kernel.day.missing')
       }
       if (call.name === 'kernel.select' && call.plan_id !== DRAFT_PLAN) {

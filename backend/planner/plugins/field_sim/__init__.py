@@ -8,7 +8,7 @@ from planner.kernel.records import RecordType
 from planner.kernel.views import NoArgs
 from planner.plugins.field_sim.jsonl import record, replay
 from planner.plugins.field_sim.simulator import PLUGIN, Settings
-from planner.plugins.field_sim.systems import FieldSim, Switch, connect, disconnect, driven
+from planner.plugins.field_sim.systems import FieldSim, Switch, connect, disconnect, driven, enabled
 
 MANIFEST = Manifest(
     id=PLUGIN,
@@ -18,7 +18,7 @@ MANIFEST = Manifest(
     optional=("arrival:car",),
     settings=Settings.model_json_schema(),
     i18n=PLUGIN,
-    queries={"driven": query_spec(NoArgs, list[str])},
+    queries={"driven": query_spec(NoArgs, list[str]), "enabled": query_spec(NoArgs, bool)},
 )
 
 
@@ -29,6 +29,7 @@ def register(api: PluginApi) -> None:
     api.add("commands", connect, key="connect")
     api.add("commands", disconnect, key="disconnect")
     api.add("queries", Query(driven, NoArgs, list[str]), key="driven")
+    api.add("queries", Query(enabled, NoArgs, bool), key="enabled")
     api.add("field-sources", simulator.facts, key="simulator")
     api.add("explanations", simulator.explain)
     api.add("importers", replay, key="jsonl")

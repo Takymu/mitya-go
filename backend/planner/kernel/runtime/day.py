@@ -56,6 +56,7 @@ KERNEL_ACTOR = Actor(kind="kernel", id=KERNEL)
 RUN_KINDS = (Day, Plan, Event, PositionFact, StatusFact)
 EVENT_STEPS = ("kernel.select", "before:event", "after:event")
 CLOCK_FIELD = "clock_s"
+CLOCK_STARTED = "clock_started_at"
 QUEUE = threading.RLock()
 FLEET = "fleet-size"
 FLEET_COUNT = "engineers"
@@ -814,7 +815,7 @@ def _restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     kinds = (*(cls for cls in RECORD_KINDS.values() if cls not in RUN_KINDS), *own)
     brought = _brought(runtime, day_id, records)
     inputs = (item for kind in kinds for item in records.all(kind) if not (kind is Order and item.id in brought))
-    fields = {key: value for key, value in old.fields.items() if key != CLOCK_FIELD}
+    fields = {key: value for key, value in old.fields.items() if key not in (CLOCK_FIELD, CLOCK_STARTED)}
     run = replace(old, id=uuid.uuid4().hex, run_of=day_id, fields=fields)
     runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", (Put(run), *map(Put, inputs)), runtime.clock())
     baseline = ensure_baseline(runtime, run.id)

@@ -70,6 +70,14 @@ it('refreshes early completion on live polling and invalidation without replacin
   })
   expect(query).toHaveBeenCalledTimes(3)
   expect(stars()[3].getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.order-feedback')?.textContent).toContain('Оценка клиента: 2 из 5')
+  expect(host.querySelector('.order-feedback p')?.textContent).toBe('Сохранённый отзыв')
+  feedback = null
+  await act(async () => {
+    revision += 1
+    revisionListeners.forEach((listener) => listener())
+  })
+  expect(host.querySelector('.order-feedback')).toBeNull()
 })
 
 it('does not offer the legacy engineer start selector for kernel plans', async () => {

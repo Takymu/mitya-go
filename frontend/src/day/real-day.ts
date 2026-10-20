@@ -1,6 +1,7 @@
 import type { LatLon } from '../geo'
 import type { DayView, FieldEngineer, FieldView, PathsView, Route } from '../kernel/types'
 import type { EngineerState, SimStatus } from '../sim'
+import type { Route as DisplayRoute } from '../types'
 
 export const STALE_AFTER_MIN = 5
 
@@ -8,7 +9,7 @@ const FIELD_STATUSES: Record<string, SimStatus> = {
   departed: 'moving',
   arrived: 'waiting',
   started: 'onsite',
-  finished: 'done',
+  finished: 'idle',
   interrupted: 'waiting',
 }
 
@@ -28,7 +29,7 @@ export interface FieldRow {
 }
 
 export function realEngineerState(engineerId: string, field: FieldEngineer | undefined, actual: Route | undefined, total: number): EngineerState {
-  const finished = actual?.visits.filter((visit) => visit.finished).length ?? 0
+  const finished = new Set(actual?.visits.filter((visit) => visit.finished).map((visit) => visit.order_id)).size
 
   return {
     engineerId,
@@ -41,14 +42,15 @@ export function realEngineerState(engineerId: string, field: FieldEngineer | und
   }
 }
 
-export function realEngineerStates(day: DayView, field: FieldView | null): Record<string, EngineerState> {
+export function realEngineerStates(day: DayView, field: FieldView | null, routes: DisplayRoute[] = []): Record<string, EngineerState> {
   const states: Record<string, EngineerState> = {}
-  for (const [engineerId, now] of Object.entries(day.engineers)) {
+  const totals = new Map(routes.map((route) => [route.engineer_id, new Set(route.stops.map((stop) => stop.order_id)).size]))
+  for (const engineerId of Object.keys(day.engineers)) {
     const actual = day.actual[engineerId]
-    states[engineerId] = realEngineerState(engineerId, field?.engineers[engineerId], actual, actual?.visits.length ?? now.state.done.length)
+    states[engineerId] = realEngineerState(engineerId, field?.engineers[engineerId], actual, totals.get(engineerId) ?? 0)
   }
   for (const [engineerId, facts] of Object.entries(field?.engineers ?? {})) {
-    states[engineerId] ??= realEngineerState(engineerId, facts, day.actual[engineerId], day.actual[engineerId]?.visits.length ?? 0)
+    states[engineerId] ??= realEngineerState(engineerId, facts, day.actual[engineerId], totals.get(engineerId) ?? 0)
   }
   return states
 }

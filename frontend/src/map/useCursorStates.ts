@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { usePaths, usePlanView } from '../data/hooks'
-import type { EngineerView, PathsView, PlanView, Point, Route, Visit } from '../kernel/types'
+import { useDayView, usePaths, usePlanView } from '../data/hooks'
+import type { EngineerView, Event, PathsView, PlanView, Point, Route, Visit } from '../kernel/types'
 import { pointAlong, type LatLon } from '../geo'
 import { transitState, type EngineerState, type SimStatus } from '../sim'
 import { useUrlState } from '../state/useUrlState'
@@ -15,31 +15,34 @@ export type CursorPlan = Pick<PlanView, 'engineers' | 'orders' | 'routes'>
 
 export type CursorLegs = PathsView['legs']
 
-const CURSOR_STATUSES: SimStatus[] = ['moving', 'onsite', 'waiting', 'lunch', 'idle', 'done']
+const CURSOR_STATUSES: SimStatus[] = ['moving', 'onsite', 'waiting', 'lunch', 'idle', 'delayed', 'unavailable', 'done']
 const NO_LEGS: CursorLegs = {}
+const NO_EVENTS: Event[] = []
 
 export function useCursorStates(at: number | null): CursorStates | null {
   const [{ day, plan }] = useUrlState()
   const { data } = usePlanView(plan)
   const legs = usePaths(plan).data?.legs ?? NO_LEGS
   const watching = at !== null
+  const events = useDayView(watching ? day : null, null).data?.events ?? NO_EVENTS
   const publicLegs = useMemo(
     () => (watching ? Object.fromEntries(Object.entries(legs).filter(([id]) => data?.engineers.some((e) => e.id === id && e.mode === 'public'))) : NO_LEGS),
     [watching, legs, data],
   )
   const trips = usePublicTrips(publicLegs, day, plan)
 
-  return useMemo(() => (at === null || data === null ? null : cursorStates(data, at, legs, trips)), [at, data, legs, trips])
+  return useMemo(() => (at === null || data === null ? null : cursorStates(data, at, legs, trips, events)), [at, data, legs, trips, events])
 }
 
-export function cursorStates(plan: CursorPlan, at: number, legs: CursorLegs = NO_LEGS, trips: Record<string, TripAnswer> = {}): CursorStates {
+export function cursorStates(plan: CursorPlan, at: number, legs: CursorLegs = NO_LEGS, trips: Record<string, TripAnswer> = {}, events: Event[] = NO_EVENTS): CursorStates {
   const points = new Map(plan.orders.map((order) => [order.id, latLon(order.point)]))
 
   const engineers: Record<string, EngineerState> = {}
   const pendingOrders = new Set<string>()
   for (const engineer of plan.engineers) {
     const route = plan.routes[engineer.id]
-    engineers[engineer.id] = engineerAt(at, engineer, route, points, legs[engineer.id] ?? [], trips[engineer.id]?.trips ?? [])
+    const state = engineerAt(at, engineer, route, points, legs[engineer.id] ?? [], trips[engineer.id]?.trips ?? [])
+    engineers[engineer.id] = availabilityAt(state, at, events)
     for (const visit of route?.visits ?? []) {
       if (visit.depart > at) {
         pendingOrders.add(visit.order_id)
@@ -48,6 +51,29 @@ export function cursorStates(plan: CursorPlan, at: number, legs: CursorLegs = NO
   }
 
   return { engineers, pendingOrders }
+}
+
+function availabilityAt(state: EngineerState, at: number, events: Event[]): EngineerState {
+  if (state.status === 'onsite') {
+    return state
+  }
+  let until: number | null = null
+  for (const event of events) {
+    if (event.data.engineer_id !== state.engineerId || event.at > at) {
+      continue
+    }
+    if (event.kind === 'engineer-unavailable') {
+      return { ...state, status: 'unavailable', until: null }
+    }
+    if (event.kind === 'engineer-delayed' && typeof event.data.minutes === 'number') {
+      const end = event.at + event.data.minutes
+      if (at < end) {
+        until = Math.max(until ?? end, end)
+      }
+    }
+  }
+
+  return until === null ? state : { ...state, status: 'delayed', until }
 }
 
 export function countStatuses(engineers: Record<string, EngineerState>): [SimStatus, number][] {
@@ -72,12 +98,12 @@ function engineerAt(at: number, engineer: EngineerView, route: Route | undefined
     total: visits.length,
   }
 
-  const state = onRoute(at, base, visits, points, legs, trips)
+  const breakSpan = route?.break_span ?? null
+  const state = onRoute(at, base, visits, points, legs, trips, breakSpan)
   const shiftOver = engineer.window !== null && at >= engineer.window.end && base.done === base.total
   if (shiftOver) {
     return { ...state, status: 'done', orderId: null, until: null }
   }
-  const breakSpan = route?.break_span ?? null
   if (breakSpan !== null && at >= breakSpan[0] && at < breakSpan[1] && state.status !== 'onsite') {
     return { ...state, status: 'lunch', until: breakSpan[1] }
   }
@@ -85,7 +111,7 @@ function engineerAt(at: number, engineer: EngineerView, route: Route | undefined
   return state
 }
 
-function onRoute(at: number, base: EngineerState, visits: Visit[], points: Map<string, LatLon | null>, legs: LatLon[][], trips: TripLeg[][]): EngineerState {
+function onRoute(at: number, base: EngineerState, visits: Visit[], points: Map<string, LatLon | null>, legs: LatLon[][], trips: TripLeg[][], breakSpan: [number, number] | null): EngineerState {
   let state = base
   for (const [index, visit] of visits.entries()) {
     const point = points.get(visit.order_id) ?? null
@@ -93,7 +119,9 @@ function onRoute(at: number, base: EngineerState, visits: Visit[], points: Map<s
       return state
     }
     if (at < visit.arrive) {
-      const share = (at - visit.depart) / (visit.arrive - visit.depart)
+      const pause = (end: number) => breakSpan === null ? 0 : Math.max(0, Math.min(end, breakSpan[1]) - Math.max(visit.depart, breakSpan[0]))
+      const travel = visit.arrive - visit.depart - pause(visit.arrive)
+      const share = travel > 0 ? (at - visit.depart - pause(at)) / travel : 1
       const transit = transitState(trips[index], share)
       const position = (transit ? transit.position : pointAlong(legs[index] ?? [], share)) ?? between(state.position, point, share)
       return { ...base, status: 'moving', position, orderId: visit.order_id, until: visit.arrive, ...transit }

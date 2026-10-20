@@ -61,5 +61,8 @@
   "navigation.mode.public": "Public transport",
   "navigation.meters": "{distance, number} m",
   "navigation.walk": "{minutes, plural, =0 {Walk under a minute} other {Walk {minutes} min}}",
-  "navigation.ride": "{mode, select, metro {Metro} mcd {MCD} bus {Bus} tram {Tram} other {Line}} {line}: from “{board}” to “{alight}”, wait {wait} min, ride {minutes} min"
+  "navigation.ride": "{mode, select, metro {Metro} mcd {MCD} bus {Bus} tram {Tram} other {Line}} {line}: from “{board}” to “{alight}”, wait {wait} min, ride {minutes} min",
+  "review.score": "Rating {stars} out of 5",
+  "review.received": "You received a rating of {stars} for order #{order}",
+  "review.close": "Dismiss notification"
 }

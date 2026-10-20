@@ -63,13 +63,15 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('places all six Planning counts in the map overlay', async () => {
+it('places all eight Planning counts in the map overlay', async () => {
   await draw('planning', { at: 660 })
 
   const statuses = host.querySelectorAll('.status-legend .status')
-  expect(statuses).toHaveLength(6)
+  expect(statuses).toHaveLength(8)
   expect(host.querySelector('.status-legend')?.textContent).toContain('в пути 1')
   expect(host.querySelector('.status-legend')?.textContent).toContain('ждут окна 0')
+  expect(host.querySelector('.status-legend')?.textContent).toContain('задержка 0')
+  expect(host.querySelector('.status-legend')?.textContent).toContain('недоступны 0')
   expect(host.querySelector('.status-legend .is-zero')).not.toBeNull()
 
   await draw('planning', { at: null })
@@ -80,7 +82,7 @@ it('shows Day counts from the current timeline in normal map mode', async () => 
   await draw('day')
 
   expect(useCursorStates).toHaveBeenCalledWith(660)
-  expect(host.querySelectorAll('.status-legend .status')).toHaveLength(6)
+  expect(host.querySelectorAll('.status-legend .status')).toHaveLength(8)
   expect(host.querySelector('.status-legend')?.textContent).toContain('на объекте 1')
 })
 

@@ -9,12 +9,20 @@ export function selectDriftPlan(transport: Transport, dayId: string, plan: PlanR
   return transport.command({ name: 'kernel.select', day_id: dayId, plan_id: plan.id, expected_version: plan.version })
 }
 
-export function restartDay(transport: Transport, dayId: string): Promise<Committed> {
-  return transport.command({ name: 'kernel.restart', day_id: dayId })
+export async function restartDay(transport: Transport, dayId: string): Promise<Committed> {
+  const committed = await transport.command({ name: 'kernel.restart', day_id: dayId })
+  if (committed.day_id !== null) {
+    await setDayClock(transport, committed.day_id, 0)
+  }
+  return committed
 }
 
 export function setDayClock(transport: Transport, dayId: string, atSecond: number): Promise<Committed> {
   return transport.command({ name: 'kernel.clock', day_id: dayId, args: { at_s: atSecond } })
+}
+
+export function setDayClockRunning(transport: Transport, dayId: string, running: boolean, atSecond?: number): Promise<Committed> {
+  return transport.command({ name: 'kernel.clock', day_id: dayId, args: { ...(atSecond === undefined ? {} : { at_s: atSecond }), running } })
 }
 
 export function useKernelClock(dayId: string | null, kernel: Kernel): (minute: number) => void {

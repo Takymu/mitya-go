@@ -114,7 +114,7 @@ export function useSimulation({ range, run, onClock, minClock = null }: Options)
       }
       clockRef.current = boundedTarget
       setClockState(boundedTarget)
-      if (!fromPlayback) {
+      if (!fromPlayback || boundedTarget >= range[1]) {
         onClockRef.current?.(boundedTarget)
       }
       if (boundedTarget >= range[1]) {
@@ -205,6 +205,11 @@ export function useSimulation({ range, run, onClock, minClock = null }: Options)
     })
   }, [range])
 
+  const pause = useCallback(() => {
+    setResumeIn(null)
+    setPlaying(false)
+  }, [])
+
   return {
     clock,
     clockLabel: hhmm(Math.floor(clock)),
@@ -219,6 +224,7 @@ export function useSimulation({ range, run, onClock, minClock = null }: Options)
       setClock(t)
     },
     toggle,
+    pause,
     reset,
     add,
     annotate,

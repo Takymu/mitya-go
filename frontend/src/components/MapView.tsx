@@ -22,6 +22,7 @@ import { useT } from '../i18n/I18nProvider'
 import type { EngineerState } from '../sim'
 import { useEditor } from '../shell/editor-context'
 import { Slot, useSlotContext } from '../slots/Slot'
+import { OrderFeedback } from './OrderFeedback'
 import { minutes } from '../time'
 import { useToolMarks } from '../tools/builtin-tools'
 import { useActiveTool } from '../tools/registry'
@@ -480,7 +481,7 @@ function MapViewInner({
         }
       : null
   const engineerStates = real.active
-    ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field))
+    ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field, plan?.routes))
     : sim?.states ?? (displayCursor ? Object.values(displayCursor.engineers) : [])
   const pending = sim ? EMPTY : displayCursor?.pendingOrders ?? EMPTY
 
@@ -811,6 +812,7 @@ export function OrderHoverHint({ order, visit }: { order: Order; visit: OrderCar
       <span className={visit ? undefined : 'tip-warn'}>
         {visit ? visit.stop ? t('ui.map.order.engineerStart', { name: visit.engineer.name, time: visit.stop.start }) : visit.engineer.name : t('ui.map.order.unplaced')}
       </span>
+      <OrderFeedback orderId={order.id} />
     </div>
   )
 }

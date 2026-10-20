@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 
 import { SimulationBar } from '../components/Simulation'
-import { useDayView } from '../data/hooks'
+import { DataContext, useDayView } from '../data/hooks'
+import { messageOf } from '../data/store'
 import { ContextMenu } from '../shell/ContextMenu'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
@@ -9,6 +10,7 @@ import { hhmm } from '../time'
 import { missingFieldRequirement, setDayMode, useDayMode, type DayMode } from './day-mode'
 import { useEmergencyTool } from './emergency-tool'
 import { FIELD_SIM, GpsImitation } from './GpsImitation'
+import { restartDay, setDayClockRunning } from './kernel-commands'
 import { moveRadio } from './roving'
 import { useRealDay } from './use-real-day'
 import './day.css'
@@ -16,7 +18,10 @@ import './day.css'
 const MODES: DayMode[] = ['simulation', 'execution']
 
 export function DayBar() {
-  const { sim, review, actions, kernel, kernelDay, kernelDayId, setWorkspace, dialogs, scenario, selectEngineer, panels } = useEditor()
+  const { sim, review, actions, kernel, kernelDay, kernelDayId, setDay, setWorkspace, dialogs, scenario, selectEngineer, panels } = useEditor()
+  const store = useContext(DataContext)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const dayMode = useDayMode(kernel)
   const real = useRealDay()
   const day = useDayView(kernelDay ? kernelDayId : null, null)
@@ -44,23 +49,54 @@ export function DayBar() {
   }
   useEmergencyTool(mode === 'simulation')
 
-  const reset = () => {
-    review?.decide(false)
-    void actions.planDay()
-  }
-  const switchMode = (next: DayMode) => {
-    if (next === 'execution' && sim.playing) {
-      sim.toggle()
-    } else if (next === 'execution' && sim.resumeIn !== null) {
-      sim.setClock(sim.clock)
+  const reset = async () => {
+    if (pending) {
+      return
     }
-    setDayMode(next)
+    setPending(true)
+    setError(null)
+    try {
+      if (kernelDayId === null) {
+        review?.decide(false)
+        await actions.planDay()
+        return
+      }
+      const committed = await restartDay(store.transport, kernelDayId)
+      if (committed.day_id !== null) {
+        setDay(committed.day_id)
+      }
+      sim.reset([], sim.range[0], [])
+      store.invalidate()
+      review?.decide(false)
+    } catch (cause) {
+      setError(t(messageOf(cause)))
+    } finally {
+      setPending(false)
+    }
+  }
+  const switchMode = async (next: DayMode) => {
+    if (pending || next === mode || kernelDayId === null) {
+      return
+    }
+    setPending(true)
+    setError(null)
+    sim.pause()
+    try {
+      await setDayClockRunning(store.transport, kernelDayId, next === 'execution', next === 'execution' ? Math.floor(sim.clock * 60) : undefined)
+      store.invalidate()
+      setDayMode(next)
+    } catch (cause) {
+      setError(t(messageOf(cause)))
+    } finally {
+      setPending(false)
+    }
   }
   const lead = <ModeSwitch mode={mode} executionHint={executionHint} actionLabel={requirement === 'plan' ? t('ui.day.mode.open-planning') : requirement === 'field-source' || requirement === 'engineer-link' ? t('ui.day.mode.open-settings') : null} onRequirement={openRequirement} onChange={switchMode} />
 
   return (
     <div className="sim-bar dy-bar">
       {lead}
+      {error !== null && <span role="alert">{error}</span>}
       {mode === 'execution' ? (
         <div className="sim-controls" role="status">
           {real.state === 'ready' && real.day !== null ? (

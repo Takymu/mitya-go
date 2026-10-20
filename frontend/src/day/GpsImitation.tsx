@@ -11,9 +11,16 @@ const REFRESH_MS = 15_000
 export function GpsImitation({ dayId }: { dayId: string }) {
   const t = useT()
   const [driven, setDriven] = useState<string[] | null>(null)
+  const [enabled, setEnabled] = useState(false)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const load = useCallback(() => query<string[]>(DRIVEN_QUERY, { day_id: dayId }).then(setDriven, () => setDriven(null)), [dayId])
+  const load = useCallback(() => Promise.all([
+    query<string[]>(DRIVEN_QUERY, { day_id: dayId }),
+    query<boolean>(`${FIELD_SIM}.enabled`, { day_id: dayId }),
+  ]).then(([nextDriven, nextEnabled]) => {
+    setDriven(nextDriven)
+    setEnabled(nextEnabled)
+  }, () => setDriven(null)), [dayId])
 
   useEffect(() => {
     void load()
@@ -39,7 +46,7 @@ export function GpsImitation({ dayId }: { dayId: string }) {
   }
   return (
     <>
-      {driven.length === 0 ? (
+      {!enabled ? (
         <button type="button" className="ghost small dy-gps" disabled={pending} onClick={() => void toggle('connect')}>
           <Satellite className="dy-gps-icon" aria-hidden />
           {t('ui.day.gps.connect')}

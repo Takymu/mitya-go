@@ -55,7 +55,7 @@ export function ListsPanel() {
   const dayMode = useDayMode(kernel)
   const mode = kernelDay ? dayMode : 'simulation'
   const real = useRealDay()
-  const realStates = real.active && real.state === 'ready' && real.day !== null ? realEngineerStates(real.day, real.field) : null
+  const realStates = real.active && real.state === 'ready' && real.day !== null ? realEngineerStates(real.day, real.field, view.workspacePlan?.routes) : null
   const box = useRef<HTMLElement>(null)
   const wide = useWide(box)
   const [tab, setTab] = useState('orders')

@@ -6,6 +6,7 @@ from planner.kernel.changes import UNDO, Actor, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Event, StatusFact
 from planner.kernel.runtime import day
+from planner.kernel.runtime import commands
 from planner.kernel.runtime.store import actual_routes
 from planner.kernel.runtime.view import open_view
 from planner.plugins.execution_facts import Feedback
@@ -241,6 +242,25 @@ def reviews(runtime, engineer_id, day_id=DAY.id):
     chosen = day.params_for(runtime, ())
     view = open_view(runtime, DISPATCHER, day.state_at(runtime, day_id, 0), chosen)
     return view.query("reviews", "of", {"engineer_id": engineer_id})
+
+
+@pytest.mark.parametrize("subject, expected", [("e1", ["o1"]), ("e2", ["o3"]), (None, [])])
+def test_device_reads_only_its_own_reviews_in_the_requested_day(runtime, subject, expected):
+    complete(runtime, "o1", 600)
+    feedback(runtime, stars=5)
+    complete(runtime, "o3", 600)
+    feedback(runtime, stars=2, order_id="o3")
+    previous = Feedback("old:o2", "e1", "vostok:e1", "o2", 1, "Вчера", "old", CLOCK)
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(previous)], CLOCK)
+    actor = Actor(kind="device", id="phone", subject=subject)
+
+    result = commands.ask(runtime, "execution-facts.mine", {"day_id": DAY.id}, actor)
+
+    assert [review["order_id"] for review in result] == expected
+    assert commands.ask(runtime, "execution-facts.of", {"day_id": DAY.id, "engineer_id": "other"}, actor) == []
+    foreign = "o3" if subject == "e1" else "o1"
+    assert commands.ask(runtime, "execution-facts.completion", {"day_id": DAY.id, "order_id": foreign}, actor)["feedback"] is None
+    assert ask(runtime, "execution-facts.mine", {}) == []
 
 
 @pytest.mark.parametrize("engineer_id", ["E01", "E07", "A-X1", "R-E01-X001", "R-E01-G002", "R-E01-L004"])

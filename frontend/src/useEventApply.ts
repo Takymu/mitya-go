@@ -3,7 +3,7 @@ import { useCallback, useContext } from 'react'
 import { api, ApiError } from './api'
 import { DataContext } from './data/hooks'
 import { kernelDisplay, type KernelDisplay } from './data/kernel-display'
-import type { DataStore } from './data/store'
+import { isLost, type DataStore } from './data/store'
 import { POLL_MS } from './data/useCompute'
 import { kernelEvent, kernelEventRecord } from './day/kernel-events'
 import { addedLabel } from './derive'
@@ -134,7 +134,13 @@ async function applyKernelEvent(
     })
     while (operation.state === 'running') {
       await new Promise((resolve) => window.setTimeout(resolve, POLL_MS))
-      operation = await store.transport.operation(operation.id)
+      try {
+        operation = await store.transport.operation(operation.id)
+      } catch (error) {
+        if (!isLost(error)) {
+          throw error
+        }
+      }
     }
     const result = completed(operation)
     const planIds = Array.isArray(result.result.plans) ? result.result.plans.filter((id): id is string => typeof id === 'string') : []

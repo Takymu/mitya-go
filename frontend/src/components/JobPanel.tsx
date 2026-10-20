@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Lock } from 'lucide-react'
 
 import { useObjectAction } from '../shell/ObjectCommands'
 import { api } from '../api'
@@ -23,7 +24,7 @@ import {
 import { useT } from '../i18n/I18nProvider'
 import { minutes, hhmm, departureMin } from '../time'
 import type { NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
-import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
+import { AddressLink, Disclosure, EngineerName } from './common'
 import type { CandidatePreview } from './MapView'
 import { OrderTags } from '../inspector/OrderTags'
 import { OrderStatusSection } from '../inspector/OrderTimeline'
@@ -183,7 +184,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
               <span className="muted">{t('ui.planning.order.visit', { position: ref.position, total: ref.total })}</span>
               {locked && (
                 <span className="tag frozen">
-                  <LockIcon /> {t('ui.planning.locked')}
+                  <Lock className="job-lock" aria-hidden="true" /> {t('ui.planning.locked')}
                 </span>
               )}
             </div>

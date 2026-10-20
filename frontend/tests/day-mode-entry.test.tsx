@@ -55,8 +55,9 @@ async function render(overrides: Partial<EditorContextValue> = {}, simOverrides:
       const data = fixture(name as QueryName)
       return (name === 'kernel.day' ? { ...data as DayView, clock_s: 55_800, ...dayOverrides } : name === 'kernel.field' ? { ...data as FieldView, ...fieldOverrides } : data) as T
     },
-  })
+  }, { days: ['day-kernel'] })
   const query = vi.spyOn(transport, 'query')
+  const command = vi.spyOn(transport, 'command')
   const sim = {
     playing: false,
     busy: false,
@@ -67,6 +68,8 @@ async function render(overrides: Partial<EditorContextValue> = {}, simOverrides:
     speed: 60,
     events: [],
     toggle: vi.fn(),
+    pause: vi.fn(),
+    reset: vi.fn(),
     setSpeed: vi.fn(),
     setClock: vi.fn(),
     ...simOverrides,
@@ -80,6 +83,7 @@ async function render(overrides: Partial<EditorContextValue> = {}, simOverrides:
     plan: { metrics: { assigned: 1, orders_total: 2 } },
     review: null,
     actions: { planDay: vi.fn() },
+    setDay: vi.fn(),
     setWorkspace: vi.fn(),
     dialogs: { openDialog: vi.fn() },
     panels: { left: { open: true }, right: { open: true }, toggle: vi.fn() },
@@ -96,7 +100,7 @@ async function render(overrides: Partial<EditorContextValue> = {}, simOverrides:
       </EditorContext.Provider>
     </DataContext.Provider>,
   ))
-  return { sim, query }
+  return { sim, query, command }
 }
 
 describe('day mode entry', () => {
@@ -125,10 +129,11 @@ describe('day mode entry', () => {
   })
 
   it('pauses playback and replaces simulation controls and workspace status with field data and the kernel clock', async () => {
-    const { sim, query } = await render({}, { playing: true })
+    const { sim, query, command } = await render({}, { playing: true })
     await act(async () => radio('Реальный день').click())
 
-    expect(sim.toggle).toHaveBeenCalledOnce()
+    expect(sim.pause).toHaveBeenCalledOnce()
+    expect(command).toHaveBeenCalledWith({ name: 'kernel.clock', day_id: 'day-kernel', args: { at_s: 28800, running: true } })
     expect(radio('Реальный день').getAttribute('aria-checked')).toBe('true')
     expect(container.querySelector('[aria-label="Часы дня"]')?.textContent).toBe('15:30')
     expect(container.textContent).toContain('Часы дня')
@@ -185,7 +190,7 @@ describe('day mode entry', () => {
     const { sim } = await render({}, { resumeIn: 3 })
     await act(async () => radio('Реальный день').click())
 
-    expect(sim.setClock).toHaveBeenCalledWith(480)
+    expect(sim.pause).toHaveBeenCalledOnce()
     expect(sim.toggle).not.toHaveBeenCalled()
   })
 
@@ -221,7 +226,7 @@ describe('day workspace status', () => {
 describe('compact day controls', () => {
   it('keeps playback and reset icon-only, with labels and actions', async () => {
     const planDay = vi.fn()
-    const { sim } = await render({ actions: { planDay } as EditorContextValue['actions'] })
+    const { sim, command } = await render({ actions: { planDay } as EditorContextValue['actions'] })
     const play = container.querySelector<HTMLButtonElement>('.play')!
     const reset = container.querySelector<HTMLButtonElement>('.restart')!
     expect(play.textContent).toBe('')
@@ -234,7 +239,10 @@ describe('compact day controls', () => {
     await act(async () => play.click())
     await act(async () => reset.click())
     expect(sim.toggle).toHaveBeenCalledOnce()
-    expect(planDay).toHaveBeenCalledOnce()
+    expect(planDay).not.toHaveBeenCalled()
+    expect(command).toHaveBeenCalledWith({ name: 'kernel.restart', day_id: 'day-kernel' })
+    expect(command).toHaveBeenCalledWith({ name: 'kernel.clock', day_id: 'day-kernel', args: { at_s: 0 } })
+    expect(sim.reset).toHaveBeenCalledWith([], 480, [])
     await render({}, { playing: true })
     expect(container.querySelector('.play')?.getAttribute('aria-label')).toBe('Пауза')
     expect(container.querySelector('.lucide-pause')).not.toBeNull()

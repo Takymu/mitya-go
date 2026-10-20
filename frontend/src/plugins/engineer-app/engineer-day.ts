@@ -43,6 +43,7 @@ export interface RouteChange {
 const SECONDS_PER_MINUTE = 60
 const MINUTES_PER_HOUR = 60
 const CLOCK_TIME = /^(\d{1,2}):(\d{2})$/
+export const DAY_SECONDS = 86_400
 
 export function dayRows(route: Route | undefined, orders: OrderView[], actual: Route | undefined, marks: Marks, status: FieldStatus | null = null): DayRow[] {
   if (route === undefined) {
@@ -50,6 +51,7 @@ export function dayRows(route: Route | undefined, orders: OrderView[], actual: R
   }
   const byId = new Map(orders.map((order) => [order.id, order]))
   const finished = new Map((actual?.visits ?? []).filter((visit) => visit.finished).map((visit) => [visit.order_id, visit]))
+  const attempts = new Map((actual?.visits ?? []).map((visit) => [visit.order_id, visit]))
 
   return route.visits.map((visit) => {
     const own = { ...marks[visit.order_id] }
@@ -61,7 +63,8 @@ export function dayRows(route: Route | undefined, orders: OrderView[], actual: R
       if (own[step]?.state === 'sent') {
         continue
       }
-      const minutes = completed === undefined ? null : [completed.depart, completed.arrive, completed.finish]
+      const attempt = completed ?? attempts.get(visit.order_id)
+      const minutes = attempt === undefined ? null : [attempt.depart, attempt.arrive, attempt.finish]
       const atS = minutes === null ? (status?.t_s ?? 0) : minutes[index] * SECONDS_PER_MINUTE
       own[step] = { atS, requestId: 'field', state: 'sent' }
     }
@@ -89,19 +92,20 @@ export function steps(row: DayRow): Step[] {
   })
 }
 
-export function stampFor(clockS: number, marks: Marks): number {
-  let latest = -1
+export function stampFor(clockS: number, marks: Marks, lastStatusS = -1): number | null {
+  let latest = lastStatusS
   for (const own of Object.values(marks)) {
     for (const mark of Object.values(own)) {
       latest = Math.max(latest, mark?.atS ?? -1)
     }
   }
 
-  return Math.max(clockS, latest + 1)
+  const stamp = Math.max(clockS, latest + 1)
+  return stamp >= 0 && stamp < DAY_SECONDS ? stamp : null
 }
 
 export function canPress(clockS: number | null, shift: Window | null): boolean {
-  if (clockS === null) {
+  if (clockS === null || clockS < 0 || clockS >= DAY_SECONDS) {
     return false
   }
 
@@ -139,6 +143,14 @@ export function latestDay(tree: PlanTree): string | null {
   }
 
   return latest?.day.id ?? null
+}
+
+export function nextDay(tree: PlanTree, date: string): string | null {
+  const days = tree.folders.flatMap((folder) => folder.days)
+    .filter((node) => node.day.date > date && node.plans.length > 0)
+    .sort((a, b) => a.day.date.localeCompare(b.day.date))
+
+  return days[0]?.day.id ?? null
 }
 
 function dayRank(node: DayNode): string {

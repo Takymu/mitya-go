@@ -1,12 +1,13 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import { DataContext, useCompare, useFieldView } from '../../data/hooks'
+import { DataContext, useCompare, useFieldView, usePluginQuery } from '../../data/hooks'
 import { addressWithoutCity } from '../../derive'
 import { useT } from '../../i18n/I18nProvider'
 import { formatDate, formatDuration, formatKm } from '../../i18n/format'
 import type { DayView, EngineerView, Message, Plan, PlanView, Window } from '../../kernel/types'
 import { canPress, currentIndex, dayRows, lateMinutes, routeChanges, shiftOf, stampFor, steps, type DayRow, type RouteChange, type Stage, type Step } from './engineer-day'
 import { createMarkStore, isTokenRejected, pushFieldEvents, sendPosition, statusEvent } from './field'
+import { ReviewNotices, ReviewScore, type DayReview } from './EngineerFeedback'
 
 interface EngineerDayProps {
   view: PlanView
@@ -15,6 +16,7 @@ interface EngineerDayProps {
   engineer: EngineerView
   token: string
   onDenied: () => void
+  onNextDay?: () => void
 }
 
 const SEEN_KEY = 'engineer-app.seen.'
@@ -22,11 +24,12 @@ const METERS_PER_KM = 1000
 const SECONDS_PER_MINUTE = 60
 const EngineerNavigation = lazy(() => import('./EngineerNavigation').then((module) => ({ default: module.EngineerNavigation })))
 
-export function EngineerDay({ view, plan, day, engineer, token, onDenied }: EngineerDayProps) {
+export function EngineerDay({ view, plan, day, engineer, token, onDenied, onNextDay }: EngineerDayProps) {
   const t = useT()
   const store = useContext(DataContext)
   const dayId = view.day.id
   const field = useFieldView(dayId)
+  const reviews = usePluginQuery<DayReview[]>('execution-facts.mine', { day_id: dayId })
   const marks = useMemo(
     () =>
       createMarkStore(`${dayId}.${engineer.id}`, async (orderId, stage, atS, sentId) => {
@@ -55,7 +58,9 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
   const [navigating, setNavigating] = useState(false)
   const navigatorButton = useRef<HTMLButtonElement>(null)
   const wasNavigating = useRef(false)
-  const ready = canPress(clockS, shift) && field.data !== null
+  const atS = clockS === null ? null : stampFor(clockS, { ...marked, ...Object.fromEntries(rows.map((row) => [row.visit.order_id, row.marks])) }, field.data?.engineers[engineer.id]?.status?.t_s)
+  const ended = clockS !== null && atS === null
+  const ready = canPress(atS, shift) && field.data !== null
 
   useEffect(() => {
     if (!navigating && wasNavigating.current) {
@@ -65,10 +70,10 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
   }, [navigating])
 
   function press(stage: Stage) {
-    if (clockS === null || row === null || !ready || !steps(row).some((step) => step.stage === stage && (step.state === 'next' || step.state === 'failed'))) {
+    if (atS === null || row === null || !ready || !steps(row).some((step) => step.stage === stage && (step.state === 'next' || step.state === 'failed'))) {
       return
     }
-    void marks.press(row.visit.order_id, stage, stampFor(clockS, marked))
+    void marks.press(row.visit.order_id, stage, atS)
   }
 
   return (
@@ -79,13 +84,18 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
         </Suspense>
       ) : <div className="ea-scroll" role="region" aria-label={t('ui.engineer-app.route')} tabIndex={0}>
         <DayHeader engineer={engineer} date={view.day.date} shift={shift} done={done} total={rows.length} />
+        {ended && <div className="ea-empty" role="status">
+          <p>{t('engineer-app.day-ended')}</p>
+          {onNextDay && <button type="button" className="ea-quiet" onClick={onNextDay}>{t('engineer-app.next-day')}</button>}
+        </div>}
+        <ReviewNotices reviews={reviews.data} />
         {row === null ? (
           <p className="ea-empty">{t(rows.length === 0 ? 'ui.engineer-app.no-orders' : 'ui.engineer-app.all-done')}</p>
         ) : (
           <CurrentCard row={row} number={current + 1} total={rows.length} isNew={added.has(row.visit.order_id)} lateMin={clockS === null ? 0 : lateMinutes(row, clockS)} />
         )}
         <ChangeNotice key={plan.id} plan={plan} engineerId={engineer.id} changes={changes} view={view} day={day} />
-        <DayList rows={rows} current={current} added={added} />
+        <DayList rows={rows} current={current} added={added} reviews={reviews.data ?? []} />
       </div>}
       {row !== null && <StepBar steps={steps(row)} ready={ready} onNavigate={navigating || row.order?.point == null ? undefined : () => setNavigating(true)} navigatorButton={navigatorButton} onPress={press} />}
     </>
@@ -255,7 +265,7 @@ function Tags({ row, isNew }: { row: DayRow; isNew: boolean }) {
   )
 }
 
-function DayList({ rows, current, added }: { rows: DayRow[]; current: number; added: Set<string> }) {
+function DayList({ rows, current, added, reviews }: { rows: DayRow[]; current: number; added: Set<string>; reviews: DayReview[] }) {
   const t = useT()
   if (rows.length === 0) {
     return null
@@ -278,6 +288,7 @@ function DayList({ rows, current, added }: { rows: DayRow[]; current: number; ad
               <span className="ea-row-address">{t('ui.engineer-app.window')}: {windowText(t, row)}</span>
             </span>
             {row.finished && <span className="ea-row-state">{t('ui.engineer-app.row-done', { at: finishMinute(row) })}</span>}
+            {row.finished && reviews.filter((review) => review.order_id === row.visit.order_id).map((review) => <ReviewScore key={review.order_id} review={review} />)}
           </li>
         ))}
       </ol>

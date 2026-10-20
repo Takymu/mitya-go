@@ -8,6 +8,7 @@ import { goToPoint } from '../map-focus'
 import { visitSteps, type VisitStep } from '../order-status'
 import type { Engineer, Order, Stop, Unassigned } from '../types'
 import { RequiredToggle } from './common'
+import { OrderFeedback } from './OrderFeedback'
 import '../order-card.css'
 
 export interface OrderCardVisit {
@@ -61,6 +62,7 @@ export function OrderCard({ order, visit, unassigned, now, onSelectEngineer, req
       </div>
       {visit && <EngineerRow visit={visit} onSelectEngineer={onSelectEngineer} />}
       {visit?.stop && <Timeline stop={visit.stop} now={now} />}
+      <OrderFeedback orderId={order.id} />
       {!visit && (
         <div className="oc-unplaced">
           <div className="oc-unplaced-title">{t('ui.map.order.unplacedTitle')}</div>

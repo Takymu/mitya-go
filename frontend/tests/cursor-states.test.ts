@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { countStatuses, cursorStates, type CursorPlan } from '../src/map/useCursorStates'
+import type { Event } from '../src/kernel/types'
 
 const OFFICE = { lat: 55.7, lon: 37.6, address: '' }
 const V1 = { lat: 55.8, lon: 37.8, address: '' }
@@ -57,6 +58,20 @@ describe('cursorStates', () => {
     expect(cursorStates(PLAN, 700).engineers.E1).toMatchObject({ status: 'lunch', position: [55.8, 37.8], until: 720, done: 1 })
   })
 
+  it('stops route interpolation throughout a break overlapping travel', () => {
+    const plan = structuredClone(PLAN)
+    plan.routes.E1.visits = [visit('V1', 770, 845, 845, 905)]
+    plan.routes.E1.break_span = [780, 825]
+    const before = cursorStates(plan, 780).engineers.E1
+    const during = cursorStates(plan, 810).engineers.E1
+    const after = cursorStates(plan, 835).engineers.E1
+
+    expect(during.status).toBe('lunch')
+    expect(during.position).toEqual(before.position)
+    expect(during.position?.[0]).toBeCloseTo(55.7 + (55.8 - 55.7) / 3)
+    expect(after.position?.[0]).toBeCloseTo(55.7 + (55.8 - 55.7) * 2 / 3)
+  })
+
   it('ends the shift after the last visit and the shift end', () => {
     expect(cursorStates(PLAN, 1000).engineers.E1).toMatchObject({ status: 'idle', position: [55.9, 37.6], orderId: null, done: 2 })
     expect(cursorStates(PLAN, 1080).engineers.E1).toMatchObject({ status: 'done', orderId: null, until: null })
@@ -76,9 +91,27 @@ describe('cursorStates', () => {
       ['waiting', 0],
       ['lunch', 0],
       ['idle', 1],
+      ['delayed', 0],
+      ['unavailable', 0],
       ['done', 0],
     ])
-    expect(countStatuses({}).map(([status]) => status)).toEqual(['moving', 'onsite', 'waiting', 'lunch', 'idle', 'done'])
+    expect(countStatuses({}).map(([status]) => status)).toEqual(['moving', 'onsite', 'waiting', 'lunch', 'idle', 'delayed', 'unavailable', 'done'])
+  })
+
+  it('applies availability events at the cursor time and includes them in the legend', () => {
+    const events: Event[] = [
+      { id: 'unavailable', at: 780, kind: 'engineer-unavailable', data: { engineer_id: 'E2' } },
+      { id: 'delayed', at: 780, kind: 'engineer-delayed', data: { engineer_id: 'E1', minutes: 60 } },
+    ]
+
+    expect(cursorStates(PLAN, 779, {}, {}, events).engineers.E2.status).toBe('idle')
+    expect(cursorStates(PLAN, 800, {}, {}, events).engineers.E1.status).toBe('onsite')
+    const states = cursorStates(PLAN, 820, {}, {}, events).engineers
+    expect(states.E1).toMatchObject({ status: 'delayed', until: 840 })
+    expect(states.E2).toMatchObject({ status: 'unavailable', until: null })
+    expect(countStatuses(states)).toContainEqual(['delayed', 1])
+    expect(countStatuses(states)).toContainEqual(['unavailable', 1])
+    expect(cursorStates(PLAN, 840, {}, {}, events).engineers.E1.status).toBe('idle')
   })
 
   it('moves an engineer along the road leg when the plan has route lines', () => {

@@ -197,5 +197,6 @@
   "confirmation.label": "Customer confirmed the time",
   "confirmation.confirm": "Confirm",
   "confirmation.cancel": "Cancel",
-  "confirmation.saving": "Saving confirmation"
+  "confirmation.saving": "Saving confirmation",
+  "feedback.score": "Customer rating: {stars} out of 5"
 }
