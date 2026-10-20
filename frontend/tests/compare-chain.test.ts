@@ -312,10 +312,15 @@ describe('compare flow view', () => {
     const box = mount(createElement(CompareHarness))
     const pick = (id: string) => [...box.querySelectorAll<HTMLButtonElement>('.cf-order')].find((item) => item.textContent?.includes(id))!
 
+    await act(async () => button(box, 'source', 'E2').click())
+    await act(async () => button(box, 'target', UNPLACED).click())
     await act(async () => pick('V-008').click())
     expect(box.querySelector('.in-body')?.textContent).toContain('Снята с плана B')
     expect(box.querySelector('.in-body')?.textContent).toContain('План A')
 
+    await act(async () => box.querySelector<HTMLButtonElement>('.cf-filters button')!.click())
+    await act(async () => button(box, 'source', UNPLACED).click())
+    await act(async () => button(box, 'target', 'E1').click())
     await act(async () => pick('V-005').click())
     expect(box.querySelector('.in-body')?.textContent).toContain('В плане A не была поставлена')
     expect(box.querySelector('.in-body')?.textContent).toContain('План B')

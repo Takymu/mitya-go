@@ -16,10 +16,10 @@ export interface PlanOption {
 
 export function shownPair(pair: AnalysisPair, currentId: string, proposalId: string | null): ShownPair {
   if (proposalId !== null && pair.a === null && pair.b === null) {
-    return { a: proposalId, b: currentId }
+    return { a: currentId, b: proposalId }
   }
 
-  return { a: pair.a ?? currentId, b: pair.b ?? BASELINE }
+  return { a: pair.a ?? BASELINE, b: pair.b ?? currentId }
 }
 
 interface PlanPickerProps {
@@ -33,11 +33,11 @@ export function PlanPicker({ pair, options }: PlanPickerProps) {
 
   return (
     <div className="an-picker" role="group" aria-label={t('ui.analysis.pick.group')}>
-      <PlanSelect letter="A" label={t('ui.analysis.pick.a')} value={pair.a} other={pair.b} options={options} onChange={(a) => setAnalysisPair({ ...pair, a })} />
+      <PlanSelect letter={t('ui.analysis.pick.before')} label={t('ui.analysis.pick.a')} value={pair.a} other={pair.b} options={options} onChange={(a) => setAnalysisPair({ ...pair, a })} />
       <button type="button" className="an-swap" title={t('ui.analysis.pick.swap')} aria-label={t('ui.analysis.pick.swap')} onClick={() => setAnalysisPair({ a: pair.b, b: pair.a })}>
         ⇄
       </button>
-      <PlanSelect letter="B" label={t('ui.analysis.pick.b')} value={pair.b} other={pair.a} options={options} onChange={(b) => setAnalysisPair({ ...pair, b })} />
+      <PlanSelect letter={t('ui.analysis.pick.after')} label={t('ui.analysis.pick.b')} value={pair.b} other={pair.a} options={options} onChange={(b) => setAnalysisPair({ ...pair, b })} />
     </div>
   )
 }

@@ -60,5 +60,20 @@
   "command.settings": "Настройки",
   "command.plugins": "Плагины",
   "command.lang": "Язык",
-  "command.theme": "Тема"
+  "command.theme": "Тема",
+  "plan.search": "Поиск настроек",
+  "plan.search-placeholder": "Название или описание",
+  "plan.no-results": "Настройки не найдены. Измените запрос",
+  "params.objective.description": "Порядок выбора плана по заявкам, бригадам и пробегу",
+  "params.time.description": "Сколько секунд искать план",
+  "params.engineers.description": "Число доступных исполнителей",
+  "params.start.description": "Откуда инженеры выезжают на первую заявку",
+  "params.complexity.description": "Длительность работ с учётом особенностей объекта",
+  "params.lunch.description": "Перерыв на отдых в течение смены",
+  "params.reschedule.description": "Изменение времени назначенных заявок при пересчёте",
+  "kernel.engine.description": "Плагин, который рассчитывает маршруты",
+  "kernel.from_scratch.description": "Не использовать предыдущий план как основу",
+  "kernel.time_limit_s.description": "Предельная длительность поиска плана",
+  "kernel.no_improve_s.description": "Завершить поиск, если лучший план не меняется",
+  "kernel.seed.description": "Начальное значение генератора случайных чисел"
 }

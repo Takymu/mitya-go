@@ -1,10 +1,8 @@
 import { useCommand } from '../commands/registry'
 import { FileMenu } from '../file/FileMenu'
 import { useT } from '../i18n/I18nProvider'
-import { inspectedItem } from '../inspector/inspector-tabs'
 import { ContextChip } from './ContextChip'
 import { useEditor } from './editor-context'
-import { UndoButton } from './UndoButton'
 import type { Side } from './usePanelLayout'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
@@ -20,7 +18,6 @@ export function TopBar() {
         <FileMenu />
         <PanelToggle side="left" />
         <ContextChip />
-        <UndoButton />
       </div>
       <WorkspaceSwitcher />
       <div className="sh-top-right">
@@ -34,13 +31,12 @@ export function TopBar() {
 }
 
 function PanelToggle({ side }: { side: Side }) {
-  const { panels, selection } = useEditor()
+  const { panels } = useEditor()
   const t = useT()
-  const enabled = side === 'left' || inspectedItem(selection) !== null
-  const open = enabled && panels[side].open
+  const open = panels[side].open
   const label = t(`ui.shell.panel.${side}.${open ? 'hide' : 'show'}`)
   const hotkey = side === 'left' ? 'Ctrl+KeyB' : 'Ctrl+Alt+KeyB'
-  useCommand({ id: `shell.panel.${side}`, title: t(`ui.shell.panel.${side}.toggle`), hotkey, enabled, run: () => panels.toggle(side) })
+  useCommand({ id: `shell.panel.${side}`, title: t(`ui.shell.panel.${side}.toggle`), hotkey, run: () => panels.toggle(side) })
 
   return (
     <button
@@ -48,7 +44,6 @@ function PanelToggle({ side }: { side: Side }) {
       className="sh-icon"
       aria-label={label}
       aria-pressed={open}
-      disabled={!enabled}
       title={`${label} (${side === 'left' ? 'Ctrl+B' : 'Ctrl+Alt+B'})`}
       onClick={() => panels.toggle(side)}
     >

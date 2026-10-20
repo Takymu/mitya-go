@@ -9,6 +9,7 @@ import { realEngineerStates } from '../day/real-day'
 import { useRealDay } from '../day/use-real-day'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
+import { STATUS_RU, type SimStatus } from '../sim'
 import { useUrlState } from '../state/useUrlState'
 import { Maximizable } from '../shell/Maximizable'
 import { activePlugins } from '../slots/registry'
@@ -17,7 +18,7 @@ import { ScheduleDock } from '../workspaces/ScheduleDock'
 import { EngineerList, listedEngineers } from './EngineerList'
 import { OrdersTable, visibleOrders } from './OrdersTable'
 import { TagBar } from './TagBar'
-import { availableTags, engineerRowTags, orderRowTags } from './tags-filter'
+import { availableTags, engineerFilterFromTags, engineerFilterTags, engineerRowTags, orderRowTags } from './tags-filter'
 import { NO_DAY_TAGS } from './use-day-tags'
 import { listTabs, nextTab, WIDE_LISTS } from './lists-view'
 import './lists.css'
@@ -65,6 +66,7 @@ export function ListsPanel() {
   )
   const tabs = listTabs(workspace, wide, pluginPanels.map((panel) => panel.key), mode === 'execution')
   const active = tabs.includes(tab) ? tab : tabs[0]
+  const paired = wide && active !== 'orders'
   const scenario = view.workspaceScenario
   const shownPlan = live.liveRoutes ? null : view.displayPlan
   const engineerRoutes = view.simMode ? null : live.liveRoutes
@@ -75,12 +77,26 @@ export function ListsPanel() {
   const orders = scenario === null ? [] : visibleOrders(scenario, shownPlan, map.queueFilter, required, query, filterTags, tags.index)
   const engineers = scenario === null ? [] : listedEngineers(scenario, view.workspacePlan, engineerRoutes, map.selectedEngineer, query, filterTags, tags.index).flatMap((place) => place.engineers)
   const tagRows = scenario === null ? [] : [
-    ...(ordersShown ? scenario.orders.map((order) => orderRowTags(order, shownPlan, tags.index)) : []),
-    ...(wide || active === 'engineers' ? scenario.engineers.map((engineer) => engineerRowTags(engineer, tags.index)) : []),
+    ...scenario.orders.map((order) => orderRowTags(order, shownPlan, tags.index)),
+    ...scenario.engineers.map((engineer) => engineerRowTags(engineer, tags.index)),
   ]
-  const tagsForBar = availableTags(tagRows)
-  const showTags = open && (ordersShown || active === 'engineers')
-  const dragSchedule = dragOrder !== null && !wide && active !== 'schedule'
+  const statusFilter = view.simMode ? view.simView.statusFilter : null
+  const tagsForBar = availableTags([
+    ...tagRows,
+    ...(view.simMode ? [(Object.keys(STATUS_RU) as SimStatus[]).map((status) => ({ token: `status:engineer-${status}`, group: 'status' as const, label: STATUS_RU[status] }))] : []),
+  ])
+  const sharedFilters = [...new Set([...filterTags, ...engineerFilterTags(map.engineerFilter), ...(statusFilter ? [`status:engineer-${statusFilter}`] : [])])]
+  const changeFilters = (next: string[]) => {
+    const status = next.filter((token) => token.startsWith('status:engineer-')).at(-1)?.slice('status:engineer-'.length) as SimStatus | undefined
+    const nextTags = next.filter((token) => !token.startsWith('status:engineer-'))
+    setUrl((previous) => ({ ...previous, tags: nextTags }))
+    map.setEngineerFilter(engineerFilterFromTags(nextTags))
+    if (view.simMode) {
+      view.simView.setStatusFilter(status ?? null)
+    }
+  }
+  const showTags = open && scenario !== null
+  const dragSchedule = dragOrder !== null && active !== 'schedule'
   const counts: Record<string, number> = { orders: orders.length, engineers: engineers.length, events: sim.events.length }
   const titleOf = (id: string) => {
     const panel = pluginPanels.find((item) => item.key === id)
@@ -107,10 +123,10 @@ export function ListsPanel() {
     }
   }
 
-  const dragOrderRow = (id: string | null) => {
-    setDragOrder(id)
-    if (id !== null && wide && active !== 'schedule') {
-      select('schedule')
+  const selectOrder = (id: string) => {
+    map.selectOrder(id)
+    if (!panels.right.open) {
+      panels.toggle('right')
     }
   }
 
@@ -126,7 +142,7 @@ export function ListsPanel() {
 
   const pickFirst = () => {
     if (ordersShown && orders[0]) {
-      map.selectOrder(orders[0].id)
+      selectOrder(orders[0].id)
     } else if (active === 'engineers' && engineers[0]) {
       map.selectEngineer(engineers[0].id)
     }
@@ -145,7 +161,7 @@ export function ListsPanel() {
           onFilter={map.setQueueFilter}
           query={query}
           selectedOrder={map.selectedOrder}
-          onSelectOrder={map.selectOrder}
+          onSelectOrder={selectOrder}
           onGoToOrder={map.focusOrder}
           changed={changes.changed}
           required={required}
@@ -153,7 +169,7 @@ export function ListsPanel() {
           selectedTags={filterTags}
           tagIndex={tags.index}
           draggingOrder={dragOrder}
-          onDragOrder={dragOrderRow}
+          onDragOrder={setDragOrder}
         />
       )
     }
@@ -168,7 +184,7 @@ export function ListsPanel() {
           selected={map.selectedEngineer}
           selectedOrder={map.selectedOrder}
           onSelect={map.selectEngineer}
-          onSelectOrder={map.selectOrder}
+          onSelectOrder={selectOrder}
           unavailable={view.simMode ? view.simView.unavailable : real.active ? realUnavailable(realStates) : changes.unavailable}
           simStates={view.simMode ? view.simView.byId : real.active ? realStates : cursor?.engineers ?? null}
           group={view.simMode ? view.simView.group : null}
@@ -238,10 +254,10 @@ export function ListsPanel() {
           </svg>
         </button>
       </div>
-      {showTags && <TagBar tags={tagsForBar} selected={selectedTags} onChange={(next) => setUrl((previous) => ({ ...previous, tags: next }))} />}
+      {showTags && <TagBar tags={tagsForBar} selected={sharedFilters} onChange={changeFilters} />}
       {open && (
-        <div className={cx('ls-body', wide && 'pair')} data-tab={active}>
-          {wide && (
+        <div className={cx('ls-body', paired && 'pair')} data-tab={active}>
+          {paired && (
             <div className="ls-section orders" role="region" aria-label={t('ui.shell.lists.orders')}>
               {content('orders')}
             </div>

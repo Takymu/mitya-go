@@ -21,12 +21,11 @@ import {
 } from '../labels'
 import { useT } from '../i18n/I18nProvider'
 import { minutes, hhmm, departureMin } from '../time'
-import type { Candidate, NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
+import type { NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
 import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
 import type { CandidatePreview } from './MapView'
-import { TagEditor } from '../inspector/TagEditor'
-import { PriorityTag } from '../lists/OrdersTable'
-import { blockedReasons, useJobCandidates, type AssignResult } from './useJobCandidates'
+import { OrderTags } from '../inspector/OrderTags'
+import { useJobCandidates, type AssignResult } from './useJobCandidates'
 import { CandidateRating } from './CandidateRating'
 import { KernelFactors } from './KernelFactors'
 import { OrderDetails, type ChangePlan } from './Stage2Details'
@@ -72,6 +71,7 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
 
 export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, officialWindow, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
+  const [transferOpen, setTransferOpen] = useState(false)
   const colorOf = useEngineerColor()
   const order = scenario.orders.find((o) => o.id === orderId)
   const ref = stopsByOrder(plan)[orderId]
@@ -90,6 +90,17 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
   })
 
   const nearest = useNearestWindow(plan.id, orderId, !ref, atTime)
+  const toggleTransfer = () => {
+    if (transferOpen) {
+      setPicked(null)
+      setHover(null)
+    }
+    setTransferOpen(!transferOpen)
+  }
+
+  useEffect(() => {
+    setTransferOpen(false)
+  }, [orderId, plan.id])
 
   if (!order) {
     return (
@@ -109,12 +120,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
     <div className="panel" aria-label={t('ui.planning.order.title', { id: order.id })}>
       <div className="panel-scroll">
         <div className="job-facts">
-          {(order.priority === 'urgent' || order.skill === 'emergency' || planLabel) && (
-            <div className="job-tags">
-              <PriorityTag order={order} />
-              {planLabel && <span className="tag">{planLabel}</span>}
-            </div>
-          )}
+          <OrderTags order={order} planLabel={planLabel} />
           <div className="fact-grid">
             <span className="fact">
               <ClockGlyph />
@@ -135,8 +141,6 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           </div>
           <div className="fact-line muted">{details.filter(Boolean).join(' · ')}</div>
         </div>
-
-        <TagEditor kind="order" id={order.id} />
 
         {(change || changeText) && (
           <div className="note info">
@@ -179,6 +183,11 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                 {card.travel && <p className="small">{card.travel}</p>}
               </Disclosure>
             )}
+            {!locked && !planLabel && (
+              <button type="button" className="job-transfer-trigger" aria-expanded={transferOpen} aria-controls="job-transfer-candidates" disabled={busy || pending !== null} onClick={toggleTransfer}>
+                {t('ui.order-transfer.open')}
+              </button>
+            )}
           </div>
         )}
 
@@ -192,6 +201,11 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
             <Disclosure title={t('ui.planning.order.serviceText')}>
               <p className="small diag">{humanizeCodes(unassigned.reason)}</p>
             </Disclosure>
+            {!planLabel && (
+              <button type="button" className="job-transfer-trigger" aria-expanded={transferOpen} aria-controls="job-transfer-candidates" disabled={busy || pending !== null} onClick={toggleTransfer}>
+                {t('ui.order-transfer.open-assign')}
+              </button>
+            )}
           </div>
         )}
 
@@ -205,10 +219,10 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           </div>
         )}
 
-        {!locked && (ref || unassigned) && (
-          <section className="cands">
+        {!locked && (ref || unassigned) && transferOpen && (
+          <section className="cands" id="job-transfer-candidates">
             <div className="cands-head">
-              <h3>{t(ref ? 'ui.planning.cands.give' : 'ui.planning.cands.assign')}</h3>
+              <h3>{t(ref ? 'ui.order-transfer.title' : 'ui.order-transfer.title-assign')}</h3>
               {rows.state === 'ready' && <span className="muted small">{t('ui.planning.cands.count', { feasible: feasible.length, total: list.length })}</span>}
             </div>
             {rows.state === 'loading' && (
@@ -223,10 +237,10 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                   const isActive = active?.engineer_id === row.engineer_id
                   const isPicked = picked === row.engineer_id
                   const err = rowError?.id === row.engineer_id ? rowError.text : null
-                  const reach = [row.arrival && t('ui.planning.cands.arrives', { time: row.arrival }), t('ui.planning.km', { km: signed(candidateDeltaKm(row)) })]
+                  const reach = [row.arrival && t('ui.order-transfer.arrival', { time: row.arrival }), t('ui.planning.km', { km: signed(candidateDeltaKm(row)) })]
                   return (
                     <li key={row.engineer_id} className={cx('cand ok', isActive && 'active', isPicked && 'picked')} onMouseEnter={() => setHover(row.engineer_id)}>
-                      <button type="button" className="cand-main" aria-pressed={isPicked} onClick={() => setPicked(isPicked ? null : row.engineer_id)} onFocus={() => setHover(row.engineer_id)}>
+                      <button type="button" className="cand-main" aria-pressed={isPicked} disabled={busy || pending !== null} onClick={() => setPicked(isPicked ? null : row.engineer_id)} onFocus={() => setHover(row.engineer_id)}>
                         <i className="dot" style={{ background: colorOf(row.engineer_id) }} />
                         <span className="cand-text">
                           <span className="cand-name">{name(row.engineer_id)}</span>
@@ -235,95 +249,82 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                           <CandidateRating rating={row.rating} />
                         </span>
                       </button>
-                      {!planLabel && (
-                        <button type="button" className="give" disabled={busy || pending !== null} onClick={() => assign(row)}>
-                          {pending === row.engineer_id ? '…' : t(ref ? 'ui.planning.cands.giveButton' : 'ui.planning.cands.assignButton')}
-                        </button>
-                      )}
                       {err && <div className="cand-error">{err}</div>}
                     </li>
                   )
                 })}
-                {blocked.length > 0 && feasible.length === 0 && (
-                  <li className="cand-reasons">
-                    <ul>
-                      {blockedReasons(blocked).map(({ code, count }) => (
-                        <li key={code ?? 'unfit'}>
-                          {code ? CANDIDATE_REASON[code] : t('ui.planning.cands.unfit')} <span className="muted">{count}</span>
-                        </li>
-                      ))}
-                    </ul>
+                {blocked.map((row) => (
+                  <li key={row.engineer_id} className="cand no">
+                    <span className="cand-main static">
+                      <i className="dot" style={{ background: colorOf(row.engineer_id) }} />
+                      <span className="cand-text">
+                        <span className="cand-name">{name(row.engineer_id)}</span>
+                        <span className="cand-reason">{row.reason ?? (row.reason_code ? CANDIDATE_REASON[row.reason_code] : t('ui.planning.cands.unfit'))}</span>
+                        <CandidateRating rating={row.rating} />
+                      </span>
+                    </span>
                   </li>
-                )}
-                {blocked.length > 0 && (
-                  <li className="cand-blocked">
-                    <Disclosure title={feasible.length > 0 ? t('ui.planning.cands.blocked', { count: blocked.length, reasons: blockedSummary(blocked, t('ui.planning.cands.unfit')) }) : t('ui.planning.cands.byEngineer')}>
-                      <ul>
-                        {blocked.map((row) => (
-                          <li key={row.engineer_id} className="cand no" title={row.reason ?? undefined}>
-                            <span className="cand-main static">
-                              <i className="dot" style={{ background: colorOf(row.engineer_id) }} />
-                              <span className="cand-name">{name(row.engineer_id)}</span>
-                              <span className="cand-reason">{row.reason_code ? CANDIDATE_REASON[row.reason_code] : t('ui.planning.cands.unfit')}</span>
-                            </span>
-                            <CandidateRating rating={row.rating} />
-                          </li>
-                        ))}
-                      </ul>
-                    </Disclosure>
-                  </li>
-                )}
+                ))}
               </ul>
             )}
-            {ref && !planLabel && (
-              <button type="button" className="ghost small unassign" disabled={busy || pending !== null} onClick={() => assign(null)}>
-                {t('ui.planning.cands.unassign')}
-              </button>
-            )}
           </section>
+        )}
+        {ref && !locked && !planLabel && (
+          <button type="button" className="ghost small unassign" disabled={busy || pending !== null} onClick={() => { void assign(null) }}>
+            {t('ui.planning.cands.unassign')}
+          </button>
         )}
         {!planLabel && <KernelFactors key={`factors:${plan.id}:${order.id}`} planId={plan.id} orderId={order.id} />}
         <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} onChange={onChange} />
       </div>
-      {active && active.feasible && (
+      {transferOpen && rows.state === 'ready' && (
         <div className="cand-dock" aria-live="polite">
-          <div className="dock-head">
-            <i className="dot" style={{ background: colorOf(active.engineer_id) }} />
-            <b>{name(active.engineer_id)}</b>
-            <span className="muted">
-              {active.position !== null && t('ui.planning.dock.visit', { position: active.position + 1 })}
-              {active.arrival && t('ui.planning.cands.arrival', { time: active.arrival })}
-              {active.start && active.start !== active.arrival && t('ui.planning.dock.start', { time: active.start })}
-            </span>
-          </div>
-          {active.shifted.length ? (
-            <ul className="shifted">
-              {active.shifted.map((s) => {
-                const d = minutes(s.to_start) - minutes(s.from_start)
-                return (
-                  <li key={s.order_id}>
-                    <span>{s.order_id}</span>
-                    <span>
-                      {s.from_start} → <b>{s.to_start}</b>
-                    </span>
-                    <span className={d > 0 ? 'warn-text' : 'good-text'}>{t('ui.planning.dock.shift', { sign: d > 0 ? '+' : '−', minutes: Math.abs(d) })}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <div className="dock-note muted">{t('ui.planning.dock.none')}</div>
+          {active && active.feasible && (
+            <div className="dock-preview">
+              <div className="dock-head">
+                <i className="dot" style={{ background: colorOf(active.engineer_id) }} />
+                <b>{name(active.engineer_id)}</b>
+                <span className="muted">
+                  {active.position !== null && t('ui.planning.dock.visit', { position: active.position + 1 })}
+                  {active.arrival && t('ui.planning.cands.arrival', { time: active.arrival })}
+                  {active.start && active.start !== active.arrival && t('ui.planning.dock.start', { time: active.start })}
+                </span>
+              </div>
+              {active.shifted.length ? (
+                <ul className="shifted">
+                  {active.shifted.map((s) => {
+                    const d = minutes(s.to_start) - minutes(s.from_start)
+                    return (
+                      <li key={s.order_id}>
+                        <span>{s.order_id}</span>
+                        <span>
+                          {s.from_start} → <b>{s.to_start}</b>
+                        </span>
+                        <span className={d > 0 ? 'warn-text' : 'good-text'}>{t('ui.planning.dock.shift', { sign: d > 0 ? '+' : '−', minutes: Math.abs(d) })}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <div className="dock-note muted">{t('ui.planning.dock.none')}</div>
+              )}
+            </div>
           )}
+          <div className="job-transfer-actions">
+            <button type="button" className="ghost" disabled={pending !== null} onClick={() => { setPicked(null); setTransferOpen(false) }}>
+              {t('ui.order-transfer.cancel')}
+            </button>
+            <button type="button" disabled={!picked || busy || pending !== null} onClick={() => {
+              const row = feasible.find((candidate) => candidate.engineer_id === picked)
+              if (row) void assign(row).then((outcome) => { if (outcome.ok) setTransferOpen(false) })
+            }}>
+              {pending ? t('ui.order-transfer.sending') : t(ref ? 'ui.order-transfer.confirm' : 'ui.order-transfer.confirm-assign')}
+            </button>
+          </div>
         </div>
       )}
     </div>
   )
-}
-
-function blockedSummary(rows: Candidate[], unfit: string): string {
-  return blockedReasons(rows)
-    .map(({ code, count }) => `${code ? CANDIDATE_REASON[code] : unfit} (${count})`)
-    .join(', ')
 }
 
 function PinGlyph() {

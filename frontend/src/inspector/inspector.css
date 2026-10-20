@@ -57,3 +57,26 @@
 .tag-editor-form button:hover:not(:disabled) { border-color: var(--signal); color: var(--signal-ink); }
 .tag-editor-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .tag-editor-suggestions .tag-chip { background: var(--surface-2); }
+.tag-editor.compact {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0;
+  border: 0;
+}
+.tag-editor.compact .tag-editor-form { flex: 1; min-width: min(100%, var(--col-m)); }
+.tag-editor.compact .tag-editor-form input,
+.tag-editor.compact .tag-editor-form button,
+.tag-editor.compact .tag-editor-suggestions button { min-height: var(--row-l); }
+.tag-editor.compact .tag-editor-suggestions { flex-basis: 100%; }
+.tag-editor-open {
+  min-width: var(--row-l);
+  min-height: var(--row-l);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tag-editor-open:hover { border-color: var(--signal); color: var(--signal-ink); }

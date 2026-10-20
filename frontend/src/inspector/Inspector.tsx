@@ -10,6 +10,7 @@ import type { Translator } from '../i18n/i18n'
 import { useEditor } from '../shell/editor-context'
 import type { Plan, Scenario } from '../types'
 import { EngineerCard } from './EngineerCard'
+import { DayOrderCard } from './DayOrderCard'
 import { closeTab, inspectedItem, rememberTab, sameItem, tabKey, type InspectorItem } from './inspector-tabs'
 import { JobPanel } from '../components/JobPanel'
 import { CustomerConfirmation } from './CustomerConfirmation'
@@ -23,8 +24,7 @@ export function Inspector() {
   const strip = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
   const scenario = view.workspaceScenario
-  const ready = Boolean(scenario && view.workspacePlan)
-  const selected = ready ? inspectedItem(selection) : null
+  const selected = scenario ? inspectedItem(selection) : null
   const [history, setHistory] = useState<InspectorItem[]>(() => (selected ? [selected] : []))
   const [historyDay, setHistoryDay] = useState(dayId)
   if (historyDay !== dayId) {
@@ -78,10 +78,14 @@ export function Inspector() {
       </div>
       {selected ? (
         <div className="in-body" role="tabpanel">
-          {selected.kind === 'order' ? <OrderCard orderId={selected.id} comparison={comparison} /> : <EngineerCard engineerId={selected.id} planLabel={previewLabel(view.workspacePlan, plan, t)} />}
+          {selected.kind === 'order'
+            ? view.workspacePlan
+              ? <OrderCard orderId={selected.id} comparison={comparison} />
+              : <DayOrderCard orderId={selected.id} />
+            : <EngineerCard engineerId={selected.id} planLabel={previewLabel(view.workspacePlan, plan, t)} />}
         </div>
       ) : (
-        <div className="in-empty" />
+        <div className="in-empty pad muted">{t('ui.inspector.empty')}</div>
       )}
     </div>
   )

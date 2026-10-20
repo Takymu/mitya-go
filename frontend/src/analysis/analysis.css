@@ -1,6 +1,6 @@
 .an-view { display: flex; flex-direction: column; gap: var(--gap); height: 100%; min-height: 0; padding: var(--gap); overflow: auto; background: var(--ground); }
 .an-view .kpis { padding: 0; }
-.an-view > .cf { min-height: calc(var(--row-xl) * 8); }
+.an-view > .cf { flex: 1 0 auto; min-height: calc(var(--row-xl) * 8); }
 .sh-view.sh-full > .sh-view-max { top: calc(var(--gap) + var(--space-1)); bottom: auto; right: calc(var(--gap) + var(--space-1)); }
 .sh-view.sh-full.is-max > .sh-view-max { top: calc(var(--gap) * 2 + var(--space-1)); bottom: auto; }
 
@@ -8,7 +8,7 @@
 .an-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .an-pick { display: flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
 .an-pick select { width: auto; max-width: 40ch; }
-.an-letter { display: inline-grid; place-items: center; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-s); background: var(--signal-soft); color: var(--signal-ink); font-size: var(--font-s); }
+.an-letter { display: inline-grid; place-items: center; min-width: var(--space-6); padding: 0 var(--space-2); min-height: var(--space-6); white-space: nowrap; border-radius: var(--radius-s); background: var(--signal-soft); color: var(--signal-ink); font-size: var(--font-s); }
 .an-swap { padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .an-swap:hover { background: var(--surface-2); }
 .an-verdict { margin: 0; font-size: var(--font-display); font-weight: 600; line-height: 1.2; color: var(--ink); text-wrap: balance; }

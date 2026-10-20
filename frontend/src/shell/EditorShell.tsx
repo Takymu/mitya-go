@@ -4,7 +4,6 @@ import { cx } from '../classes'
 import { CommandPalette } from '../commands/CommandPalette'
 import { MapView } from '../components/MapView'
 import { Inspector } from '../inspector/Inspector'
-import { inspectedItem } from '../inspector/inspector-tabs'
 import { ListsPanel } from '../lists/ListsPanel'
 import { ListsResize } from '../lists/ListsResize'
 import { PlanSettingsDialog } from '../settings/PlanSettingsDialog'
@@ -35,7 +34,7 @@ const LAYOUTS: Record<Workspace, WorkspaceLayout> = {
 }
 
 export function EditorShell({ children }: { children?: ReactNode }) {
-  const { workspace, busy, job, view, panels, selection } = useEditor()
+  const { workspace, busy, job, view, panels } = useEditor()
   const { Strip, MapOverlay, Full } = LAYOUTS[workspace]
   const running = job !== null && !view.simMode
   const listsOpen = panels.bottom.open
@@ -65,7 +64,7 @@ export function EditorShell({ children }: { children?: ReactNode }) {
         <ListsPanel />
         {children}
       </div>
-      <SidePanel side="right" hidden={inspectedItem(selection) === null}>
+      <SidePanel side="right">
         <Inspector />
       </SidePanel>
       <StatusBar />

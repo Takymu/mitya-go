@@ -32,5 +32,16 @@
   "saved.meta": "{saved} · {assigned}/{total} заявок · {engineers} инж. · {km} км",
   "saved.ask": "Удалить «{name}»?",
   "saved.delete": "Удалить",
-  "saved.delete-named": "Удалить «{name}»"
+  "saved.delete-named": "Удалить «{name}»",
+  "app-menu": "Меню приложения",
+  "category.file": "Файл",
+  "category.edit": "Правка",
+  "category.view": "Вид",
+  "category.go": "Переход",
+  "category.help": "Справка",
+  "undo-last": "Отменить последнее действие",
+  "redo": "Повторить",
+  "delete": "Удалить",
+  "find": "Найти",
+  "shortcuts": "Горячие клавиши"
 }

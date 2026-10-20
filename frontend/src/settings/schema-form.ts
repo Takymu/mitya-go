@@ -7,6 +7,7 @@ export type Values = Record<string, unknown>
 export interface Field {
   name: string
   title: string
+  description: string
   kind: FieldKind
   options: unknown[]
   nullable: boolean
@@ -78,6 +79,7 @@ function fieldOf(schema: SettingsSchema, name: string, property: JsonSchema): Fi
   return {
     name,
     title: merged.title ?? name,
+    description: merged.description ?? '',
     kind: kindOf(value),
     options: value.enum ?? [],
     nullable,

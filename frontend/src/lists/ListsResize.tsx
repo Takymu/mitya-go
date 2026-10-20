@@ -6,7 +6,7 @@ import { useEditor } from '../shell/editor-context'
 import { PANEL_LIMITS } from '../shell/usePanelLayout'
 
 const KEY_STEP = 16
-const MAP_MIN = 256
+const MAP_MIN = 0
 
 function availableHeight(center: HTMLElement): number {
   const parts = center.querySelectorAll<HTMLElement>(':scope > .sh-view, :scope > .ls-panel')
@@ -61,6 +61,8 @@ export function ListsResize() {
       resize(height - KEY_STEP)
     } else if (event.key === 'Home') {
       panels.reset('bottom')
+    } else if (event.key === 'End') {
+      resize(limit)
     } else {
       return
     }

@@ -1,3 +1,4 @@
+import type { EngineerFilter } from '../engineer-filter'
 import { tr } from '../i18n/i18n'
 import { SKILL_RU, TRANSPORT_RU } from '../labels'
 import type { Engineer, Order, Plan } from '../types'
@@ -152,4 +153,15 @@ function priorityLabel(order: Order): string {
 
 function statusLabel(status: 'planned' | 'unplaced' | 'cancelled'): string {
   return tr(`ui.shell.lists.status.${status}`)
+}
+
+export function engineerFilterTags(filter: EngineerFilter): string[] {
+  return [...filter.skills.map((skill) => tagToken('skill', skill)), ...filter.transports.map((transport) => tagToken('transport', transport))]
+}
+
+export function engineerFilterFromTags(selected: string[]): EngineerFilter {
+  return {
+    skills: (Object.keys(SKILL_RU) as Engineer['skills']).filter((skill) => selected.includes(tagToken('skill', skill))),
+    transports: (Object.keys(TRANSPORT_RU) as Engineer['transport'][]).filter((transport) => selected.includes(tagToken('transport', transport))),
+  }
 }

@@ -27,7 +27,7 @@ export function AnalysisView() {
   const pair = currentId === null ? null : shownPair(analysisPair, currentId, proposal?.plan.id ?? null)
   const loadA = pair && currentId ? sourceOf(pair.a, currentId, proposal) : null
   const loadB = pair && currentId ? sourceOf(pair.b, currentId, proposal) : null
-  const slotCandidate = kernelDay && pair && pair.a !== BASELINE && pair.a !== proposal?.plan.id ? pair.a : null
+  const slotCandidate = kernelDay && pair && pair.b !== BASELINE && pair.b !== proposal?.plan.id ? pair.b : null
   const otherPlan = useKernelPlan(kernelDay && slotCandidate !== slot.props.planId ? slot.props.dayId : null, slotCandidate)
   const slotPlanId = slotCandidate === slot.props.planId ? slotCandidate : otherPlan.state === 'ready' && otherPlan.data?.plan?.id === slotCandidate ? slotCandidate : null
   const slotVersion = slotPlanId === slot.props.planId ? slot.props.planVersion : otherPlan.data?.plan?.version ?? null
@@ -55,7 +55,7 @@ export function AnalysisView() {
     <div className="an-view">
       <header className="an-head">
         <PlanPicker pair={pair} options={options} />
-        {a && b && <PlanAlert metrics={a.plan.metrics} events={pair.a === currentId ? sim.events : []} />}
+        {a && b && <PlanAlert metrics={b.plan.metrics} events={pair.b === currentId ? sim.events : []} />}
         {a && b && <h2 className="an-verdict">{verdictText(t, comparePair(a.plan.metrics, b.plan.metrics))}</h2>}
       </header>
       {a && b ? (
@@ -83,8 +83,8 @@ export function AnalysisView() {
             <section className="an-schedule">
               <VariantSchedule
                 scenario={a.scenario}
-                before={b.plan}
-                after={a.plan}
+                before={a.plan}
+                after={b.plan}
                 title={t('ui.analysis.schedule.title')}
                 selectedOrder={map.selectedOrder}
                 selectedEngineer={map.selectedEngineer}

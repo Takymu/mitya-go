@@ -32,5 +32,16 @@
   "saved.meta": "{saved} · {assigned}/{total} orders · {engineers} eng. · {km} km",
   "saved.ask": "Delete “{name}”?",
   "saved.delete": "Delete",
-  "saved.delete-named": "Delete “{name}”"
+  "saved.delete-named": "Delete “{name}”",
+  "app-menu": "Application menu",
+  "category.file": "File",
+  "category.edit": "Edit",
+  "category.view": "View",
+  "category.go": "Go",
+  "category.help": "Help",
+  "undo-last": "Undo last action",
+  "redo": "Redo",
+  "delete": "Delete",
+  "find": "Find",
+  "shortcuts": "Keyboard shortcuts"
 }

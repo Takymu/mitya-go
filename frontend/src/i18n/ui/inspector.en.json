@@ -1,0 +1,10 @@
+{
+  "empty": "Select an order or engineer",
+  "address": "Address",
+  "window": "Customer window",
+  "skill": "Skill",
+  "workType": "Work type",
+  "status": "Status",
+  "pending": "Awaiting assignment",
+  "cancelledAt": "Cancelled at {time}"
+}

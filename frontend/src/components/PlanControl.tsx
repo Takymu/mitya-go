@@ -1,6 +1,7 @@
 import { useT } from '../i18n/I18nProvider'
 import type { Translator } from '../i18n/i18n'
 import { OBJECTIVE_LABEL } from '../labels'
+import { matchesSetting } from '../settings/search'
 import { useEditor } from '../shell/editor-context'
 import { balancePhaseS } from '../usePlanningRequests'
 import type { Objective, Plan, ScenarioBrief } from '../types'
@@ -73,68 +74,89 @@ export function PlanControl({ brief, params, busy, onPlan }: PlanControlProps) {
   )
 }
 
-export function PlanParamsFields({ brief, params, onParams, kernel = false }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'> & { kernel?: boolean }) {
+const PARAM_LABELS = { objective: 'objective', timeLimit: 'time', engineerCount: 'engineers', startMode: 'start', variableDuration: 'complexity', lunch: 'lunch', allowReschedule: 'reschedule' } as const
+
+export function matchingPlanParams(t: Translator, query: string, kernel: boolean): (keyof PlanParamsUi)[] {
+  return (Object.keys(PARAM_LABELS) as (keyof PlanParamsUi)[]).filter((name) =>
+    (!kernel || name !== 'allowReschedule') && matchesSetting(query, t(`ui.settings.params.${PARAM_LABELS[name]}`), t(`ui.settings.params.${PARAM_LABELS[name]}.description`)),
+  )
+}
+
+export function PlanParamsFields({ brief, params, onParams, kernel = false, query = '' }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'> & { kernel?: boolean; query?: string }) {
   const t = useT()
   const set = (patch: Partial<PlanParamsUi>) => onParams({ ...params, ...patch })
   const balance = kernel ? 0 : balancePhaseS(params.objective)
   const reserve = params.objective === 'rating_priority'
   const fixedEngineers = reserve || (kernel && params.objective === 'min_engineers')
+  const fields = matchingPlanParams(t, query, kernel)
 
   return (
     <div className="pc-fields">
-      <label className="field">
-        <span className="field-label">{t('ui.settings.params.objective')}</span>
-        <select value={params.objective} onChange={(e) => set({ objective: e.target.value as Objective })}>
-          {Object.entries(OBJECTIVE_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {reserve && <p className="pc-note">{t('ui.settings.params.rating')}</p>}
-      <label className="field">
-        <span className="field-label">
-          {t('ui.settings.params.time')} <b>{t('ui.settings.params.seconds', { seconds: params.timeLimit })}</b>
-          {balance > 0 && ` ${t('ui.settings.params.balance', { seconds: balance })}`}
-        </span>
-        <input type="range" min={5} max={120} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
-      </label>
-      <label className="field">
-        <span className="field-label">
-          {t('ui.settings.params.engineers')} <b>{reserve ? t('ui.settings.params.reserve') : params.engineerCount ?? brief?.engineers ?? ' '}</b>
-        </span>
-        <input
-          type="range"
-          disabled={fixedEngineers}
-          min={brief?.engineers_min ?? ENGINEERS_MIN}
-          max={ENGINEERS_MAX}
-          value={params.engineerCount ?? brief?.engineers ?? ENGINEERS_FALLBACK}
-          onChange={(e) => set({ engineerCount: Number(e.target.value) })}
-        />
-      </label>
-      <label className="field">
-        <span className="field-label">{t('ui.settings.params.start')}</span>
-        <select value={params.startMode} onChange={(e) => set({ startMode: e.target.value as PlanParamsUi['startMode'] })}>
-          {START_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`ui.settings.params.start.${mode}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={params.variableDuration} onChange={(e) => set({ variableDuration: e.target.checked })} />
-        {t('ui.settings.params.complexity')}
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
-        {t('ui.settings.params.lunch')}
-      </label>
-      {!kernel && (
+      {fields.includes('objective') && (
+        <label className="field">
+          <span className="field-label">{t('ui.settings.params.objective')}</span>
+          <select value={params.objective} onChange={(e) => set({ objective: e.target.value as Objective })}>
+            {Object.entries(OBJECTIVE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {reserve && fields.includes('objective') && <p className="pc-note">{t('ui.settings.params.rating')}</p>}
+      {fields.includes('timeLimit') && (
+        <label className="field">
+          <span className="field-label">
+            {t('ui.settings.params.time')} <b>{t('ui.settings.params.seconds', { seconds: params.timeLimit })}</b>
+            {balance > 0 && ` ${t('ui.settings.params.balance', { seconds: balance })}`}
+          </span>
+          <input type="range" min={5} max={120} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
+        </label>
+      )}
+      {fields.includes('engineerCount') && (
+        <label className="field">
+          <span className="field-label">
+            {t('ui.settings.params.engineers')} <b>{reserve ? t('ui.settings.params.reserve') : params.engineerCount ?? brief?.engineers ?? ' '}</b>
+          </span>
+          <input
+            type="range"
+            disabled={fixedEngineers}
+            min={brief?.engineers_min ?? ENGINEERS_MIN}
+            max={ENGINEERS_MAX}
+            value={params.engineerCount ?? brief?.engineers ?? ENGINEERS_FALLBACK}
+            onChange={(e) => set({ engineerCount: Number(e.target.value) })}
+          />
+        </label>
+      )}
+      {fields.includes('startMode') && (
+        <label className="field">
+          <span className="field-label">{t('ui.settings.params.start')}</span>
+          <select value={params.startMode} onChange={(e) => set({ startMode: e.target.value as PlanParamsUi['startMode'] })}>
+            {START_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`ui.settings.params.start.${mode}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {fields.includes('variableDuration') && (
         <label className="check">
-          <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
-          {t('ui.settings.params.reschedule')}
+          <input type="checkbox" checked={params.variableDuration} onChange={(e) => set({ variableDuration: e.target.checked })} />
+          {t('ui.settings.params.complexity')}
+        </label>
+      )}
+      {fields.includes('lunch') && (
+        <label className="check">
+          <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
+          {t('ui.settings.params.lunch')}
+        </label>
+      )}
+      {fields.includes('allowReschedule') && (
+        <label className="check">
+            <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
+            {t('ui.settings.params.reschedule')}
         </label>
       )}
     </div>

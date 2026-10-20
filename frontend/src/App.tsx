@@ -4,7 +4,7 @@ import { api } from './api'
 import { EngineerColorContext, EngineerSelectionContext } from './colors'
 import { useUndoCommand } from './commands/undo'
 import { DataContext, useDayView, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
-import { kernelDisplay } from './data/kernel-display'
+import { kernelDisplay, kernelScenario } from './data/kernel-display'
 import { useEdit } from './data/useEdit'
 import { useKernelPlanning } from './data/useKernelPlanning'
 import { DEFAULT_PARAMS, type PlanParamsUi } from './components/PlanControl'
@@ -77,6 +77,7 @@ export default function App() {
   const kernelPlanView = useKernelPlan(kernelDayId, kernelPlanId)
   const kernelPaths = useKernelPaths(kernelDayId, kernelPlanId)
   const display = useMemo(() => (kernelPlanView.data === null ? null : kernelDisplay(kernelPlanView.data, kernelPaths.data)), [kernelPlanView.data, kernelPaths.data])
+  const dayScenario = useMemo(() => (kernelPlanView.data?.plan === null ? kernelScenario(kernelPlanView.data) : null), [kernelPlanView.data])
   const activePlanId = kernelDayId !== null ? kernelPlanView.data?.plan?.id ?? kernelPlanId : plan?.id ?? null
   const kernelPlan = kernelDayId === null ? null : kernelPlanView.data?.plan ?? null
   const kernelDayView = useDayView(kernelDayId, null)
@@ -113,13 +114,13 @@ export default function App() {
   const edit = useEdit(kernelDayId === null || activePlanId === null ? undefined : { day_id: kernelDayId, plan_id: activePlanId })
   const kernelUndo = useCallback(
     async () => {
-      if (tags.enabled) {
+      if (kernelPlanView.data?.undo == null && tags.enabled) {
         await tags.undo()
         return
       }
       await edit.run({ name: 'kernel.undo' })
     },
-    [edit, tags],
+    [edit, tags, kernelPlanView.data?.undo],
   )
   const kernelOwned = activePlanId !== null && kernelDayId !== null
   const recoveryTargetId = review?.chosen ?? activePlanId
@@ -138,7 +139,7 @@ export default function App() {
   const { pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
 
   const changes = usePlanChanges({ history, review, hovered, plan })
-  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display })
+  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display, dayScenario })
   const { busy, colorOf, now } = view
 
   const [cursorAt, setAt] = useState<number | null>(null)

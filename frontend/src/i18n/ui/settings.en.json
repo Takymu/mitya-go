@@ -60,5 +60,20 @@
   "command.settings": "Settings",
   "command.plugins": "Plugins",
   "command.lang": "Language",
-  "command.theme": "Theme"
+  "command.theme": "Theme",
+  "plan.search": "Search settings",
+  "plan.search-placeholder": "Name or description",
+  "plan.no-results": "No settings found. Change the search",
+  "params.objective.description": "How orders, crews and distance rank plans",
+  "params.time.description": "How many seconds to search for a plan",
+  "params.engineers.description": "Number of available engineers",
+  "params.start.description": "Where engineers leave for their first order",
+  "params.complexity.description": "Work duration based on site conditions",
+  "params.lunch.description": "Rest break during the shift",
+  "params.reschedule.description": "Change assigned order times when replanning",
+  "kernel.engine.description": "Plugin that calculates routes",
+  "kernel.from_scratch.description": "Do not use the previous plan as a starting point",
+  "kernel.time_limit_s.description": "Maximum plan search duration",
+  "kernel.no_improve_s.description": "Stop searching when the best plan stays unchanged",
+  "kernel.seed.description": "Initial value of the random number generator"
 }

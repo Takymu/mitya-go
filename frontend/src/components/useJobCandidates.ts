@@ -173,6 +173,7 @@ export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngin
     } else {
       setResult(outcome)
     }
+    return outcome
   }
 
   return { rows, setHover, picked, setPicked, pending, result, rowError, list, active, feasible, blocked, assign }

@@ -24,7 +24,7 @@ type KeyStore = Pick<Storage, 'getItem' | 'setItem'>
 export const PANEL_LIMITS: Record<PanelName, { min: number; max: number; initial: number }> = {
   left: { min: 200, max: 440, initial: 264 },
   right: { min: 300, max: 560, initial: 360 },
-  bottom: { min: 180, max: 560, initial: 340 },
+  bottom: { min: 180, max: 4000, initial: 340 },
 }
 
 export function clampSize(panel: PanelName, size: number): number {

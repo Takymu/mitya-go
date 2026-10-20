@@ -121,7 +121,7 @@
 .sh-ws.on { background: var(--signal-soft); color: var(--signal-ink); box-shadow: inset 0 calc(var(--space-1) * -1) 0 var(--signal); }
 .sh-ws:disabled { color: var(--faint); cursor: default; opacity: 0.6; }
 .sh-ws-name { font-weight: 600; font-size: var(--font-base); line-height: 1.2; }
-.sh-ws-status { font-size: var(--font-2xs); line-height: calc(var(--space-4) + var(--space-1)); color: var(--faint); white-space: nowrap; }
+.sh-ws-status { min-height: calc(var(--space-4) + var(--space-1)); font-size: var(--font-2xs); line-height: calc(var(--space-4) + var(--space-1)); color: var(--faint); white-space: nowrap; }
 .sh-ws.on .sh-ws-status { color: var(--signal-ink); }
 .sh-ws-status.alert { color: var(--warn); font-weight: 600; }
 
@@ -151,7 +151,7 @@
   min-width: 0;
   padding: var(--gap);
 }
-.sh-center.lists-open { grid-template-rows: auto minmax(calc(var(--space-7) * 8), 1fr) var(--space-4) minmax(0, var(--lists-height)); }
+.sh-center.lists-open { grid-template-rows: auto minmax(0, 1fr) var(--space-4) minmax(0, var(--lists-height)); }
 .sh-strip { grid-row: 1; min-width: 0; }
 .sh-strip:not(:empty) { display: grid; gap: var(--space-3); margin-bottom: var(--gap); }
 .sh-proposal {
@@ -245,7 +245,7 @@
 
 @media (max-height: 700px) {
   .sh-proposal { padding: var(--space-2) var(--space-3); }
-  .sh-center.lists-open { grid-template-rows: auto minmax(calc(var(--space-7) * 8), 1fr) var(--space-2) minmax(0, var(--lists-height)); }
+  .sh-center.lists-open { grid-template-rows: auto minmax(0, 1fr) var(--space-2) minmax(0, var(--lists-height)); }
 }
 
 @media (max-height: 640px) {

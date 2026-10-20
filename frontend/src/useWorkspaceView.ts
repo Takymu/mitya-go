@@ -10,7 +10,7 @@ import { withRoads } from './geo'
 import { currentKpi } from './plan-session'
 import type { Simulation } from './sim'
 import { hhmm } from './time'
-import type { MapMode, Plan, PlanGeometry, RunningJob, Tab } from './types'
+import type { MapMode, Plan, PlanGeometry, RunningJob, Scenario, Tab } from './types'
 import type { KernelDisplay } from './data/kernel-display'
 import type { useLiveRun } from './useLiveRun'
 import type { useMapInteraction } from './useMapInteraction'
@@ -38,6 +38,7 @@ interface WorkspaceViewInput {
   simTouched: boolean
   editing: boolean
   display: KernelDisplay | null
+  dayScenario: Scenario | null
 }
 
 export function useWorkspaceView({
@@ -58,6 +59,7 @@ export function useWorkspaceView({
   simTouched,
   editing,
   display,
+  dayScenario,
 }: WorkspaceViewInput) {
   const { preview, plan, scenario } = state
   const { hovered, hoveredRoutes } = previews
@@ -76,7 +78,7 @@ export function useWorkspaceView({
   const roadLegs = useRoadLegs(legScope, shownRoutes ?? map.candidate?.routes ?? null)
   const displayPlan = display?.plan ?? reviewPlan ?? hovered ?? plan
 
-  const mapScenario = display?.scenario ?? review?.scenario ?? scenario ?? preview
+  const mapScenario = display?.scenario ?? dayScenario ?? review?.scenario ?? scenario ?? preview
   const busy = job !== null || sim.busy || editing
   const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
   const simMode = tab === 'map' && activeMapMode === 'sim'

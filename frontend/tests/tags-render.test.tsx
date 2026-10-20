@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,8 +14,9 @@ import { NO_DAY_TAGS, useDayTags, type DayTags } from '../src/lists/use-day-tags
 import { EditorContext, type EditorContextValue } from '../src/shell/editor-context'
 import { SlotContextProvider } from '../src/slots/Slot'
 import { readUrlState } from '../src/state/url-state'
-import { NO_FILTER } from '../src/engineer-filter'
+import { NO_FILTER, type EngineerFilter } from '../src/engineer-filter'
 import type { Plan, Scenario } from '../src/types'
+import type { SimStatus } from '../src/sim'
 import type { SlotProps } from '../src/slots/types'
 
 vi.mock('../src/kernel/client', async (importOriginal) => {
@@ -95,10 +96,23 @@ const TAG_STATUS = { enabled: true, manifest: { id: 'tags', frontend: false } } 
 const KERNEL = kernelOf({ state: 'on', plugins: [TAG_STATUS] } as never)
 const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' }
 
-function listsEditor(tags: DayTags = NO_DAY_TAGS) {
+interface SharedFilters {
+  filter: EngineerFilter
+  onFilter: (filter: EngineerFilter) => void
+  status: SimStatus | null
+  onStatus: (status: SimStatus | null) => void
+}
+
+function listsEditor(tags: DayTags = NO_DAY_TAGS, shared?: SharedFilters) {
   const editor = {
-    workspace: 'planning',
-    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: false },
+    workspace: shared ? 'day' : 'planning',
+    view: {
+      workspaceScenario: scenario,
+      workspacePlan: shared ? null : plan,
+      displayPlan: plan,
+      simMode: Boolean(shared),
+      simView: { states: [], byId: {}, group: null, unavailable: new Set(), statusFilter: shared?.status, setStatusFilter: shared?.onStatus },
+    },
     live: { liveRoutes: null },
     sim: { events: [] },
     map: {
@@ -110,8 +124,8 @@ function listsEditor(tags: DayTags = NO_DAY_TAGS) {
       selectEngineer: () => undefined,
       focusOrder: () => undefined,
       focusPlace: () => undefined,
-      engineerFilter: NO_FILTER,
-      setEngineerFilter: () => undefined,
+      engineerFilter: shared?.filter ?? NO_FILTER,
+      setEngineerFilter: shared?.onFilter ?? (() => undefined),
       setHoverEngineer: () => undefined,
     },
     changes: { changed: new Set(), unavailable: new Set() },
@@ -121,6 +135,7 @@ function listsEditor(tags: DayTags = NO_DAY_TAGS) {
     required: new Set(),
     selection: { orders: [], engineers: [] },
     kernel: KERNEL,
+    kernelDayId: null,
     tags,
     panels: { bottom: { open: true, size: 320 }, toggle: () => undefined },
   } as unknown as EditorContextValue
@@ -192,7 +207,19 @@ beforeEach(() => {
 
 const shownOrders = (box: HTMLElement) => [...box.querySelectorAll('tr[aria-label^="Выбрать заявку"]')].map((row) => row.getAttribute('aria-label'))
 const tagButtons = (box: HTMLElement) => [...box.querySelectorAll<HTMLButtonElement>('.ls-tags button[aria-pressed]')]
-const tagButton = (box: HTMLElement, label: string) => tagButtons(box).find((button) => button.textContent === label)!
+const filterTrigger = (box: HTMLElement) => box.querySelector<HTMLButtonElement>('.ls-filter-trigger')!
+const tagButton = (box: HTMLElement, label: string) => {
+  if (filterTrigger(box).getAttribute('aria-expanded') !== 'true') {
+    act(() => filterTrigger(box).click())
+  }
+  return tagButtons(box).find((button) => button.textContent === label)!
+}
+
+function SharedFiltersHarness() {
+  const [filter, onFilter] = useState<EngineerFilter>({ skills: ['local'], transports: [] })
+  const [status, onStatus] = useState<SimStatus | null>(null)
+  return <>{listsEditor(ownTagSet(), { filter, onFilter, status, onStatus })}<output>{JSON.stringify({ filter, status })}</output></>
+}
 
 function press(target: Element, key: string) {
   act(() => {
@@ -231,7 +258,8 @@ describe('tag filter in the lists', () => {
     const box = mount(listsEditor())
     expect(shownOrders(box)).toHaveLength(2)
 
-    act(() => tagButton(box, 'Локальные работы').click())
+    const local = tagButton(box, 'Локальные работы')
+    act(() => local.click())
 
     expect(shownOrders(box)).toEqual(['Выбрать заявку V-001'])
     expect(readUrlState(window.location.search).tags).toEqual(['skill:local'])
@@ -272,6 +300,59 @@ describe('tag filter in the lists', () => {
     act(() => tagButton(box, 'Срочно').click())
     expect(readUrlState(window.location.search).tags).toEqual(['own:срочно'])
     expect(tagButton(box, 'Срочно').getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('shared filters panel', () => {
+  it('keeps one deduplicated filter selection across Engineers, Schedule and Events', () => {
+    window.history.replaceState(null, '', '/?tag=skill%3Alocal')
+    const box = mount(<SharedFiltersHarness />)
+    const count = () => filterTrigger(box).querySelector('.ls-filter-count')?.textContent
+    const pickTab = (id: string) => act(() => box.querySelector<HTMLButtonElement>(`#ls-tab-${id}`)!.click())
+
+    expect(count()).toBe('1')
+    expect(box.querySelector('.ls-filter-panel')).toBeNull()
+    act(() => filterTrigger(box).click())
+    expect([...box.querySelectorAll('legend')].map((legend) => legend.textContent)).toEqual(['Навык', 'Транспорт', 'Метки', 'Статус'])
+    expect(tagButton(box, 'Локальные работы').getAttribute('aria-pressed')).toBe('true')
+
+    act(() => tagButton(box, 'автомобиль').click())
+    expect(readUrlState(window.location.search).tags).toEqual(['skill:local', 'transport:car'])
+    expect(box.querySelector('output')?.textContent).toContain('"transports":["car"]')
+    act(() => tagButton(box, 'Срочно').click())
+    act(() => tagButton(box, 'в пути').click())
+    expect(count()).toBe('4')
+    expect(box.querySelector('output')?.textContent).toContain('"status":"moving"')
+    expect(readUrlState(window.location.search).tags).not.toContain('status:engineer-moving')
+
+    press(tagButton(box, 'в пути'), 'Escape')
+    expect(box.querySelector('.ls-filter-panel')).toBeNull()
+    expect(document.activeElement).toBe(filterTrigger(box))
+    for (const tab of ['engineers', 'schedule', 'events']) {
+      pickTab(tab)
+      expect(box.querySelectorAll('.ls-filter-trigger')).toHaveLength(1)
+      expect(box.querySelector('.eng-filter')).toBeNull()
+      expect(count()).toBe('4')
+      expect(tagButton(box, 'Локальные работы').getAttribute('aria-pressed')).toBe('true')
+      expect(tagButton(box, 'Срочно').getAttribute('aria-pressed')).toBe('true')
+      press(tagButton(box, 'в пути'), 'Escape')
+    }
+
+    act(() => box.querySelector<HTMLButtonElement>('.ls-applied-filters button[title="автомобиль"]')!.click())
+    expect(count()).toBe('3')
+    expect(box.querySelector('output')?.textContent).toContain('"transports":[]')
+    act(() => box.querySelector<HTMLButtonElement>('.ls-tags > .ls-tags-clear')!.click())
+    expect(count()).toBe('0')
+    expect(readUrlState(window.location.search).tags).toEqual([])
+    expect(box.querySelector('output')?.textContent).toContain('"status":null')
+  })
+
+  it('dismisses the panel on an outside pointer action', () => {
+    const box = mount(listsEditor())
+    act(() => filterTrigger(box).click())
+    expect(box.querySelector('.ls-filter-panel')).not.toBeNull()
+    act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    expect(filterTrigger(box).getAttribute('aria-expanded')).toBe('false')
   })
 })
 

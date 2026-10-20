@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 
-import { runCommand, useCommand, useCommandList } from '../commands/registry'
+import { hotkeyLabel } from '../commands/CommandPalette'
+import { runCommand, useCommand, useCommandList, type Command } from '../commands/registry'
 import { defaultName, takeOpenedPlan } from '../components/PlanStorage'
 import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { useDismiss } from '../shell/ContextChip'
 import { useEditor } from '../shell/editor-context'
+import { UndoButton, UndoFeedback } from '../shell/UndoButton'
 import type { ScenarioBrief } from '../types'
 import { downloadText, newestSavedId, pushRecent, readRecent, routesCsv } from './project-files'
 import './file-menu.css'
 
 type Sub = 'recent' | 'export'
+type Category = 'file' | 'edit' | 'view' | 'go' | 'help'
 
 interface Saving {
   copy: boolean
@@ -27,11 +30,25 @@ const SAVED_MARK_MS = 2000
 const MENU_ITEM = '[role="menuitem"]:not(:disabled)'
 
 export function FileMenu() {
-  const { actions, dialogs, canUndo: routeCanUndo, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
+  const { actions, dialogs, panels, selection, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
   const t = useT()
-  const undoCommand = useCommandList().find((command) => command.id === 'plan.undo')
-  const canUndo = undoCommand === undefined ? routeCanUndo : undoCommand.enabled === true
+  const commands = useCommandList()
+  const shortcuts = new Map<string, Command>()
+  for (const command of commands) {
+    if (command.hotkey === undefined) {
+      continue
+    }
+    const previous = shortcuts.get(command.hotkey)
+    if (previous === undefined || previous.enabled === false || command.enabled !== false) {
+      shortcuts.set(command.hotkey, command)
+    }
+  }
+  const redoCommand = commands.find((command) => command.id === 'plan.redo')
+  const deleteCommand = commands.find((command) => command.id === 'selection.delete')
+  const hasSelection = selection.orders.length > 0 || selection.engineers.length > 0
+  const navigation = commands.filter((command) => command.id.startsWith('workspace.') || command.id.startsWith('navigation.') || command.id === 'tree.open')
   const [open, setOpen] = useState(false)
+  const [category, setCategory] = useState<Category | null>(null)
   const [sub, setSub] = useState<Sub | null>(null)
   const [saving, setSaving] = useState<Saving | null>(null)
   const [linked, setLinked] = useState<Linked | null>(null)
@@ -40,7 +57,7 @@ export function FileMenu() {
   const file = useRef<HTMLInputElement>(null)
   const overwriting = useRef(false)
   const linkedPlan = useRef<string | null>(null)
-  const label = t('ui.file.menu')
+  const label = t('ui.file.app-menu')
 
   const locked = review !== null
   const canSave = plan !== null && !busy && !locked
@@ -51,6 +68,7 @@ export function FileMenu() {
 
   const close = () => {
     setOpen(false)
+    setCategory(null)
     setSub(null)
     setSaving(null)
   }
@@ -95,15 +113,6 @@ export function FileMenu() {
   const pickFile = () => file.current?.click()
   const openProjects = () => dialogs.openDialog('projects')
   const openSettings = () => dialogs.openDialog('settings')
-  const undoLabel = undoCommand?.title ?? t('ui.file.undo')
-  const undo = () => {
-    if (undoCommand === undefined) {
-      void actions.undo()
-      return
-    }
-    runCommand('plan.undo')
-  }
-
   const startSave = (copy: boolean) => {
     const name = copy && linkedName ? t('ui.file.copy-name', { name: linkedName }) : (linkedName ?? defaultName())
     setSub(null)
@@ -178,10 +187,19 @@ export function FileMenu() {
   useCommand({ id: 'file.export-json', title: t('ui.file.command.export-json'), enabled: canExport, run: exportReport })
   useCommand({ id: 'file.export-csv', title: t('ui.file.command.export-csv'), enabled: canExport && scenario !== null, run: exportCsv })
   useCommand({ id: 'file.settings', title: t('ui.file.settings'), run: openSettings })
+  useCommand({ id: 'shell.panel.bottom', title: t('ui.shell.lists.label'), run: () => panels.toggle('bottom') })
+  useCommand({ id: 'edit.find', title: t('ui.file.find'), hotkey: 'Ctrl+KeyF', run: () => runCommand('shell.palette') })
+  useCommand({ id: 'edit.redo', title: t('ui.file.redo'), hotkey: 'Ctrl+KeyY', enabled: redoCommand !== undefined && redoCommand.enabled !== false, run: () => runCommand('plan.redo') })
+  useCommand({ id: 'edit.redo-alternate', title: t('ui.file.redo'), hotkey: 'Ctrl+Shift+KeyZ', enabled: redoCommand !== undefined && redoCommand.enabled !== false, run: () => runCommand('plan.redo') })
   useBrowserKeyGuard('KeyS', !canSave)
   useBrowserKeyGuard('KeyO', locked)
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.code === 'Tab') {
+      trigger.current?.focus()
+      close()
+      return
+    }
     if (event.code !== 'Escape' || !open) {
       return
     }
@@ -192,6 +210,17 @@ export function FileMenu() {
   }
 
   const hoverPlain = { onMouseEnter: () => setSub(null) }
+  const commandItem = (id: string, title?: string, shortcut?: string) => {
+    const command = commands.find((entry) => entry.id === id)
+    return <CommandItem key={id} command={command} title={title} shortcut={shortcut} onPick={() => pick(() => runCommand(id))} />
+  }
+  const categoryProps = (name: Category) => ({
+    label: t(`ui.file.category.${name}`),
+    open: category === name,
+    disabled: false,
+    onOpen: () => { setCategory(name); setSub(null) },
+    onClose: () => { setCategory(null); setSub(null) },
+  })
 
   return (
     <div className="fm-box" ref={box} onKeyDown={onKeyDown}>
@@ -207,6 +236,7 @@ export function FileMenu() {
       >
         <MenuGlyph />
       </button>
+      <UndoFeedback />
       <span className="fm-saved" role="status">
         {savedMark ? t('ui.file.saved') : ''}
       </span>
@@ -235,50 +265,77 @@ export function FileMenu() {
         />
       )}
       {open && !saving && (
-        <Menu className="sh-pop fm-menu" label={label} focusFirst>
-          <button type="button" role="menuitem" {...hoverPlain} disabled={busy || Boolean(uploading)} onClick={() => pick(pickFile)}>
-            {t('ui.file.new')}
-          </button>
-          <button type="button" role="menuitem" {...hoverPlain} disabled={locked} onClick={() => pick(openProjects)}>
-            {t('ui.file.open')}
-            <kbd>Ctrl+O</kbd>
-          </button>
-          <SubMenu label={t('ui.file.recent')} open={sub === 'recent'} disabled={recent.length === 0} onOpen={() => setSub('recent')} onClose={() => setSub(null)}>
-            {recent.map((day) => (
-              <button key={day.id} type="button" role="menuitem" aria-current={day.id === dayId} disabled={busy} onClick={() => pick(() => setDay(day.id))}>
-                <span className="fm-name">{day.name}</span>
-                <span className="fm-hint">{formatDate(day.date)}</span>
+        <Menu className="sh-pop fm-menu fm-root" label={label} focusFirst>
+          <SubMenu {...categoryProps('file')}>
+            <button type="button" role="menuitem" tabIndex={-1} {...hoverPlain} disabled={busy || Boolean(uploading)} onClick={() => pick(() => runCommand('file.new'))}>
+              {t('ui.file.new')}
+            </button>
+            <button type="button" role="menuitem" tabIndex={-1} {...hoverPlain} disabled={locked} onClick={() => pick(() => runCommand('file.open'))}>
+              {t('ui.file.open')}
+              <kbd>Ctrl+O</kbd>
+            </button>
+            <SubMenu label={t('ui.file.recent')} open={sub === 'recent'} disabled={recent.length === 0} onOpen={() => setSub('recent')} onClose={() => setSub(null)}>
+              {recent.map((day) => (
+                <button key={day.id} type="button" role="menuitem" tabIndex={-1} aria-current={day.id === dayId} disabled={busy} onClick={() => pick(() => setDay(day.id))}>
+                  <span className="fm-name">{day.name}</span>
+                  <span className="fm-hint">{formatDate(day.date)}</span>
+                </button>
+              ))}
+            </SubMenu>
+            <hr />
+            <button type="button" role="menuitem" tabIndex={-1} {...hoverPlain} disabled={!canSave} onClick={() => pick(() => runCommand('file.save'))}>
+              {t('ui.file.save')}
+              <kbd>Ctrl+S</kbd>
+            </button>
+            <button type="button" role="menuitem" tabIndex={-1} {...hoverPlain} disabled={!canSave} onClick={() => pick(() => runCommand('file.save-copy'))}>
+              {t('ui.file.save-copy')}
+              <kbd>Ctrl+Shift+S</kbd>
+            </button>
+            <hr />
+            <SubMenu label={t('ui.file.export')} open={sub === 'export'} disabled={!canExport} onOpen={() => setSub('export')} onClose={() => setSub(null)}>
+              <button type="button" role="menuitem" tabIndex={-1} onClick={() => pick(() => runCommand('file.export-json'))}>
+                {t('ui.file.export.json')}
+                <span className="fm-hint">JSON</span>
               </button>
-            ))}
-          </SubMenu>
-          <hr />
-          <button type="button" role="menuitem" {...hoverPlain} disabled={!canSave} onClick={() => pick(save)}>
-            {t('ui.file.save')}
-            <kbd>Ctrl+S</kbd>
-          </button>
-          <button type="button" role="menuitem" {...hoverPlain} disabled={!canSave} onClick={() => pick(saveCopy)}>
-            {t('ui.file.save-copy')}
-            <kbd>Ctrl+Shift+S</kbd>
-          </button>
-          <button type="button" role="menuitem" {...hoverPlain} disabled={!canUndo || busy} onClick={() => pick(undo)}>
-            {undoLabel}
-            <kbd>Ctrl+Z</kbd>
-          </button>
-          <hr />
-          <SubMenu label={t('ui.file.export')} open={sub === 'export'} disabled={!canExport} onOpen={() => setSub('export')} onClose={() => setSub(null)}>
-            <button type="button" role="menuitem" onClick={() => pick(exportReport)}>
-              {t('ui.file.export.json')}
-              <span className="fm-hint">JSON</span>
-            </button>
-            <button type="button" role="menuitem" disabled={scenario === null} onClick={() => pick(exportCsv)}>
-              {t('ui.file.export.csv')}
-              <span className="fm-hint">CSV</span>
+              <button type="button" role="menuitem" tabIndex={-1} disabled={scenario === null} onClick={() => pick(() => runCommand('file.export-csv'))}>
+                {t('ui.file.export.csv')}
+                <span className="fm-hint">CSV</span>
+              </button>
+            </SubMenu>
+            <hr />
+            <button type="button" role="menuitem" tabIndex={-1} {...hoverPlain} onClick={() => pick(() => runCommand('file.settings'))}>
+              {t('ui.file.settings')}
             </button>
           </SubMenu>
-          <hr />
-          <button type="button" role="menuitem" {...hoverPlain} onClick={() => pick(openSettings)}>
-            {t('ui.file.settings')}
-          </button>
+          <SubMenu {...categoryProps('edit')}>
+            <UndoButton onUndo={() => pick(() => runCommand('plan.undo'))} />
+            {commandItem('plan.redo', t('ui.file.redo'), 'Ctrl+Y / Ctrl+Shift+Z')}
+            <button type="button" role="menuitem" tabIndex={-1} disabled={!hasSelection || deleteCommand === undefined || deleteCommand.enabled === false} onClick={() => pick(() => runCommand('selection.delete'))}>
+              {t('ui.file.delete')}
+              <kbd>Delete</kbd>
+            </button>
+            <hr />
+            {commandItem('edit.find', t('ui.file.find'), 'Ctrl+F')}
+          </SubMenu>
+          <SubMenu {...categoryProps('view')}>
+            {['planning', 'day', 'analysis'].map((workspace) => commandItem(`workspace.${workspace}`, t(`ui.shell.workspace.${workspace}`)))}
+            <hr />
+            {commandItem('shell.panel.left', t('ui.shell.panel.left.toggle'))}
+            {commandItem('shell.panel.right', t('ui.shell.panel.right.toggle'))}
+            {commandItem('shell.panel.bottom', t('ui.shell.lists.label'))}
+            <hr />
+            {commandItem('settings.theme', t('ui.settings.command.theme'))}
+            {commandItem('settings.lang', t('ui.settings.command.lang'))}
+          </SubMenu>
+          <SubMenu {...categoryProps('go')}>
+            {navigation.map((command) => commandItem(command.id))}
+          </SubMenu>
+          <SubMenu {...categoryProps('help')}>
+            <span className="fm-section">{t('ui.file.shortcuts')}</span>
+            <div className="fm-shortcuts">
+              {[...shortcuts.values()].map((command) => commandItem(command.id))}
+            </div>
+          </SubMenu>
         </Menu>
       )}
     </div>
@@ -307,6 +364,23 @@ function useBrowserKeyGuard(code: string, blocked: boolean) {
   }, [code, blocked])
 }
 
+interface CommandItemProps {
+  command: Command | undefined
+  title?: string
+  shortcut?: string
+  onPick: () => void
+}
+
+function CommandItem({ command, title, shortcut, onPick }: CommandItemProps) {
+  const hotkey = shortcut ?? (command?.hotkey ? hotkeyLabel(command.hotkey) : undefined)
+  return (
+    <button type="button" role="menuitem" tabIndex={-1} disabled={command === undefined || command.enabled === false} onClick={onPick}>
+      <span className="fm-name">{title ?? command?.title}</span>
+      {hotkey && <kbd>{hotkey}</kbd>}
+    </button>
+  )
+}
+
 interface MenuProps {
   className: string
   label: string
@@ -325,20 +399,35 @@ function Menu({ className, label, focusFirst, onLeave, children }: MenuProps) {
   }, [focusFirst])
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.code === 'ArrowLeft' && onLeave) {
+    if ((event.code === 'ArrowLeft' || event.code === 'Escape') && onLeave) {
       event.preventDefault()
       event.stopPropagation()
       onLeave()
       return
     }
+    if (!menu.current) {
+      return
+    }
+    const items = ownItems(menu.current)
+    if (event.code === 'Home' || event.code === 'End') {
+      event.preventDefault()
+      event.stopPropagation()
+      items[event.code === 'Home' ? 0 : items.length - 1]?.focus()
+      return
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.code]
-    if (step === undefined || !menu.current) {
+    if (step === undefined) {
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && event.key !== ' ') {
+        event.stopPropagation()
+        const index = items.indexOf(document.activeElement as HTMLElement)
+        const ordered = [...items.slice(index + 1), ...items.slice(0, index + 1)]
+        ordered.find((item) => item.textContent?.trim().toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()))?.focus()
+      }
       return
     }
     event.preventDefault()
     event.stopPropagation()
 
-    const items = ownItems(menu.current)
     const index = items.indexOf(document.activeElement as HTMLElement)
     items[(index + step + items.length) % items.length]?.focus()
   }
@@ -372,6 +461,7 @@ function SubMenu({ label, open, disabled, onOpen, onClose, children }: SubMenuPr
       return
     }
     event.preventDefault()
+    event.stopPropagation()
     setByKey(true)
     onOpen()
   }
@@ -392,10 +482,14 @@ function SubMenu({ label, open, disabled, onOpen, onClose, children }: SubMenuPr
         ref={button}
         type="button"
         role="menuitem"
+        tabIndex={-1}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
-        onClick={openByMouse}
+        onClick={(event) => {
+          setByKey(event.detail === 0)
+          onOpen()
+        }}
         onKeyDown={openByKey}
       >
         {label}

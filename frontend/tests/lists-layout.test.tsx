@@ -2,7 +2,7 @@
 import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readFileSync } from 'node:fs'
 
@@ -134,9 +134,10 @@ const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, sel
 const pluginStatus = { enabled: true, manifest: { id: 'stress', frontend: true } } as unknown as PluginStatus
 const stressPlugin: FrontendPlugin = { id: 'stress', panels: [{ id: 'load', title: 'Нагрузка', Component: () => <p>нагрузка</p> }] }
 
-function Editor({ workspace, startOpen, plugins = [], real = false }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean }) {
+function Editor({ workspace, startOpen, plugins = [], real = false, startInspectorOpen = true }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean; startInspectorOpen?: boolean }) {
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [open, setOpen] = useState(startOpen)
+  const [inspectorOpen, setInspectorOpen] = useState(startInspectorOpen)
   const editor = {
     workspace,
     plan,
@@ -166,14 +167,18 @@ function Editor({ workspace, startOpen, plugins = [], real = false }: { workspac
     selection: selectionOf(selectedOrder, null),
     kernel: kernelOf({ state: 'on', plugins: real ? fieldPlugins as never : plugins.length > 0 ? [pluginStatus] : [] } as never),
     kernelDay: real,
-    panels: { bottom: { open, size: 300 }, toggle: () => setOpen((value) => !value) },
+    panels: {
+      bottom: { open, size: 300 },
+      right: { open: inspectorOpen, size: 360 },
+      toggle: (panel: string) => panel === 'right' ? setInspectorOpen((value) => !value) : setOpen((value) => !value),
+    },
   } as unknown as EditorContextValue
 
   return (
     <SlotContextProvider value={SLOT_PROPS} kernel={editor.kernel} plugins={plugins}>
       <EditorContext.Provider value={editor}>
         <ListsPanel />
-        <output>{editor.selection.orders.join(',')}</output>
+        <output data-inspector-open={inspectorOpen}>{editor.selection.orders.join(',')}</output>
       </EditorContext.Provider>
     </SlotContextProvider>
   )
@@ -197,6 +202,7 @@ afterEach(() => {
   host?.remove()
   root = null
   host = null
+  vi.unstubAllGlobals()
 })
 
 const tabNames = (box: HTMLElement) => [...box.querySelectorAll('.ls-tabs [role=tab]')].map((tab) => tab.firstChild?.textContent)
@@ -276,6 +282,10 @@ describe('lists layout', () => {
     expect(clampSize('bottom', 10)).toBe(PANEL_LIMITS.bottom.min)
     expect(clampSize('bottom', 10_000)).toBe(PANEL_LIMITS.bottom.max)
   })
+
+  it('lets the lists grow to the full height of a large screen', () => {
+    expect(clampSize('bottom', 1300)).toBe(1300)
+  })
 })
 
 describe('lists tabs', () => {
@@ -287,9 +297,41 @@ describe('lists tabs', () => {
     expect(listTabs('analysis', false, ['stress.load'])).toEqual(['orders', 'engineers'])
   })
 
-  it('keeps orders out of the tabs when they stand beside the active tab', () => {
-    expect(listTabs('planning', true)).toEqual(['engineers', 'schedule'])
-    expect(listTabs('analysis', true)).toEqual(['engineers'])
+  it('keeps the same tabs at every panel width', () => {
+    for (const workspace of ['planning', 'day', 'analysis']) {
+      expect(listTabs(workspace, true, ['stress.load'], true)).toEqual(listTabs(workspace, false, ['stress.load'], true))
+    }
+  })
+
+  it.each([1000, 1700])('keeps orders selectable with the inspector closed at panel width %i', (width) => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(element: HTMLElement) {
+        Object.defineProperty(element, 'clientWidth', { value: width })
+        this.callback([], this as unknown as ResizeObserver)
+      }
+      disconnect() {}
+    })
+    const box = mount(<Editor workspace="planning" startOpen startInspectorOpen={false} />)
+    expect(tabNames(box)).toEqual(['Заявки', 'Инженеры', 'Расписание'])
+    expect(box.querySelector('output')?.dataset.inspectorOpen).toBe('false')
+    expect(box.querySelectorAll('.ls-orders')).toHaveLength(1)
+
+    act(() => box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-002"]')!.click())
+
+    expect(box.querySelector('output')?.textContent).toBe('V-002')
+    expect(box.querySelector('output')?.dataset.inspectorOpen).toBe('true')
+    expect(box.querySelector('tr[aria-current="true"]')?.getAttribute('aria-label')).toBe('Выбрать заявку V-002')
+    act(() => tab(box, 'Инженеры').click())
+    expect(box.querySelectorAll('.ls-orders')).toHaveLength(width >= 1600 ? 1 : 0)
+    act(() => tab(box, 'Заявки').click())
+    expect(box.querySelectorAll('.ls-orders')).toHaveLength(1)
+    const source = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-001"]')!
+    dragStart(source)
+    expect(box.contains(source)).toBe(true)
+    expect(box.querySelector('.ls-drag-layer .gantt')).not.toBeNull()
+    dragEnd(source)
+    expect(box.querySelector('.ls-drag-layer')).toBeNull()
   })
 
   it('moves between tabs with arrows, Home and End and wraps around', () => {

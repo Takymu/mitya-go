@@ -38,11 +38,9 @@ function WorkspaceTab({ workspace, editor, t }: { workspace: Workspace; editor: 
       onClick={() => editor.setWorkspace(workspace)}
     >
       <span className="sh-ws-name">{title}</span>
-      {status.text && (
-        <span className={status.alert ? 'sh-ws-status alert' : 'sh-ws-status'} role={status.alert ? 'status' : undefined}>
-          {status.text}
-        </span>
-      )}
+      <span className={status.alert ? 'sh-ws-status alert' : 'sh-ws-status'} role={status.alert ? 'status' : undefined} aria-hidden={status.text ? undefined : true}>
+        {status.text}
+      </span>
     </button>
   )
 }

@@ -23,6 +23,7 @@ interface Mounted {
 }
 
 const mounted: Mounted[] = []
+let tagsEnabledForUndo = false
 
 function json(body: unknown, status = 200): Response {
   return { ok: status < 400, status, json: async () => body } as Response
@@ -67,6 +68,7 @@ async function press(init: KeyboardEventInit) {
 }
 
 beforeEach(() => {
+  tagsEnabledForUndo = false
   window.history.replaceState(null, '', '/?day=demo&plan=p-0102')
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -78,6 +80,12 @@ beforeEach(() => {
         return json([])
       }
       if (url.startsWith('/api/plugins')) {
+        return json(tagsEnabledForUndo ? [{ enabled: true, manifest: { id: 'tags', frontend: false } }] : [])
+      }
+      if (url.startsWith('/api/queries/kernel.day')) {
+        return json(fixture('kernel.day'))
+      }
+      if (url.startsWith('/api/queries/tags.list')) {
         return json([])
       }
       if (url.startsWith('/api/i18n/')) {
@@ -112,16 +120,29 @@ describe('plan undo', () => {
     expect(command.mock.calls[1][0]).toMatchObject({ name: 'kernel.undo' })
   })
 
-  it('shows the action of the last move and disables the button without one', async () => {
+  it('uses plan-scoped undo for a transferred order while tags are enabled', async () => {
+    tagsEnabledForUndo = true
     const move = { ...fixture('kernel.plan').undo!, action: 'manual-edit.move' }
-    await mountApp(createDataStore(fixtureTransport(planQuery(move))))
-    const button = document.querySelector<HTMLButtonElement>('.sh-undo-button')
-    expect(button?.textContent).toContain('Отменить перенос')
+    const { command } = await mountApp(createDataStore(fixtureTransport(planQuery(move))))
+    await tick(4)
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).startsWith('/api/queries/tags.list'))).toBe(true)
+
+    await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
+
+    expect(command.mock.calls[0][0]).toMatchObject({ name: 'kernel.undo', day_id: 'demo', plan_id: 'p-0102', expected_version: 2 })
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input) === '/api/commands')).toBe(false)
+  })
+
+  it('shows the last action in Edit and disables undo without one', async () => {
+    const move = { ...fixture('kernel.plan').undo!, action: 'manual-edit.move' }
+    const app = await mountApp(createDataStore(fixtureTransport(planQuery(move))))
+    const button = await undoItem(app.node)
+    expect(button?.textContent).toContain('Отменить передачу')
     expect(button?.disabled).toBe(false)
     expect(button?.title).toMatch(/14:09/)
 
     const empty = await mountApp(createDataStore(fixtureTransport(planQuery(null))))
-    const emptyButton = empty.node.querySelector<HTMLButtonElement>('.sh-undo-button')
+    const emptyButton = await undoItem(empty.node)
     expect(emptyButton?.disabled).toBe(true)
   })
 
@@ -133,15 +154,15 @@ describe('plan undo', () => {
     await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
     await tick(2)
 
-    expect(document.querySelector('.sh-undo-reason')?.textContent).toContain('Отменить перенос нельзя')
+    expect(document.querySelector('.fm-error')?.textContent).toContain('Отменить перенос нельзя')
   })
 
   it('disables the kernel undo instead of falling back to the legacy action while its view is unavailable', async () => {
     const transport: Partial<Transport> = {
       query: (name) => (name === 'kernel.tree' ? Promise.resolve(fixture('kernel.tree') as never) : Promise.reject(new KernelError(503))),
     }
-    const { command } = await mountApp(createDataStore(fixtureTransport(transport)))
-    const button = document.querySelector<HTMLButtonElement>('.sh-undo-button')
+    const { command, node } = await mountApp(createDataStore(fixtureTransport(transport)))
+    const button = await undoItem(node)
 
     expect(button?.disabled).toBe(true)
     await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
@@ -174,9 +195,9 @@ describe('plan undo', () => {
         return committed
       },
     }
-    const { command } = await mountApp(createDataStore(transport))
+    const { command, node } = await mountApp(createDataStore(transport))
 
-    const button = document.querySelector<HTMLButtonElement>('.sh-undo-button')!
+    const button = await undoItem(node)
     expect(button.disabled).toBe(false)
     expect(figuresOf('Авария 14:07')).toContain('10')
     expect(orderRow('V-009')?.textContent).toContain('Инженер 07')
@@ -185,7 +206,7 @@ describe('plan undo', () => {
     await tick(8)
 
     expect(command.mock.calls[0][0]).toMatchObject({ name: 'kernel.undo', day_id: 'demo', plan_id: 'p-0102', expected_version: 2 })
-    expect(document.querySelector<HTMLButtonElement>('.sh-undo-button')?.disabled).toBe(true)
+    expect(node.querySelector<HTMLButtonElement>('.fm-undo')?.disabled).toBe(true)
     expect(figuresOf('Авария 14:07')).toContain('11')
     expect(orderRow('V-009')?.textContent).toContain('Инженер 10')
   })
@@ -245,3 +266,82 @@ async function tick(times = 1) {
     })
   }
 }
+
+async function undoItem(node: HTMLElement): Promise<HTMLButtonElement> {
+  await act(async () => { node.querySelector<HTMLButtonElement>('.fm-box > button')!.click() })
+  await act(async () => { [...node.querySelectorAll<HTMLButtonElement>('.fm-root > .fm-sub > button')].find((button) => button.textContent === 'Правка')!.click() })
+  return node.querySelector<HTMLButtonElement>('.fm-undo')!
+}
+
+async function keyOn(target: Element, code: string, key = code) {
+  await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true })) })
+}
+
+describe('application menu', () => {
+  it('opens desktop categories, navigates submenus and returns focus on Escape', async () => {
+    const { node } = await mountApp(createDataStore(fixtureTransport()))
+    expect(node.querySelector('.sh-undo-button')).toBeNull()
+    const trigger = node.querySelector<HTMLButtonElement>('.fm-box > button')!
+    await act(async () => { trigger.click() })
+    const categories = [...node.querySelectorAll<HTMLButtonElement>('.fm-root > .fm-sub > button')]
+    expect(categories.map((button) => button.textContent)).toEqual(['Файл', 'Правка', 'Вид', 'Переход', 'Справка'])
+    expect(document.activeElement).toBe(categories[0])
+    await keyOn(categories[0], 'ArrowDown')
+    expect(document.activeElement).toBe(categories[1])
+    await keyOn(categories[1], 'Enter')
+    expect(node.querySelector('.fm-undo')).toBe(document.activeElement)
+    const edit = node.querySelector('[role=menu][aria-label="Правка"]')!
+    const redo = [...edit.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.startsWith('Повторить'))!
+    const remove = [...edit.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.startsWith('Удалить'))!
+    expect(redo.disabled).toBe(true)
+    expect(remove.disabled).toBe(true)
+    await keyOn(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement?.textContent).toBe('НайтиCtrl+F')
+    await keyOn(document.activeElement!, 'ArrowLeft')
+    expect(document.activeElement).toBe(categories[1])
+    await keyOn(categories[1], 'Escape')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('keeps file actions, shows registered navigation and shortcuts, and toggles the lists panel', async () => {
+    const { node } = await mountApp(createDataStore(fixtureTransport()))
+    const trigger = node.querySelector<HTMLButtonElement>('.fm-box > button')!
+    await act(async () => { trigger.click() })
+    const category = (label: string) => [...node.querySelectorAll<HTMLButtonElement>('.fm-root > .fm-sub > button')].find((button) => button.textContent === label)!
+    await act(async () => { category('Файл').click() })
+    expect(node.querySelector('[role=menu][aria-label="Файл"]')?.textContent).toContain('Сохранить планCtrl+S')
+    await act(async () => { category('Переход').click() })
+    expect(node.querySelector('[role=menu][aria-label="Переход"]')?.textContent).toContain('Планирование1')
+    await act(async () => { category('Справка').click() })
+    expect(node.querySelector('.fm-shortcuts')?.textContent).toContain('Ctrl+S')
+    const shortcuts = [...node.querySelectorAll<HTMLButtonElement>('.fm-shortcuts button')]
+    expect(shortcuts.filter((button) => button.querySelector('kbd')?.textContent === 'Ctrl+O')).toHaveLength(1)
+    expect(shortcuts.find((button) => button.querySelector('kbd')?.textContent === 'Ctrl+Y')?.disabled).toBe(true)
+    await act(async () => { category('Вид').click() })
+    const before = node.querySelector('.sh-center')?.className
+    const lists = [...node.querySelectorAll<HTMLButtonElement>('[role=menu][aria-label="Вид"] button')].find((button) => button.textContent === 'Списки')!
+    await act(async () => { lists.click() })
+    expect(node.querySelector('.sh-center')?.className).not.toBe(before)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('opens the existing palette with Ctrl+F and leaves text undo and redo to inputs', async () => {
+    const previousScroll = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = vi.fn()
+    const { node, command } = await mountApp(createDataStore(fixtureTransport()))
+    await press({ code: 'KeyF', key: 'а', ctrlKey: true })
+    expect(node.querySelector('.cp-input')).not.toBeNull()
+    const input = node.querySelector<HTMLInputElement>('.cp-input')!
+    for (const init of [{ code: 'KeyZ', ctrlKey: true }, { code: 'KeyY', ctrlKey: true }, { code: 'KeyZ', ctrlKey: true, shiftKey: true }]) {
+      let event!: KeyboardEvent
+      await act(async () => {
+        event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+        input.dispatchEvent(event)
+      })
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(command).not.toHaveBeenCalled()
+    HTMLElement.prototype.scrollIntoView = previousScroll
+  })
+})

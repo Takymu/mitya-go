@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type { PlanVariant } from '../api'
-import { DEFAULT_PARAMS, PlanParamsFields, type PlanParamsUi } from '../components/PlanControl'
+import { DEFAULT_PARAMS, matchingPlanParams, PlanParamsFields, type PlanParamsUi } from '../components/PlanControl'
 import { useSettingsView } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import type { Translator } from '../i18n/i18n'
@@ -9,10 +9,12 @@ import type { Message, PluginStatus, SettingsSchema, SettingsView } from '../ker
 import { useEditor, type PlanPreset } from '../shell/editor-context'
 import { PluginBoundary, useSlotContext } from '../slots/Slot'
 import { PLUGINS } from '../slots/registry'
-import { pluginTitle } from './PluginsPage'
-import { SchemaForm, type Choice } from './SchemaForm'
+import { pluginTitle, translatedOr } from './PluginsPage'
+import { matchingSchemaFields, SchemaForm, type Choice } from './SchemaForm'
 import { fieldsOf, problemsOf, submitted, valuesOf, type Values } from './schema-form'
 import { Modal } from './SettingsDialog'
+import { SettingsGroup } from './SettingsGroup'
+import { matchesSetting } from './search'
 
 interface FolderPresets {
   folderPreset: (folderId: string) => PlanPreset | null
@@ -48,12 +50,18 @@ function PlanSettings({ folder }: { folder: string | null }) {
   const [draft, setDraft] = useState<PlanParamsUi>(saved?.params ?? params)
   const [edited, setEdited] = useState<VariantDraft | null>(folder === null ? lastVariant : null)
   const [continuing, setContinuing] = useState(false)
+  const [search, setSearch] = useState('')
+  const query = search.trim()
   const ready = kernel.state === 'on' && view.data !== null
   const variant = ready ? edited ?? variantFrom(view.data!, saved?.variant) : null
   const kernelSchema = view.data?.kernel_schema as unknown as SettingsSchema | undefined
   const problems = variant === null || kernelSchema === undefined ? {} : variantProblems(variant, kernelSchema, kernel.plugins)
   const invalid = Object.keys(problems).length > 0
   const brief = days.find((day) => day.id === dayId)
+  const calculationMatches = matchingPlanParams(t, query, kernelDay).length > 0
+  const variantMatches = variant !== null && kernelSchema !== undefined && (
+    matchingSchemaFields(t, KERNEL, kernelSchema, query).length > 0 || matchingPlugins(t, kernel.plugins, query).length > 0
+  )
 
   useEffect(() => {
     if (continuing && params === draft) {
@@ -109,26 +117,42 @@ function PlanSettings({ folder }: { folder: string | null }) {
 
   return (
     <Modal title={t('ui.settings.plan.title')} onClose={dialogs.close} className="st-plan" footer={footer}>
-      <section className="st-group" aria-labelledby="st-plan-calc">
-        <h3 id="st-plan-calc">{t('ui.settings.plan.calc')}</h3>
-        <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} />
-      </section>
-      {variant !== null && kernelSchema !== undefined && (
-        <VariantSections
-          variant={variant}
-          kernelSchema={kernelSchema}
-          required={view.data?.required ?? []}
-          statuses={kernel.plugins}
-          problems={problems}
-          onVariant={setEdited}
-          t={t}
+      <div className="st-search">
+        <label className="st-search-label" htmlFor="st-plan-search">{t('ui.settings.plan.search')}</label>
+        <input
+          id="st-plan-search"
+          type="search"
+          name="plan-settings-search"
+          autoComplete="off"
+          placeholder={t('ui.settings.plan.search-placeholder')}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
         />
-      )}
+      </div>
+      <div className="st-plan-groups">
+        <SettingsGroup id="st-plan-calc" title={t('ui.settings.plan.calc')} query={query} hidden={!calculationMatches}>
+          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} />
+        </SettingsGroup>
+        {variant !== null && kernelSchema !== undefined && (
+          <VariantSections
+            query={query}
+            variant={variant}
+            kernelSchema={kernelSchema}
+            required={view.data?.required ?? []}
+            statuses={kernel.plugins}
+            problems={problems}
+            onVariant={setEdited}
+            t={t}
+          />
+        )}
+        {!calculationMatches && !variantMatches && <p className="st-empty" role="status">{t('ui.settings.plan.no-results')}</p>}
+      </div>
     </Modal>
   )
 }
 
 interface VariantSectionsProps {
+  query: string
   variant: VariantDraft
   kernelSchema: SettingsSchema
   required: string[]
@@ -138,7 +162,7 @@ interface VariantSectionsProps {
   t: Translator
 }
 
-function VariantSections({ variant, kernelSchema, required, statuses, problems, onVariant, t }: VariantSectionsProps) {
+function VariantSections({ query, variant, kernelSchema, required, statuses, problems, onVariant, t }: VariantSectionsProps) {
   const setValues = (namespace: string, values: Values) => onVariant({ ...variant, settings: { ...variant.settings, [namespace]: values } })
   const engines: Choice[] = statuses
     .filter((status) => status.manifest.provides.includes(ENGINE) && variant.plugins.includes(status.manifest.id))
@@ -146,9 +170,9 @@ function VariantSections({ variant, kernelSchema, required, statuses, problems, 
 
   return (
     <>
-      <section className="st-group" aria-labelledby="st-plan-kernel">
-        <h3 id="st-plan-kernel">{t('ui.settings.plan.kernel')}</h3>
+      <SettingsGroup id="st-plan-kernel" title={t('ui.settings.plan.kernel')} query={query} hidden={matchingSchemaFields(t, KERNEL, kernelSchema, query).length === 0} initiallyClosed>
         <SchemaForm
+          query={query}
           namespace={KERNEL}
           schema={kernelSchema}
           values={variant.settings[KERNEL] ?? {}}
@@ -156,24 +180,25 @@ function VariantSections({ variant, kernelSchema, required, statuses, problems, 
           onChange={(values) => setValues(KERNEL, values)}
           choices={{ [ENGINE]: engines }}
         />
-      </section>
+      </SettingsGroup>
       {statuses.length > 0 && (
-        <section className="st-group" aria-labelledby="st-plan-plugins">
-          <h3 id="st-plan-plugins">{t('ui.settings.plan.plugins')}</h3>
+        <SettingsGroup id="st-plan-plugins" title={t('ui.settings.plan.plugins')} query={query} hidden={matchingPlugins(t, statuses, query).length === 0} initiallyClosed>
           <ul className="st-toggles">
             {statuses.map((status) => {
               const id = status.manifest.id
               const locked = required.includes(id)
               const on = locked || variant.plugins.includes(id)
               return (
-                <li key={id}>
+                <li key={id} hidden={matchingPlugins(t, [status], query).length === 0}>
                   <label className="check">
                     <input type="checkbox" checked={on} disabled={locked} onChange={(event) => onVariant(toggled(variant, id, event.target.checked))} />
                     {pluginTitle(t, id)}
                     {locked && <span className="st-locked">{t('ui.settings.plan.locked')}</span>}
                   </label>
+                  {translatedOr(t, `${id}.description`, '') !== '' && <p className="st-description">{translatedOr(t, `${id}.description`, '')}</p>}
                   {on && (
                     <PluginSettings
+                      query={query}
                       status={status}
                       values={variant.settings[id] ?? {}}
                       problems={problems[id] ?? {}}
@@ -184,20 +209,21 @@ function VariantSections({ variant, kernelSchema, required, statuses, problems, 
               )
             })}
           </ul>
-        </section>
+        </SettingsGroup>
       )}
     </>
   )
 }
 
 interface PluginSettingsProps {
+  query: string
   status: PluginStatus
   values: Values
   problems: Record<string, Message>
   onChange: (values: Values) => void
 }
 
-function PluginSettings({ status, values, problems, onChange }: PluginSettingsProps) {
+function PluginSettings({ query, status, values, problems, onChange }: PluginSettingsProps) {
   const { props } = useSlotContext()
   const id = status.manifest.id
   const Contribution = PLUGINS.find((plugin) => plugin.id === id)?.slots?.settings
@@ -215,7 +241,7 @@ function PluginSettings({ status, values, problems, onChange }: PluginSettingsPr
 
   return (
     <div className="st-plugin-form">
-      <SchemaForm namespace={id} schema={schema} values={valuesOf(schema, values)} problems={problems} onChange={onChange} />
+      <SchemaForm query={query} namespace={id} schema={schema} values={valuesOf(schema, values)} problems={problems} onChange={onChange} />
     </div>
   )
 }
@@ -284,4 +310,10 @@ function variantOf(variant: VariantDraft, kernelSchema: SettingsSchema, statuses
   }
 
   return { plugins: variant.plugins, settings }
+}
+
+function matchingPlugins(t: Translator, statuses: PluginStatus[], query: string): PluginStatus[] {
+  return statuses.filter((status) => matchesSetting(query, pluginTitle(t, status.manifest.id), translatedOr(t, `${status.manifest.id}.description`, '')) ||
+    matchingSchemaFields(t, status.manifest.id, schemaOf(status), query).length > 0,
+  )
 }

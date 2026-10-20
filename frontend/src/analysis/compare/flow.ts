@@ -47,6 +47,8 @@ export interface EngineerNode {
   afterEnd: string | null
   beforeTravel: number
   afterTravel: number
+  beforeWork: number
+  afterWork: number
 }
 
 export interface PlanTotals {
@@ -165,7 +167,7 @@ function moveOf(id: string, lookup: Map<string, Partial<Order>>, visitsBefore: M
     after: now,
     from,
     to,
-    changed: !presentBefore || !presentAfter || from !== to || shifted,
+    changed: !presentBefore || !presentAfter || from !== to || shifted || Boolean(was && now && was.stop.seq !== now.stop.seq),
     shifted,
   }
 }
@@ -227,6 +229,8 @@ function nodeOf(engineerId: string, before: Plan, after: Plan, visitsBefore: Map
     afterEnd: routeAfter?.stops.length ? routeAfter.end_time : null,
     beforeTravel: routeBefore?.travel_min ?? 0,
     afterTravel: routeAfter?.travel_min ?? 0,
+    beforeWork: routeBefore?.work_min ?? 0,
+    afterWork: routeAfter?.work_min ?? 0,
   }
 }
 
@@ -248,7 +252,7 @@ export function buildFlowModel(before: Plan, after: Plan, scenario: Scenario): F
   const orders = orderIds(before, after).map((id) => moveOf(id, lookup, visitsBefore, visitsAfter, unassignedBefore, unassignedAfter))
   const bands = bandsOf(orders)
   const ids = engineerIdsOf(scenario, before, after, bands)
-  const rows = orderRows(ids, bands)
+  const rows = [...ids].sort((a, b) => a === UNPLACED ? 1 : b === UNPLACED ? -1 : a.localeCompare(b))
   const sourceCount = countBands(bands, 'from')
   const targetCount = countBands(bands, 'to')
   const nodes = rows.map((id) => {
@@ -478,4 +482,47 @@ export function layoutFlow(model: FlowModel, unit: number, rowMin = ROW_MIN, row
   }
   const ribbons = model.bands.map((band) => ({ band, y0: y0.get(band)!, y1: y1.get(band)!, width: band.orders.length * unit }))
   return { unit, height: Math.max(0, top - rowGap), nodes, ribbons }
+}
+
+export interface DiffLink extends FlowBand {
+  beforeMin: number
+  afterMin: number
+  changed: boolean
+}
+
+export interface EngineerSelection {
+  from: string | null
+  to: string | null
+}
+
+export function diffLinks(model: FlowModel, showAll: boolean, selection: EngineerSelection): DiffLink[] {
+  const changedEngineers = new Set(model.changed.flatMap((order) => [order.from, order.to]))
+  const grouped = new Map<string, DiffLink>()
+  for (const order of model.orders) {
+    if (!showAll && !changedEngineers.has(order.from) && !changedEngineers.has(order.to)) {
+      continue
+    }
+    if (selection.from !== null && order.from !== selection.from) {
+      continue
+    }
+    if (selection.to !== null && order.to !== selection.to) {
+      continue
+    }
+    const key = `${order.from}>${order.to}`
+    const link = grouped.get(key) ?? { from: order.from, to: order.to, orders: [], beforeMin: 0, afterMin: 0, changed: false }
+    link.orders.push(order.id)
+    link.beforeMin += order.before ? minutes(order.before.stop.finish) - minutes(order.before.stop.start) : 0
+    link.afterMin += order.after ? minutes(order.after.stop.finish) - minutes(order.after.stop.start) : 0
+    link.changed ||= order.changed
+    grouped.set(key, link)
+  }
+  if (showAll) {
+    for (const node of model.nodes) {
+      if (node.before === 0 && node.after === 0 && (selection.from === null || selection.from === node.id) && (selection.to === null || selection.to === node.id)) {
+        grouped.set(`${node.id}>${node.id}`, { from: node.id, to: node.id, orders: [], beforeMin: 0, afterMin: 0, changed: false })
+      }
+    }
+  }
+  const rank = (a: string, b: string) => a === b ? 0 : a === UNPLACED ? 1 : b === UNPLACED ? -1 : a.localeCompare(b)
+  return [...grouped.values()].sort((a, b) => rank(a.from, b.from) || rank(a.to, b.to))
 }

@@ -248,7 +248,7 @@ describe('emergency stress section', () => {
     expect(box.querySelector('.es-error')?.textContent).toBe(PLUGIN_RU[key.replace('emergency-stress.', '')])
   })
 
-  it('passes the selected comparison plan A and its kernel revision through AnalysisView', async () => {
+  it('passes the selected comparison plan B and its kernel revision through AnalysisView', async () => {
     const currentView = kernelFixture('kernel.plan')
     currentView.day.id = DAY_ID
     currentView.plan = { ...currentView.plan!, id: PLAN_ID }
@@ -262,7 +262,7 @@ describe('emergency stress section', () => {
       variants: [],
       mine: null,
       sim: { events: [] },
-      analysisPair: { a: OTHER_PLAN_ID, b: PLAN_ID },
+      analysisPair: { a: PLAN_ID, b: OTHER_PLAN_ID },
       compared: { byId: { [PLAN_ID]: matched(display.plan), [OTHER_PLAN_ID]: matched(otherPlan) }, request: vi.fn() },
       map: { selectedOrder: null, selectOrder: vi.fn(), selectEngineer: vi.fn() },
       kernelDay: true,

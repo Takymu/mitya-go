@@ -17,13 +17,15 @@ export function kernelDisplay(view: PlanView, paths: PathsView | null): KernelDi
   if (view.plan === null) {
     return null
   }
-  const orders = view.orders.map(orderOf)
-  const engineers = view.engineers.map(engineerOf)
-  const scenario = scenarioOf(view, orders, engineers)
+  const scenario = kernelScenario(view)
   const routeLegs = paths !== null && paths.plan !== null && paths.plan.id === view.plan.id && paths.plan.version === view.plan.version ? paths.legs : {}
   const plan = planOf(view, scenario, routeLegs)
 
   return { plan, scenario, geometry: geometryOf(routeLegs) }
+}
+
+export function kernelScenario(view: PlanView): Scenario {
+  return scenarioOf(view, view.orders.map(orderOf), view.engineers.map(engineerOf))
 }
 
 function scenarioOf(view: PlanView, orders: Order[], engineers: Engineer[]): Scenario {

@@ -2,15 +2,14 @@ import { useEffect, useState } from 'react'
 
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
-import { matchesFilter, toggled, type EngineerFilter } from '../engineer-filter'
+import { matchesFilter, type EngineerFilter } from '../engineer-filter'
 import { ordersById, placeLabel } from '../derive'
 import { formatDuration, formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { query as kernelQuery } from '../kernel/client'
-import { SKILL_SHORT, TRANSPORT_RU } from '../labels'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { startPlaces, type LatLon } from '../geo'
-import type { CandidateRating, Engineer, Order, Plan, Route, Scenario, Skill, Transport } from '../types'
+import type { CandidateRating, Engineer, Order, Plan, Route, Scenario } from '../types'
 import { LockIcon } from '../components/common'
 import { MiniSchedule } from '../components/MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from '../components/PlaceCard'
@@ -41,32 +40,6 @@ interface EngineerListProps {
   query?: string
   selectedTags?: string[]
   tagIndex?: TagIndex
-}
-
-interface FilterChipsProps {
-  scenario: Scenario
-  filter: EngineerFilter
-  onFilter: (filter: EngineerFilter) => void
-}
-
-function FilterChips({ scenario, filter, onFilter }: FilterChipsProps) {
-  const t = useT()
-  const skills = (Object.keys(SKILL_SHORT) as Skill[]).filter((skill) => scenario.engineers.some((e) => e.skills.includes(skill)))
-  const transports = (Object.keys(TRANSPORT_RU) as Transport[]).filter((kind) => scenario.engineers.some((e) => e.transport === kind))
-  return (
-    <div className="eng-filter" role="group" aria-label={t('ui.planning.engineers.filter')}>
-      {skills.map((skill) => (
-        <button key={skill} type="button" className={`chip ${filter.skills.includes(skill) ? 'on' : ''}`} aria-pressed={filter.skills.includes(skill)} onClick={() => onFilter({ ...filter, skills: toggled(filter.skills, skill) })}>
-          {SKILL_SHORT[skill]}
-        </button>
-      ))}
-      {transports.map((kind) => (
-        <button key={kind} type="button" className={`chip ${filter.transports.includes(kind) ? 'on' : ''}`} aria-pressed={filter.transports.includes(kind)} title={TRANSPORT_RU[kind]} onClick={() => onFilter({ ...filter, transports: toggled(filter.transports, kind) })}>
-          <TransportIcon transport={kind} />
-        </button>
-      ))}
-    </div>
-  )
 }
 
 interface EngineerRouteProps {
@@ -183,7 +156,6 @@ export function EngineerList({
   group,
   onGoToPlace,
   filter,
-  onFilter,
   onHover,
   expandSelected = true,
   query = '',
@@ -254,7 +226,6 @@ export function EngineerList({
     <div className="panel engineers">
       <div className="panel-head">
         <h2 className="eng-count">{plan || liveRoutes ? t('ui.planning.engineers.used', { used, total: ids.length }) : ids.length}</h2>
-        <FilterChips scenario={scenario} filter={filter} onFilter={onFilter} />
       </div>
       <ul className="panel-scroll">
         {places.map((place) => [

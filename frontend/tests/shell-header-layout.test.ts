@@ -10,4 +10,8 @@ describe('compact shell header', () => {
     expect(CSS).toMatch(/\.sh-chip-date\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/)
     expect(CSS).toMatch(/\.sh-ws\s*\{[^}]*flex-shrink:\s*0;/)
   })
+
+  it('reserves the status line so all workspace titles share one baseline', () => {
+    expect(CSS).toMatch(/\.sh-ws-status\s*\{[^}]*min-height:/)
+  })
 })
