@@ -72,7 +72,7 @@
 .st-group h3 { margin: 0; font-size: var(--font-base); font-weight: 600; }
 .st-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--col-xl) + var(--space-4)), 1fr)); gap: var(--space-4); }
 .st-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.st-field .check { min-height: 100%; }
+.st-field .check { min-height: var(--control-m); margin-top: calc(var(--font-base) * 1.35 + var(--space-1)); }
 .st-field input[type='text'] { font: inherit; color: var(--ink); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); width: 100%; min-width: 0; }
 .st-field input[aria-invalid='true'] { border-color: var(--bad); }
 .st-error { font-size: var(--font-s); color: var(--bad); }

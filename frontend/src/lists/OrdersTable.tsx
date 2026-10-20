@@ -1,3 +1,4 @@
+import { useObjectContextMenu } from '../shell/useObjectContextMenu'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { addressWithoutCity, stopsByOrder } from '../derive'
@@ -124,10 +125,12 @@ export function OrdersTable({ scenario, plan, filter, query, selectedOrder, onSe
   const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
   const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
+  const context = useObjectContextMenu()
   const items = visibleOrders(scenario, plan, filter, required, query, selectedTags, tagIndex)
 
   return (
-    <div className="panel ls-orders">
+    <div className="panel ls-orders" {...context.handlers}>
+      {context.menu}
       <div className="panel-scroll ls-scroll">
         <table className="ls-table">
           <thead>
@@ -206,6 +209,8 @@ function OrderRow(p: OrderRowProps) {
 
   return (
     <tr
+      data-context-kind="order"
+      data-context-id={order.id}
       className={cx('ls-row', p.selected && 'selected', !ref_ && p.hasPlan && !cancelled && 'unplaced', cancelled && 'cancelled', p.dragging && 'dragging')}
       tabIndex={0}
       draggable={!cancelled}

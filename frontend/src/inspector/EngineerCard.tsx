@@ -35,7 +35,7 @@ function Facts({ engineer, state, unavailable, planLabel, mark }: FactsProps) {
   const shift = t('ui.planning.shift', { start: engineer.shift_start, end: engineer.shift_end })
 
   return (
-    <div className="job-facts">
+    <div className="job-facts" tabIndex={0} data-context-kind="engineer" data-context-id={engineer.id}>
       {planLabel && (
         <div className="job-tags">
           <span className="tag">{planLabel}</span>

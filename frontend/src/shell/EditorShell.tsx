@@ -14,6 +14,7 @@ import { AnalysisWorkspace } from '../workspaces/AnalysisWorkspace'
 import { DayWorkspace } from '../workspaces/DayWorkspace'
 import { PlanningWorkspace } from '../workspaces/PlanningWorkspace'
 import { useEditor, type Workspace } from './editor-context'
+import { ObjectCommands } from './ObjectCommands'
 import { Maximizable } from './Maximizable'
 import { ProposalBar } from './ProposalBar'
 import { SidePanel } from './SidePanel'
@@ -41,6 +42,7 @@ export function EditorShell({ children }: { children?: ReactNode }) {
   const style = { '--lists-height': `${panels.bottom.size}px` } as CSSProperties
 
   return (
+    <ObjectCommands>
     <div className={`sh-root sh-${workspace}`}>
       <TopBar />
       <SidePanel side="left">
@@ -73,6 +75,7 @@ export function EditorShell({ children }: { children?: ReactNode }) {
       <ProjectsDialog />
       <CommandPalette />
     </div>
+    </ObjectCommands>
   )
 }
 

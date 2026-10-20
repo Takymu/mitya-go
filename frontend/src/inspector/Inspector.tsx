@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { compareChange, comparedSides, type ComparedChange, type ComparedSides } from '../analysis/compare/sides'
+import { useObjectContextMenu } from '../shell/useObjectContextMenu'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import type { VisitChange } from '../derive'
@@ -23,6 +24,7 @@ import './inspector.css'
 export function Inspector() {
   const { view, plan, dayId, selection, selectOrder, selectEngineer, workspace, analysisPair, compared, review } = useEditor()
   const t = useT()
+  const context = useObjectContextMenu()
   const strip = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
   const scenario = view.workspaceScenario
@@ -72,7 +74,8 @@ export function Inspector() {
   }
 
   return (
-    <div className="in-panel">
+    <div className="in-panel" {...context.handlers}>
+      {context.menu}
       <div ref={strip} className="in-tabs" role="tablist" aria-label={t('ui.planning.inspector.tabs')}>
         {tabs.map((item) => (
           <ItemTab key={tabKey(item)} item={item} scenario={scenario!} active={sameItem(item, selected)} onOpen={open} onClose={close} />
@@ -125,6 +128,8 @@ function ItemTab({ item, scenario, active, onOpen, onClose }: ItemTabProps) {
       <button
         type="button"
         role="tab"
+        data-context-kind={item.kind}
+        data-context-id={item.id}
         aria-selected={active}
         aria-keyshortcuts="Delete"
         className="in-open"

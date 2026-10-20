@@ -15,6 +15,21 @@ type Selection =
 
 const EMPTY_IDS: string[] = []
 
+export interface MapMenuTarget {
+  kind: 'point' | 'order' | 'engineer'
+  id?: string
+  point: LatLon
+  x: number
+  y: number
+  returnFocus: HTMLElement
+}
+
+export function useMapContextMenu() {
+  const [target, setTarget] = useState<MapMenuTarget | null>(null)
+  const close = useCallback(() => setTarget(null), [])
+  return { target, open: setTarget, close }
+}
+
 const isTextControl = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))
 
 export function useMapInteraction() {

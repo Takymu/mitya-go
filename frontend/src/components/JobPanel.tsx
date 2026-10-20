@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { useObjectAction } from '../shell/ObjectCommands'
 import { api } from '../api'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
@@ -74,7 +75,9 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
 
 export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, reviewDisabled = false, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, explanations, officialWindow, parking, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
+  const { request, consume } = useObjectAction('order', orderId)
   const [transferOpen, setTransferOpen] = useState(false)
+  const transferTarget = useRef({ orderId, planId: plan.id })
   const colorOf = useEngineerColor()
   const order = scenario.orders.find((o) => o.id === orderId)
   const ref = stopsByOrder(plan)[orderId]
@@ -102,8 +105,19 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
   }
 
   useEffect(() => {
-    setTransferOpen(false)
+    if (transferTarget.current.orderId !== orderId || transferTarget.current.planId !== plan.id) {
+      transferTarget.current = { orderId, planId: plan.id }
+      setTransferOpen(false)
+    }
   }, [orderId, plan.id])
+
+  useEffect(() => {
+    if (request?.action === 'transfer' && consume()) {
+      setTransferOpen(true)
+    } else if (request?.action === 'unassign' && consume()) {
+      void assign(null)
+    }
+  }, [request])
 
   if (!order) {
     return (
@@ -137,7 +151,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           {confirmation}
           <div className="fact">
             <PinGlyph />
-            <span>
+            <span data-context-kind="address" data-context-id={order.id}>
               <AddressLink onGo={() => onGoToOrder(order.id)}>{displayAddress(order.address)}</AddressLink>
               {order.district && <span className="muted"> · {order.district}</span>}
             </span>
@@ -301,7 +315,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
                   {active.shifted.map((s) => {
                     const d = minutes(s.to_start) - minutes(s.from_start)
                     return (
-                      <li key={s.order_id}>
+                      <li key={s.order_id} tabIndex={0} data-context-kind="order" data-context-id={s.order_id}>
                         <span>{s.order_id}</span>
                         <span>
                           {s.from_start} → <b>{s.to_start}</b>

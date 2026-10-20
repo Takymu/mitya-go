@@ -16,7 +16,7 @@ import 'leaflet/dist/leaflet.css'
 
 import { useEngineerColor, useEngineerFocus, useMapColors, type ColorMode } from '../colors'
 import { displayAddress, ordersById } from '../derive'
-import { orderPoint, routePieces, startPlaces, straightPath, type LatLon, type RoadLegLookup } from '../geo'
+import { orderPoint, routePieces, startPlaces, startPoint, straightPath, type LatLon, type RoadLegLookup } from '../geo'
 import { usePaths } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import type { EngineerState } from '../sim'
@@ -43,6 +43,8 @@ import { useRealDay } from '../day/use-real-day'
 import { MapControls, useRouteTrails } from './MapControls'
 import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
+import { useMapContextMenu, type MapMenuTarget } from '../useMapInteraction'
+import { MapContextMenu, MapPointDetails } from './MapContextMenu'
 import { baseIcon, homeIcon, engineerIcon, officeIcon, pinBadgeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
 import './MapView.css'
 
@@ -194,6 +196,11 @@ function ForgetClosedPopup() {
   return null
 }
 
+function EmptyMapContext({ onOpen, onClose }: { onOpen: (event: L.LeafletMouseEvent) => void; onClose: () => void }) {
+  useMapEvents({ contextmenu: onOpen, movestart: onClose, click: onClose })
+  return null
+}
+
 interface MovingLineProps {
   from: LatLon
   color: string
@@ -324,6 +331,10 @@ function MapViewInner({
   dimmed,
 }: MapViewProps) {
   const [map, setMap] = useState<L.Map | null>(null)
+  const contextMenu = useMapContextMenu()
+  const [inspectedPoint, setInspectedPoint] = useState<LatLon | null>(null)
+  const [isolatedEngineer, setIsolatedEngineer] = useState<string | null>(null)
+  const [copyResult, setCopyResult] = useState<string | null>(null)
   const { cursor, workspace, sim: daySimulation, kernelDayId, kernel } = useEditor()
   const dayCursor = useCursorStates(workspace === 'day' ? daySimulation.clock : null)
   const displayCursor = workspace === 'day' ? dayCursor : cursor
@@ -347,6 +358,12 @@ function MapViewInner({
   )
   const realTrails = useMemo(() => (real.active ? fieldPaths(real.field) : null), [real.active, real.field])
   const shownTrails = realTrails ?? trails
+  const visibleTrails = useMemo(() => shownTrails && isolatedEngineer ? {
+    ...shownTrails,
+    legs: { [isolatedEngineer]: shownTrails.legs[isolatedEngineer] ?? [] },
+    estimated: { [isolatedEngineer]: shownTrails.estimated[isolatedEngineer] ?? [] },
+    detours: { [isolatedEngineer]: shownTrails.detours[isolatedEngineer] ?? [] },
+  } : shownTrails, [shownTrails, isolatedEngineer])
   const parkingView = useParking(!routesOverride && kernel.enabled('parking') ? kernelDayId : null, plan?.id ?? null)
   const parking = useMemo(() => {
     if (real.active && !parkingView.simulated) {
@@ -449,6 +466,55 @@ function MapViewInner({
     : sim?.states ?? (displayCursor ? Object.values(displayCursor.engineers) : [])
   const pending = sim ? EMPTY : displayCursor?.pendingOrders ?? EMPTY
 
+  const openContext = (kind: MapMenuTarget['kind'], event: L.LeafletMouseEvent, id?: string) => {
+    if (!map || workspace === 'analysis') {
+      return
+    }
+    L.DomEvent.stop(event.originalEvent)
+    const returnFocus = event.originalEvent.target instanceof HTMLElement && event.originalEvent.target.tabIndex >= 0
+      ? event.originalEvent.target : map.getContainer()
+    contextMenu.open({ kind, id, point: [event.latlng.lat, event.latlng.lng], x: event.originalEvent.clientX, y: event.originalEvent.clientY, returnFocus })
+  }
+
+  useEffect(() => {
+    if (!map || workspace === 'analysis') {
+      return
+    }
+    const container = map.getContainer()
+    container.setAttribute('aria-label', t('ui.map.context.map'))
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+        return
+      }
+      const element = event.target
+      if (!(element instanceof HTMLElement) || element.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) {
+        return
+      }
+      if (!selectedOrder && !selectedEngineer && !container.contains(element)) {
+        return
+      }
+      const point = selectedOrder ? orderPoint(orders[selectedOrder]) : selectedEngineer
+        ? engineerStates.find((state) => state.engineerId === selectedEngineer)?.position ?? startPoint(engineersById[selectedEngineer], scenario)
+        : [map.getCenter().lat, map.getCenter().lng] as LatLon
+      if (!point) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      const position = map.latLngToContainerPoint(point)
+      const bounds = container.getBoundingClientRect()
+      contextMenu.open({ kind: selectedOrder ? 'order' : selectedEngineer ? 'engineer' : 'point', id: selectedOrder ?? selectedEngineer ?? undefined, point, x: bounds.left + position.x, y: bounds.top + position.y, returnFocus: element })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [map, workspace, selectedOrder, selectedEngineer, orders, engineersById, engineerStates, scenario, contextMenu.open, t])
+
+  useEffect(() => {
+    setIsolatedEngineer(null)
+    setInspectedPoint(null)
+    contextMenu.close()
+  }, [scenario.id, workspace, contextMenu.close])
+
   const center: LatLon = [scenario.office.lat ?? 55.75, scenario.office.lon ?? 37.62]
   const places = useMemo(() => startPlaces(scenario), [scenario])
   const officePoint = places.find((place) => place.kind === 'office')?.point ?? null
@@ -471,6 +537,15 @@ function MapViewInner({
         routesVisible={routesVisible} onRoutesVisible={setRoutesVisible}>
         {routesVisible && shownTrails && <TrailLegend />}
       </MapControls>}
+      {copyResult && <div className="mp-context-status" role="status">{copyResult}<button type="button" onClick={() => setCopyResult(null)}>{t('ui.common.close')}</button></div>}
+      {contextMenu.target && <MapContextMenu target={contextMenu.target} onClose={contextMenu.close} onInspect={setInspectedPoint} isolated={isolatedEngineer} onIsolate={setIsolatedEngineer} onCopy={(point) => {
+        const coordinates = point.map((coordinate) => coordinate.toFixed(6)).join(', ')
+        if (!navigator.clipboard) {
+          setCopyResult(t('ui.map.context.copy-failed'))
+          return
+        }
+        void navigator.clipboard.writeText(coordinates).then(() => setCopyResult(t('ui.map.context.copied')), () => setCopyResult(t('ui.map.context.copy-failed')))
+      }} />}
       <MapContainer
         ref={setMap}
         center={center}
@@ -497,9 +572,16 @@ function MapViewInner({
         <Slot name="map-layer" />
         <ToolMapLayer />
         <ForgetClosedPopup />
+        <EmptyMapContext onOpen={(event) => openContext('point', event)} onClose={contextMenu.close} />
+        {inspectedPoint && <Popup position={inspectedPoint} className="order-popup" minWidth={320} maxWidth={320} maxHeight={popupMaxHeight} autoPanPaddingTopLeft={POPUP_PAD_TOP_LEFT} autoPanPaddingBottomRight={POPUP_PAD_BOTTOM_RIGHT} eventHandlers={{ remove: () => setInspectedPoint(null) }}>
+          <MapPointDetails point={inspectedPoint} scenario={scenario} states={engineerStates} onSelectOrder={onSelectOrder} onSelectEngineer={onSelectEngineer} />
+        </Popup>}
         {movingFrom && <MovingLine from={movingFrom} color={tokens.signal} />}
 
         {routesVisible && Object.entries(sequences).map(([id, list]) => {
+          if (isolatedEngineer && isolatedEngineer !== id) {
+            return null
+          }
           const color = focus.colorOf(id)
           const isAffected = affected?.has(id)
           const positions = routePath(id, list, !routesOverride)
@@ -523,7 +605,7 @@ function MapViewInner({
                     dashArray: isAffected ? '6 7' : focus.cueOf(id) === 'alt' ? '10 5' : style.dashArray,
                   }}
                   bubblingMouseEvents={false}
-                  eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
+                  eventHandlers={{ click: (event) => clickEngineer(id, event.latlng), contextmenu: (event) => openContext('engineer', event, id) }}
                 >
                   {segments && <Tooltip direction="top">{t(segment.estimated ? 'ui.map.trail.estimated' : `ui.map.trail.${segment.mode}`)}</Tooltip>}
                 </Polyline>
@@ -531,10 +613,10 @@ function MapViewInner({
             </Fragment>
           )
         })}
-        {routesVisible && shownTrails && <TrailsLayer paths={shownTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
-          segments={publicSegments} parking={parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
+        {routesVisible && visibleTrails && <TrailsLayer paths={visibleTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
+          segments={publicSegments} parking={isolatedEngineer ? parking.filter(({ visit }) => visit.engineer_id === isolatedEngineer) : parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
         {routesVisible && preview &&
-          Object.entries(preview.routes).map(([id, list]) => (
+          Object.entries(preview.routes).filter(([id]) => !isolatedEngineer || isolatedEngineer === id).map(([id, list]) => (
             <Polyline
               key={`p-${id}`}
               positions={routePath(id, list, false)}
@@ -548,6 +630,9 @@ function MapViewInner({
             return null
           }
           const info = shown[order.id]
+          if (isolatedEngineer && info?.engineerId !== isolatedEngineer) {
+            return null
+          }
           const selected = selectedOrder === order.id
           const visit = orderVisit(order.id)
           const pinned = required.has(order.id)
@@ -588,7 +673,7 @@ function MapViewInner({
                     fillOpacity: quiet ? 0.45 : affected || focusedEngineer || focus.active ? 0.5 : 0.95,
                   }}
                   bubblingMouseEvents={false}
-                  eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
+                  eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng), contextmenu: (event) => openContext('order', event, order.id) }}
                 >
                   {tooltip}
                 </CircleMarker>
@@ -631,7 +716,7 @@ function MapViewInner({
               icon={visitIcon(info.n, color, mods, engineer ? shortName(engineer.name) : undefined)}
               zIndexOffset={selected ? 1000 : mods.includes('faint') ? -500 : 0}
               keyboard={false}
-              eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
+              eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng), contextmenu: (event) => openContext('order', event, order.id) }}
             >
               {tooltip}
             </Marker>
@@ -655,7 +740,7 @@ function MapViewInner({
         <PlaceFocus focus={placeFocus} />
 
         {engineerStates.map((state) => {
-          if (!state.position) {
+          if (!state.position || (isolatedEngineer && state.engineerId !== isolatedEngineer)) {
             return null
           }
           const engineer = scenario.engineers.find((e) => e.id === state.engineerId)
@@ -669,7 +754,7 @@ function MapViewInner({
               icon={engineerIcon(shortName(engineer.name), focus.colorOf(engineer.id), state.status, faded(engineer.id))}
               zIndexOffset={faded(engineer.id) ? 1500 : 2000}
               keyboard={false}
-              eventHandlers={{ click: (event) => clickEngineer(engineer.id, event.latlng) }}
+              eventHandlers={{ click: (event) => clickEngineer(engineer.id, event.latlng), contextmenu: (event) => openContext('engineer', event, engineer.id) }}
             >
               <Tooltip direction="top" offset={[0, -14]}>
                 {t('ui.map.engineer.tip', { name: engineer.name, status: t(`ui.map.status.${state.status}`) })}

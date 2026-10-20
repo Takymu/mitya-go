@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { useObjectAction } from '../../shell/ObjectCommands'
 import { useT } from '../../i18n/I18nProvider'
 import { command, KernelError } from '../../kernel/client'
 import type { Message } from '../../kernel/types'
@@ -31,6 +32,7 @@ export function EngineerLinkSection({ selection, dayId, at }: SlotProps) {
 }
 
 function IssuedLink({ dayId, engineerId }: { dayId: string; engineerId: string }) {
+  const { request, consume } = useObjectAction('engineer', engineerId)
   const t = useT()
   const [url, setUrl] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -102,6 +104,12 @@ function IssuedLink({ dayId, engineerId }: { dayId: string; engineerId: string }
       setPending(false)
     }
   }
+
+  useEffect(() => {
+    if (request?.action === 'link' && consume()) {
+      void issue()
+    }
+  }, [request])
 
   return (
     <div className="el-issue" aria-live="polite" aria-busy={pending}>

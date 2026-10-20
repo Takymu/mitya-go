@@ -106,7 +106,7 @@ describe('map tool bar', () => {
     act(() => button('Передать').focus())
     expect(host.querySelector('.tl-status [role="status"]')?.textContent).toBe('Передать (M)')
     act(() => button('Передать').blur())
-    expect(host.querySelector('.tl-status [role="status"]')?.textContent).toBe('Выберите заявку или инженера')
+    expect(host.querySelector('.tl-status')).toBeNull()
   })
 
   it('requires confirmation before transfer and uses the existing undo command', async () => {

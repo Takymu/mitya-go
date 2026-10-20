@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { useObjectAction } from '../shell/ObjectCommands'
 import { useT } from '../i18n/I18nProvider'
 import { TagChips } from '../lists/TagChips'
 import { ownTags, sameTag, uniqueTags, type TagChip } from '../lists/tags-filter'
@@ -8,6 +9,7 @@ import { useEditor } from '../shell/editor-context'
 
 export function TagEditor({ kind, id, compact = false }: { kind: 'order' | 'engineer'; id: string; compact?: boolean }) {
   const { tags: found } = useEditor()
+  const { request, consume } = useObjectAction(kind, id)
   const tags = found ?? NO_DAY_TAGS
   const t = useT()
   const [value, setValue] = useState('')
@@ -22,6 +24,13 @@ export function TagEditor({ kind, id, compact = false }: { kind: 'order' | 'engi
       input.current?.focus()
     }
   }, [open])
+
+  useEffect(() => {
+    if (request?.action === 'tags' && consume()) {
+      setOpen(true)
+      input.current?.focus()
+    }
+  }, [request])
 
   if (!tags.enabled) {
     return null

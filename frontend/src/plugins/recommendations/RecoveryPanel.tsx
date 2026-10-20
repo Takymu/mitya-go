@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
+import { useObjectContextMenu } from '../../shell/useObjectContextMenu'
 import { DataContext, useDayView, useCompare, useKernelPlan } from '../../data/hooks'
 import { queryKey, type Loaded, type QueryName } from '../../data/store'
 import { useEdit } from '../../data/useEdit'
@@ -48,6 +49,7 @@ const OFF: Loaded<never> = { state: 'off', data: null, error: null }
 
 export function RecoveryPanel({ dayId, planId, at }: SlotProps) {
   const t = useT()
+  const context = useObjectContextMenu()
   const store = useContext(DataContext)
   const edit = useEdit(dayId === null ? undefined : { day_id: dayId, plan_id: planId })
   const plan = useKernelPlan(dayId, planId)
@@ -106,7 +108,8 @@ export function RecoveryPanel({ dayId, planId, at }: SlotProps) {
   const unfinished = reads.filter(([, read]) => read.state !== 'ready')
   if (unfinished.length > 0) {
     return (
-      <section className="rc-panel" aria-label={t('ui.recovery.title')}>
+      <section className="rc-panel" {...context.handlers} aria-label={t('ui.recovery.title')}>
+        {context.menu}
         <RecoveryDecision />
         {unfinished.map(([name, read]) => <ReadStatus key={name} name={name} read={read} retry={() => store.invalidate()} />)}
       </section>
@@ -114,7 +117,8 @@ export function RecoveryPanel({ dayId, planId, at }: SlotProps) {
   }
 
   return (
-    <section className="rc-panel" aria-label={t('ui.recovery.title')}>
+    <section className="rc-panel" {...context.handlers} aria-label={t('ui.recovery.title')}>
+      {context.menu}
       <RecoveryDecision />
       <header className="rc-head">
         <h3>{t('ui.recovery.title')}</h3>
@@ -183,7 +187,7 @@ function RecoveryOrder({ order, dayId, planId, at, date, address, reason, engine
   const [expanded, setExpanded] = useState(false)
 
   return (
-    <li className="rc-order">
+    <li className="rc-order" tabIndex={0} data-context-kind="order" data-context-id={order.orderId}>
       <div className="rc-order-head">
         <span className="rc-order-id">{order.orderId}</span>
         <span className={`rc-kind ${order.kind}`}>{t(`ui.recovery.reason.${order.kind}`)}</span>
@@ -321,7 +325,7 @@ function PostponedQueue({ rows, orders }: { rows: PostponedOrder[]; orders: Map<
       <h3>{t('ui.recovery.queue.title', { date: formatDate(date) })}</h3>
       <ul>
         {rows.map((row) => (
-          <li key={row.orderId}>
+          <li key={row.orderId} tabIndex={0} data-context-kind="order" data-context-id={row.orderId}>
             <span className="rc-order-id">{row.orderId}</span>
             {orders.get(row.orderId)?.point?.address && <span className="rc-address">{orders.get(row.orderId)?.point?.address}</span>}
           </li>

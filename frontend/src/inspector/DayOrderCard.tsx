@@ -20,7 +20,7 @@ export function DayOrderCard({ orderId }: { orderId: string }) {
       <div className="panel-scroll">
         <div className="job-facts">
           <OrderTags order={order} />
-          <div className="fact"><span className="muted">{t('ui.inspector.address')}</span><AddressLink onGo={() => map.focusOrder(order.id)}>{displayAddress(order.address)}</AddressLink></div>
+          <div className="fact" data-context-kind="address" data-context-id={order.id}><span className="muted">{t('ui.inspector.address')}</span><AddressLink onGo={() => map.focusOrder(order.id)}>{displayAddress(order.address)}</AddressLink></div>
           <div className="fact"><span className="muted">{t('ui.inspector.window')}</span><span>{t('ui.planning.range', { start: order.window_start, end: order.window_end })}</span></div>
           <div className="fact"><span className="muted">{t('ui.inspector.skill')}</span><span>{SKILL_RU[order.skill]}</span></div>
           <div className="fact"><span className="muted">{t('ui.inspector.workType')}</span><span>{order.work_type}</span></div>

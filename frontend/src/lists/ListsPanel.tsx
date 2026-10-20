@@ -126,6 +126,26 @@ export function ListsPanel() {
     }
   }
 
+  useCommand({
+    id: 'shell.lists.order',
+    title: t('ui.map.context.list'),
+    run: (id) => {
+      if (typeof id !== 'string') {
+        return
+      }
+      map.selectOrder(id)
+      map.setQueueFilter('all')
+      changeFilters([])
+      setQuery('')
+      select('orders')
+      requestAnimationFrame(() => {
+        const row = box.current?.querySelector<HTMLElement>('.ls-section.orders .ls-row[aria-current="true"]')
+        row?.scrollIntoView({ block: 'nearest' })
+        row?.focus({ preventScroll: true })
+      })
+    },
+  })
+
   useEffect(() => {
     if (workspace !== 'day' || view.simView.form !== 'urgent_order') {
       return

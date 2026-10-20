@@ -107,5 +107,22 @@
   "tags.error": "Не удалось изменить метки",
   "tags.priority.normal": "обычная",
   "lists.field": "Данные с поля",
-  "run.percent": "{percent} %"
+  "run.percent": "{percent} %",
+  "context.order.open": "Открыть карточку",
+  "context.order.map": "Показать на карте",
+  "context.order.transfer": "Передать…",
+  "context.order.pin": "Закрепить",
+  "context.order.unassign": "Снять с плана",
+  "context.order.tags": "Метки…",
+  "context.order.copy": "Копировать номер",
+  "context.engineer.open": "Открыть карточку",
+  "context.engineer.route": "Показать только его маршрут",
+  "context.engineer.compare": "Сравнить с базовым",
+  "context.engineer.link": "Выдать ссылку",
+  "context.engineer.tags": "Метки…",
+  "context.engineer.copy": "Копировать имя",
+  "context.address.map": "Показать на карте",
+  "context.address.copy": "Копировать адрес",
+  "context.order.unpin": "Открепить",
+  "context.copy.failed": "Не удалось скопировать в буфер обмена"
 }

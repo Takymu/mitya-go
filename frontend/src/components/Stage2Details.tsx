@@ -111,7 +111,7 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
           ))}
         </select>
       </label>
-      <p className="muted">{engineer.start.address}</p>
+      <p className="muted" tabIndex={0} data-context-kind="address" data-context-id={engineer.id} data-context-address={engineer.start.address} data-context-lat={engineer.start.lat ?? undefined} data-context-lon={engineer.start.lon ?? undefined}>{engineer.start.address}</p>
       {error && <p role="alert">{error}</p>}
     </div>
   )

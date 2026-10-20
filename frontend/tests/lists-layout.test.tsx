@@ -16,6 +16,7 @@ import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
 import { setDayMode } from '../src/day/day-mode'
 import { api } from '../src/api'
+import { runCommand } from '../src/commands/registry'
 import { ListsPanel } from '../src/lists/ListsPanel'
 import { EngineerRoute } from '../src/lists/EngineerList'
 import { listTabs, nextTab } from '../src/lists/lists-view'
@@ -219,6 +220,23 @@ afterEach(() => {
 })
 
 const tabNames = (box: HTMLElement) => [...box.querySelectorAll('.ls-tabs [role=tab]')].map((tab) => tab.firstChild?.textContent)
+
+it('reveals, scrolls to and focuses an order requested by the map menu', () => {
+  let frame: FrameRequestCallback | undefined
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1 })
+  const box = mount(<Editor workspace="planning" startOpen={false} />)
+  act(() => { expect(runCommand('shell.lists.order', 'V-002')).toBe(true) })
+  const row = box.querySelector<HTMLElement>('.ls-section.orders .ls-row[aria-current="true"]')!
+  expect(row.textContent).toContain('V-002')
+  const scroll = vi.fn()
+  row.scrollIntoView = scroll
+  const focus = vi.spyOn(row, 'focus')
+  act(() => frame?.(0))
+  expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(document.activeElement).toBe(row)
+})
+
 const tab = (box: HTMLElement, name: string) => [...box.querySelectorAll<HTMLButtonElement>('.ls-tabs [role=tab]')].find((item) => item.firstChild?.textContent === name)!
 
 function press(target: Element, key: string) {

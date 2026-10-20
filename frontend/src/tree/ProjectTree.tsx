@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { ChevronRight, Folder, FolderOpen, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 
 import { cx } from '../classes'
@@ -24,7 +24,7 @@ interface FolderView {
   projects: TreeProject[]
 }
 
-const TREE_ITEMS = '.tr-day-toggle, .tr-day-create, .tr-toggle, .tr-project-open, .tr-plan-open, .tr-more'
+const TREE_ITEMS = '.tr-day-create, .tr-toggle, .tr-project-open, .tr-plan-open, .tr-more'
 
 interface TreeData {
   data: Projects
@@ -153,6 +153,7 @@ function FolderSection({ view, tree, renaming, onRename, onUpload }: FolderSecti
   const name = folderName(folder, t('ui.tree.folder.no-zone'))
   const groups = groupProjects(projects, tree.data.today, tree.settings.grouped)
   const empty = projects.length === 0
+  const expanded = !empty && (open || tree.query !== '')
   const renamingNow = editing || renaming
 
   useEffect(() => {
@@ -188,12 +189,14 @@ function FolderSection({ view, tree, renaming, onRename, onUpload }: FolderSecti
             type="button"
             className="tr-toggle tr-folder-name"
             title={name}
-            aria-expanded={empty ? undefined : open || tree.query !== ''}
+            aria-expanded={empty ? undefined : expanded}
             onClick={() => setOpen(!open)}
             onDoubleClick={() => setEditing(true)}
             onKeyDown={(event) => event.key === 'F2' && setEditing(true)}
           >
-            {empty ? <span className="tr-chevron" aria-hidden /> : <Chevron open={open || tree.query !== ''} />}
+            {expanded
+              ? <FolderOpen className="glyph tr-folder-icon" strokeWidth="var(--line-2)" aria-hidden data-state="open" />
+              : <Folder className="glyph tr-folder-icon" strokeWidth="var(--line-2)" aria-hidden data-state="closed" />}
             <span className="tr-text">{name}</span>
           </button>
         )}
@@ -223,7 +226,7 @@ function DateGroupList({ group, tree, folderLabel }: { group: ProjectGroup; tree
   }, [holdsCurrent])
 
   return (
-    <div className="tr-group">
+    <div className={cx('tr-group', group.key !== 'all' && 'is-grouped')}>
       {group.key !== 'all' && (
         <button type="button" className="tr-toggle tr-group-name" aria-expanded={open || tree.query !== ''} onClick={() => setOpen(!open)}>
           <Chevron open={open || tree.query !== ''} />
@@ -442,8 +445,6 @@ function IconButton({ label, expanded, disabled, onClick, children }: IconButton
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg className={cx('glyph tr-chevron', open && 'open')} viewBox="0 0 16 16" aria-hidden>
-      <path d="M6 4.5L9.5 8 6 11.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <ChevronRight className={cx('glyph tr-chevron', open && 'open')} strokeWidth="var(--line-2)" aria-hidden />
   )
 }

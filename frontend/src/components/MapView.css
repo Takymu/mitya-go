@@ -144,3 +144,23 @@
 
 :where(:root[data-theme='dark']) .vm,
 :where(:root[data-theme='dark']) .em { color: var(--on-fill); }
+
+.mp-point-details > div + div { margin-top: var(--space-3); }
+.mp-point-details h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--font-13); }
+.mp-point-details .oc-link { min-height: var(--row-l); }
+.mp-context-status {
+  position: absolute;
+  bottom: var(--space-6);
+  left: var(--space-6);
+  z-index: var(--z-tools);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.mp-context-status button { min-height: var(--control-m); }

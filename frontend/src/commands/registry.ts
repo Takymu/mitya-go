@@ -6,6 +6,7 @@ export interface Command {
   hotkey?: string
   run: (arg?: unknown) => void
   enabled?: boolean
+  available?: (arg?: unknown) => boolean
 }
 
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'])
@@ -38,7 +39,7 @@ export function useCommand(command: Command): void {
   })
 
   useEffect(
-    () => registerCommand({ id, title, hotkey, enabled, run: (arg) => latest.current.run(arg) }),
+    () => registerCommand({ id, title, hotkey, enabled, available: (arg) => latest.current.available?.(arg) ?? true, run: (arg) => latest.current.run(arg) }),
     [id, title, hotkey, enabled],
   )
 }
@@ -49,7 +50,7 @@ export function useCommandList(): Command[] {
 
 export function runCommand(id: string, arg?: unknown): boolean {
   const command = snapshot.find((candidate) => candidate.id === id)
-  if (command === undefined || command.enabled === false) {
+  if (command === undefined || command.enabled === false || command.available?.(arg) === false) {
     return false
   }
 

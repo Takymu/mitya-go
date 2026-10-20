@@ -40,6 +40,8 @@ export function ToolBar() {
   useEffect(() => cancelToolEdit(), [plan?.id])
   useEffect(() => keepActiveIn(tools, activeId), [tools, activeId])
 
+  const status = question || hint || note?.text || (activeId === SELECT_TOOL ? '' : active?.status || active?.title || '')
+
   return (
     <>
       <div className="tl-bar">
@@ -49,8 +51,8 @@ export function ToolBar() {
           ))}
         </div>
       </div>
-      <div className={`tl-status${note?.error ? ' tl-error' : ''}`}>
-        <p role="status">{question || hint || note?.text || active?.status || active?.title}</p>
+      {status && <div className={`tl-status${note?.error ? ' tl-error' : ''}`}>
+        <p role="status">{status}</p>
         {pending && (
           <div className="tl-confirm" role="group" aria-label={question || undefined}>
             <button type="button" className={`tl-confirm-button${pending.engineerId === null ? ' tl-destructive' : ''}`} disabled={busy} onClick={() => void confirmToolEdit(toolActions)}>
@@ -70,7 +72,7 @@ export function ToolBar() {
             <X className="tl-icon" aria-hidden="true" />
           </button>
         )}
-      </div>
+      </div>}
     </>
   )
 }

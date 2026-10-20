@@ -59,3 +59,10 @@
   border: 0;
   border-top: var(--line-1) solid var(--line-soft);
 }
+
+.sh-context-error {
+  position: fixed;
+  bottom: var(--space-6);
+  right: var(--space-4);
+  z-index: var(--z-toast);
+}

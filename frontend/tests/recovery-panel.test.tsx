@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fixture, fixtureTransport } from '../src/data/fixture-transport'
+import { registerCommand } from '../src/commands/registry'
 import { useUndoCommand } from '../src/commands/undo'
 import { useEdit } from '../src/data/useEdit'
 import { NO_DAY_TAGS } from '../src/lists/use-day-tags'
@@ -275,6 +276,34 @@ afterEach(() => {
 })
 
 describe('recovery panel', () => {
+  it('opens the shifted and postponed order menus from the focused row and dispatches its exact id', async () => {
+    const { store } = fake({
+      visits: [change('V-038', 'shifted', 900, 930)],
+      dayEvents: [{ id: 'recommendations.postpone.V-039', at: 900, kind: 'order-postponed', data: { order_id: 'V-039', until: 1440 } }],
+    })
+    const show = vi.fn()
+    const release = registerCommand({ id: 'object.order.map', title: 'map', run: show })
+    const box = mount(store)
+    await flush()
+
+    try {
+      for (const [selector, id, key] of [['.rc-order', 'V-038', 'F10'], ['.rc-queue li', 'V-039', 'ContextMenu']]) {
+        const target = box.querySelector<HTMLElement>(selector)!
+        expect(target.dataset.contextId).toBe(id)
+        target.focus()
+        await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: key === 'F10', bubbles: true, cancelable: true })))
+        const menu = document.querySelector<HTMLElement>('[role="menu"]')!
+        expect([...menu.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['Открыть карточку', 'Показать на карте', 'Передать…', 'Закрепить', 'Снять с плана', 'Метки…', 'Копировать номер'])
+        await click(button(menu, 'Показать на карте'))
+        expect(show).toHaveBeenLastCalledWith(id)
+        expect(document.querySelector('[role="menu"]')).toBeNull()
+        expect(document.activeElement).toBe(target)
+      }
+    } finally {
+      act(() => release())
+    }
+  })
+
   it('lists the affected orders from a comparison', async () => {
     const { store } = fake({
       visits: [change('V-002', 'dropped', 780, null), change('V-038', 'shifted', 900, 930), change('V-010', 'moved', 960, 960)],

@@ -164,6 +164,8 @@ export function RouteTable({
                       <button
                         type="button"
                         className="group-head"
+                        data-context-kind="engineer"
+                        data-context-id={engineer.id}
                         onClick={() => onSelectEngineer(selectedEngineer === engineer.id ? null : engineer.id)}
                         style={{ borderLeftColor: focus.colorOf(engineer.id) }}
                       >
@@ -206,6 +208,9 @@ function StopRow({ stop, index, engineer, orders, selectedOrder, changed, onSele
   return (
     <tr
       data-order={stop.order_id}
+      data-context-kind="order"
+      data-context-id={stop.order_id}
+      tabIndex={0}
       className={cx('clickable', selectedOrder === stop.order_id && 'selected', stop.locked && 'locked')}
       onClick={() => onSelectOrder(stop.order_id)}
     >

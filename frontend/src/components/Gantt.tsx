@@ -306,6 +306,8 @@ export function Gantt({
           >
             <button
               type="button"
+              data-context-kind="engineer"
+              data-context-id={engineer.id}
               className={`g-name ${nameSelected ? 'on' : ''}`}
               onClick={() => onSelectEngineer(selectedEngineer === engineer.id ? null : engineer.id)}
             >
@@ -370,6 +372,8 @@ export function Gantt({
                       <div className="g-wait" style={{ left: `${pct(arrival)}%`, width: `${(stop.wait_min / span) * 100}%` }} />
                     )}
                     <div
+                      data-context-kind="order"
+                      data-context-id={stop.order_id}
                       className={cls}
                       role="button"
                       tabIndex={0}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { useObjectContextMenu } from '../shell/useObjectContextMenu'
 import { cx } from '../classes'
 import { useT } from '../i18n/I18nProvider'
 import { candidateDeltaKm, engineerName, shiftedVisits, signed, type ScheduleView } from '../labels'
@@ -49,6 +50,7 @@ type Drop =
 export function Schedule(props: ScheduleProps) {
   const { scenario, plan, previewing, onAssign, now } = props
   const t = useT()
+  const context = useObjectContextMenu()
   const [drop, setDrop] = useState<Drop | null>(null)
   const [pending, setPending] = useState(false)
   const [carried, setCarried] = useState<{ orderId: string; rows: Candidate[] } | null>(null)
@@ -204,7 +206,8 @@ export function Schedule(props: ScheduleProps) {
   }
 
   const body = (
-    <div className={cx('schedule', open && 'sc-full')} ref={layout} style={{ gridTemplateRows: scheduleRows(props.dock || open, shownView, share) }}>
+    <div className={cx('schedule', open && 'sc-full')} ref={layout} {...context.handlers} style={{ gridTemplateRows: scheduleRows(props.dock || open, shownView, share) }}>
+      {context.menu}
       {showGantt && (
         <section className="sched-gantt">
           <div className="sched-head">

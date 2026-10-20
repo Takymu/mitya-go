@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { useObjectContextMenu } from '../shell/useObjectContextMenu'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { matchesFilter, type EngineerFilter } from '../engineer-filter'
@@ -62,7 +63,7 @@ export function EngineerRoute({ route, color, orders, selectedOrder, onSelectOrd
       <ol className="stops">
         {route.stops.map((stop, i) => (
           <li key={stop.order_id}>
-            <button type="button" className={cx('stop', stop.locked && 'locked', selectedOrder === stop.order_id && 'selected')} onClick={() => onSelectOrder(stop.order_id)}>
+            <button type="button" data-context-kind="order" data-context-id={stop.order_id} className={cx('stop', stop.locked && 'locked', selectedOrder === stop.order_id && 'selected')} onClick={() => onSelectOrder(stop.order_id)}>
               <span className="stop-n" style={{ borderColor: color }}>
                 {i + 1}
               </span>
@@ -163,6 +164,7 @@ export function EngineerList({
   tagIndex = EMPTY_TAG_INDEX,
 }: EngineerListProps) {
   const t = useT()
+  const context = useObjectContextMenu()
   const ids = scenario.engineers.map((e) => e.id)
   const colorOf = useEngineerColor()
   const orders = ordersById(scenario)
@@ -190,7 +192,7 @@ export function EngineerList({
         onMouseEnter={() => onHover(engineer.id)}
         onMouseLeave={() => onHover(null)}
       >
-        <button type="button" className="eng-row" onClick={() => onSelect(isSelected && expandSelected ? null : engineer.id)} aria-expanded={expandSelected ? isSelected : undefined}>
+        <button type="button" data-context-kind="engineer" data-context-id={engineer.id} className="eng-row" onClick={() => onSelect(isSelected && expandSelected ? null : engineer.id)} aria-expanded={expandSelected ? isSelected : undefined}>
           <i className="eng-dot" style={{ background: visits ? color : 'transparent', borderColor: color }} />
           <span className="eng-main">
             <span className="eng-name">
@@ -223,7 +225,8 @@ export function EngineerList({
   }
 
   return (
-    <div className="panel engineers">
+    <div className="panel engineers" {...context.handlers}>
+      {context.menu}
       <div className="panel-head">
         <h2 className="eng-count">{plan || liveRoutes ? t('ui.planning.engineers.used', { used, total: ids.length }) : ids.length}</h2>
       </div>

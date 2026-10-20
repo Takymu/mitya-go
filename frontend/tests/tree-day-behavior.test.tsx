@@ -59,7 +59,7 @@ afterEach(() => {
 describe('day expansion', () => {
   it('shows distinct open and closed folders and restores a collapsed day after remount and reload', async () => {
     await render()
-    const toggle = host.querySelector<HTMLButtonElement>('.tr-day-toggle')!
+    const toggle = host.querySelector<HTMLButtonElement>('.tr-project-open')!
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(host.querySelector('.tr-day-folder')?.getAttribute('data-state')).toBe('open')
     act(() => { toggle.click() })
@@ -70,7 +70,7 @@ describe('day expansion', () => {
     act(() => { root.unmount() })
     root = createRoot(host)
     await render()
-    expect(host.querySelector('.tr-day-toggle')?.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('.tr-project-open')?.getAttribute('aria-expanded')).toBe('false')
   })
 })
 

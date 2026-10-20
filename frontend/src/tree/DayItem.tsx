@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { ChevronRight, Folder, FolderOpen } from 'lucide-react'
+import { Folder, FolderOpen } from 'lucide-react'
 
 import { cx } from '../classes'
 import { useDayExpansion } from './expansion'
@@ -78,15 +78,13 @@ export function DayItem({ project, projects, current, disabled, title, date, onO
       >
         <button
           type="button"
-          className="tr-day-toggle"
-          aria-label={title}
+          className="tr-project-open"
           aria-expanded={expanded}
+          aria-current={current ? 'true' : undefined}
           disabled={disabled}
+          title={project.title}
           onClick={() => current ? toggle() : onOpen()}
         >
-          <ChevronRight className={cx('tr-chevron', expanded && 'open')} strokeWidth="var(--line-2)" aria-hidden />
-        </button>
-        <button type="button" className="tr-project-open" aria-current={current ? 'true' : undefined} disabled={disabled} title={project.title} onClick={onOpen}>
           {expanded
             ? <FolderOpen className="glyph tr-day-folder" strokeWidth="var(--line-2)" aria-hidden data-state="open" />
             : <Folder className="glyph tr-day-folder" strokeWidth="var(--line-2)" aria-hidden data-state="closed" />}

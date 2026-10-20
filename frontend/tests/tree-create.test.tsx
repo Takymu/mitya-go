@@ -12,13 +12,14 @@ import { ProjectTree } from '../src/tree/ProjectTree'
 import { LeftPanel } from '../src/tree/LeftPanel'
 import { setFolderPreset } from '../src/tree/folders'
 import type { TreePlan, TreeProject } from '../src/tree/project-tree'
+import { updateTreeSettings } from '../src/tree/tree-settings'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ projects: [] as TreeProject[], refresh: vi.fn(), currentId: 'east', fromKernel: true, loaded: { state: 'loading', data: null as PlanView | null } }))
+const mocks = vi.hoisted(() => ({ projects: [] as TreeProject[], refresh: vi.fn(), currentId: 'east', currentPlanId: null as string | null, fromKernel: true, loaded: { state: 'loading', data: null as PlanView | null } }))
 vi.mock('../src/data/hooks', async (original) => ({ ...await original<typeof import('../src/data/hooks')>(), useKernelPlan: () => mocks.loaded }))
 vi.mock('../src/tree/useProjects', () => ({
-  useProjects: () => ({ projects: mocks.projects, currentId: mocks.currentId, currentPlanId: null, today: '2026-10-20', fromKernel: mocks.fromKernel, refreshSaved: mocks.refresh, hover: vi.fn() }),
+  useProjects: () => ({ projects: mocks.projects, currentId: mocks.currentId, currentPlanId: mocks.currentPlanId, today: '2026-10-20', fromKernel: mocks.fromKernel, refreshSaved: mocks.refresh, hover: vi.fn() }),
   useCurrentFolderId: () => 'zone:east',
   isComparable: () => false,
 }))
@@ -30,6 +31,7 @@ let editor: EditorContextValue
 beforeEach(() => {
   localStorage.clear()
   mocks.currentId = 'east'
+  mocks.currentPlanId = null
   mocks.fromKernel = true
   mocks.loaded = { state: 'loading', data: null }
   mocks.projects = [
@@ -104,8 +106,8 @@ it('keeps pending progress and cancellation under a collapsed day and removes it
   mocks.projects[0].plans = [{ id: 'running', name: 'Новый план', status: 'draft', baseline: false, running: true, progress: 0.4, summary: null, engine: null, kind: 'plan' }]
   editor = { ...editor, busy: true }
   await render()
-  act(() => host.querySelector<HTMLButtonElement>('.tr-day-toggle')!.click())
-  expect(host.querySelector('.tr-day-toggle')?.getAttribute('aria-expanded')).toBe('false')
+  act(() => host.querySelector<HTMLButtonElement>('.tr-project-open')!.click())
+  expect(host.querySelector('.tr-project-open')?.getAttribute('aria-expanded')).toBe('false')
   expect(host.querySelector('.tr-pending progress')?.getAttribute('value')).toBe('0.4')
   expect(host.querySelector('.tr-pending')?.textContent).toContain('40 %')
   expect(host.querySelector('.tr-plan.is-running')).toBeNull()
@@ -127,6 +129,60 @@ afterEach(() => {
 async function render() {
   await act(async () => root.render(<EditorContext.Provider value={editor}><ContextChip /><ProjectTree renaming={null} onRenamed={() => undefined} /></EditorContext.Provider>))
 }
+
+it('toggles zones and days from their content and keeps arrow-key expansion without chevrons', async () => {
+  await render()
+  const zone = host.querySelector<HTMLButtonElement>('.tr-folder-name')!
+  expect(zone.querySelector('.tr-chevron')).toBeNull()
+  expect(zone.querySelector('.tr-folder-icon')?.getAttribute('data-state')).toBe('open')
+  act(() => zone.querySelector<HTMLElement>('.tr-text')!.click())
+  expect(zone.getAttribute('aria-expanded')).toBe('false')
+  expect(zone.querySelector('.tr-folder-icon')?.getAttribute('data-state')).toBe('closed')
+  expect(host.querySelector('.tr-project')).toBeNull()
+  act(() => zone.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })))
+  expect(zone.getAttribute('aria-expanded')).toBe('true')
+  const day = host.querySelector<HTMLButtonElement>('.tr-project.is-current .tr-project-open')!
+  expect(day.parentElement?.querySelectorAll('.tr-project-open')).toHaveLength(1)
+  expect(day.parentElement?.querySelector('.tr-chevron')).toBeNull()
+  act(() => day.querySelector<HTMLElement>('.tr-text')!.click())
+  expect(day.getAttribute('aria-expanded')).toBe('false')
+  expect(day.querySelector('.tr-day-folder')?.getAttribute('data-state')).toBe('closed')
+  act(() => day.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })))
+  expect(day.getAttribute('aria-expanded')).toBe('true')
+  act(() => day.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })))
+  expect(day.getAttribute('aria-expanded')).toBe('false')
+  const inactive = host.querySelector<HTMLButtonElement>('.tr-project:not(.is-current) .tr-project-open')!
+  act(() => inactive.click())
+  expect(editor.setDay).toHaveBeenCalledWith('east-next')
+  act(() => zone.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })))
+  expect(zone.getAttribute('aria-expanded')).toBe('false')
+})
+
+it('keeps the selected plan in its guided branch with and without the optional date level', async () => {
+  const plan: TreePlan = { id: 'p-east', name: 'Маршрут', status: 'draft', baseline: false, running: false, summary: null, engine: null, kind: 'plan' }
+  mocks.projects[0].plans = [plan, { ...plan, id: 'p-accepted', status: 'selected' }]
+  mocks.projects[1].plans = [{ ...plan, id: 'p-next' }]
+  mocks.currentPlanId = plan.id
+  await render()
+  expect(host.querySelectorAll('.tr-group.is-grouped > .tr-projects')).toHaveLength(2)
+  expect(host.querySelectorAll('.tr-group:has(.tr-project.is-current)')).toHaveLength(1)
+  const branch = host.querySelector('.tr-group:has(.tr-project.is-current)')!
+  expect(branch.querySelector('.tr-project.is-current > .tr-plans .tr-plan.is-current .tr-plan-open')?.id).toBe('tr-plan-open-p-east')
+  expect(branch.querySelectorAll('.tr-plans > .tr-plan-group')).toHaveLength(2)
+  expect(branch.querySelectorAll('.tr-plan-group:has(.tr-plan.is-current) > ul')).toHaveLength(1)
+  expect(branch.querySelector('.tr-plan-group:has(.tr-plan.is-current) > ul > .tr-plan-context > .tr-plan.is-current .tr-plan-open')?.id).toBe('tr-plan-open-p-east')
+  expect(branch.querySelector('.tr-plan-group:not(:has(.tr-plan.is-current)) > ul .tr-plan.is-current')).toBeNull()
+  expect(host.querySelector('.tr-group:not(:has(.tr-project.is-current)) .tr-plans')).toBeNull()
+  act(() => updateTreeSettings({ grouped: false }))
+  expect(host.querySelector('.tr-group.is-grouped')).toBeNull()
+  expect(host.querySelectorAll('.tr-group')).toHaveLength(1)
+  expect(host.querySelector('.tr-group > .tr-projects > .tr-project.is-current > .tr-plans .tr-plan.is-current .tr-plan-open')?.id).toBe('tr-plan-open-p-east')
+  const day = host.querySelector<HTMLButtonElement>('.tr-project.is-current .tr-project-open')!
+  act(() => day.click())
+  expect(host.querySelector('.tr-project.is-current > .tr-plans')).toBeNull()
+  act(() => day.click())
+  expect(host.querySelector('.tr-project.is-current > .tr-plans .tr-plan.is-current')).not.toBeNull()
+})
 
 it('opens the same day actions from the chip and the tree with keyboard focus restoration', async () => {
   await render()
@@ -162,7 +218,7 @@ it('filters folder, day and plan names as typed, retains filters, and restores t
   type('  СРОЧНЫЙ  ')
   expect([...host.querySelectorAll('.tr-project-open')].map((item) => item.textContent)).toHaveLength(1)
   expect(host.querySelector('.tr-plan-name')?.textContent).toBe('Срочный маршрут')
-  expect(host.querySelector('.tr-day-toggle')?.getAttribute('aria-expanded')).toBe('true')
+  expect(host.querySelector('.tr-project-open')?.getAttribute('aria-expanded')).toBe('true')
   type('Восточный день')
   expect(host.querySelector('.tr-project-open')?.getAttribute('title')).toBe('Восточный день')
   type('Восток')
