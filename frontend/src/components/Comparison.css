@@ -2,18 +2,9 @@
 .delta.bad { color: var(--bad); font-weight: 600; }
 .inactive { color: var(--faint); font-style: italic; }
 
-.compare-page {
-  min-height: 0;
-  overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  padding: var(--space-5) var(--space-5) var(--space-5);
-  overscroll-behavior: contain;
-}
 .comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-7); }
-.compare-page .table { font-size: var(--font-base); }
-.compare-page .small { font-size: var(--font-m); }
+.comparison .table { font-size: var(--font-base); }
+.comparison .small { font-size: var(--font-m); }
 .cmp-col { min-width: 0; }
 .cmp-meta { margin-bottom: var(--space-2); }
 .verdict-line { font-weight: 500; font-size: var(--font-xl); margin: 0 0 var(--space-4); }
@@ -28,7 +19,7 @@
 .engineer-km .bar { height: 5px; border-radius: var(--radius-2xs); margin: var(--space-1) 0; min-width: 1px; }
 .engineer-km .bar.ours { background: var(--signal); }
 .engineer-km .bar.base { background: var(--faint); }
-.compare-page .table th { position: static; }
+.comparison .table th { position: static; }
 
 @media (max-width: 1180px) {
   .comparison { grid-template-columns: minmax(0, 1fr); }

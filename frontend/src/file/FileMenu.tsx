@@ -1,29 +1,207 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 
+import { useCommand } from '../commands/registry'
+import { defaultName, takeOpenedPlan } from '../components/PlanStorage'
+import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { useDismiss } from '../shell/ContextChip'
 import { useEditor } from '../shell/editor-context'
+import type { ScenarioBrief } from '../types'
+import { downloadText, newestSavedId, pushRecent, readRecent, routesCsv } from './project-files'
 import './file-menu.css'
 
+type Sub = 'recent' | 'export'
+
+interface Saving {
+  copy: boolean
+  name: string
+}
+
+interface Linked {
+  day: string
+  name: string
+  id: string | null
+}
+
+const SAVED_MARK_MS = 2000
+const MENU_ITEM = '[role="menuitem"]:not(:disabled)'
+
 export function FileMenu() {
-  const { actions, dialogs, canUndo, busy, review, upload } = useEditor()
+  const { actions, dialogs, canUndo, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
   const t = useT()
   const [open, setOpen] = useState(false)
-  const box = useDismiss(open, () => setOpen(false))
+  const [sub, setSub] = useState<Sub | null>(null)
+  const [saving, setSaving] = useState<Saving | null>(null)
+  const [linked, setLinked] = useState<Linked | null>(null)
+  const [savedMark, setSavedMark] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const file = useRef<HTMLInputElement>(null)
-  const exportUrl = review ? null : actions.exportUrl('json')
-  const label = t('ui.shell.file.menu')
+  const overwriting = useRef(false)
+  const linkedPlan = useRef<string | null>(null)
+  const label = t('ui.file.menu')
+
+  const locked = review !== null
+  const canSave = plan !== null && !busy && !locked
+  const canExport = plan !== null && !locked
+  const saveTarget = linked?.day === dayId ? linked : null
+  const linkedName = saveTarget?.name ?? null
+  const recent = locked ? [] : recentDays(days)
+
+  const close = () => {
+    setOpen(false)
+    setSub(null)
+    setSaving(null)
+  }
+  const box = useDismiss(open, close)
+
+  useEffect(() => {
+    if (dayId) {
+      pushRecent(dayId)
+    }
+  }, [dayId])
+
+  useEffect(() => {
+    const title = mine?.title
+    if (!title || mine.planId === linkedPlan.current) {
+      return
+    }
+    linkedPlan.current = mine.planId
+    const item = takeOpenedPlan()
+    setLinked({ day: dayId, name: title, id: item?.name === title ? item.id : null })
+  }, [mine?.planId, mine?.title])
+
+  useEffect(() => {
+    if (job?.kind === 'plan') {
+      setLinked(null)
+    }
+  }, [job?.kind])
+
+  useEffect(() => {
+    if (!savedMark) {
+      return
+    }
+    const timer = window.setTimeout(() => setSavedMark(false), SAVED_MARK_MS)
+    return () => window.clearTimeout(timer)
+  }, [savedMark])
 
   const pick = (run: () => void) => {
-    setOpen(false)
+    close()
+    trigger.current?.focus()
     run()
   }
 
+  const pickFile = () => file.current?.click()
+  const openProjects = () => dialogs.openDialog('projects')
+  const openSettings = () => dialogs.openDialog('settings')
+  const undo = () => void actions.undo()
+
+  const startSave = (copy: boolean) => {
+    const name = copy && linkedName ? t('ui.file.copy-name', { name: linkedName }) : (linkedName ?? defaultName())
+    setSub(null)
+    setSaving({ copy, name })
+    setOpen(true)
+  }
+
+  const link = async (name: string) => {
+    const items = await actions.listSaved().catch(() => [])
+    setLinked({ day: dayId, name, id: newestSavedId(items, name) })
+  }
+
+  const commitSave = async (name: string, copy: boolean) => {
+    await (copy ? actions.saveCopy(name) : actions.save(name))
+    close()
+    trigger.current?.focus()
+    await link(name)
+  }
+
+  const overwrite = async (target: Linked) => {
+    if (overwriting.current) {
+      return
+    }
+    overwriting.current = true
+    try {
+      await actions.save(target.name)
+      if (target.id) {
+        await actions.removeSaved(target.id)
+      }
+      setSavedMark(true)
+      await link(target.name)
+    } finally {
+      overwriting.current = false
+    }
+  }
+
+  const save = () => {
+    if (!canSave) {
+      return
+    }
+    if (saveTarget === null) {
+      startSave(false)
+      return
+    }
+    close()
+    void overwrite(saveTarget).catch(() => undefined)
+  }
+
+  const saveCopy = () => {
+    if (canSave) {
+      startSave(true)
+    }
+  }
+
+  const exportReport = () => {
+    const url = actions.exportUrl('json')
+    if (url) {
+      window.open(url, '_blank', 'noreferrer')
+    }
+  }
+
+  const exportCsv = () => {
+    if (plan && scenario) {
+      downloadText(t('ui.file.csv.file', { name: scenario.name, date: scenario.date }), routesCsv(plan, scenario), 'text/csv;charset=utf-8')
+    }
+  }
+
+  useCommand({ id: 'file.new', title: t('ui.file.new'), enabled: !busy && !uploading, run: pickFile })
+  useCommand({ id: 'file.open', title: t('ui.file.command.open'), hotkey: 'Ctrl+KeyO', enabled: !locked, run: openProjects })
+  useCommand({ id: 'file.save', title: t('ui.file.save'), hotkey: 'Ctrl+KeyS', enabled: canSave, run: save })
+  useCommand({ id: 'file.save-copy', title: t('ui.file.command.save-copy'), hotkey: 'Ctrl+Shift+KeyS', enabled: canSave, run: saveCopy })
+  useCommand({ id: 'file.undo', title: t('ui.file.undo'), enabled: canUndo && !busy, run: undo })
+  useCommand({ id: 'file.export-json', title: t('ui.file.command.export-json'), enabled: canExport, run: exportReport })
+  useCommand({ id: 'file.export-csv', title: t('ui.file.command.export-csv'), enabled: canExport && scenario !== null, run: exportCsv })
+  useCommand({ id: 'file.settings', title: t('ui.file.settings'), run: openSettings })
+  useBrowserKeyGuard('KeyS', !canSave)
+  useBrowserKeyGuard('KeyO', locked)
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.code !== 'Escape' || !open) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    close()
+    trigger.current?.focus()
+  }
+
+  const hoverPlain = { onMouseEnter: () => setSub(null) }
+
   return (
-    <div className="fm-box" ref={box}>
-      <button type="button" className="sh-icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="fm-box" ref={box} onKeyDown={onKeyDown}>
+      <button
+        ref={trigger}
+        type="button"
+        className="sh-icon"
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
         <MenuGlyph />
       </button>
+      <span className="fm-saved" role="status">
+        {savedMark ? t('ui.file.saved') : ''}
+      </span>
       <input
         ref={file}
         type="file"
@@ -37,31 +215,241 @@ export function FileMenu() {
           }
         }}
       />
-      {open && (
-        <div className="sh-pop fm-menu" role="menu">
-          <button type="button" role="menuitem" disabled={busy} onClick={() => pick(() => file.current?.click())}>
-            {t('ui.shell.file.upload')}
+      {open && saving && (
+        <SaveField
+          title={t(saving.copy ? 'ui.file.save-copy' : 'ui.file.save')}
+          initial={saving.name}
+          onSave={(name) => commitSave(name, saving.copy)}
+          onCancel={() => {
+            close()
+            trigger.current?.focus()
+          }}
+        />
+      )}
+      {open && !saving && (
+        <Menu className="sh-pop fm-menu" label={label} focusFirst>
+          <button type="button" role="menuitem" {...hoverPlain} disabled={busy || Boolean(uploading)} onClick={() => pick(pickFile)}>
+            {t('ui.file.new')}
           </button>
-          <button type="button" role="menuitem" disabled={!canUndo || busy} onClick={() => pick(() => void actions.undo())}>
-            {t('ui.shell.file.undo')}
+          <button type="button" role="menuitem" {...hoverPlain} disabled={locked} onClick={() => pick(openProjects)}>
+            {t('ui.file.open')}
+            <kbd>Ctrl+O</kbd>
+          </button>
+          <SubMenu label={t('ui.file.recent')} open={sub === 'recent'} disabled={recent.length === 0} onOpen={() => setSub('recent')} onClose={() => setSub(null)}>
+            {recent.map((day) => (
+              <button key={day.id} type="button" role="menuitem" aria-current={day.id === dayId} disabled={busy} onClick={() => pick(() => setDay(day.id))}>
+                <span className="fm-name">{day.name}</span>
+                <span className="fm-hint">{formatDate(day.date)}</span>
+              </button>
+            ))}
+          </SubMenu>
+          <hr />
+          <button type="button" role="menuitem" {...hoverPlain} disabled={!canSave} onClick={() => pick(save)}>
+            {t('ui.file.save')}
+            <kbd>Ctrl+S</kbd>
+          </button>
+          <button type="button" role="menuitem" {...hoverPlain} disabled={!canSave} onClick={() => pick(saveCopy)}>
+            {t('ui.file.save-copy')}
+            <kbd>Ctrl+Shift+S</kbd>
+          </button>
+          <button type="button" role="menuitem" {...hoverPlain} disabled={!canUndo || busy} onClick={() => pick(undo)}>
+            {t('ui.file.undo')}
             <kbd>Ctrl+Z</kbd>
           </button>
-          {exportUrl ? (
-            <a role="menuitem" href={exportUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-              {t('ui.shell.file.export')}
-            </a>
-          ) : (
-            <button type="button" role="menuitem" disabled>
-              {t('ui.shell.file.export')}
-            </button>
-          )}
           <hr />
-          <button type="button" role="menuitem" onClick={() => pick(() => dialogs.openDialog('settings'))}>
-            {t('ui.shell.file.settings')}
+          <SubMenu label={t('ui.file.export')} open={sub === 'export'} disabled={!canExport} onOpen={() => setSub('export')} onClose={() => setSub(null)}>
+            <button type="button" role="menuitem" onClick={() => pick(exportReport)}>
+              {t('ui.file.export.json')}
+              <span className="fm-hint">JSON</span>
+            </button>
+            <button type="button" role="menuitem" disabled={scenario === null} onClick={() => pick(exportCsv)}>
+              {t('ui.file.export.csv')}
+              <span className="fm-hint">CSV</span>
+            </button>
+          </SubMenu>
+          <hr />
+          <button type="button" role="menuitem" {...hoverPlain} onClick={() => pick(openSettings)}>
+            {t('ui.file.settings')}
           </button>
-        </div>
+        </Menu>
       )}
     </div>
+  )
+}
+
+function recentDays(days: ScenarioBrief[]): ScenarioBrief[] {
+  return readRecent()
+    .map((id) => days.find((day) => day.id === id))
+    .filter((day): day is ScenarioBrief => day !== undefined)
+}
+
+function useBrowserKeyGuard(code: string, blocked: boolean) {
+  useEffect(() => {
+    if (!blocked) {
+      return
+    }
+    const guard = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.code === code) {
+        event.preventDefault()
+      }
+    }
+
+    window.addEventListener('keydown', guard)
+    return () => window.removeEventListener('keydown', guard)
+  }, [code, blocked])
+}
+
+interface MenuProps {
+  className: string
+  label: string
+  focusFirst: boolean
+  onLeave?: () => void
+  children: ReactNode
+}
+
+function Menu({ className, label, focusFirst, onLeave, children }: MenuProps) {
+  const menu = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (focusFirst) {
+      menu.current?.querySelector<HTMLElement>(MENU_ITEM)?.focus()
+    }
+  }, [focusFirst])
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.code === 'ArrowLeft' && onLeave) {
+      event.preventDefault()
+      event.stopPropagation()
+      onLeave()
+      return
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.code]
+    if (step === undefined || !menu.current) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+
+    const items = ownItems(menu.current)
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    items[(index + step + items.length) % items.length]?.focus()
+  }
+
+  return (
+    <div ref={menu} className={className} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+      {children}
+    </div>
+  )
+}
+
+function ownItems(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>(MENU_ITEM)].filter((item) => item.closest('[role="menu"]') === menu)
+}
+
+interface SubMenuProps {
+  label: string
+  open: boolean
+  disabled: boolean
+  onOpen: () => void
+  onClose: () => void
+  children: ReactNode
+}
+
+function SubMenu({ label, open, disabled, onOpen, onClose, children }: SubMenuProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [byKey, setByKey] = useState(false)
+
+  const openByKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.code !== 'ArrowRight' && event.code !== 'Enter' && event.code !== 'Space') {
+      return
+    }
+    event.preventDefault()
+    setByKey(true)
+    onOpen()
+  }
+
+  const openByMouse = () => {
+    setByKey(false)
+    onOpen()
+  }
+
+  const leave = () => {
+    onClose()
+    button.current?.focus()
+  }
+
+  return (
+    <div className="fm-sub" onMouseEnter={disabled ? undefined : openByMouse}>
+      <button
+        ref={button}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={openByMouse}
+        onKeyDown={openByKey}
+      >
+        {label}
+        <ChevronGlyph />
+      </button>
+      {open && (
+        <Menu className="fm-menu fm-flyout" label={label} focusFirst={byKey} onLeave={leave}>
+          {children}
+        </Menu>
+      )}
+    </div>
+  )
+}
+
+interface SaveFieldProps {
+  title: string
+  initial: string
+  onSave: (name: string) => Promise<void>
+  onCancel: () => void
+}
+
+function SaveField({ title, initial, onSave, onCancel }: SaveFieldProps) {
+  const t = useT()
+  const [name, setName] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const trimmed = name.trim()
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!trimmed || busy) {
+      return
+    }
+    setBusy(true)
+    try {
+      await onSave(trimmed)
+    } catch {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="sh-pop fm-menu fm-save" role="dialog" aria-labelledby="fm-save-title" onSubmit={(event) => void submit(event)}>
+      <span id="fm-save-title" className="fm-save-title">
+        {title}
+      </span>
+      <input
+        autoFocus
+        value={name}
+        maxLength={80}
+        aria-label={t('ui.file.name')}
+        onChange={(event) => setName(event.target.value)}
+        onFocus={(event) => event.target.select()}
+      />
+      <div className="fm-save-actions">
+        <button type="button" className="ghost small" onClick={onCancel}>
+          {t('ui.common.cancel')}
+        </button>
+        <button type="submit" className="primary small" disabled={busy || !trimmed}>
+          {t('ui.common.save')}
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -69,6 +457,14 @@ function MenuGlyph() {
   return (
     <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
       <path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function ChevronGlyph() {
+  return (
+    <svg className="glyph fm-chevron" viewBox="0 0 16 16" aria-hidden>
+      <path d="M6.5 4.5L10 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

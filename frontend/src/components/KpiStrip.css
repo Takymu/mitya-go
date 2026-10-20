@@ -1,10 +1,10 @@
 .kpis {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) var(--right-col);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--gap);
-  padding: var(--gap) var(--space-4) 0;
   min-width: 0;
 }
+.kpis.with-emergencies { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
 .kpi {
   min-width: 0;
   background: var(--surface);
@@ -36,6 +36,7 @@
 .thin-bar { display: block; height: 6px; background: var(--line-soft); border-radius: var(--radius-xs); margin: var(--space-3) 0; overflow: hidden; }
 .thin-bar i { display: block; height: 100%; background: var(--signal); border-radius: var(--radius-xs); transition: width 0.3s; }
 .thin-bar.bad i { background: var(--bad); }
+.thin-bar.warn i { background: var(--warn); }
 
 .kpi-legend { display: flex; gap: var(--space-2) var(--space-4); min-height: 19px; font-size: var(--font-m); color: var(--muted); flex-wrap: wrap; min-width: 0; }
 .kpi-legend > span { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
@@ -46,23 +47,10 @@
 .delta-chip.good { color: var(--good); background: var(--good-soft); }
 .delta-chip.bad { color: var(--bad); background: var(--bad-soft); }
 
-@media (max-width: 1180px) {
-  .kpis { --font-display: 26px; padding: var(--gap) var(--space-3) 0; }
-  .kpi { padding: var(--space-3) var(--space-4) var(--space-3); }
+@media (max-width: 1180px), (max-height: 820px) {
+  .kpis { --font-display: 26px; }
+  .kpi { padding: var(--space-3) var(--space-4); }
   .kpi-unit { font-size: var(--font-base); }
   .kpi-legend, .kpi-base { font-size: var(--font-s); }
-}
-
-@media (max-height: 820px) {
-  .kpis { --font-display: 24px; padding: var(--gap) var(--space-4) 0; }
-  .kpi { padding: var(--space-3) var(--space-4) var(--space-3); }
-  .kpi-unit { font-size: var(--font-base); }
-  .kpi-legend { display: none; }
   .tier-bar, .thin-bar { margin: var(--space-2) 0; }
-  .kpi-base { min-height: 0; margin-top: 0; font-size: var(--font-s); }
-}
-
-@media (max-height: 640px) {
-  .kpi-base, .tier-bar, .thin-bar { display: none; }
-  .kpi { padding: var(--space-2) var(--space-4); }
 }
