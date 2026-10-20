@@ -67,8 +67,7 @@ it('reads kernel rating and review history without calling the legacy endpoint',
   expect(reviews[0].textContent).toContain('Анна')
   expect(reviews[0].textContent).toContain('Оценка 5 из 5')
   expect(reviews[1].textContent).toContain('Хорошая работа')
-  expect(reviews[1].textContent).toContain('Не указана')
-  expect(reviews[1].textContent).toContain('Не указан')
+  expect(reviews[1].querySelector('dl')).toBeNull()
   expect(reviews[1].querySelector('blockquote')).toBeNull()
   act(() => host.querySelector('summary')!.click())
   expect(host.querySelector('details')!.open).toBe(false)
@@ -106,17 +105,47 @@ it('keeps the legacy rating endpoint for legacy plans', async () => {
   expect(host.querySelector('time')?.dateTime).toBe('2026-10-19T12:00:00Z')
 })
 
-it('renders every supplied review and labels score-only feedback without inventing metadata', async () => {
-  const reviews = [5, 4, 3, 2, 1, 5].map((stars) => ({ stars, comment: ' ' }))
+it.each(['kernel', 'haversine'])('renders all 49 score-only reviews for %s plans without inventing content', async (travelModel) => {
+  const reviews = Array.from({ length: 49 }, (_, index) => ({ stars: index % 5 + 1 }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ score: 3.37, count: 49, tier: 'lower', reviews }) }))
+
+  await draw({ ...kernelPlan, params: { ...kernelPlan.params, travel_model: travelModel } })
+  openReviews()
+
+  expect(host.querySelector('.engineer-reviews > summary')?.textContent).toBe('Оценка 3.37 · 49 отзывов · базовый')
+  const items = [...host.querySelectorAll('.engineer-reviews-list > li')]
+  expect(items).toHaveLength(49)
+  expect(items.map((item) => item.querySelector('strong')?.textContent)).toEqual(reviews.map((review) => `Оценка ${review.stars} из 5`))
+  expect(host.querySelectorAll('dl, blockquote, time')).toHaveLength(0)
+  expect(host.querySelectorAll('.engineer-review-label')).toHaveLength(49)
+})
+
+it('keeps newest-first backend order and shows only supplied metadata and comments', async () => {
+  const reviews = [
+    { stars: 5, completion_id: 'newest', order_id: 'O02', at: '2026-10-20T12:00:00Z', author: 'Анна', comment: 'Аккуратная работа' },
+    { stars: 4, completion_id: 'older', at: '2026-10-19T12:00:00Z', comment: '' },
+    { stars: 3, order_id: 'O01', comment: 'Нужен повторный визит' },
+    { stars: 2, author: 'Борис', comment: ' ' },
+    { stars: 1, order_id: ' ', at: ' ', author: ' ' },
+  ]
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...rating, count: reviews.length, reviews }) }))
 
   await draw()
   openReviews()
 
-  expect(host.querySelectorAll('.engineer-reviews-list > li')).toHaveLength(6)
-  expect(host.querySelectorAll('blockquote, time')).toHaveLength(0)
-  expect([...host.querySelectorAll('.engineer-review-label')].map((item) => item.textContent)).toEqual([
-    'Отличная работа', 'Хорошая работа', 'Есть замечания', 'Есть замечания', 'Есть замечания', 'Отличная работа',
+  const items = [...host.querySelectorAll('.engineer-reviews-list > li')]
+  expect(items.map((item) => item.querySelector('strong')?.textContent)).toEqual([
+    'Оценка 5 из 5', 'Оценка 4 из 5', 'Оценка 3 из 5', 'Оценка 2 из 5', 'Оценка 1 из 5',
   ])
-  expect([...host.querySelectorAll('dd')].every((item) => ['Не указана', 'Не указан'].includes(item.textContent!))).toBe(true)
+  expect(items.map((item) => [...item.querySelectorAll('dt')].map((field) => field.textContent))).toEqual([
+    ['Заявка', 'Дата', 'Автор'], ['Дата'], ['Заявка'], ['Автор'], [],
+  ])
+  expect([...host.querySelectorAll('time')].map((time) => time.dateTime)).toEqual(['2026-10-20T12:00:00Z', '2026-10-19T12:00:00Z'])
+  expect([...host.querySelectorAll('blockquote')].map((comment) => comment.textContent)).toEqual(['Аккуратная работа', 'Нужен повторный визит'])
+  expect(items[0].textContent).toContain('O02')
+  expect(items[0].textContent).toContain('Анна')
+  expect(items[2].textContent).toContain('O01')
+  expect(items[3].textContent).toContain('Борис')
+  expect(items[4].textContent).toContain('Оценка 1 из 5')
+  expect(items[4].textContent).toContain('Есть замечания')
 })

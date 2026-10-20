@@ -11,6 +11,7 @@ const engineerListCss = readFileSync('src/lists/EngineerList.css', 'utf8')
 const tokensCss = readFileSync('src/theme/tokens.css', 'utf8')
 
 import { kernelOf } from '../src/kernel/useKernel'
+import type { AssignResult } from '../src/components/useJobCandidates'
 import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
 import { setDayMode } from '../src/day/day-mode'
@@ -134,7 +135,7 @@ const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, sel
 const pluginStatus = { enabled: true, manifest: { id: 'stress', frontend: true } } as unknown as PluginStatus
 const stressPlugin: FrontendPlugin = { id: 'stress', panels: [{ id: 'load', title: 'Нагрузка', Component: () => <p>нагрузка</p> }] }
 
-function Editor({ workspace, startOpen, plugins = [], real = false, startInspectorOpen = true }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean; startInspectorOpen?: boolean }) {
+function Editor({ workspace, startOpen, plugins = [], real = false, startInspectorOpen = true, assign = async () => ({ ok: true, text: '' }) }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean; startInspectorOpen?: boolean; assign?: () => Promise<AssignResult> }) {
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [open, setOpen] = useState(startOpen)
   const [inspectorOpen, setInspectorOpen] = useState(startInspectorOpen)
@@ -162,7 +163,7 @@ function Editor({ workspace, startOpen, plugins = [], real = false, startInspect
     changes: { changed: new Set(), unavailable: new Set(), scheduleChanged: new Set() },
     cursor: null,
     now: null,
-    actions: { togglePinned: () => undefined, changeSettings: () => undefined, assign: async () => ({ ok: true, text: '' }) },
+    actions: { togglePinned: () => undefined, changeSettings: () => undefined, assign },
     required: new Set(),
     selection: selectionOf(selectedOrder, null),
     kernel: kernelOf({ state: 'on', plugins: real ? fieldPlugins as never : plugins.length > 0 ? [pluginStatus] : [] } as never),
@@ -454,6 +455,40 @@ describe('lists tabs', () => {
     dragEnd(source)
 
     expect(box.querySelector('.ls-drag-layer')).toBeNull()
+  })
+
+  it.each([false, true])('retains a drop refusal after the overlay unmounts, feasible candidate: %s', async (feasible) => {
+    const reason = feasible ? 'Инженер уже занят другой заявкой' : 'Заявка не помещается в маршрут'
+    const assign = vi.fn(async () => ({ ok: false, text: reason }))
+    vi.stubGlobal('fetch', vi.fn(async (input) => ({ ok: true, json: async () => String(input).includes('/candidates/') ? [{
+      engineer_id: 'E1', feasible, reason, position: 0, arrival: null, start: null,
+      added_km: null, donor_removed_km: 0, total_delta_km: null, shifted: [], preview_routes: {},
+    }] : {} })))
+    const box = mount(<Editor workspace="planning" startOpen assign={assign} />)
+    const source = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-002"]')!
+    await act(async () => dragStart(source))
+    const target = box.querySelector('.ls-drag-layer .g-row')!
+    expect(target).not.toBeNull()
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'V-002' } })
+    await act(async () => {
+      target.dispatchEvent(drop)
+      dragEnd(source)
+    })
+
+    expect(box.querySelector('.ls-drag-layer')).toBeNull()
+    expect(box.querySelector('.ls-drag-refusal[role="status"]')?.textContent).toContain(reason)
+    if (feasible) {
+      expect(assign).toHaveBeenCalledTimes(1)
+    } else {
+      expect(assign).not.toHaveBeenCalled()
+    }
+    if (feasible) {
+      act(() => box.querySelector<HTMLButtonElement>('.ls-drag-refusal button')!.click())
+    } else {
+      await act(async () => dragStart(source))
+    }
+    expect(box.querySelector('.ls-drag-refusal')).toBeNull()
   })
 })
 

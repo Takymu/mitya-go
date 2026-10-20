@@ -43,6 +43,45 @@ def test_feedback_is_one_persistent_review_of_actual_performer(tmp_path, monkeyp
         personnel.complete(scenario, "A", other, "12:00", "p2")
 
 
+def test_demo_rating_endpoint_lists_every_review_it_counts(isolated_store):
+    from fastapi.testclient import TestClient
+    from planner.api.app import app
+    from planner.api.store import PlanRecord
+    from planner.ingest.store import load
+
+    scenario = load("demo")
+    personnel.prepare_ratings(scenario)
+    isolated_store.put(PlanRecord(plan=Plan(id="reviews-demo", scenario_id=scenario.id), scenario=scenario))
+    client = TestClient(app)
+
+    for engineer in scenario.engineers:
+        response = client.get(f"/api/plans/reviews-demo/engineers/{engineer.id}/rating")
+
+        assert response.status_code == 200
+        summary = response.json()
+        assert summary["count"] == engineer.rating_count == len(summary["reviews"])
+        assert summary["reviews"] == [{"stars": stars} for stars in reversed(personnel.seed_reviews(engineer))]
+
+
+def test_rating_lists_newest_feedback_then_all_history_without_inventing_metadata():
+    engineer = make_engineer("E01")
+    engineer.workforce_id = "vostok"
+    feedback = [
+        {"person_key": "vostok:E01", "stars": 5, "comment": "вчера", "order_id": "A", "updated_at": "2026-10-19T12:00:00+03:00"},
+        {"person_key": "vostok:E01", "stars": 4, "comment": "сегодня", "order_id": "B", "updated_at": "2026-10-20T12:00:00+03:00"},
+        {"person_key": "vostok:E01", "stars": 2, "comment": "позавчера", "order_id": "C", "updated_at": "2026-10-18T12:00:00+03:00"},
+        {"person_key": "vostok:E02", "stars": 1, "updated_at": "2026-10-20T13:00:00+03:00"},
+    ]
+
+    summary = personnel.rating(engineer, {"feedback": dict(enumerate(feedback))})
+
+    history = [{"stars": stars} for stars in reversed(personnel.seed_reviews(engineer))]
+    assert summary["count"] == len(summary["reviews"]) == len(history) + 3
+    assert summary["feedback_count"] == 3
+    assert summary["synthetic_count"] == len(history)
+    assert summary["reviews"] == [feedback[1], feedback[0], feedback[2], *history]
+
+
 def test_withdraw_feedback_recalculates_rating_without_removing_completion(tmp_path, monkeypatch):
     monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
     scenario = make_scenario([make_order("A", 0), make_order("B", 0)], [make_engineer("E")])

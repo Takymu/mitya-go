@@ -64,7 +64,8 @@ def rating(engineer: Engineer, data: dict | None = None) -> dict:
         "average": round(sum(stars) / len(stars), 3) if stars else None,
         "count": len(stars), "score": round(score, 6), "tier": tier,
         "synthetic_count": len(seeded), "feedback_count": len(reviews),
-        "reviews": sorted(reviews, key=lambda review: review["updated_at"], reverse=True),
+        "reviews": [*sorted(reviews, key=lambda review: review["updated_at"], reverse=True),
+                    *({"stars": stars} for stars in reversed(seeded))],
         "synthetic_recent": seeded[-5:], "prior_mean": config["prior_mean"], "prior_count": config["prior_count"],
     }
 

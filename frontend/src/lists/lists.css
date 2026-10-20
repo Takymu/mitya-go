@@ -72,6 +72,9 @@
 .ls-body.pair:not([data-tab='engineers'], [data-tab='events']) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 .ls-section { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; height: 100%; }
 .ls-drag-layer { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: minmax(0, 1fr); background: var(--surface); overflow: hidden; }
+.ls-drag-refusal { position: absolute; inset-inline: var(--space-3); inset-block-end: var(--space-3); z-index: var(--z-row); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: var(--line-1) solid var(--bad); border-radius: var(--radius-s); background: var(--surface); color: var(--bad); font-size: var(--font-13); }
+.ls-drag-refusal > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.ls-drag-refusal > button { flex: none; min-block-size: var(--row-l); }
 .ls-section.events { overflow: auto; }
 .ls-section .panel, .ls-section .sched-gantt, .ls-section .sched-table { border: 0; border-radius: 0; }
 .sr-only {

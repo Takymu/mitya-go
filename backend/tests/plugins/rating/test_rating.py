@@ -179,6 +179,48 @@ def test_the_engineer_card_gets_the_rating_from_the_reviews_and_the_prior(runtim
     }
 
 
+@pytest.mark.parametrize("with_feedback", [False, True])
+def test_demo_review_count_and_history_match_the_legacy_rating(runtime_for, with_feedback):
+    from planner.core import personnel
+    from planner.ingest.store import load
+    from planner.plugins.execution_facts import Feedback
+
+    plugins = (*WITHOUT_REVIEWS, "execution-facts")
+    runtime = runtime_for(deployed=plugins)
+    scenario = load("demo")
+    for engineer in scenario.engineers:
+        engineer.workforce_id = personnel.workforce_id(scenario)
+    engineers = [
+        Engineer(id=engineer.id, name=engineer.name, mode=engineer.transport.value, fields={"workforce_id": engineer.workforce_id})
+        for engineer in scenario.engineers
+    ]
+    feedback = [
+        Feedback("r1", "E01", "vostok:E01", "A", 5, "вчера", DAY.id, "2026-10-18T12:00:00+03:00"),
+        Feedback("r2", "E01", "vostok:E01", "B", 4, "сегодня", DAY.id, "2026-10-19T12:00:00+03:00"),
+        Feedback("r3", "E01", "vostok:E01", "C", 2, "позавчера", DAY.id, "2026-10-17T12:00:00+03:00"),
+    ] if with_feedback else []
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [*map(Put, engineers), *map(Put, feedback)], CLOCK)
+    view = view_of(runtime, plugins=plugins)
+    data = {"feedback": {item.id: {"person_key": item.person, "stars": item.stars, "updated_at": item.at} for item in feedback}}
+
+    for engineer in scenario.engineers:
+        answer = view.query("rating", "engineer", {"engineer_id": engineer.id})
+        legacy = personnel.rating(engineer, data)
+
+        assert answer["count"] == len(answer["reviews"]) == legacy["count"] == len(legacy["reviews"])
+        assert answer["score"] == legacy["score"]
+        assert [review["stars"] for review in answer["reviews"]] == [review["stars"] for review in legacy["reviews"]]
+        given = sorted((item for item in feedback if item.engineer_id == engineer.id), key=lambda item: item.at, reverse=True)
+        assert answer["reviews"][:len(given)] == [
+            {"stars": item.stars, "comment": item.comment, "at": item.at, "order_id": item.order_id, "run": item.run}
+            for item in given
+        ]
+        assert all(
+            review == {"stars": stars, "comment": "", "at": None, "order_id": None, "run": None}
+            for review, stars in zip(answer["reviews"][len(given):], reversed(personnel.seed_reviews(engineer)))
+        )
+
+
 def test_the_engineer_card_shows_the_latest_client_reviews_first_then_the_history(runtime, monkeypatch):
     monkeypatch.setitem(
         FEEDBACK,

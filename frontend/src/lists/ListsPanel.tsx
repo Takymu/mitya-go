@@ -59,6 +59,7 @@ export function ListsPanel() {
   const [tab, setTab] = useState('orders')
   const [query, setQuery] = useState('')
   const [dragOrder, setDragOrder] = useState<string | null>(null)
+  const [dragRefusal, setDragRefusal] = useState('')
   const pluginPanels = activePlugins(kernel, plugins).filter((plugin) => plugin.id !== 'recommendations' || (props.dayId !== null && props.planId !== null)).flatMap((plugin) =>
     (plugin.panels ?? [])
       .filter((panel) => panel.workspaces === undefined || panel.workspaces.includes(workspace))
@@ -169,7 +170,12 @@ export function ListsPanel() {
           selectedTags={filterTags}
           tagIndex={tags.index}
           draggingOrder={dragOrder}
-          onDragOrder={setDragOrder}
+          onDragOrder={(orderId) => {
+            if (orderId !== null) {
+              setDragRefusal('')
+            }
+            setDragOrder(orderId)
+          }}
         />
       )
     }
@@ -202,7 +208,7 @@ export function ListsPanel() {
     if (id === 'schedule') {
       return (
         <Maximizable className="sh-dock">
-          <ScheduleDock draggingOrder={dragOrder} onOrderDragEnd={() => setDragOrder(null)} />
+          <ScheduleDock draggingOrder={dragOrder} onOrderDragEnd={() => setDragOrder(null)} onRefusal={dragSchedule ? setDragRefusal : undefined} />
         </Maximizable>
       )
     }
@@ -266,6 +272,12 @@ export function ListsPanel() {
             {content(active)}
           </div>
           {dragSchedule && <div className="ls-drag-layer">{content('schedule')}</div>}
+          {!dragSchedule && dragRefusal && (
+            <div className="ls-drag-refusal" role="status">
+              <span>{dragRefusal}</span>
+              <button type="button" className="ghost small" onClick={() => setDragRefusal('')}>{t('ui.planning.schedule.close')}</button>
+            </div>
+          )}
         </div>
       )}
     </section>

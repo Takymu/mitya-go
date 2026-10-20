@@ -496,10 +496,9 @@ export interface EngineerSelection {
 }
 
 export function diffLinks(model: FlowModel, showAll: boolean, selection: EngineerSelection): DiffLink[] {
-  const changedEngineers = new Set(model.changed.flatMap((order) => [order.from, order.to]))
   const grouped = new Map<string, DiffLink>()
   for (const order of model.orders) {
-    if (!showAll && !changedEngineers.has(order.from) && !changedEngineers.has(order.to)) {
+    if (!showAll && order.from === order.to) {
       continue
     }
     if (selection.from !== null && order.from !== selection.from) {

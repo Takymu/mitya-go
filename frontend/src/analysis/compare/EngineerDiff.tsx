@@ -64,19 +64,19 @@ export function EngineerDiff({ model, engineers, pair, showAll, beforeLabel, aft
           {visible.map((link) => {
             const moved = link.from !== link.to
             return (
-              <li key={`${link.from}>${link.to}`} className={`cf-diff-row ${moved ? 'moved' : link.changed ? 'shifted' : 'kept'}`}>
+              <li key={`${link.from}>${link.to}`} className={`cf-diff-row ${moved ? 'moved' : 'kept'}`}>
                 <div className="cf-diff-side">
-                  <span className="cf-diff-sign" aria-hidden>{moved ? '-' : link.changed ? '~' : '='}</span>
+                  <span className="cf-diff-sign" aria-hidden>{moved ? '-' : '='}</span>
                   {engineer(link.from, 'source')}
                 </div>
                 <button type="button" className="cf-diff-link" aria-pressed={pair.from === link.from && pair.to === link.to} onClick={() => pick({ from: link.from, to: link.to })}>
-                  <span className="sr-only">{t('ui.compare.flow.band', { from: name(link.from), to: name(link.to), count: link.orders.length })}</span>
+                  <span className="sr-only">{moved ? t('ui.compare.flow.band', { from: name(link.from), to: name(link.to), count: link.orders.length }) : t('ui.compare.pair.sameTitle', { name: name(link.from) })}</span>
                   <span aria-hidden>{t('ui.compare.diff.orders', { count: link.orders.length })}</span>
-                  <span>{t('ui.compare.diff.minutes', { before: link.beforeMin, after: link.afterMin })}</span>
-                  <span className="sr-only">{t(moved ? 'ui.compare.diff.moved' : link.changed ? 'ui.compare.diff.changed' : 'ui.compare.diff.kept')}</span>
+                  {link.beforeMin !== link.afterMin && <span>{t('ui.compare.diff.minutes', { before: link.beforeMin, after: link.afterMin })}</span>}
+                  <span className="sr-only">{t(moved ? 'ui.compare.diff.moved' : 'ui.compare.diff.kept')}</span>
                 </button>
                 <div className="cf-diff-side">
-                  <span className="cf-diff-sign" aria-hidden>{moved ? '+' : link.changed ? '~' : '='}</span>
+                  <span className="cf-diff-sign" aria-hidden>{moved ? '+' : '='}</span>
                   {engineer(link.to, 'target')}
                 </div>
               </li>

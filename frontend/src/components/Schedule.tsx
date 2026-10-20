@@ -32,6 +32,7 @@ interface ScheduleProps {
   onAssign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
   draggingOrder?: string | null
   onOrderDragEnd?: () => void
+  onRefusal?: (text: string) => void
   dragRows?: { orderId: string; rows: Candidate[] } | null
   dock?: boolean
 }
@@ -162,20 +163,24 @@ export function Schedule(props: ScheduleProps) {
     if (previewing || pending || busyRef.current) {
       return
     }
+    const refuse = (text: string) => {
+      setDrop({ orderId, engineerId, state: 'error', text })
+      props.onRefusal?.(text)
+    }
     setDrop({ orderId, engineerId, state: 'loading' })
     const supplied = props.dragRows?.orderId === orderId ? props.dragRows.rows : null
     const loaded = supplied ? { state: 'ready' as const, rows: supplied } : await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
     if (loaded.state === 'error') {
-      setDrop({ orderId, engineerId, state: 'error', text: loaded.text })
+      refuse(loaded.text)
       return
     }
     const row = loaded.rows.find((item) => item.engineer_id === engineerId)
     if (!row) {
-      setDrop({ orderId, engineerId, state: 'error', text: t('ui.planning.schedule.notCandidate', { name: name(engineerId) }) })
+      refuse(t('ui.planning.schedule.notCandidate', { name: name(engineerId) }))
       return
     }
     if (!row.feasible) {
-      setDrop({ orderId, engineerId, state: 'error', text: t('ui.planning.schedule.cannot', { name: name(engineerId), order: orderId, reason: row.reason ?? t('ui.planning.cands.unfit') }) })
+      refuse(t('ui.planning.schedule.cannot', { name: name(engineerId), order: orderId, reason: row.reason ?? t('ui.planning.cands.unfit') }))
       return
     }
     if (busyRef.current) {
@@ -186,6 +191,9 @@ export function Schedule(props: ScheduleProps) {
     const outcome = await onAssign(orderId, engineerId, row.position ?? 'best')
     setPending(false)
     setDrop({ orderId, engineerId, state: outcome.ok ? 'done' : 'error', text: outcome.text })
+    if (!outcome.ok) {
+      props.onRefusal?.(outcome.text)
+    }
     setCarried(null)
     setOver(null)
     props.onOrderDragEnd?.()

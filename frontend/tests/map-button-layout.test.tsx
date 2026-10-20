@@ -34,19 +34,22 @@ it('gives every map action the same button shape and keeps related actions toget
   try {
     act(() => root.render(<MapControls map={map} bounds={L.latLngBounds([55, 37], [56, 38])} office={[55.75, 37.62]} colorMode="engineer" onColorMode={() => undefined} routesVisible onRoutesVisible={() => undefined} />))
     const buttons = [...host.querySelectorAll<HTMLButtonElement>('.mp-btn')]
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Слои', 'Приблизить', 'Отдалить', 'Показать все заявки', 'К офису'])
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Слои', 'Показать все заявки', 'К офису', 'Приблизить', 'Отдалить'])
     expect(host.querySelector('.mp-zoom')?.querySelectorAll('.mp-btn')).toHaveLength(2)
-    expect(host.querySelector('.mp-bottom .mp-group')?.querySelectorAll('.mp-btn')).toHaveLength(2)
-    act(() => buttons[1].click())
-    act(() => buttons[2].click())
+    expect(host.querySelector('.mp-view')?.querySelectorAll('.mp-btn')).toHaveLength(3)
     act(() => buttons[3].click())
+    act(() => buttons[4].click())
+    act(() => buttons[1].click())
     expect(zoomIn).toHaveBeenCalledOnce()
     expect(zoomOut).toHaveBeenCalledOnce()
     expect(fitBounds).toHaveBeenCalledOnce()
 
     const css = readFileSync(resolve(process.cwd(), 'src/map-controls.css'), 'utf8')
     expect(css).toContain('--map-btn: var(--control-l)')
-    expect(css).toMatch(/\.sh-map > \.sh-view-max\s*\{[^}]*width: var\(--map-btn\);[^}]*height: var\(--map-btn\)/s)
+    expect(css).toMatch(/\.sh-view\.sh-map > \.sh-view-max\s*\{[^}]*width: var\(--map-btn\);[^}]*height: var\(--map-btn\)/s)
+    expect(css).toMatch(/\.mp-view\s*\{[^}]*padding-right: var\(--map-btn\)/s)
+    expect(css).toMatch(/\.mp-scale\s*\{[^}]*position: absolute;[^}]*right: var\(--space-3\);[^}]*bottom: var\(--space-6\)/s)
+    expect(css).not.toMatch(/\.mp-scale\s*\{[^}]*display: none/s)
   } finally {
     act(() => root.unmount())
     host.remove()

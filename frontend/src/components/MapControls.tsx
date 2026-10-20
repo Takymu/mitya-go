@@ -30,6 +30,7 @@ interface MapControlsProps {
   onColorMode: (mode: ColorMode) => void
   routesVisible: boolean
   onRoutesVisible: (visible: boolean) => void
+  children?: ReactNode
 }
 
 function readRouteTrails(workspace: Workspace): boolean {
@@ -57,27 +58,18 @@ export function useRouteTrails(workspace: Workspace) {
   return [visibleByWorkspace[workspace], setVisible] as const
 }
 
-export function MapControls({ map, bounds, office, colorMode, onColorMode, routesVisible, onRoutesVisible }: MapControlsProps) {
+export function MapControls({ map, bounds, office, colorMode, onColorMode, routesVisible, onRoutesVisible, children }: MapControlsProps) {
   const t = useT()
   useMapTick(map)
   const zoom = map.getZoom()
 
   return (
-    <div className="mp-controls" role="group" aria-label={t('ui.map.controls')}>
-      <div className="mp-zone mp-top">
-        <LayerMenu mode={colorMode} onMode={onColorMode} routesVisible={routesVisible} onRoutesVisible={onRoutesVisible} />
-      </div>
-      <div className="mp-group mp-zoom">
-        <MapButton label={t('ui.map.zoomIn')} disabled={zoom >= map.getMaxZoom()} onClick={() => map.zoomIn()}>
-          <MapIcon path={ICON.plus} />
-        </MapButton>
-        <MapButton label={t('ui.map.zoomOut')} disabled={zoom <= map.getMinZoom()} onClick={() => map.zoomOut()}>
-          <MapIcon path={ICON.minus} />
-        </MapButton>
-      </div>
-      <div className="mp-zone mp-bottom">
-        <ScaleBar map={map} />
-        <div className="mp-group">
+    <>
+      <div className="mp-controls" role="group" aria-label={t('ui.map.controls')}>
+        <div className="mp-group mp-view">
+          <LayerMenu mode={colorMode} onMode={onColorMode} routesVisible={routesVisible} onRoutesVisible={onRoutesVisible}>
+            {children}
+          </LayerMenu>
           <MapButton label={t('ui.map.showAll')} disabled={!bounds} onClick={() => bounds && map.fitBounds(bounds, { padding: FIT_PADDING })}>
             <MapIcon path={ICON.frame} />
           </MapButton>
@@ -87,8 +79,17 @@ export function MapControls({ map, bounds, office, colorMode, onColorMode, route
             </MapButton>
           )}
         </div>
+        <div className="mp-group mp-zoom">
+          <MapButton label={t('ui.map.zoomIn')} disabled={zoom >= map.getMaxZoom()} onClick={() => map.zoomIn()}>
+            <MapIcon path={ICON.plus} />
+          </MapButton>
+          <MapButton label={t('ui.map.zoomOut')} disabled={zoom <= map.getMinZoom()} onClick={() => map.zoomOut()}>
+            <MapIcon path={ICON.minus} />
+          </MapButton>
+        </div>
       </div>
-    </div>
+      <ScaleBar map={map} />
+    </>
   )
 }
 
@@ -132,9 +133,10 @@ interface LayerMenuProps {
   onMode: (mode: ColorMode) => void
   routesVisible: boolean
   onRoutesVisible: (visible: boolean) => void
+  children?: ReactNode
 }
 
-function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible }: LayerMenuProps) {
+function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible, children }: LayerMenuProps) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -142,11 +144,9 @@ function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible }: LayerMenuPr
 
   return (
     <div className="mp-layers" ref={box}>
-      <div className="mp-group">
-        <MapButton label={t('ui.map.layers')} expanded={open} onClick={() => setOpen(!open)}>
-          <MapIcon path={ICON.layers} />
-        </MapButton>
-      </div>
+      <MapButton label={t('ui.map.layers')} expanded={open} onClick={() => setOpen(!open)}>
+        <MapIcon path={ICON.layers} />
+      </MapButton>
       {open && (
         <div className="mp-layer-menu" role="group" aria-label={t('ui.map.layers')}>
           <label className="mp-layer-toggle">
@@ -161,6 +161,7 @@ function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible }: LayerMenuPr
               </button>
             ))}
           </div>
+          {children}
         </div>
       )}
     </div>
@@ -184,6 +185,7 @@ function useDismiss(open: boolean, box: RefObject<HTMLElement>, close: () => voi
       if (event.code === 'Escape') {
         event.stopPropagation()
         latest.current()
+        box.current?.querySelector('button')?.focus()
       }
     }
     document.addEventListener('pointerdown', onPointer)

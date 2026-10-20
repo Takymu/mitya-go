@@ -10,7 +10,7 @@ export interface Review {
   updated_at?: string
   author?: string | null
   stars: number
-  comment: string
+  comment?: string
 }
 
 export function EngineerReviews({ reviews, error, children }: { reviews: Review[] | null; error: string; children: ReactNode }) {
@@ -25,27 +25,37 @@ export function EngineerReviews({ reviews, error, children }: { reviews: Review[
         {reviews === null ? <p role="status">{error || t('ui.planning.reviews.loading')}</p> : reviews.length === 0 ? <p>{t('ui.planning.rating.none')}</p> : (
           <ol className="engineer-reviews-list">
             {reviews.map((review, index) => {
-              const timestamp = review.at ?? review.updated_at
+              const timestamp = (review.at ?? review.updated_at)?.trim()
               const at = timestamp ? new Date(timestamp) : null
+              const orderId = review.order_id?.trim()
+              const author = review.author?.trim()
               const label = review.stars >= 5 ? 'excellent' : review.stars >= 4 ? 'good' : 'remarks'
               return (
                 <li key={review.completion_id ?? index}>
                   <strong>{t('ui.planning.reviews.score', { stars: review.stars })}</strong>
-                  <dl>
-                    <div>
-                      <dt>{t('ui.planning.reviews.order')}</dt>
-                      <dd>{review.order_id || t('ui.planning.reviews.orderMissing')}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('ui.planning.reviews.date')}</dt>
-                      <dd>{at ? <time dateTime={timestamp}>{Number.isNaN(at.getTime()) ? timestamp : dateFormat.format(at)}</time> : t('ui.planning.reviews.dateMissing')}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('ui.planning.reviews.author')}</dt>
-                      <dd>{review.author || t('ui.planning.reviews.authorMissing')}</dd>
-                    </div>
-                  </dl>
-                  {review.comment.trim()
+                  {orderId || at || author ? (
+                    <dl>
+                      {orderId ? (
+                        <div>
+                          <dt>{t('ui.planning.reviews.order')}</dt>
+                          <dd>{orderId}</dd>
+                        </div>
+                      ) : null}
+                      {at ? (
+                        <div>
+                          <dt>{t('ui.planning.reviews.date')}</dt>
+                          <dd><time dateTime={timestamp}>{Number.isNaN(at.getTime()) ? timestamp : dateFormat.format(at)}</time></dd>
+                        </div>
+                      ) : null}
+                      {author ? (
+                        <div>
+                          <dt>{t('ui.planning.reviews.author')}</dt>
+                          <dd>{author}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                  ) : null}
+                  {review.comment?.trim()
                     ? <blockquote>{review.comment}</blockquote>
                     : <p className="engineer-review-label">{t(`ui.planning.reviews.label.${label}`)}</p>}
                 </li>

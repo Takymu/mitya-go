@@ -299,4 +299,55 @@ describe('drag an order to the schedule', () => {
     expect(assign).not.toHaveBeenCalled()
     expect(host!.querySelector('.drop-card')).toBeNull()
   })
+
+  it.each([
+    { engineer: 'Инженер 3', engineerId: 'E3', reason: 'Заявка не помещается в маршрут', feasible: false },
+    { engineer: 'Инженер 2', engineerId: 'E2', reason: 'Инженер уже занят другой заявкой', feasible: true },
+  ])('keeps the refusal visible after the drag ends for $engineer', async ({ engineer, engineerId, reason, feasible }) => {
+    const assign = vi.fn(async () => ({ ok: false, text: reason }))
+    const dragEnd = vi.fn()
+    const schedule = (dragging: boolean) => (
+      <Schedule
+        scenario={scenario}
+        plan={plan}
+        now={null}
+        nowLabel=""
+        selectedOrder={null}
+        selectedEngineer={null}
+        changed={new Set()}
+        unavailable={new Set()}
+        busy={false}
+        previewing={false}
+        onSelectOrder={noop}
+        onGoToOrder={noop}
+        onSelectEngineer={noop}
+        onAssign={assign}
+        draggingOrder={dragging ? 'V-001' : null}
+        onOrderDragEnd={dragEnd}
+        dragRows={dragging ? carried : null}
+      />
+    )
+    const box = mount(schedule(true))
+    await flush()
+
+    const target = [...box.querySelectorAll('.g-row')].find((row) => row.textContent?.includes(engineer))!
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'V-001' } })
+    await act(async () => target.dispatchEvent(drop))
+    await act(async () => root!.render(schedule(false)))
+
+    if (feasible) {
+      expect(assign).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledWith('V-001', engineerId, 0)
+      expect(dragEnd).toHaveBeenCalledTimes(1)
+    } else {
+      expect(assign).not.toHaveBeenCalled()
+    }
+    expect(box.querySelector('.drag-preview')).toBeNull()
+    const feedback = box.querySelector('.drop-card.error[role="status"]')!
+    expect(feedback.textContent).toContain(reason)
+    expect(feedback.closest('.sched-gantt')).not.toBeNull()
+    await act(async () => feedback.querySelector<HTMLButtonElement>('button')!.click())
+    expect(box.querySelector('.drop-card')).toBeNull()
+  })
 })

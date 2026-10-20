@@ -328,6 +328,8 @@ export function FileMenu() {
             {commandItem('settings.lang', t('ui.settings.command.lang'))}
           </SubMenu>
           <SubMenu {...categoryProps('go')}>
+            {commandItem('shell.palette')}
+            <hr />
             {navigation.map((command) => commandItem(command.id))}
           </SubMenu>
           <SubMenu {...categoryProps('help')}>

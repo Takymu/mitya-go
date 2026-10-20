@@ -6,7 +6,7 @@ import { effectiveTier, engineerName, SKILL_RU } from '../labels'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, Scenario, Unassigned } from '../types'
 import { AddressLink, LockIcon, RequiredToggle } from '../components/common'
-import { TagChips } from './TagChips'
+import { CompactTagChips } from './TagChips'
 import { EMPTY_TAG_INDEX, matchesTagFilter, orderRowTags, type TagChip, type TagIndex } from './tags-filter'
 import './OrdersTable.css'
 
@@ -221,7 +221,7 @@ function OrderRow(p: OrderRowProps) {
       </td>
       <td className="ls-address" title={order.address}>
         <AddressLink onGo={p.onGo}>{addressWithoutCity(order.address)}</AddressLink>
-        <TagChips tags={p.tags} className="ls-row-tags" />
+        <CompactTagChips tags={p.tags} />
       </td>
       <td>{order.work_type}</td>
       <td>{SKILL_RU[order.skill]}</td>
@@ -234,7 +234,7 @@ function OrderRow(p: OrderRowProps) {
       </td>
       <td>
         <span className={`ls-status ${status}`}>{t(`ui.shell.lists.status.${status}`)}</span>
-        {status === 'unplaced' && reason && <span className="ls-reason">{reason}</span>}
+        {status === 'unplaced' && reason && <span className="ls-reason" title={reason}>{reason}</span>}
       </td>
       <td className="ls-engineer">
         {engineer ? (

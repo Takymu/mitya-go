@@ -32,12 +32,12 @@ const before = makePlan('before')
 const after = makePlan('after', true)
 let root: Root | null = null
 let host: HTMLElement | null = null
-function mount() {
+function mount(currentBefore = before, currentAfter = after) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
   const onSelectEngineers = vi.fn()
-  act(() => root!.render(<CompareFlow before={before} after={after} scenario={scenario} beforeLabel="Базовый" afterLabel="Новый" selectedOrder={null} onSelectOrder={() => undefined} onSelectEngineers={onSelectEngineers} />))
+  act(() => root!.render(<CompareFlow before={currentBefore} after={currentAfter} scenario={scenario} beforeLabel="Базовый" afterLabel="Новый" selectedOrder={null} onSelectOrder={() => undefined} onSelectEngineers={onSelectEngineers} />))
   return { box: host, onSelectEngineers }
 }
 afterEach(() => {
@@ -57,11 +57,12 @@ describe('engineer diff model', () => {
     expect(diffLinks(model, false, { from: 'E000', to: 'E001' })).toHaveLength(1)
   })
 
-  it('includes a sequence change in changed engineers', () => {
+  it('keeps a sequence change in context without presenting it as a transfer', () => {
     const shifted = makePlan('shifted')
     shifted.routes[0].stops[0].seq = 2
     const model = buildFlowModel(before, shifted, scenario)
-    expect(diffLinks(model, false, { from: null, to: null })).toMatchObject([{ from: 'E000', to: 'E000', changed: true }])
+    expect(diffLinks(model, false, { from: null, to: null })).toEqual([])
+    expect(diffLinks(model, true, { from: 'E000', to: null })).toMatchObject([{ from: 'E000', to: 'E000', changed: true }])
   })
 
   it('keeps idle engineers selectable when Show all is enabled', () => {
@@ -117,11 +118,11 @@ describe('D1-D8 engineer comparison', () => {
     expect(label.title).toBe(engineers[0].name)
   })
 
-  it('D5 exposes counts and before-after work minutes without a middle orders column', () => {
+  it('D5 exposes counts without unchanged minute pairs or a middle orders column', () => {
     const { box } = mount()
     expect(box.querySelector('.cf-orders-col')).toBeNull()
     expect(box.querySelector('.cf-diff-link')?.textContent).toContain('1 заявка')
-    expect(box.querySelector('.cf-diff-link')?.textContent).toContain('30 → 30 мин')
+    expect(box.querySelector('.cf-diff-link')?.textContent).not.toContain('30 → 30 мин')
     expect(box.querySelector('.cf-diff-facts')?.textContent).toContain('1 заявка · 30 мин работы')
   })
 
@@ -148,5 +149,40 @@ describe('D1-D8 engineer comparison', () => {
     act(() => box.querySelector<HTMLButtonElement>('.cf-diff-link')!.click())
     expect(box.querySelector('.cf-pair-detail')?.textContent).toContain('A - было: Базовый')
     expect(box.querySelector('.cf-pair-detail')?.textContent).toContain('B - стало: Новый')
+  })
+
+  it('R2 shows changed minutes on a genuine transfer', () => {
+    const longer = structuredClone(after)
+    longer.routes[0].stops[0].finish = '10:40'
+    const { box } = mount(before, longer)
+    const row = box.querySelector('[data-side="source"][data-engineer="E001"]')!.closest('.cf-diff-row')!
+    expect(row.querySelector('.cf-diff-link')?.textContent).toContain('30 → 40 мин')
+    expect(box.querySelector('.cf-diff-link')?.textContent).not.toContain('30 → 30 мин')
+  })
+
+  it('R2 excludes unchanged, shifted and reordered self rows from transfers and preserves their context', () => {
+    const source = structuredClone(before)
+    const target = structuredClone(after)
+    const retained = { ...source.routes[0].stops[0], order_id: 'retained', seq: 2 }
+    source.routes[0].stops.push(retained)
+    target.routes[0].stops.push({ ...retained })
+    target.routes[2].stops[0].start = '10:20'
+    target.routes[2].stops[0].finish = '10:50'
+    target.routes[3].stops[0].seq = 2
+    const { box } = mount(source, target)
+    const rows = [...box.querySelectorAll('.cf-diff-row')]
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.querySelector('[data-side="source"]')?.getAttribute('data-engineer')).not.toBe(row.querySelector('[data-side="target"]')?.getAttribute('data-engineer'))
+    }
+    act(() => box.querySelector<HTMLInputElement>('.cf-show-all input')!.click())
+    const kept = box.querySelector('[data-side="source"][data-engineer="E002"]')!.closest('.cf-diff-row')!
+    expect(kept.classList.contains('kept')).toBe(true)
+    expect(kept.querySelector('.cf-diff-link')?.textContent).toContain('было и стало')
+    expect(box.querySelector('.cf-diff-row.shifted')).toBeNull()
+    expect([...box.querySelectorAll('.cf-diff-sign')].some((sign) => sign.textContent === '~')).toBe(false)
+    act(() => kept.querySelector<HTMLButtonElement>('.cf-diff-link')!.click())
+    expect(box.querySelector('.cf-pair-detail')?.textContent).toContain('10:00')
+    expect(box.querySelector('.cf-pair-detail')?.textContent).toContain('10:20')
   })
 })

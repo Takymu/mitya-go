@@ -471,8 +471,9 @@ function MapViewInner({
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
       {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode}
-        routesVisible={routesVisible} onRoutesVisible={setRoutesVisible} />}
-      {routesVisible && shownTrails && <TrailLegend />}
+        routesVisible={routesVisible} onRoutesVisible={setRoutesVisible}>
+        {routesVisible && shownTrails && <TrailLegend />}
+      </MapControls>}
       <MapContainer
         ref={setMap}
         center={center}

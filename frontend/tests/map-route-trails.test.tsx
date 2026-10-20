@@ -5,6 +5,7 @@ import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { MapControls, useRouteTrails } from '../src/components/MapControls'
+import { TrailLegend } from '../src/map/TrailLegend'
 import type { Workspace } from '../src/shell/editor-context'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -29,7 +30,9 @@ let root: Root | null = null
 
 function Controls({ workspace }: { workspace: Workspace }) {
   const [routesVisible, onRoutesVisible] = useRouteTrails(workspace)
-  return <MapControls map={map} bounds={bounds} office={null} colorMode="engineer" onColorMode={() => undefined} routesVisible={routesVisible} onRoutesVisible={onRoutesVisible} />
+  return <MapControls map={map} bounds={bounds} office={null} colorMode="engineer" onColorMode={() => undefined} routesVisible={routesVisible} onRoutesVisible={onRoutesVisible}>
+    {routesVisible && <TrailLegend />}
+  </MapControls>
 }
 
 function render(workspace: Workspace) {
@@ -52,6 +55,27 @@ afterEach(() => {
 })
 
 describe('map controls', () => {
+  it.each(['planning', 'day'] as const)('keeps the %s trail legend inside the collapsible layers menu', (workspace) => {
+    const view = render(workspace)
+    const layers = () => view.querySelector<HTMLButtonElement>('[aria-label="Слои"]')!
+    expect(view.querySelector('.trail-legend')).toBeNull()
+    expect(layers().getAttribute('aria-expanded')).toBe('false')
+
+    act(() => layers().click())
+    expect(layers().getAttribute('aria-expanded')).toBe('true')
+    expect(view.querySelector('.mp-layer-menu .trail-legend li > span:last-child')?.textContent).toBe('Пешком')
+
+    act(() => layers().click())
+    expect(view.querySelector('.trail-legend')).toBeNull()
+
+    act(() => layers().click())
+    view.querySelector<HTMLInputElement>('.mp-layer-toggle input')!.focus()
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })))
+    expect(view.querySelector('.trail-legend')).toBeNull()
+    expect(layers().getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(layers())
+  })
+
   it('toggles route trails and remembers the choice in each workspace', () => {
     const view = render('planning')
     act(() => view.querySelector<HTMLButtonElement>('[aria-label="Слои"]')!.click())
