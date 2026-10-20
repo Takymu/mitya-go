@@ -89,27 +89,27 @@ afterEach(async () => {
 })
 
 describe('displayed day simulation range', () => {
-  it('starts a legacy day and playback at its rounded first departure', async () => {
+  it('starts legacy playback at the first shift while retaining the map departure range', async () => {
     await render()
-    expect(result.sim.range).toEqual([570, 1110])
-    expect(result.sim.clockLabel).toBe('09:30')
+    expect(result.sim.range).toEqual([480, 1110])
+    expect(result.sim.clockLabel).toBe('08:00')
     expect(result.simTouched).toBe(false)
     expect(input.state.operationalClock.current).toBeNull()
     const sliders = [...host.querySelectorAll<HTMLInputElement>('input[type="range"]')]
-    expect(sliders.map((slider) => [slider.min, slider.max, slider.value])).toEqual([['570', '1110', '570'], ['570', '1110', '570']])
-    expect([...host.querySelectorAll('.scrub-hours span')].map((label) => label.textContent)).toEqual(['09:30', '12:00', '14:00', '16:00', '18:30'])
+    expect(sliders.map((slider) => [slider.min, slider.max, slider.value])).toEqual([['480', '1110', '480'], ['570', '1110', '570']])
+    expect([...host.querySelectorAll('.scrub-hours span')].map((label) => label.textContent)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:30'])
     expect([...host.querySelectorAll('.tc-hour')].map((label) => label.textContent)).toEqual(['09:30', '12:00', '14:00', '16:00', '18:30'])
     await act(async () => result.sim.toggle())
     expect(result.sim.playing).toBe(true)
-    expect(result.sim.clock).toBe(570)
+    expect(result.sim.clock).toBe(480)
   })
 
   it('uses the displayed kernel day rather than a retained legacy initial plan', async () => {
     const shown = shownKernel()
     input = { ...input, scenario: shown.scenario, plan: shown.plan, kernelDay: true, minClock: 0 }
     await render()
-    expect(result.sim.range).toEqual([570, 1350])
-    expect(result.sim.clockLabel).toBe('09:30')
+    expect(result.sim.range).toEqual([480, 1350])
+    expect(result.sim.clockLabel).toBe('08:00')
     expect(result.simTouched).toBe(false)
     expect([...host.querySelectorAll('.scrub-hours span')].at(-1)?.textContent).toBe('22:30')
     expect([...host.querySelectorAll('.tc-hour')].at(-1)?.textContent).toBe('22:30')
@@ -126,7 +126,7 @@ describe('displayed day simulation range', () => {
     const shown = shownKernel()
     input = { ...input, scenario: shown.scenario, plan: shown.plan, kernelDay: true, minClock: 481 }
     await render()
-    expect(result.sim.range).toEqual([570, 1350])
+    expect(result.sim.range).toEqual([480, 1350])
     expect(result.sim.clockLabel).toBe('08:01')
     expect(result.simTouched).toBe(true)
     expect(input.state.operationalClock.current).toBe('08:01')
@@ -156,14 +156,14 @@ describe('displayed day simulation range', () => {
     expect(onClock).toHaveBeenLastCalledWith(780)
   })
 
-  it('moves an unstarted day to the first departure when its plan arrives', async () => {
+  it('keeps an unstarted day at the first shift when its plan arrives', async () => {
     const shown = shownKernel()
     input = { ...input, scenario: shown.scenario, plan: null, kernelDay: true, minClock: 0 }
     await render()
     expect(result.sim.clock).toBe(480)
     input = { ...input, plan: shown.plan }
     await render()
-    expect(result.sim.clock).toBe(570)
+    expect(result.sim.clock).toBe(480)
     expect(result.simTouched).toBe(false)
   })
 
@@ -174,7 +174,7 @@ describe('displayed day simulation range', () => {
     await act(async () => result.sim.toggle())
     input = { ...input, plan: { ...shown.plan, routes: shown.plan.routes.map((route, index) => index === 0 ? { ...route, end_time: '23:11' } : route) } }
     await render()
-    expect(result.sim.range).toEqual([570, 1410])
+    expect(result.sim.range).toEqual([480, 1410])
     expect(result.sim.clock).toBe(750)
     expect(result.sim.playing).toBe(true)
   })

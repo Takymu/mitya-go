@@ -91,7 +91,7 @@ afterEach(() => {
 })
 
 describe('kernel plan comparison', () => {
-  it('loads a kernel plan through kernel.plan and kernel.paths instead of the legacy plan api', async () => {
+  it('loads a kernel comparison through kernel.plan without requesting map paths or the legacy plan api', async () => {
     const base = baselineTransport()
     const transport: Partial<Transport> = {
       query: async (name, args) => {
@@ -106,7 +106,8 @@ describe('kernel plan comparison', () => {
     const box = await mount(createDataStore(transport), { dayId: 'demo', kernelDay: true, targetId: 'p-0102' })
 
     expect(box.textContent).toBe('p-0102 demo 10 p-base')
-    expect(query.mock.calls.map(([name]) => name)).toEqual(expect.arrayContaining(['kernel.plan', 'kernel.paths']))
+    expect(query.mock.calls.map(([name]) => name)).toContain('kernel.plan')
+    expect(query.mock.calls.map(([name]) => name)).not.toContain('kernel.paths')
     expect(legacy).not.toHaveBeenCalled()
   })
 

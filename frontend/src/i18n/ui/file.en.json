@@ -2,6 +2,7 @@
   "menu": "File",
   "new": "New project",
   "open": "Open",
+  "close-plan": "Close plan",
   "recent": "Recent",
   "save": "Save plan",
   "save-copy": "Save a copy",

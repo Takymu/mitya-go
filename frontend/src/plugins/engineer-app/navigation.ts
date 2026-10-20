@@ -1,6 +1,6 @@
 import { haversineKm, type LatLon } from '../../geo'
 import type { EngineerView, Message, PathsView, PlanRef, Point } from '../../kernel/types'
-import { parkingWalk, streetParkingWalk } from '../../map/trailPaths'
+import { parkingWalk, streetParkingPaths } from '../../map/trailPaths'
 import type { ParkingVisit } from '../../map/useParking'
 import type { TripAnswer, TripLeg } from '../../map/usePublicTrips'
 import type { DayRow } from './engineer-day'
@@ -19,9 +19,13 @@ export function navigationLeg(rows: DayRow[], current: number, engineer: Enginee
     return null
   }
   const destination = row.order.point
-  const origin = current > 0 ? rows[current - 1].order?.point ?? null : engineer.start
+  const plannedOrigin = current > 0 ? rows[current - 1].order?.point ?? null : engineer.start
   const matches = !plan || (paths?.plan?.id === plan.id && paths.plan.version === plan.version)
   const line = matches ? paths?.legs[engineer.id]?.[current] ?? [] : []
+  const start = line[0]
+  const origin = start && (!plannedOrigin || start[0] !== plannedOrigin.lat || start[1] !== plannedOrigin.lon)
+    ? { lat: start[0], lon: start[1], address: '' }
+    : plannedOrigin
   const estimated = paths?.estimated[engineer.id]?.[current] ?? true
   let segments: NavigationSegment[] = line.length > 1 ? [{ mode: engineer.mode, path: line, estimated }] : []
   if (engineer.mode === 'public') {
@@ -33,10 +37,11 @@ export function navigationLeg(rows: DayRow[], current: number, engineer: Enginee
   let parkingPoint: LatLon | null = null
   if (engineer.mode === 'car' && parking) {
     const door: LatLon = [destination.lat, destination.lon]
-    const walk = parking.kind === 'street' ? streetParkingWalk(line, door, parking.walk_m) : parkingWalk([parking.spot.lat, parking.spot.lon], door)
+    const street = parking.kind === 'street' ? streetParkingPaths(line, door, parking.walk_m) : null
+    const walk = street ? street.walk : parkingWalk([parking.spot.lat, parking.spot.lon], door)
     parkingPoint = parking.kind === 'street' ? walk[0] ?? null : [parking.spot.lat, parking.spot.lon]
     if (walk.length > 1) {
-      const road = parking.kind === 'street' ? [...line.slice(0, line.length - walk.length + 1), walk[0]] : roadToParking(line, walk[0])
+      const road = street ? street.road : roadToParking(line, walk[0])
       segments = road.length > 1 ? [{ mode: 'car', path: road, estimated: estimated || parking.kind !== 'street' }] : []
       segments.push({ mode: 'foot', path: walk, estimated: parking.kind !== 'street', distanceM: parking.walk_m })
     }

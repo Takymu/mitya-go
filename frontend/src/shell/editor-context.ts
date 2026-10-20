@@ -5,7 +5,7 @@ import type { PlanParamsUi } from '../components/PlanControl'
 import type { ChangePlan } from '../components/Stage2Details'
 import type { AssignResult } from '../components/useJobCandidates'
 import type { EventReview } from '../derive'
-import type { Selection } from '../kernel/types'
+import type { Plan as KernelPlan, Selection } from '../kernel/types'
 import type { Kernel } from '../kernel/useKernel'
 import type { DayTags } from '../lists/use-day-tags'
 import type { CursorStates } from '../map/useCursorStates'
@@ -13,6 +13,7 @@ import type { Simulation } from '../sim'
 import type { Workspace } from '../slots/types'
 import type { MineVariant, Plan, RunningJob, SavedPlan, Scenario, ScenarioBrief, UploadProgress, Variant } from '../types'
 import type { Compute } from '../data/useCompute'
+import type { RecomputeMode } from '../data/useKernelPlanning'
 import type { useComparedPlans } from '../useComparedPlans'
 import type { useLiveRun } from '../useLiveRun'
 import type { useMapInteraction } from '../useMapInteraction'
@@ -63,9 +64,12 @@ export interface Upload {
 
 export interface EditorActions {
   planDay: (preset?: PlanPreset) => Promise<void>
+  recomputePlan: (source: KernelPlan, mode: RecomputeMode) => Promise<boolean>
   continueDay: () => Promise<void>
   cancelRun: () => void
   openPlan: (id: string) => Promise<void>
+  requestVariant: (id: string) => void
+  closePlan: () => void
   selectForExecution: (id: string) => Promise<boolean>
   assign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
   unassign: (orderId: string) => Promise<AssignResult>
@@ -78,7 +82,7 @@ export interface EditorActions {
   openSaved: (item: SavedPlan) => Promise<void>
   removeSaved: (id: string) => Promise<void>
   exportUrl: (format: ExportFormat) => string | null
-  compare: (a: string, b: string) => void
+  compare: (a: string, b: string, dayId?: string) => void
 }
 
 export interface EditorContextValue {

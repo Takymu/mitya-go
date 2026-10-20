@@ -68,6 +68,7 @@ export function kernelEventRecord(event: PlanEvent, before: Plan, after: Plan): 
   const removed = [...oldIds].filter((id) => !nextIds.has(id) && !newlyUnassigned.includes(id))
   const oldRoutes = new Map(before.routes.map((route) => [route.engineer_id, route.stops.map((stop) => stop.order_id).join(',')]))
   const nextRoutes = new Map(after.routes.map((route) => [route.engineer_id, route.stops.map((stop) => stop.order_id).join(',')]))
+  const changedEngineers = new Set(changed.flatMap((change) => [change.from_engineer, change.to_engineer]))
   const diff: Diff = {
     event,
     before_plan_id: before.id,
@@ -77,7 +78,7 @@ export function kernelEventRecord(event: PlanEvent, before: Plan, after: Plan): 
     newly_unassigned: newlyUnassigned,
     removed,
     added: [...nextIds].filter((id) => !oldIds.has(id) && !previouslyUnassigned.has(id)),
-    routes_changed: [...new Set([...oldRoutes.keys(), ...nextRoutes.keys()])].filter((id) => oldRoutes.get(id) !== nextRoutes.get(id)),
+    routes_changed: [...new Set([...oldRoutes.keys(), ...nextRoutes.keys()])].filter((id) => oldRoutes.get(id) !== nextRoutes.get(id) || changedEngineers.has(id)),
     locked_stops: Object.values(nextStops).filter((ref) => ref.stop.locked).length,
     metrics_before: before.metrics,
     metrics_after: after.metrics,

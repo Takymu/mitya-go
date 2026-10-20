@@ -51,20 +51,21 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
   const view = useSettingsView()
   const saved = folder === null ? null : FOLDERS?.folderPreset(folder) ?? null
   const initial = saved?.params ?? params
+  const single = oneOff || !kernelDay
   const objective = initial.objective === 'auto' ? 'min_engineers' : initial.objective
-  const [draft, setDraft] = useState<PlanParamsUi>({ ...initial, objective: oneOff ? objective : 'auto' })
+  const [draft, setDraft] = useState<PlanParamsUi>({ ...initial, objective: single ? objective : 'auto' })
   const [edited, setEdited] = useState<VariantDraft | null>(folder === null ? lastVariant : null)
   const [continuing, setContinuing] = useState(false)
   const [search, setSearch] = useState('')
   const query = search.trim()
-  const ready = kernel.state === 'on' && view.data !== null
+  const ready = kernelDay && kernel.state === 'on' && view.data !== null
   const variant = ready ? edited ?? variantFrom(view.data!, saved?.variant) : null
   const kernelSchema = view.data?.kernel_schema as unknown as SettingsSchema | undefined
   const problems = variant === null || kernelSchema === undefined ? {} : variantProblems(variant, kernelSchema, kernel.plugins)
   const invalid = Object.keys(problems).length > 0
   const brief = days.find((day) => day.id === dayId)
-  const calculationMatches = matchingPlanParams(t, query, kernelDay).some((field) => oneOff || field !== 'objective')
-  const presetsMatch = !oneOff && (matchesSetting(query, t('ui.settings.presets.title')) ||
+  const calculationMatches = matchingPlanParams(t, query, kernelDay).some((field) => single || field !== 'objective')
+  const presetsMatch = !single && (matchesSetting(query, t('ui.settings.presets.title')) ||
     BUILTIN_PRESETS.some((id) => matchesSetting(query, t(`ui.settings.preset.${id}`))))
   const variantMatches = variant !== null && kernelSchema !== undefined && (
     matchingSchemaFields(t, KERNEL, kernelSchema, query).length > 0 || matchingPlugins(t, kernel.plugins, query).length > 0
@@ -86,14 +87,14 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
     lastVariant = variant
     setParams(draft)
     dialogs.close()
-    void actions.planDay(oneOff ? { ...configured, variants: [{ ...configured, name: '' }] } : selectedPlanPresets(t, configured))
+    void actions.planDay(kernelDay ? (oneOff ? { ...configured, variants: [{ ...configured, name: '' }] } : selectedPlanPresets(t, configured)) : configured)
   }
   const continueDay = () => {
     setParams(draft)
     setContinuing(true)
   }
   const reset = () => {
-    setDraft({ ...DEFAULT_PARAMS, objective: oneOff ? 'min_engineers' : 'auto' })
+    setDraft({ ...DEFAULT_PARAMS, objective: single ? 'min_engineers' : 'auto' })
     setEdited(view.data === null ? null : variantFrom(view.data))
   }
 
@@ -118,13 +119,13 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
         </button>
       )}
       <button type="button" className="primary" disabled={busy || invalid || brief === undefined} onClick={runPlan}>
-        {t(oneOff ? 'ui.settings.plan.run' : 'ui.settings.plan.run-presets')}
+        {t(single ? 'ui.settings.plan.run' : 'ui.settings.plan.run-presets')}
       </button>
     </>
   )
 
   return (
-    <Modal title={t(oneOff ? 'ui.settings.plan.title' : 'ui.settings.plan.presets-title')} onClose={dialogs.close} className="st-plan" footer={footer}>
+    <Modal title={t(single ? 'ui.settings.plan.title' : 'ui.settings.plan.presets-title')} onClose={dialogs.close} className="st-plan" footer={footer}>
       <div className="st-search">
         <label className="st-search-label" htmlFor="st-plan-search">{t('ui.settings.plan.search')}</label>
         <input
@@ -138,11 +139,11 @@ function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boole
         />
       </div>
       <div className="st-plan-groups">
-        <SettingsGroup id="st-plan-presets" title={t('ui.settings.presets.title')} query={query} hidden={!presetsMatch}>
+        {!single && <SettingsGroup id="st-plan-presets" title={t('ui.settings.presets.title')} query={query} hidden={!presetsMatch}>
           <PresetsPage query={query} />
-        </SettingsGroup>
+        </SettingsGroup>}
         <SettingsGroup id="st-plan-calc" title={t('ui.settings.plan.calc')} query={query} hidden={!calculationMatches}>
-          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} objectives={oneOff ? BUILTIN_PRESETS : []} />
+          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} objectives={single ? BUILTIN_PRESETS : []} />
         </SettingsGroup>
         {variant !== null && kernelSchema !== undefined && (
           <VariantSections

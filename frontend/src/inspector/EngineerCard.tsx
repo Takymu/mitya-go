@@ -77,15 +77,15 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
   const scenario = view.workspaceScenario
   const plan = view.workspacePlan
   const engineer = scenario?.engineers.find((candidate) => candidate.id === engineerId)
-  if (!scenario || !plan || !engineer) {
+  if (!scenario || !engineer) {
     return null
   }
 
   const color = colorOf(engineer.id)
-  const route = plan.routes.find((candidate) => candidate.engineer_id === engineer.id)
+  const route = plan?.routes.find((candidate) => candidate.engineer_id === engineer.id)
   const actual = real.day?.actual[engineer.id]
   const facts = real.field?.engineers[engineer.id]
-  const state = real.active
+  const state = !plan ? null : real.active
     ? real.day === null ? null : realEngineerState(engineer.id, facts, actual, actual?.visits.length ?? 0)
     : (view.simMode ? view.simView.byId[engineer.id] : cursor?.engineers[engineer.id]) ?? null
   const unavailable = real.active ? false : (view.simMode ? view.simView.unavailable : changes.unavailable).has(engineer.id)
@@ -98,12 +98,12 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
       <div className="panel-scroll">
         <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} mark={mark} />
         <TagEditor kind="engineer" id={engineer.id} />
-        {kernelDayId !== null && <KernelExplanations dayId={kernelDayId} planId={plan.id} engineerId={engineer.id} />}
-        <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
+        {kernelDayId !== null && plan && <KernelExplanations dayId={kernelDayId} planId={plan.id} engineerId={engineer.id} />}
+        {plan && <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
           <MiniSchedule engineer={engineer} route={route} range={dayRange(scenario, plan.routes)} color={color} />
-        </div>
+        </div>}
         {route && route.stops.length > 0 && <EngineerRoute route={route} color={color} orders={ordersById(scenario)} selectedOrder={map.selectedOrder} onSelectOrder={map.selectOrder} />}
-        <EngineerDetails engineer={engineer} plan={plan} now={real.day ? Math.floor(real.day.at_s / 60) : now} onChange={planLabel ? undefined : actions.changeSettings} />
+        <EngineerDetails engineer={engineer} plan={plan} now={real.day ? Math.floor(real.day.at_s / 60) : now} onChange={plan && !planLabel ? actions.changeSettings : undefined} />
         <Slot name="engineer-card" />
       </div>
     </div>

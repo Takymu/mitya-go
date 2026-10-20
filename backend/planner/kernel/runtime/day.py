@@ -676,7 +676,7 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
     plan = _find(runtime, plan_id)
     if plan is None:
         return Block(message(KERNEL, "plan.missing", plan=plan_id))
-    clash = None if plan.status == SELECTED else stale(runtime, plan.day_id, plan.basis, plan.id, selecting=True)
+    clash = selection_conflict(runtime, plan)
     if clash is not None:
         return clash
     records = runtime.store.records(plan.day_id)
@@ -694,6 +694,11 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
         runtime.store.set_layer(item, ())
     runtime.store.save()
     return entry
+
+
+def selection_conflict(runtime: Runtime, plan: Plan) -> Conflict | None:
+    """Тот же отказ по основе для дерева планов и команды выбора."""
+    return None if plan.status == SELECTED else stale(runtime, plan.day_id, plan.basis, plan.id, selecting=True)
 
 
 def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bool = False) -> Conflict | None:

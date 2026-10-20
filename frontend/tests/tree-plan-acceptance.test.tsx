@@ -20,7 +20,7 @@ let host: HTMLDivElement
 const summary = { emergencies: 2, emergencyTotal: 3, placed: 12, total: 15, engineers: 4, km: 56.5 }
 const accepted: TreePlan = { id: 'p-accepted', name: 'Утренний план', status: 'selected', baseline: false, running: false, summary, engine: null, kind: 'plan' }
 const draft: TreePlan = { ...accepted, id: 'p-candidate', name: 'Новый вариант', status: 'draft', summary: { ...summary, emergencies: 3, placed: 14, engineers: 5, km: 60 } }
-const data: Projects = { projects: [], currentId: 'demo', currentPlanId: draft.id, today: '2026-10-20', fromKernel: true, open: vi.fn(), hover: vi.fn(), refreshSaved: vi.fn(), recent: [] }
+const data: Projects = { projects: [], currentId: 'demo', currentPlanId: draft.id, today: '2026-10-20', fromKernel: true, kernelDays: new Set(['demo']), open: vi.fn(), hover: vi.fn(), refreshSaved: vi.fn(), recent: [] }
 
 beforeEach(() => {
   host = document.createElement('div')
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 async function mount(plans = [draft, accepted], projects: Projects = data, transport?: Transport) {
-  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport ?? fixtureTransport({}, { plans: plans.map((plan) => plan.id) }))}><PlanList plans={plans} data={projects} label="Планы" /></DataContext.Provider></I18nProvider>))
+  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport ?? fixtureTransport({}, { plans: plans.map((plan) => plan.id) }))}><PlanList plans={plans} data={projects} dayId={projects.currentId} label="Планы" /></DataContext.Provider></I18nProvider>))
 }
 function button(label: string) {
   const result = [...host.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.getAttribute('aria-label') === label || item.textContent === label)
@@ -120,7 +120,7 @@ it('keeps two action slots and compares with accepted even when another draft is
   expect(rows[1].querySelectorAll('.tr-plan-actions > *')).toHaveLength(2)
   expect(rows[0].querySelector<HTMLButtonElement>('[aria-label="Сравнить"]')!.disabled).toBe(true)
   await act(async () => rows[1].querySelector<HTMLButtonElement>('[aria-label="Сравнить"]')!.click())
-  expect(editor.actions.compare).toHaveBeenCalledWith(accepted.id, draft.id)
+  expect(editor.actions.compare).toHaveBeenCalledWith(accepted.id, draft.id, data.currentId)
   expect(button('Принять план на этот день').disabled).toBe(false)
   await mount([draft])
   expect(button('Сравнить').disabled).toBe(true)
@@ -132,7 +132,7 @@ it('keeps the canonical accepted plan visible when the status filter shows only 
   expect(host.textContent).not.toContain('План на день не принят')
   const compare = host.querySelector<HTMLButtonElement>('.tr-plan.is-current [aria-label="Сравнить"]')!
   await act(async () => compare.click())
-  expect(editor.actions.compare).toHaveBeenCalledWith(accepted.id, draft.id)
+  expect(editor.actions.compare).toHaveBeenCalledWith(accepted.id, draft.id, data.currentId)
 })
 
 it('keeps plan names separate from recommendation and notes badges', async () => {
@@ -184,4 +184,26 @@ it('loads cold candidate and accepted metrics before showing their signed differ
   expect(rows.find((row) => row.textContent?.includes('Инженеры'))?.querySelector('td:last-child')?.textContent).toBe('+1')
   expect(button('Принять').disabled).toBe(false)
   expect(editor.actions.selectForExecution).not.toHaveBeenCalled()
+})
+
+it('collapses stale computed plans at the bottom and keeps manual stale variants visible', async () => {
+  const stale = { ...draft, id: 'old-computed', name: 'Старый расчёт', stale: true }
+  const manual = { ...draft, id: 'old-manual', name: 'Ручной вариант', stale: true, edited: true }
+  const recomputed = { ...manual, id: 'already-recomputed', name: 'Пересчитанный источник', recomputed: true }
+  await mount([stale, manual, recomputed, draft, accepted])
+  const groups = [...host.querySelectorAll('.tr-plan-group')]
+  expect(groups.at(-1)?.getAttribute('aria-label')).toBe('Устаревшие')
+  expect(groups[1].textContent).toContain(manual.name)
+  expect(groups[1].textContent).toContain('Требует пересчёта')
+  expect(host.textContent).not.toContain(stale.name)
+  expect(host.textContent).not.toContain(recomputed.name)
+  const toggle = host.querySelector<HTMLButtonElement>('.tr-obsolete-toggle')!
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => toggle.click())
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(groups.at(-1)?.textContent).toContain(stale.name)
+  expect(groups.at(-1)?.textContent).toContain(recomputed.name)
+  expect(host.querySelectorAll('[aria-label="Принять план на этот день"]')).toHaveLength(1)
+  await act(async () => toggle.click())
+  expect(host.textContent).not.toContain(stale.name)
 })

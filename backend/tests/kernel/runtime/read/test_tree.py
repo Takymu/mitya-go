@@ -4,7 +4,9 @@ from pathlib import Path
 
 from planner.kernel.evaluation import Evaluation, Metric
 from planner.kernel.messages import message
-from planner.kernel.records import Day
+from planner.kernel.changes import Conflict, Put
+from planner.kernel.records import Day, Event
+from planner.kernel.runtime import day
 from planner.kernel.runtime.read import answer
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.settings import Layer
@@ -35,10 +37,14 @@ def stored(expected):
 
 def test_tree_groups_days_in_folders_with_the_stored_plan_metrics():
     expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    for folder in expected["folders"]:
+        for node in folder["days"]:
+            for row in node["plans"]:
+                row["edited"] = row["plan"]["origin"] == "manual"
 
     tree = answer(runtime_of(stored(expected)), DISPATCHER, "kernel.tree", {})
 
-    assert tree.model_dump(mode="json") == expected
+    assert tree.model_dump(mode="json") == PlanTree.model_validate(expected).model_dump(mode="json")
 
 
 def test_tree_shows_no_metrics_for_a_plan_version_without_a_stored_schedule():
@@ -63,3 +69,24 @@ def test_named_folders_come_first_by_name_and_keep_their_days_across_dates():
         ("Запад", ["d1", "d4"]),
         (None, ["d0", "d2"]),
     ]
+
+
+def test_tree_stale_reason_matches_selection_and_keeps_manual_edits_visible():
+    store = MemoryStore()
+    manual = replace(PLAN, origin="manual")
+    selected = replace(PLAN, id="selected", status="selected")
+    store.put(DAY.id, manual, selected)
+    runtime = runtime_of(store)
+    store.apply(DAY.id, DISPATCHER, "manual-edit.move", (Put(replace(manual, version=2)),), CLOCK)
+    fresh = answer(runtime, DISPATCHER, "kernel.tree", {}).folders[0].days[0].plans[0]
+
+    assert fresh.edited and not fresh.stale and fresh.stale_reason is None
+
+    event = Event(id="changed", kind="engineer-delayed", at=600, data={"engineer_id": "e1", "minutes": 30})
+    store.apply(DAY.id, DISPATCHER, "kernel.event", (Put(event),), CLOCK)
+    rows = answer(runtime, DISPATCHER, "kernel.tree", {}).folders[0].days[0].plans
+    rejected = day.select(runtime, DISPATCHER, manual.id)
+
+    assert isinstance(rejected, Conflict)
+    assert rows[0].stale and rows[0].edited and rows[0].stale_reason == rejected.reason
+    assert not rows[1].stale and not rows[1].edited and rows[1].stale_reason is None

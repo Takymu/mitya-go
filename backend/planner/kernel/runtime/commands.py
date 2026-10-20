@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_core import to_jsonable_python
@@ -113,6 +113,7 @@ class _ComputeArgs(BaseModel):
     plugins: tuple[str, ...] | None = Field(default=None, max_length=MAX_PLUGINS)
     events: tuple[str | Event, ...] = Field(default=(), max_length=MAX_EVENTS)
     variants: tuple[_Variant, ...] = Field(default=(), max_length=MAX_VARIANTS)
+    recompute_mode: Literal["minimal", "balanced", "free"] | None = None
 
 
 Answer = Sequence[Change] | Reply | Block
@@ -815,7 +816,7 @@ def _outside(name: str, value: float, low: float, high: float) -> list[Message]:
 def _plan_layer(args: Mapping[str, Any]) -> tuple[Layer, tuple[str | Event, ...], tuple[Layer, ...]]:
     """Слой plan, события и слои вариантов из args kernel.compute; что не по схеме, то ValidationError."""
     parsed = _ComputeArgs.model_validate(args)
-    layer = {key: value for key, value in args.items() if key not in ("events", "variants")} | {"name": "plan"}
+    layer = {key: value for key, value in args.items() if key not in ("events", "variants", "recompute_mode")} | {"name": "plan"}
     variants = tuple(Layer(name="plan", **item.model_dump(exclude={"name"})) for item in parsed.variants)
     return Layer.model_validate(layer), parsed.events, variants
 
@@ -1085,10 +1086,22 @@ class _Runner:
         events = _taken(self.runtime.store.records(place[0].id), given)
         if isinstance(events, Message):
             return events
+        day, base = place
+        mode = _ComputeArgs.model_validate(call.args).recompute_mode
+        if mode is not None and base is None:
+            return message(KERNEL, "plan.missing", plan=call.plan_id or "")
+        if mode is not None:
+            inherited = Layer(name="plan", plugins=base.params.plugins, settings=base.params.settings)
+            settings = {key: {**inherited.settings.get(key, {}), **layer.settings.get(key, {})} for key in inherited.settings.keys() | layer.settings.keys()}
+            settings[KERNEL] = {**settings.get(KERNEL, {}), "from_scratch": mode == "free"}
+            if mode == "minimal" and "stability" in (layer.plugins or inherited.plugins):
+                settings["stability"] = {**settings.get("stability", {}), "price_m": 300_000, "quiet_price_m": 300_000}
+            layer = Layer(name="plan", plugins=layer.plugins if layer.plugins is not None else inherited.plugins, settings=settings)
         params = self._variant_params(layer, variants)
         if isinstance(params, Message):
             return params
-        day, base = place
+        if mode == "minimal":
+            params = tuple(item.model_copy(update={"settings": {**item.settings, "manual-edit": {**item.settings["manual-edit"], "preserve_removed": True}}}) if "manual-edit" in item.plugins else item for item in params)
         moved = _moved(self.runtime.store, day.id, base, call.expected_version)
         if moved is not None:
             return moved
@@ -1100,11 +1113,12 @@ class _Runner:
             params=params[0],
             events=events,
             base_id=base_id,
-            origin=drift.ORIGIN if note else ("event" if events else "engine"),
+            origin="recompute" if mode else (drift.ORIGIN if note else ("event" if events else "engine")),
             at_s=at_s,
             notes=() if note is None else (note,),
+            name=plan_text(self.runtime, params[0], message(KERNEL, "plan.name-recompute", name=base.name)) if mode else "",
         )
-        plans = NEIGHBOURS if _neighbouring(request) and not variants and note is None else 1
+        plans = NEIGHBOURS if _neighbouring(request) and not variants and note is None and mode is None else 1
         if plans * sum(item.settings[KERNEL]["time_limit_s"] for item in params) > MAX_COMPUTE_S:
             return message(KERNEL, "compute.budget", max_s=MAX_COMPUTE_S)
         names = tuple(item.name for item in _ComputeArgs.model_validate(call.args).variants)
@@ -1124,6 +1138,14 @@ class _Runner:
         finally:
             progress.stop()
             self.compute_progress.pop(operation.id, None)
+        if mode == "minimal":
+            saved = []
+            for asked, outcome in calculated:
+                settings = asked.params.settings
+                if "manual-edit" in asked.params.plugins:
+                    settings = {**settings, "manual-edit": {key: value for key, value in settings["manual-edit"].items() if key != "preserve_removed"}}
+                saved.append((replace(asked, params=asked.params.model_copy(update={"settings": settings})), outcome))
+            calculated = tuple(saved)
         calculated = _named(self.runtime, calculated)
         with _QUEUE, self.runtime.store.transaction():
             if cancel.is_set():

@@ -88,7 +88,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
   const { rows, setHover, picked, setPicked, pending, result, rowError, list, active, feasible, blocked, assign } = useJobCandidates({
     plan,
     orderId,
-    enabled: Boolean(order && (ref || unassigned)),
+    enabled: transferOpen && Boolean(order && (ref || unassigned)),
     locked,
     assignedEngineerId: ref?.engineerId,
     atTime,
@@ -333,7 +333,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
             </div>
           )}
           <div className="job-transfer-actions">
-            <button type="button" className="ghost" disabled={pending !== null} onClick={() => { setPicked(null); setTransferOpen(false) }}>
+            <button type="button" className="ghost" disabled={pending !== null} onClick={toggleTransfer}>
               {t('ui.order-transfer.cancel')}
             </button>
             <button type="button" disabled={!picked || busy || pending !== null} onClick={() => {

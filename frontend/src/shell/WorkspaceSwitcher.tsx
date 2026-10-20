@@ -19,7 +19,7 @@ export function WorkspaceSwitcher() {
   const editor = useEditor()
   const t = useT()
   const tree = usePlanTree()
-  const currentId = editor.plan?.id ?? null
+  const currentId = editor.plan?.id ?? (editor.analysisPair?.b === BASELINE ? editor.analysisPair.a : editor.analysisPair?.b) ?? null
   const proposal = editor.review ? { plan: editor.review.record.after, scenario: editor.review.scenario } : null
   const pair = currentId === null ? null : shownPair(editor.analysisPair, currentId, proposal?.plan.id ?? null)
   const loadA = pair && currentId ? sourceOf(pair.a, currentId, proposal) : null
@@ -27,7 +27,7 @@ export function WorkspaceSwitcher() {
   const compared = editor.compared
 
   useEffect(() => {
-    if (!compared) {
+    if (!compared || editor.workspace !== 'analysis') {
       return
     }
     for (const id of [loadA, loadB]) {
@@ -35,7 +35,7 @@ export function WorkspaceSwitcher() {
         compared.request(id)
       }
     }
-  }, [loadA, loadB, compared?.byId, compared?.request])
+  }, [loadA, loadB, compared?.byId, compared?.request, editor.workspace])
 
   const planNames = Object.fromEntries(tree.data?.folders.flatMap((folder) => folder.days.flatMap((day) => day.plans.map(({ plan }) => [plan.id, plan.name]))) ?? [])
 
@@ -51,7 +51,7 @@ export function WorkspaceSwitcher() {
 function WorkspaceTab({ workspace, editor, t, planNames }: { workspace: Workspace; editor: EditorContextValue; t: Translator; planNames: Record<string, string> }) {
   const mode = useDayMode(editor.kernel)
   const title = t(`ui.shell.workspace.${workspace}`)
-  const enabled = workspace === 'planning' || editor.plan !== null
+  const enabled = workspace !== 'analysis' || editor.plan !== null || editor.analysisPair?.b != null
   const active = editor.workspace === workspace
   const status = workspaceStatus(workspace, editor, t, editor.kernelDay ? mode : 'simulation', planNames)
   useCommand({ id: `workspace.${workspace}`, title, hotkey: HOTKEYS[workspace], enabled, run: () => editor.setWorkspace(workspace) })
@@ -74,7 +74,7 @@ function WorkspaceTab({ workspace, editor, t, planNames }: { workspace: Workspac
   )
 }
 
-export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContextValue, 'plan' | 'review' | 'sim' | 'simTouched'> & Partial<Pick<EditorContextValue, 'analysisPair' | 'compared' | 'variants' | 'mine'>>, t: Translator, mode: DayMode = 'simulation', planNames: Record<string, string> = {}): { text: string; alert: boolean; detail?: string } {
+export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContextValue, 'plan' | 'review' | 'sim' | 'simTouched'> & Partial<Pick<EditorContextValue, 'analysisPair' | 'compared' | 'variants' | 'mine' | 'workspace'>>, t: Translator, mode: DayMode = 'simulation', planNames: Record<string, string> = {}): { text: string; alert: boolean; detail?: string } {
   if (workspace === 'planning' && editor.plan !== null) {
     const { assigned, orders_total } = editor.plan.metrics
     return { text: t('ui.shell.status.assigned', { assigned, total: orders_total }), alert: false }
@@ -91,10 +91,11 @@ export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContext
     return { text: t(`ui.shell.status.${state}`, { time }), alert: false }
   }
   if (workspace === 'analysis') {
-    if (editor.plan === null || editor.analysisPair === undefined || editor.compared === undefined) {
+    const currentId = editor.plan?.id ?? (editor.analysisPair?.b === BASELINE ? editor.analysisPair.a : editor.analysisPair?.b) ?? null
+    const plan = editor.plan ?? (currentId === null ? null : editor.compared?.byId[currentId]?.optimized ?? null)
+    if (plan === null || currentId === null || editor.analysisPair === undefined || editor.compared === undefined) {
       return { text: t('ui.shell.status.selectB'), alert: false }
     }
-    const currentId = editor.plan.id
     const proposal = editor.review ? { plan: editor.review.record.after, scenario: editor.review.scenario } : null
     const pair = shownPair(editor.analysisPair, currentId, proposal?.plan.id ?? null)
     const a = sideOf(pair.a, currentId, proposal, editor.compared.byId)
@@ -104,10 +105,10 @@ export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContext
         const source = sourceOf(id, currentId, proposal)
         return source !== null && editor.compared?.byId[source] === undefined
       })
-      return { text: t(loading ? 'ui.analysis.loading' : 'ui.shell.status.selectB'), alert: false }
+      return { text: loading && editor.workspace !== 'analysis' ? '' : t(loading ? 'ui.analysis.loading' : 'ui.shell.status.selectB'), alert: false }
     }
     const comparison = comparePair(a.plan.metrics, b.plan.metrics)
-    const options = planOptions(t, { plan: editor.plan, variants: editor.variants ?? [], mine: editor.mine ?? null, proposal: proposal?.plan ?? null }, pair)
+    const options = planOptions(t, { plan, variants: editor.variants ?? [], mine: editor.mine ?? null, proposal: proposal?.plan ?? null }, pair)
     const baselineId = editor.compared.byId[currentId]?.baseline?.id
     const nameOf = (id: string) => {
       const planId = id === BASELINE ? baselineId : id

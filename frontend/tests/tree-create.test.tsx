@@ -19,7 +19,7 @@ import { updateTreeSettings } from '../src/tree/tree-settings'
 const mocks = vi.hoisted(() => ({ projects: [] as TreeProject[], refresh: vi.fn(), currentId: 'east', currentPlanId: null as string | null, fromKernel: true, loaded: { state: 'loading', data: null as PlanView | null } }))
 vi.mock('../src/data/hooks', async (original) => ({ ...await original<typeof import('../src/data/hooks')>(), useKernelPlan: () => mocks.loaded }))
 vi.mock('../src/tree/useProjects', () => ({
-  useProjects: () => ({ projects: mocks.projects, currentId: mocks.currentId, currentPlanId: mocks.currentPlanId, today: '2026-10-20', fromKernel: mocks.fromKernel, refreshSaved: mocks.refresh, hover: vi.fn() }),
+  useProjects: () => ({ projects: mocks.projects, currentId: mocks.currentId, currentPlanId: mocks.currentPlanId, today: '2026-10-20', fromKernel: mocks.fromKernel, kernelDays: mocks.fromKernel ? new Set(mocks.projects.map((project) => project.id)) : new Set(), refreshSaved: mocks.refresh, hover: vi.fn() }),
   useCurrentFolderId: () => 'zone:east',
   isComparable: () => false,
 }))

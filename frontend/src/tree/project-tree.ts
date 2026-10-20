@@ -30,6 +30,10 @@ export interface TreePlan {
   progress?: number | null
   preview?: boolean
   recommended?: boolean
+  stale?: boolean
+  edited?: boolean
+  recomputed?: boolean
+  staleReason?: Message | null
   kind: 'plan' | 'saved' | 'baseline'
 }
 
@@ -181,7 +185,7 @@ function distinctNames(plans: TreePlan[]): TreePlan[] {
   })
 }
 
-function kernelPlan({ plan, metrics, recommended }: PlanRow): TreePlan {
+function kernelPlan({ plan, metrics, recommended, stale, edited, stale_reason, recomputed }: PlanRow): TreePlan {
   return {
     id: plan.id,
     name: plan.name.trim() || tr('ui.tree.plan.unnamed', { time: hhmm(plan.planned_from) }),
@@ -192,6 +196,10 @@ function kernelPlan({ plan, metrics, recommended }: PlanRow): TreePlan {
     engine: plan.engine || null,
     notes: plan.notes,
     recommended,
+    stale,
+    edited,
+    recomputed,
+    staleReason: stale_reason,
     kind: 'plan',
   }
 }

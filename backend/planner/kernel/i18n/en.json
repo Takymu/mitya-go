@@ -101,6 +101,7 @@
   "plan.delete-parent": "Delete the derived plans before deleting this plan",
   "plan.name": "Plan {at, time, short}",
   "plan.name-drift": "Recalculation {at, time, short}",
+  "plan.name-recompute": "{name}, recalculated",
   "plan.name-fewer": "Fewer engineers",
   "plan.name-more": "More engineers",
   "plan.name-variant": "Variant {number}",

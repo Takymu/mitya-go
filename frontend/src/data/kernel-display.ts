@@ -47,6 +47,7 @@ function planOf(view: PlanView, scenario: Scenario, routeLegs: Record<string, [n
 
   return {
     id: view.plan!.id,
+    version: view.plan!.version,
     scenario_id: scenario.id,
     kind: 'optimized',
     origin: originOf(view.plan!.origin),

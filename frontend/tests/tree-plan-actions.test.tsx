@@ -21,7 +21,7 @@ let root: Root
 let host: HTMLDivElement
 const plan: TreePlan = { id: 'p-0101', name: 'Первый план', status: 'draft', baseline: false, running: false, summary: null, engine: null, kind: 'plan' }
 const baseline = { ...plan, id: 'base', baseline: true }
-const data: Projects = { projects: [], currentId: 'demo', currentPlanId: 'current', today: '2026-10-20', fromKernel: true, open: vi.fn(), hover: vi.fn(), refreshSaved: vi.fn(), recent: [] }
+const data: Projects = { projects: [], currentId: 'demo', currentPlanId: 'current', today: '2026-10-20', fromKernel: true, kernelDays: new Set(['demo']), open: vi.fn(), hover: vi.fn(), refreshSaved: vi.fn(), recent: [] }
 
 beforeEach(() => {
   host = document.createElement('div')
@@ -40,7 +40,7 @@ afterEach(() => {
 async function mount(target = plan, kernel = true) {
   const transport = fixtureTransport()
   const command = vi.spyOn(transport, 'command')
-  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport)}><ul><PlanActions plan={target} baseline={baseline} accepted={{ ...plan, id: data.currentPlanId!, status: 'selected' }} data={{ ...data, fromKernel: kernel }}><button>Первый план</button></PlanActions></ul></DataContext.Provider></I18nProvider>))
+  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport)}><ul><PlanActions plan={target} baseline={baseline} accepted={{ ...plan, id: data.currentPlanId!, status: 'selected' }} data={{ ...data, fromKernel: kernel, kernelDays: kernel ? data.kernelDays : new Set() }} dayId={data.currentId}><button>Первый план</button></PlanActions></ul></DataContext.Provider></I18nProvider>))
   return command
 }
 function menuItem(name: string) {
@@ -61,7 +61,7 @@ it('opens plan actions from the keyboard and compares the target with the baseli
   await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'F10', shiftKey: true })))
   expect(document.querySelector('[role="menu"]')).not.toBeNull()
   await act(async () => menuItem('Сравнить с базовым').click())
-  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, plan.id)
+  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, plan.id, data.currentId)
   expect(document.querySelector('[role="menu"]')).toBeNull()
 })
 
@@ -128,10 +128,10 @@ it('compares a saved snapshot with the current and baseline plans without select
   await context()
   await act(async () => menuItem('Сравнить').click())
   expect(preview).toHaveBeenCalledWith('snapshot-id')
-  expect(editor.actions.compare).toHaveBeenCalledWith(data.currentPlanId, 'preview-plan')
+  expect(editor.actions.compare).toHaveBeenCalledWith(data.currentPlanId, 'preview-plan', data.currentId)
   await context()
   await act(async () => menuItem('Сравнить с базовым').click())
-  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, 'preview-plan')
+  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, 'preview-plan', data.currentId)
   expect(load).not.toHaveBeenCalled()
   expect(editor.actions.openPlan).not.toHaveBeenCalled()
 })

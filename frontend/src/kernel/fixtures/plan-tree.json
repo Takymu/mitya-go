@@ -186,7 +186,11 @@
                   "unit": "min"
                 }
               ],
-              "recommended": false
+              "recommended": false,
+              "stale": false,
+              "edited": false,
+              "recomputed": false,
+              "stale_reason": null
             },
             {
               "plan": {
@@ -366,7 +370,11 @@
                   "unit": "min"
                 }
               ],
-              "recommended": false
+              "recommended": false,
+              "stale": false,
+              "edited": false,
+              "recomputed": false,
+              "stale_reason": null
             }
           ]
         },
@@ -462,7 +470,11 @@
                   "unit": "count"
                 }
               ],
-              "recommended": true
+              "recommended": true,
+              "stale": false,
+              "edited": false,
+              "recomputed": false,
+              "stale_reason": null
             },
             {
               "plan": {
@@ -541,7 +553,11 @@
                   "unit": "count"
                 }
               ],
-              "recommended": false
+              "recommended": false,
+              "stale": false,
+              "edited": true,
+              "recomputed": false,
+              "stale_reason": null
             }
           ]
         }

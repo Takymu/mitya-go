@@ -35,12 +35,11 @@ export function EngineerNavigation({ view, engineer, rows, current, onBack }: En
   const paths = usePluginQuery<PathsView>('kernel.paths', { day_id: view.day.id, plan_id: view.plan!.id, engineer_ids: [engineer.id] })
   const parking = useParking(view.day.id, view.plan!.id)
   const transitRoutes = useMemo(() => {
-    const points = [engineer.start, ...rows.map((row) => row.order?.point)]
-    if (engineer.mode !== 'public' || points.some((point) => point == null)) {
+    if (engineer.mode !== 'public' || paths.data?.plan?.id !== view.plan!.id || paths.data.plan.version !== view.plan!.version) {
       return {}
     }
-    return { [engineer.id]: points.map((point): LatLon => [point!.lat, point!.lon]) }
-  }, [engineer, rows])
+    return { [engineer.id]: paths.data.legs[engineer.id] ?? [] }
+  }, [engineer.id, engineer.mode, paths.data, view.plan])
   const trips = usePublicTrips(transitRoutes, view.day.id, view.plan!.id)
   const visit = parking.data?.visits.find((item) => item.engineer_id === engineer.id && item.order_id === rows[current].visit.order_id) ?? null
   const leg = navigationLeg(rows, current, engineer, paths.data, visit, trips[engineer.id], view.plan!)
@@ -97,7 +96,7 @@ export function EngineerNavigation({ view, engineer, rows, current, onBack }: En
             <li><MapPin aria-hidden="true" /><span>{addressWithoutCity(leg.destination.address)}</span></li>
           </ol>
         )}
-        <a className="ea-nav-external" href={navigatorUrl(leg.destination, engineer.mode, leg.origin)} target="_blank" rel="noreferrer"><span>{t('ui.engineer-app.navigation.external')}</span><ExternalLink aria-hidden="true" /></a>
+        <a className="ea-nav-external" href={navigatorUrl(leg.destination, engineer.mode, null)} target="_blank" rel="noreferrer"><span>{t('ui.engineer-app.navigation.external')}</span><ExternalLink aria-hidden="true" /></a>
       </div>
     </section>
   )

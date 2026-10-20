@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
+from pydantic.json_schema import SkipJsonSchema
 
 from planner.kernel import FROZEN
 from planner.kernel.api import View
@@ -27,6 +28,7 @@ class Settings(BaseModel):
 
     tier: str = "pinned"
     removed: dict[str, str] = {}
+    preserve_removed: SkipJsonSchema[bool] = False
 
 
 @dataclass(frozen=True)

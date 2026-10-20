@@ -49,18 +49,18 @@ it('ignores an old trip response after the route changes', async () => {
   document.body.append(container)
   const root = createRoot(container)
   mounted.push(root)
-  const first: Record<string, LatLon[]> = { E1: [[1, 1], [1, 2]] }
-  const second: Record<string, LatLon[]> = { E1: [[2, 1], [2, 2]] }
-  const Probe = ({ routes }: { routes: Record<string, LatLon[]> }) =>
+  const first: Record<string, LatLon[][]> = { E1: [[[1, 1], [1, 2]]] }
+  const second: Record<string, LatLon[][]> = { E1: [[[2, 1], [2, 2]]] }
+  const Probe = ({ routes }: { routes: Record<string, LatLon[][]> }) =>
     createElement('span', null, JSON.stringify(usePublicTrips(routes, 'day', 'plan')))
 
   await act(async () => { root.render(createElement(DataContext.Provider, { value: store }, createElement(Probe, { routes: first }))) })
   await act(async () => { root.render(createElement(DataContext.Provider, { value: store }, createElement(Probe, { routes: second }))) })
-  expect(query).toHaveBeenCalledWith('travel-transit.trip', { points: second.E1, day_id: 'day', plan_id: 'plan' })
+  expect(query).toHaveBeenCalledWith('travel-transit.trip', { points: second.E1[0], day_id: 'day', plan_id: 'plan' })
 
-  await act(async () => { pending[0]({ trips: [[{ mode: 'walk', path: first.E1 }]] }) })
+  await act(async () => { pending[0]({ trips: [[{ mode: 'walk', path: first.E1[0] }]] }) })
   expect(container.textContent).toBe('{}')
-  await act(async () => { pending[1]({ trips: [[{ mode: 'bus', path: second.E1 }]] }) })
+  await act(async () => { pending[1]({ trips: [[{ mode: 'bus', path: second.E1[0] }]] }) })
   expect(container.textContent).toContain('"mode":"bus"')
   expect(container.textContent).not.toContain('"mode":"walk"')
 

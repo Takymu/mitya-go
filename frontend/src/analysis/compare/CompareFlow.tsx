@@ -26,7 +26,7 @@ export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, 
   const model = useMemo(() => buildFlowModel(before, after, scenario), [before, after, scenario])
   const [pair, setPair] = useState<EngineerSelection>({ from: null, to: null })
   const [focusOrder, setFocusOrder] = useState<string | null>(null)
-  const detailPair = pair.from !== null && pair.to !== null ? pair : mostChanged(model) ?? pair
+  const detailPair = pair.from === null && pair.to === null ? mostChanged(model) ?? pair : pair
 
   useEffect(() => {
     setPair({ from: null, to: null })

@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { api } from './api'
 import { EngineerColorContext, EngineerSelectionContext } from './colors'
 import { useUndoCommand } from './commands/undo'
+import { useCommand } from './commands/registry'
 import { DataContext, useDayView, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
 import { kernelDisplay, kernelScenario } from './data/kernel-display'
 import { useEdit } from './data/useEdit'
@@ -14,7 +15,7 @@ import { FAILED, messageOf } from './data/store'
 import { SwitchConfirm } from './components/SwitchConfirm'
 import { Toasts } from './components/Toasts'
 import { useKernelAssign } from './data/useKernelAssign'
-import { I18nProvider } from './i18n/I18nProvider'
+import { I18nProvider, useT } from './i18n/I18nProvider'
 import { tr } from './i18n/i18n'
 import { KernelError } from './kernel/client'
 import { useKernel } from './kernel/useKernel'
@@ -54,6 +55,7 @@ import { kernelDayIds, kernelPlanDay } from './tree/project-tree'
 import type { ScenarioBrief } from './types'
 
 export default function App() {
+  const t = useT()
   const [error, setError] = useState<string | null>(null)
   const tree = usePlanTree()
   const kernelDays = useMemo(() => kernelDayIds(tree.data), [tree.data])
@@ -70,22 +72,24 @@ export default function App() {
   useEffect(() => {
     if (scenarioRef.current !== scenarioId) {
       scenarioRef.current = scenarioId
-      setKernelPlanId(null)
+      setKernelPlanId((id) => kernelPlanDay(tree.data, id) === scenarioId ? id : null)
     }
   }, [scenarioId])
   const kernelDayId = kernelDayActive ? scenarioId : kernelPlanDay(tree.data, kernelPlanId)
   const kernelPlanView = useKernelPlan(kernelDayId, kernelPlanId)
+  const kernelDayPlanView = useKernelPlan(kernelDayId, null)
   const kernelPaths = useKernelPaths(kernelDayId, kernelPlanId)
-  const display = useMemo(() => (kernelPlanView.data === null ? null : kernelDisplay(kernelPlanView.data, kernelPaths.data)), [kernelPlanView.data, kernelPaths.data])
-  const dayScenario = useMemo(() => (kernelPlanView.data?.plan === null ? kernelScenario(kernelPlanView.data) : null), [kernelPlanView.data])
-  const activePlanId = kernelDayId !== null ? kernelPlanView.data?.plan?.id ?? kernelPlanId : plan?.id ?? null
-  const kernelPlan = kernelDayId === null ? null : kernelPlanView.data?.plan ?? null
+  const display = useMemo(() => (kernelPlanId === null || kernelPlanView.data?.plan?.id !== kernelPlanId ? null : kernelDisplay(kernelPlanView.data, kernelPaths.data)), [kernelPlanId, kernelPlanView.data, kernelPaths.data])
+  const dayScenario = useMemo(() => (kernelDayPlanView.data === null ? null : kernelScenario(kernelDayPlanView.data)), [kernelDayPlanView.data])
+  const activePlanId = kernelDayId !== null ? kernelPlanId : plan?.id ?? null
+  const kernelPlan = display === null ? null : kernelPlanView.data?.plan ?? null
   const kernelDayView = useDayView(kernelDayId, null)
   const kernelClock = kernelDayView.data === null ? null : kernelDayView.data.clock_s / 60
   const map = useMapInteraction()
   const previews = useVariantPreviews(plan?.id ?? null, kernelPlanView.data)
   const { hoverVariant, setHoverVariant, hovered } = previews
-  const nav = useNavigation(activePlanId !== null)
+  const [analysisPair, setAnalysisPair] = useState<AnalysisPair>({ a: null, b: null })
+  const nav = useNavigation(activePlanId !== null || analysisPair.b !== null)
   const { workspace, setWorkspace, tab, mapMode } = nav
   const eventReview = useEventReview()
   const { review } = eventReview
@@ -101,13 +105,13 @@ export default function App() {
 
   const reviewPlan = review?.record.after ?? null
   const { roadsFor, resetRoads } = useRoads(display ? null : reviewPlan ?? plan, display ? {} : previews.variantPlans)
-  const [analysisPair, setAnalysisPair] = useState<AnalysisPair>({ a: null, b: null })
   useEffect(() => setAnalysisPair({ a: null, b: null }), [scenarioId, state.initial])
   const compareTarget = analysisPair.b ?? (review ? eventReview.shownId : hoverVariant ?? activePlanId)
   const compared = useComparedPlans({ tab, targetId: compareTarget, dayId: kernelDayId ?? scenarioId, kernelDay: kernelDayId !== null, plan, onError: setError })
 
   const [urlRestored, setUrlRestored] = useState(false)
-  const { showPlan, accept, stopRun, run } = usePlanLoading({ state, restoreCurrent: urlRestored, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
+  const [restoreCurrent, setRestoreCurrent] = useState(() => currentUrlState().day === null && currentUrlState().plan === null)
+  const { showPlan, accept, stopRun, run } = usePlanLoading({ state, restoreCurrent: urlRestored && restoreCurrent, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
   const applyEvent = useEventApply({ state, previews, requests, eventReview, setError, kernel: { dayId: kernelDayId, view: kernelPlanView.data, display, onAccepted: (id) => openKernelPlan(id, kernelDayId) } })
   const kernel = useKernel(activePlanId)
   const tags = useDayTags(kernelDayId, kernel)
@@ -206,6 +210,26 @@ export default function App() {
     [accept, catalog.scenarios, kernelDays, openKernelPlan, scenarioId, tree.data],
   )
 
+  const closePlan = () => {
+    if (plan !== null && !variants.some((variant) => variant.plan_id === plan.id) && mine?.planId !== plan.id) {
+      state.setMine({ planId: plan.id, title: plan.name ?? undefined, metrics: plan.metrics, draft: false })
+    }
+    if (activePlanId !== null && analysisPair.b === null) {
+      setAnalysisPair({ ...analysisPair, b: activePlanId })
+    }
+    setRestoreCurrent(false)
+    setKernelPlanId(null)
+    state.pauseSimulation.current()
+    state.setPlan(null)
+    state.planRef.current = null
+    state.setUndoPlanId(null)
+    state.setUndoAt(null)
+    setHoverVariant(null)
+    map.setCandidate(null)
+    setAt(null)
+  }
+  useCommand({ id: 'file.close-plan', title: t('ui.file.close-plan'), hotkey: 'Ctrl+KeyW', enabled: activePlanId !== null && !busy && review === null, run: closePlan })
+
   const enabledPlugins = kernel.plugins.filter((status) => status.enabled).map((status) => status.manifest.id)
   const baseParams = kernelPlanView.data?.plan?.params ?? settings.data?.params ?? (enabledPlugins.length > 0 ? { plugins: enabledPlugins, settings: {} } : null)
   const planning = useKernelPlanning({
@@ -214,7 +238,7 @@ export default function App() {
     base: baseParams,
     currentPlanId: kernelPlan?.id ?? kernelPlanId,
     currentPlanVersion: kernelPlan?.version ?? null,
-    onDone: (id) => openKernelPlan(id, kernelDayId),
+    onDone: (id, ownerDayId) => openKernelPlan(id, ownerDayId),
   })
   const store = useContext(DataContext)
   const selectForExecution = useCallback(
@@ -298,6 +322,8 @@ export default function App() {
     setAt,
   })
 
+  const listSaved = useCallback(() => api.savedPlans(scenarioId), [scenarioId])
+
   const actions: EditorActions = {
     planDay: async (preset) => {
       if (kernelDayActive) {
@@ -308,6 +334,7 @@ export default function App() {
       }
       await run(false, preset)
     },
+    recomputePlan: planning.recompute,
     continueDay: async () => {
       if (kernelDayActive) {
         if (await pinWrites.current) {
@@ -319,6 +346,8 @@ export default function App() {
     },
     cancelRun: kernelDayActive ? planning.cancel : stopRun,
     openPlan,
+    requestVariant,
+    closePlan,
     selectForExecution,
     assign: assignRoute,
     unassign: (orderId) => assignRoute(orderId, null, 'best'),
@@ -330,11 +359,14 @@ export default function App() {
       copyPlan()
       await saveCurrent(name)
     },
-    listSaved: () => api.savedPlans(scenarioId),
+    listSaved,
     openSaved,
     removeSaved,
     exportUrl: (format) => (plan && format === 'json' ? api.exportUrl(plan.id) : null),
-    compare: (a, b) => {
+    compare: (a, b, dayId) => {
+      if (dayId !== undefined && dayId !== scenarioId) {
+        catalog.setScenarioId(dayId)
+      }
       setAnalysisPair({ a, b })
       setWorkspace('analysis')
     },

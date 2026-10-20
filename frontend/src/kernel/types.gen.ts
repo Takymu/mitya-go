@@ -382,6 +382,10 @@ export interface PlanRow {
   plan: Plan
   metrics: Metric[]
   recommended: boolean
+  stale: boolean
+  edited: boolean
+  recomputed: boolean
+  stale_reason: Message | null
 }
 
 /** Левая панель: папки, в них проекты (дни) по дате, в проектах планы. */

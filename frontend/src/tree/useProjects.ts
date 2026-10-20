@@ -7,7 +7,7 @@ import { useT } from '../i18n/I18nProvider'
 import { useEditor, type EditorContextValue } from '../shell/editor-context'
 import type { Metrics, SavedPlan, ScenarioBrief } from '../types'
 import { folderOf, useFolders } from './folders'
-import { fromKernelTree, kernelSummary, todayIso, type PlanStatus, type PlanSummary, type TreePlan, type TreeProject } from './project-tree'
+import { fromKernelTree, kernelPlanDay, kernelSummary, todayIso, type PlanStatus, type PlanSummary, type TreePlan, type TreeProject } from './project-tree'
 import { storedValue } from './stored-value'
 
 export interface Projects {
@@ -16,6 +16,7 @@ export interface Projects {
   currentPlanId: string | null
   today: string
   fromKernel: boolean
+  kernelDays: Set<string>
   open: (plan: TreePlan) => void
   hover: (plan: TreePlan | null) => void
   refreshSaved: () => void
@@ -66,12 +67,17 @@ export function useProjects(): Projects {
     )
   }, [tree.state, tree.data, kernelRun, dayId, t])
   const fromKernel = kernelProjects.some((project) => project.id === dayId)
+  const kernelDays = new Set(kernelProjects.map((project) => project.id))
   const legacyProjects = stageOneProjects(editor, saved, t)
   const kernelIds = new Set(kernelProjects.map((project) => project.id))
   const projects = kernelProjects.length > 0 ? [...kernelProjects, ...legacyProjects.filter((project) => !kernelIds.has(project.id))] : legacyProjects
 
   const open = (item: TreePlan) => {
     if (item.running) {
+      return
+    }
+    if (item.id === plan?.id) {
+      actions.closePlan()
       return
     }
     if (item.preview) {
@@ -87,11 +93,11 @@ export function useProjects(): Projects {
       void actions.openSaved(savedPlan)
       return
     }
-    if (fromKernel) {
+    if (kernelPlanDay(tree.data, item.id) !== null) {
       void actions.openPlan(item.id)
       return
     }
-    void actions.openPlan(item.id)
+    actions.requestVariant(item.id)
   }
 
   const hover = (item: TreePlan | null) => {
@@ -110,6 +116,7 @@ export function useProjects(): Projects {
     currentPlanId: plan?.id ?? null,
     today: todayIso(),
     fromKernel,
+    kernelDays,
     open,
     hover,
     refreshSaved,

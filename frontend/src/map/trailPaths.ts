@@ -43,9 +43,13 @@ export function parkingWalk(spot: LatLon, door: LatLon | null): LatLon[] {
 }
 
 export function streetParkingWalk(line: LatLon[], door: LatLon | null, walkM: number): LatLon[] {
+  return streetParkingPaths(line, door, walkM).walk
+}
+
+export function streetParkingPaths(line: LatLon[], door: LatLon | null, walkM: number): { road: LatLon[]; walk: LatLon[] } {
   const end = line[line.length - 1]
   if (!door || !end || !(walkM > 0) || haversineKm(end, door) > 0.03) {
-    return []
+    return { road: line, walk: [] }
   }
   const path = [...line]
   if (end[0] !== door[0] || end[1] !== door[1]) {
@@ -59,11 +63,11 @@ export function streetParkingWalk(line: LatLon[], door: LatLon | null, walkM: nu
     if (length > 0 && remaining <= length) {
       const fraction = 1 - remaining / length
       const spot: LatLon = [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]
-      return [spot, ...path.slice(index)]
+      return { road: [...path.slice(0, index), spot], walk: [spot, ...path.slice(index)] }
     }
     remaining -= length
   }
-  return []
+  return { road: line, walk: [] }
 }
 
 export function isEstimatedDetour(detour: Detour): boolean {

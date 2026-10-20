@@ -26,7 +26,10 @@ export function useDaySimulation({ state, applyEvent, eventReview, run, job, onC
   const initial = kernelDay ? null : state.initial
   const dayId = scenario?.id ?? null
 
-  const [from, to] = scenario ? dayRange(scenario, plan?.routes ?? []) : [8 * 60, 22 * 60]
+  const [displayFrom, to] = scenario ? dayRange(scenario, plan?.routes ?? []) : [8 * 60, 22 * 60]
+  const starts = scenario?.engineers.map((engineer) => minutes(engineer.shift_start)) ?? []
+  const eventTimes = initial?.scenario.events.map((event) => minutes(event.time)) ?? []
+  const from = Math.floor(Math.min(displayFrom, ...starts, ...eventTimes) / 30) * 30
   const range = useMemo<[number, number]>(() => [from, to], [from, to])
   const clockFloor = minClock !== null && minClock > 0 ? minClock : initial?.execution_time ? minutes(initial.execution_time) : null
   const sim = useSimulation({ range, run: applyEvent, onClock, minClock: clockFloor })

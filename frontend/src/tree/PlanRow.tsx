@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeftRight, Check, Circle, CircleCheck, Play } from 'lucide-react'
+import { ArrowLeftRight, Check, Circle, CircleCheck, Play, RotateCw } from 'lucide-react'
 
 import { cx } from '../classes'
 import { useLastCompute } from '../data/last-compute'
@@ -23,12 +23,15 @@ interface PlanRowProps {
   onHover: (plan: TreePlan | null) => void
   onCompare: (() => void) | null
   onSelect: (() => void) | null
+  onRecompute?: () => void
 }
 
-export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onCompare, onSelect }: PlanRowProps) {
+export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onCompare, onSelect, onRecompute }: PlanRowProps) {
   const t = useT()
   const compute = useLastCompute()
-  const status = plan.running ? t('ui.tree.status.running') : t(`ui.tree.status.${plan.status}`)
+  const staleLabel = t(plan.edited ? 'ui.tree.plan.needs-recompute' : 'ui.tree.plan.stale')
+  const staleReason = plan.staleReason ? t(plan.staleReason) : staleLabel
+  const status = plan.stale ? staleLabel : plan.running ? t('ui.tree.status.running') : t(`ui.tree.status.${plan.status}`)
   const summary = summaryText(t, plan)
   const compareLabel = t('ui.tree.plan.compare')
   const compareHint = t('ui.tree.plan.compare-accepted')
@@ -94,7 +97,7 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
 
   return (
     <div
-      className={cx('tr-plan', current && 'is-current', plan.running && 'is-running')}
+      className={cx('tr-plan', current && 'is-current', plan.running && 'is-running', plan.stale && 'is-stale')}
       onMouseEnter={() => onHover(plan)}
       onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(plan)}
@@ -116,8 +119,9 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
           <span className="tr-plan-title">
             <span className="tr-plan-name">{plan.name}</span>
           </span>
-          {(plan.baseline || plan.recommended || percent !== null) && (
+          {(plan.stale || plan.baseline || plan.recommended || percent !== null) && (
             <span className="tr-plan-meta">
+              {plan.stale && <span className="tr-badge tr-stale" title={staleReason}>{staleLabel}</span>}
               {plan.baseline && <span className="tr-badge">{t('ui.tree.plan.baseline')}</span>}
               {plan.recommended && <span className="tr-badge tr-recommended">{t('ui.tree.plan.recommended')}</span>}
               {percent !== null && <span className="tr-plan-percent">{t('ui.tree.plan.progress', { percent })}</span>}
@@ -147,7 +151,12 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
         <button type="button" className="tr-act" aria-label={compareLabel} title={compareHint} disabled={locked || onCompare === null} onClick={onCompare ?? undefined}>
           <ArrowLeftRight className="glyph" aria-hidden="true" />
         </button>
-        {onSelect ? (
+        {plan.stale && onRecompute ? (
+          <button type="button" className="tr-act" aria-label={t('ui.tree.plan.recompute')} aria-description={staleReason} title={`${t('ui.tree.plan.recompute')}
+${staleReason}`} disabled={locked} onClick={onRecompute}>
+            <RotateCw className="glyph" strokeWidth="var(--line-2)" aria-hidden="true" />
+          </button>
+        ) : onSelect && !plan.stale ? (
           <button type="button" className="tr-act" aria-label={selectLabel} title={selectLabel} disabled={locked} onClick={onSelect}>
             <Check className="glyph" aria-hidden="true" />
           </button>

@@ -47,7 +47,7 @@ export interface ComputeStatus {
 }
 
 export interface Compute extends ComputeStatus {
-  start(): Promise<void>
+  start(): Promise<boolean | void>
   cancel(variantIndex?: number): Promise<void>
 }
 
@@ -107,7 +107,7 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
     status: () => status,
     async start() {
       if (status.state === 'running') {
-        return
+        return false
       }
       operationId = null
       const id = lostStart ?? requestId()
@@ -116,9 +116,11 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
         const operation = await store.transport.startOperation(COMPUTE, params, id)
         lostStart = null
         follow(operation)
+        return operation.state !== 'failed' && operation.state !== 'cancelled'
       } catch (error) {
         lostStart = isLost(error) ? id : null
         show({ ...IDLE, state: 'failed', message: messageOf(error) })
+        return false
       }
     },
     async cancel(variantIndex) {

@@ -125,7 +125,7 @@ export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngin
     setHover(null)
     setPicked(null)
     setRowError(null)
-  }, [orderId, key])
+  }, [orderId, key, plan.version])
   useEffect(() => setResult(null), [orderId])
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngin
       setRows(loaded.state === 'ready' ? { state: 'ready', rows: loaded.rows.filter((row) => row.engineer_id !== assignedEngineerId) } : loaded)
     })
     return () => controller.abort()
-  }, [enabled, locked, plan, orderId, assignedEngineerId, key, atTime])
+  }, [enabled, locked, plan.id, plan.version, orderId, assignedEngineerId, key, atTime])
 
   const list = rows.state === 'ready' ? rows.rows : []
   const active = list.find((row) => row.engineer_id === (hover ?? picked)) ?? null

@@ -197,7 +197,7 @@ export function FileMenu() {
   useBrowserKeyGuard('KeyO', locked)
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.code === 'Tab') {
+    if (event.code === 'Tab' && !saving) {
       trigger.current?.focus()
       close()
       return

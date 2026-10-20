@@ -22,6 +22,7 @@ export interface DataStore {
   revision(): number
   subscribeRevision(listener: () => void): () => void
   session<T>(key: string, create: () => T): T
+  deleteSession(key: string, session: unknown): void
   subscribe(key: string, listener: () => void): () => void
   emit(key: string): void
 }
@@ -160,6 +161,11 @@ export function createDataStore(transport: Transport = kernelTransport): DataSto
         sessions.set(key, create())
       }
       return sessions.get(key) as T
+    },
+    deleteSession(key, session) {
+      if (sessions.get(key) === session) {
+        sessions.delete(key)
+      }
     },
     subscribe(key, listener) {
       const set = listeners.get(key) ?? new Set()

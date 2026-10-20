@@ -84,9 +84,10 @@ export function useWorkspaceView({
   const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
   const simMode = tab === 'map' && activeMapMode === 'sim'
   const workspaceScenario = simMode ? review?.scenario ?? scenario : mapScenario
+  const colorScenario = map.colorMode === 'engineer' ? dayScenario ?? scenario ?? preview ?? workspaceScenario : workspaceScenario
   const colorOf = useMemo(
-    () => (workspaceScenario ? colorResolver(map.colorMode, workspaceScenario) : () => ''),
-    [map.colorMode, workspaceScenario],
+    () => (colorScenario ? colorResolver(map.colorMode, colorScenario) : () => ''),
+    [map.colorMode, colorScenario],
   )
   const workspacePlan = shownDisplay?.plan ?? (simMode ? reviewPlan ?? plan : displayPlan)
   const dimmedEngineers = useMemo(

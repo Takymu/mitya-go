@@ -248,6 +248,10 @@ class PlanRow(BaseModel):
     plan: Plan
     metrics: tuple[Metric, ...]
     recommended: bool = False
+    stale: bool = False
+    edited: bool = False
+    recomputed: bool = False
+    stale_reason: Message | None = None
 
 
 class DayNode(BaseModel):

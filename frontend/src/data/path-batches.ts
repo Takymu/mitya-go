@@ -7,6 +7,8 @@ const BATCH_SIZE = 2
 
 interface PathSession {
   started: boolean
+  consumers: number
+  cancelled: boolean
   value: Loaded<PathsView>
 }
 
@@ -16,11 +18,26 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
   const key = queryKey('path-batches', { dayId, plan: plan?.id, version: plan?.version, revision })
   const session = store.session<PathSession>(key, () => ({
     started: false,
+    consumers: 0,
+    cancelled: false,
     value: { state: 'loading', data: plan ? { plan: { id: plan.id, version: plan.version }, legs: {}, estimated: {}, detours: {} } : null, error: null },
   }))
   const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key])
   const snapshot = () => session.value
   const loaded = useSyncExternalStore(subscribe, snapshot, snapshot)
+
+  useEffect(() => {
+    session.consumers += 1
+    return () => {
+      session.consumers -= 1
+      queueMicrotask(() => {
+        if (session.consumers === 0) {
+          session.cancelled = true
+          store.deleteSession(key, session)
+        }
+      })
+    }
+  }, [store, key, session])
 
   useEffect(() => {
     if (!dayId || !plan || !view.data || session.started) {
@@ -33,6 +50,9 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
       for (let index = 0; index < engineers.length; index += BATCH_SIZE) {
         const ids = engineers.slice(index, index + BATCH_SIZE)
         const answer = await store.load('kernel.paths', { day_id: dayId, plan_id: plan.id, engineer_ids: ids })
+        if (session.cancelled) {
+          return
+        }
         const fallback = failedPaths(current, ids)
         const data = answer.data?.plan?.id === plan.id && answer.data.plan.version === plan.version ? answer.data : fallback
         session.value = {

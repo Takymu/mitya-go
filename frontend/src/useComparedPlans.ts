@@ -129,14 +129,11 @@ async function loadPlan(store: DataStore, dayId: string, planId: string): Promis
 }
 
 async function loadDisplay(store: DataStore, dayId: string, planId: string) {
-  const [view, paths] = await Promise.all([
-    store.load('kernel.plan', { day_id: dayId, plan_id: planId }),
-    store.load('kernel.paths', { day_id: dayId, plan_id: planId }),
-  ])
+  const view = await store.load('kernel.plan', { day_id: dayId, plan_id: planId })
   if (view.state !== 'ready' || view.data === null) {
     throw new Error(view.error === null ? tr('ui.data.failed') : tr(view.error))
   }
-  const display = kernelDisplay(view.data, paths.data)
+  const display = kernelDisplay(view.data, null)
   if (display === null) {
     throw new Error(tr('ui.data.no-plan'))
   }

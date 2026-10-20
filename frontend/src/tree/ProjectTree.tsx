@@ -1,5 +1,5 @@
 import { ChevronRight, Folder, FolderOpen, Plus } from 'lucide-react'
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 
 import { cx } from '../classes'
 import { currentLang } from '../i18n/i18n'
@@ -14,6 +14,7 @@ import { PendingPlan } from './PendingPlan'
 import { useDayPlanning } from './useDayPlanning'
 import { PlanActions } from './PlanActions'
 import { PlanAcceptanceDialog } from './PlanAcceptanceDialog'
+import { PlanRecomputeDialog } from './PlanRecomputeDialog'
 import { useContextTarget } from './useContextTarget'
 import { PlanRow } from './PlanRow'
 import { filterProjects, groupProjects, knownZoneFilter, type ProjectGroup, type TreePlan, type TreeProject } from './project-tree'
@@ -279,19 +280,23 @@ function ProjectItem({ project, tree, folderLabel }: { project: TreeProject; tre
       }
       pending={<PendingPlan plans={project.plans.filter((plan) => plan.running)} />}
     >
-      <PlanList plans={project.plans.filter((plan) => !plan.running)} data={data} label={t('ui.tree.project.plans', { name: project.title })} />
+      <PlanList plans={project.plans.filter((plan) => !plan.running)} data={data} dayId={project.id} label={t('ui.tree.project.plans', { name: project.title })} />
     </DayItem>
   )
 }
 
-export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Projects; label: string }) {
+export function PlanList({ plans, data, dayId, label }: { plans: TreePlan[]; data: Projects; dayId: string; label: string }) {
   const t = useT()
   const { actions, sim, busy, review } = useEditor()
+  const [recomputing, setRecomputing] = useState<TreePlan | null>(null)
+  const [obsoleteOpen, setObsoleteOpen] = useState(false)
+  const obsoleteId = useId()
   const [accepting, setAccepting] = useState<TreePlan | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
-  const dayPlans = data.projects.find((project) => project.id === data.currentId)?.plans ?? plans
+  const dayPlans = data.projects.find((project) => project.id === dayId)?.plans ?? plans
   const accepted = dayPlans.find((plan) => plan.status === 'selected' || plan.status === 'executing') ?? null
-  const alternatives = plans.filter((plan) => !plan.running && plan.id !== accepted?.id)
+  const obsolete = plans.filter((plan) => plan.stale && (!plan.edited || plan.recomputed) && plan.id !== accepted?.id)
+  const alternatives = plans.filter((plan) => !plan.running && plan.id !== accepted?.id && !obsolete.includes(plan))
   const openId = data.currentPlanId
   const openTotal = plans.find((plan) => plan.id === openId)?.summary?.total ?? null
 
@@ -299,11 +304,11 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
     if (accepted === null || plan.id === accepted.id || !isComparable(plan)) {
       return null
     }
-    return () => actions.compare(accepted.id, plan.id)
+    return () => actions.compare(accepted.id, plan.id, dayId)
   }
 
   const selectable = (plan: TreePlan) => {
-    if (!data.fromKernel || !isComparable(plan) || plan.status === 'selected' || plan.status === 'executing') {
+    if (plan.stale || !data.kernelDays.has(dayId) || !isComparable(plan) || plan.status === 'selected' || plan.status === 'executing') {
       return null
     }
     return () => {
@@ -323,10 +328,14 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
         onHover={data.hover}
         onCompare={compareWith(plan)}
         onSelect={selectable(plan)}
+        onRecompute={data.kernelDays.has(dayId) && plan.stale ? () => {
+          returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          setRecomputing(plan)
+        } : undefined}
       />
     )
     return plan.preview ? <li key={plan.id} className="tr-plan-context">{content}</li> : (
-      <PlanActions key={plan.id} plan={plan} data={data} accepted={accepted} baseline={plans.find((item) => item.baseline) ?? null}>
+      <PlanActions key={plan.id} plan={plan} data={data} dayId={dayId} accepted={accepted} baseline={plans.find((item) => item.baseline) ?? null}>
         {content}
       </PlanActions>
     )
@@ -334,7 +343,8 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
 
   return (
     <div className="tr-plans" aria-label={label}>
-      {accepting && <PlanAcceptanceDialog plan={accepting} accepted={accepted} dayId={data.currentId} returnFocus={returnFocus.current} onAccept={actions.selectForExecution} onClose={() => setAccepting(null)} />}
+      {recomputing && <PlanRecomputeDialog plan={recomputing} dayId={dayId} returnFocus={returnFocus.current} onRecompute={actions.recomputePlan} onClose={() => setRecomputing(null)} />}
+      {accepting && <PlanAcceptanceDialog plan={accepting} accepted={accepted} dayId={dayId} returnFocus={returnFocus.current} onAccept={actions.selectForExecution} onClose={() => setAccepting(null)} />}
       <section className="tr-plan-group" aria-label={t('ui.tree.plan.accepted')}>
         <h3>{t('ui.tree.plan.accepted')}</h3>
         {accepted ? <ul>{row(accepted)}</ul> : <p className="tr-plan-empty">{t('ui.tree.plan.not-accepted')}</p>}
@@ -343,6 +353,18 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
         <section className="tr-plan-group" aria-label={t('ui.tree.plan.considered')}>
           <h3>{t('ui.tree.plan.considered')}</h3>
           <ul>{alternatives.map(row)}</ul>
+        </section>
+      )}
+      {obsolete.length > 0 && (
+        <section className="tr-plan-group tr-obsolete" aria-label={t('ui.tree.plan.obsolete')}>
+          <h3>
+            <button type="button" className="tr-toggle tr-obsolete-toggle" aria-expanded={obsoleteOpen} aria-controls={obsoleteId} onClick={() => setObsoleteOpen(!obsoleteOpen)}>
+              <Chevron open={obsoleteOpen} />
+              {t('ui.tree.plan.obsolete')}
+              <span className="tr-count">{obsolete.length}</span>
+            </button>
+          </h3>
+          {obsoleteOpen && <ul id={obsoleteId}>{obsolete.map(row)}</ul>}
         </section>
       )}
     </div>

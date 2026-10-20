@@ -60,7 +60,7 @@ CREWS = module(
     lambda api: api.add("engine", TwoCrews()),
     provides=("engine",),
     requires=("instance", "travel-time"),
-    supports=Supports(features=frozenset({"order-window", "route-window", "drop-price", "sync-visit"})),
+    supports=Supports(features=frozenset({"order-window", "route-window", "drop-price", "sync-visit", "allowed"})),
 )
 
 

@@ -126,5 +126,14 @@
   "plan.queued": "Up next",
   "plan.cancel-batch": "Cancel all calculations",
   "plan.cancel-variant": "Cancel calculation \"{name}\"",
-  "plan.remaining": "~{seconds} s"
+  "plan.remaining": "~{seconds} s",
+  "plan.stale": "Outdated",
+  "plan.needs-recompute": "Needs recomputation",
+  "plan.recompute": "Recompute",
+  "plan.obsolete": "Outdated plans",
+  "recompute.changes": "Plan changes",
+  "recompute.minimal": "Minimal",
+  "recompute.balanced": "Balanced",
+  "recompute.free": "Free",
+  "recompute.failed": "Could not start recomputation. Try again."
 }

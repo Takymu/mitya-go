@@ -83,6 +83,7 @@ describe('baseline tree opening', () => {
   })
 
   it('does not inject a virtual legacy baseline as an openable plan', async () => {
+    window.history.replaceState(null, '', '/')
     const transport = fixtureTransport({ query: async (name, args) => name === 'kernel.tree' ? { folders: [] } as never : fixtureTransport().query(name, args) })
     await act(async () => { root.render(<DataContext.Provider value={createDataStore(transport)}><App /></DataContext.Provider>) })
     for (let count = 0; count < 5; count += 1) {

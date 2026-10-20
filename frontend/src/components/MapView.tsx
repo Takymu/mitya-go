@@ -391,18 +391,17 @@ function MapViewInner({
   const publicRoutes = useMemo(() => Object.fromEntries(
     Object.entries(sequences)
       .filter(([id]) => !routesOverride && engineersById[id]?.transport === 'public')
-      .map(([id, list]) => [id, straightPath(id, list, scenario, orders)])
-      .filter(([, points]) => (points as LatLon[]).length > 1),
-  ) as Record<string, LatLon[]>, [sequences, routesOverride, engineersById, scenario, orders])
+      .map(([id]) => [id, shownTrails?.legs[id] ?? []])
+      .filter(([, legs]) => (legs as LatLon[][]).some((line) => line.length > 1)),
+  ) as Record<string, LatLon[][]>, [sequences, routesOverride, engineersById, shownTrails])
   const publicTrips = usePublicTrips(publicRoutes, slotProps.dayId, slotProps.planId)
   const publicSegments = useMemo(() => Object.fromEntries(
-    Object.entries(publicRoutes).map(([id, points]) => {
+    Object.entries(publicRoutes).map(([id, fallback]) => {
       const answer = publicTrips[id]
-      const fallback = points.slice(1).map((point, index) => [points[index], point])
-      const segments = answer ? publicTripSegments(answer, fallback, fallback.map(() => true)) : []
+      const segments = publicTripSegments(answer, fallback, shownTrails?.estimated[id] ?? [])
       return [id, segments]
     }),
-  ) as Record<string, TripSegment[]>, [publicTrips, publicRoutes])
+  ) as Record<string, TripSegment[]>, [publicTrips, publicRoutes, shownTrails])
   const totalLegs = Object.values(sequences).reduce((sum, list) => sum + list.length, 0)
   const completedLegs = Object.entries(sequences).reduce((sum, [id, list]) => {
     if (publicRoutes[id]) {

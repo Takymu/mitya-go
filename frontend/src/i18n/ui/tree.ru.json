@@ -126,5 +126,14 @@
   "plan.queued": "В очереди",
   "plan.cancel-batch": "Отменить все расчёты",
   "plan.cancel-variant": "Отменить расчёт «{name}»",
-  "plan.remaining": "~{seconds} с"
+  "plan.remaining": "~{seconds} с",
+  "plan.stale": "Устарел",
+  "plan.needs-recompute": "Требует пересчёта",
+  "plan.recompute": "Пересчитать",
+  "plan.obsolete": "Устаревшие",
+  "recompute.changes": "Изменения в плане",
+  "recompute.minimal": "Минимально",
+  "recompute.balanced": "Сбалансированно",
+  "recompute.free": "Свободно",
+  "recompute.failed": "Не удалось запустить пересчёт. Повторите попытку."
 }

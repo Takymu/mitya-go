@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import type { Plan } from '../kernel/types'
 import type { PlanParamsUi } from '../components/PlanControl'
 import type { NamedPlanPreset, PlanPreset } from '../shell/editor-context'
 import type { ComputeParams, Compute } from './useCompute'
 import { useCompute } from './useCompute'
+
+export const RECOMPUTE_MODES = ['minimal', 'balanced', 'free'] as const
+export type RecomputeMode = typeof RECOMPUTE_MODES[number]
 
 interface KernelPlanningInput {
   dayId: string
@@ -11,7 +15,7 @@ interface KernelPlanningInput {
   base: KernelParams | null
   currentPlanId: string | null
   currentPlanVersion: number | null
-  onDone: (planId: string) => void
+  onDone: (planId: string, dayId: string) => void
 }
 
 export interface KernelParams {
@@ -22,6 +26,7 @@ export interface KernelParams {
 export interface KernelPlanning {
   compute: Compute
   run: (params: PlanParamsUi, preset?: PlanPreset, continueDay?: boolean) => void
+  recompute: (source: Plan, mode: RecomputeMode) => Promise<boolean>
   cancel: () => void
 }
 
@@ -31,7 +36,9 @@ const NO_IMPROVE_MIN_S = 6
 export function useKernelPlanning({ dayId, enabled, base, currentPlanId, currentPlanVersion, onDone }: KernelPlanningInput): KernelPlanning {
   const [input, setInput] = useState<ComputeParams>({ day_id: dayId, args: EMPTY_ARGS })
   const planned = useRef<ComputeParams | null>(null)
+  const recomputeStarted = useRef<((success: boolean) => void) | null>(null)
   const opened = useRef<string | null>(null)
+  const selectedDay = useRef(dayId)
   const latest = useRef({ base, dayId, currentPlanId, currentPlanVersion, onDone, input })
   const compute = useCompute(input)
   latest.current = { base, dayId, currentPlanId, currentPlanVersion, onDone, input }
@@ -39,17 +46,19 @@ export function useKernelPlanning({ dayId, enabled, base, currentPlanId, current
   useEffect(() => {
     if (planned.current !== null && same(latest.current.input, planned.current)) {
       planned.current = null
-      void compute.start()
+      const resolve = recomputeStarted.current
+      recomputeStarted.current = null
+      void compute.start().then((success) => resolve?.(success !== false))
     }
   }, [compute.start, input])
 
   useEffect(() => {
-    if (input.day_id !== dayId) {
+    if (selectedDay.current !== dayId) {
+      selectedDay.current = dayId
       planned.current = null
-      opened.current = null
       setInput({ day_id: dayId, args: EMPTY_ARGS })
     }
-  }, [dayId, input.day_id])
+  }, [dayId])
 
   useEffect(() => {
     if (compute.state === 'running') {
@@ -60,8 +69,8 @@ export function useKernelPlanning({ dayId, enabled, base, currentPlanId, current
       return
     }
     opened.current = compute.planId
-    onDone(compute.planId)
-  }, [compute.state, compute.planId, onDone])
+    onDone(compute.planId, input.day_id ?? dayId)
+  }, [compute.state, compute.planId, input.day_id, dayId, onDone])
 
   const run = useCallback(
     (params: PlanParamsUi, preset?: PlanPreset, continueDay = false) => {
@@ -85,7 +94,20 @@ export function useKernelPlanning({ dayId, enabled, base, currentPlanId, current
     [enabled, compute.start],
   )
 
-  return { compute, run, cancel: () => compute.cancel() }
+  const recompute = (source: Plan, mode: RecomputeMode): Promise<boolean> => {
+    if (!enabled || compute.state === 'running') {
+      return Promise.resolve(false)
+    }
+    const next: ComputeParams = { day_id: source.day_id, plan_id: source.id, expected_version: source.version, args: { recompute_mode: mode } }
+    if (same(latest.current.input, next)) {
+      return compute.start().then((success) => success !== false)
+    }
+    planned.current = next
+    setInput(next)
+    return new Promise((resolve) => { recomputeStarted.current = resolve })
+  }
+
+  return { compute, run, recompute, cancel: () => compute.cancel() }
 }
 
 export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | null, presets?: NamedPlanPreset[]): Record<string, unknown> {

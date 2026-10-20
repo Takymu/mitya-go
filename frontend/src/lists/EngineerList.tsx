@@ -9,6 +9,7 @@ import { formatDuration, formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { query as kernelQuery } from '../kernel/client'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
+import { useSlotContext } from '../slots/Slot'
 import { startPlaces, type LatLon } from '../geo'
 import type { CandidateRating, Engineer, Order, Plan, Route, Scenario } from '../types'
 import { LockIcon } from '../components/common'
@@ -112,21 +113,23 @@ export function listedEngineers(
 
 function RatingShort({ engineer, plan }: { engineer: Engineer; plan: Plan | null }) {
   const t = useT()
+  const { props, kernel: features } = useSlotContext()
   const [computed, setComputed] = useState<CandidateRating | null>(null)
-  const kernel = plan?.params?.travel_model === 'kernel'
+  const dayId = plan?.scenario_id ?? props.dayId
+  const kernel = plan?.params?.travel_model === 'kernel' || (plan === null && dayId !== null && features.enabled('rating'))
   useEffect(() => {
-    if (!kernel || !plan) {
+    if (!kernel || dayId === null) {
       return
     }
     let active = true
     setComputed(null)
-    void kernelQuery<CandidateRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
+    void kernelQuery<CandidateRating>('rating.engineer', { day_id: dayId, ...(plan ? { plan_id: plan.id } : {}), engineer_id: engineer.id })
       .then((rating) => active && setComputed(rating))
       .catch(() => undefined)
     return () => {
       active = false
     }
-  }, [kernel, plan?.id, plan?.scenario_id, engineer.id])
+  }, [kernel, dayId, plan?.id, engineer.id])
   if (kernel && !computed) {
     return null
   }

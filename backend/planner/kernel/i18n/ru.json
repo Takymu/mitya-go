@@ -101,6 +101,7 @@
   "plan.delete-parent": "Сначала удалите планы, созданные на основе этого плана",
   "plan.name": "План {at, time, short}",
   "plan.name-drift": "Пересчёт {at, time, short}",
+  "plan.name-recompute": "{name}, пересчёт",
   "plan.name-fewer": "Меньше инженеров",
   "plan.name-more": "Больше инженеров",
   "plan.name-variant": "Вариант {number}",

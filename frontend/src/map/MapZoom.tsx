@@ -7,42 +7,13 @@ export function MapZoom() {
 
   useEffect(() => {
     const container = map.getContainer()
-    const widths = new Map<SVGPathElement, { inline: string; width: number }>()
     let targetZoom = map.getZoom()
     let pending = 0
     let pointer = L.point(0, 0)
     let wheelTimer = 0
-    let strokeFrame = 0
     let dragging = false
 
-    const updateStrokeWidth = () => {
-      const svg = container.querySelector<SVGSVGElement>('.leaflet-overlay-pane svg.leaflet-zoom-animated')
-      if (svg) {
-        const transform = getComputedStyle(svg).transform
-        if (transform !== 'none') {
-          const scale = new DOMMatrixReadOnly(transform).a
-          for (const path of svg.querySelectorAll<SVGPathElement>('path[stroke-width]')) {
-            let saved = widths.get(path)
-            if (!saved) {
-              saved = { inline: path.style.strokeWidth, width: parseFloat(getComputedStyle(path).strokeWidth) }
-              widths.set(path, saved)
-            }
-            path.style.strokeWidth = `${saved.width / scale}px`
-          }
-        }
-      }
-    }
-    const keepStrokeWidth = () => {
-      updateStrokeWidth()
-      strokeFrame = requestAnimationFrame(keepStrokeWidth)
-    }
     const finishZoom = () => {
-      cancelAnimationFrame(strokeFrame)
-      strokeFrame = 0
-      for (const [path, saved] of widths) {
-        path.style.strokeWidth = saved.inline
-      }
-      widths.clear()
       targetZoom = map.getZoom()
     }
     const applyWheel = () => {
@@ -76,28 +47,15 @@ export function MapZoom() {
 
     map.scrollWheelZoom.disable()
     container.addEventListener('wheel', onWheel, { passive: false })
-    const startZoom = () => {
-      if (!strokeFrame) {
-        strokeFrame = requestAnimationFrame(keepStrokeWidth)
-      }
-    }
     const pauseWheel = () => { dragging = true }
     const resumeWheel = () => { dragging = false }
-    map.on('zoomstart', startZoom)
-    map.on('zoom', updateStrokeWidth)
     map.on('zoomend', finishZoom)
     map.on('dragstart', pauseWheel)
     map.on('dragend', resumeWheel)
 
     return () => {
       clearTimeout(wheelTimer)
-      cancelAnimationFrame(strokeFrame)
-      for (const [path, saved] of widths) {
-        path.style.strokeWidth = saved.inline
-      }
       container.removeEventListener('wheel', onWheel)
-      map.off('zoomstart', startZoom)
-      map.off('zoom', updateStrokeWidth)
       map.off('zoomend', finishZoom)
       map.off('dragstart', pauseWheel)
       map.off('dragend', resumeWheel)

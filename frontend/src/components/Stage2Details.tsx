@@ -1,7 +1,7 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { api } from '../api'
-import { DataContext } from '../data/hooks'
+import { DataContext, useDayView } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import { tr } from '../i18n/i18n'
 import { command, KernelError, query } from '../kernel/client'
@@ -70,10 +70,12 @@ function RatingLine({ score, count, tier }: { score: number; count: number; tier
   return <span>{t('ui.planning.rating.line', { score: ratingScore(score), count, tier: t(`ui.planning.rating.tier.${tier}`) })}</span>
 }
 
-export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: Engineer; plan: Plan; now: number | null; onChange?: ChangePlan }) {
+export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: Engineer; plan: Plan | null; now: number | null; onChange?: ChangePlan }) {
   const t = useT()
-  const { kernel } = useSlotContext()
-  const ratingEnabled = plan.params.travel_model !== 'kernel' || (plan.params.plugins?.includes('rating') === true && kernel.enabled('rating'))
+  const { kernel, props } = useSlotContext()
+  const dayId = plan?.scenario_id ?? props.dayId
+  const dayRating = dayId !== null && kernel.enabled('rating')
+  const ratingEnabled = !plan || plan.params.travel_model !== 'kernel' || (plan.params.plugins?.includes('rating') === true && kernel.enabled('rating'))
   const [rating, setRating] = useState<EngineerRating | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -83,24 +85,32 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
     if (!ratingEnabled) {
       return
     }
-    const request = plan.params.travel_model === 'kernel'
-      ? query<EngineerRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
-      : api.rating(plan.id, engineer.id)
+    if (!plan && !dayRating) {
+      return
+    }
+    let request: Promise<EngineerRating>
+    if (!plan) {
+      request = query<EngineerRating>('rating.engineer', { day_id: dayId, engineer_id: engineer.id })
+    } else if (plan.params.travel_model === 'kernel') {
+      request = query<EngineerRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
+    } else {
+      request = api.rating(plan.id, engineer.id)
+    }
     request
       .then((data: EngineerRating) => active && setRating(data))
       .catch((e: Error) => active && setError(e.message))
     return () => {
       active = false
     }
-  }, [plan.id, plan.scenario_id, plan.params.travel_model, engineer.id, ratingEnabled])
+  }, [plan?.id, dayId, plan?.params.travel_model, engineer.id, ratingEnabled, dayRating])
   const startMode = START_MODES.find((mode) => mode === engineer.start_mode) ?? 'existing'
 
   return (
     <div className="stage2-details">
-      {ratingEnabled && <EngineerReviews key={`${plan.id}:${engineer.id}`} reviews={rating?.reviews ?? null} error={error}>
+      {ratingEnabled && <EngineerReviews key={`${plan?.id ?? dayId}:${engineer.id}`} reviews={!plan && !dayRating ? [] : rating?.reviews ?? null} error={error}>
         <RatingLine score={rating?.score ?? engineer.rating_score ?? 0} count={rating?.count ?? engineer.rating_count ?? 0} tier={rating?.tier ?? engineer.rating_tier} />
       </EngineerReviews>}
-      <label className="field">
+      {plan ? <label className="field">
         <span className="field-label">{t('ui.planning.start.label')}</span>
         <select
           value={startMode}
@@ -116,7 +126,10 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
             </option>
           ))}
         </select>
-      </label>
+      </label> : <div className="field">
+        <span className="field-label">{t('ui.planning.start.label')}</span>
+        <span>{t(`ui.planning.start.${startMode}`)}</span>
+      </div>}
       <p className="muted" tabIndex={0} data-context-kind="address" data-context-id={engineer.id} data-context-address={engineer.start.address} data-context-lat={engineer.start.lat ?? undefined} data-context-lon={engineer.start.lon ?? undefined}>{engineer.start.address}</p>
       {error && <p role="alert">{error}</p>}
     </div>
@@ -139,6 +152,9 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
   const t = useT()
   const store = useContext(DataContext)
   const kernel = plan.params.travel_model === 'kernel'
+  const liveDay = useDayView(kernel ? plan.scenario_id : null, null).data
+  const revision = useSyncExternalStore(store.subscribeRevision, store.revision, store.revision)
+  const liveTime = kernel ? now : null
   const [factors, setFactors] = useState<ObjectFactors>(order.object_factors ?? { floor: 1, elevator: true, entrances: 1, apartments: 40, wiring: 'normal', gigabit: false })
   const [result, setResult] = useState<CompletionState | null>(null)
   const [stars, setStars] = useState(5)
@@ -147,7 +163,11 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [agreed, setAgreed] = useState(false)
+  const draft = useRef(false)
   const atTime = atTimeOf(now)
+  useEffect(() => {
+    draft.current = false
+  }, [plan.id, order.id])
   useEffect(() => {
     let active = true
     completionState(plan, order.id, engineerName)
@@ -156,16 +176,16 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
           return
         }
         setResult(data)
-        if (data.feedback) {
-          setStars(data.feedback.stars)
-          setComment(data.feedback.comment)
+        if (!draft.current) {
+          setStars(data.feedback?.stars ?? 5)
+          setComment(data.feedback?.comment ?? '')
         }
       })
       .catch((e: Error) => active && setError(e instanceof KernelError && e.reasons[0] ? tr(e.reasons[0]) : e.message))
     return () => {
       active = false
     }
-  }, [plan.id, plan.scenario_id, order.id, engineerName])
+  }, [plan.id, plan.scenario_id, order.id, engineerName, liveTime, liveDay, revision])
   const completion = result?.completion ?? null
   const locked = completion !== null || !!stop?.locked || (now !== null && !!stop && now >= minutes(stop.start))
   const canRate = !reviewDisabled && (completion !== null || (!!stop && now !== null && now >= minutes(stop.finish)))
@@ -197,6 +217,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
         const feedback = await api.feedback(finished.id, stars, comment)
         setResult({ completion: finished, feedback })
       }
+      draft.current = false
       setNotice(t('ui.planning.feedback.saved', { name: finished.engineer_name }))
       if (!kernel) {
         await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.savedNotice'))
@@ -222,6 +243,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
         await api.withdrawFeedback(completion.id)
       }
       setResult({ completion, feedback: null })
+      draft.current = false
       setStars(5)
       setComment('')
       setNotice(t('ui.planning.feedback.withdrawn'))
@@ -316,12 +338,12 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
         )}
         <div className="rating-stars" role="group" aria-label={t('ui.planning.feedback.stars')}>
           {STARS.map((value) => (
-            <button key={value} type="button" aria-label={t('ui.planning.feedback.star', { value })} aria-pressed={stars === value} disabled={pending || !canRate} onClick={() => setStars(value)}>
+            <button key={value} type="button" aria-label={t('ui.planning.feedback.star', { value })} aria-pressed={stars === value} disabled={pending || !canRate} onClick={() => { draft.current = true; setStars(value) }}>
               {t('ui.planning.feedback.value', { value })}
             </button>
           ))}
         </div>
-        <textarea aria-label={t('ui.planning.feedback.comment')} placeholder={t('ui.planning.feedback.comment')} value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} />
+        <textarea aria-label={t('ui.planning.feedback.comment')} placeholder={t('ui.planning.feedback.comment')} value={comment} maxLength={1000} onChange={(e) => { draft.current = true; setComment(e.target.value) }} />
         <button type="button" disabled={busy || pending || !canRate} onClick={() => void saveFeedback()}>
           {t(result?.feedback ? 'ui.planning.feedback.update' : 'ui.planning.feedback.save')}
         </button>

@@ -20,13 +20,14 @@ import { verdictText } from './verdict'
 import './analysis.css'
 
 export function AnalysisView() {
-  const { dayId, actions, plan, variants, mine, review, sim, analysisPair, setAnalysisPair, compared, map, kernelDay } = useEditor()
+  const { dayId, actions, plan: openedPlan, variants, mine, review, sim, analysisPair, setAnalysisPair, compared, map, kernelDay } = useEditor()
   const tree = usePlanTree()
   const slot = useSlotContext()
   const t = useAnalysisT()
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [savedState, setSavedState] = useState<{ dayId: string; items: SavedPlan[] }>({ dayId, items: [] })
-  const currentId = plan?.id ?? null
+  const currentId = openedPlan?.id ?? (analysisPair.b === BASELINE ? analysisPair.a : analysisPair.b)
+  const plan = openedPlan ?? (currentId === null ? null : compared.byId[currentId]?.optimized ?? null)
   const saved = savedState.dayId === dayId ? savedState.items : []
   const dayPlans = kernelDay && tree.data ? fromKernelTree(tree.data).find((project) => project.id === dayId)?.plans ?? [] : []
   const acceptedId = dayPlans.find((item) => item.status === 'selected' || item.status === 'executing')?.id

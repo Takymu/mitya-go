@@ -194,6 +194,7 @@ export interface WorkType {
 export interface Plan {
   name?: string
   id: string
+  version?: number
   scenario_id: string
   kind: 'optimized' | 'baseline'
   origin: 'solver' | 'manual' | 'event'
