@@ -191,5 +191,10 @@
   "gps.failed": "GPS simulation was not switched: {reason}",
   "transit.walk": "Walking",
   "transit.wait": "{mode, select, metro {Waiting for a train, line {line},} mcd {Waiting for MCD {line}} bus {Waiting for bus {line}} tram {Waiting for tram {line}} other {Waiting for line {line}}} at “{stop}”",
-  "transit.ride": "{mode, select, metro {Riding the metro, line {line}} mcd {Riding MCD {line}} bus {Riding bus {line}} tram {Riding tram {line}} other {Riding line {line}}}"
+  "transit.ride": "{mode, select, metro {Riding the metro, line {line}} mcd {Riding MCD {line}} bus {Riding bus {line}} tram {Riding tram {line}} other {Riding line {line}}}",
+  "decision.why.emergencies": "{count, plural, one {# more emergency in the plan} other {# more emergencies in the plan}}",
+  "decision.why.orders": "{count, plural, one {# more order in the plan} other {# more orders in the plan}}",
+  "decision.why.engineers": "{count, plural, one {# fewer engineer} other {# fewer engineers}}",
+  "decision.why.km": "Same coverage, {count} shorter",
+  "decision.why.changes": "{count, plural, one {Same coverage, # change fewer} other {Same coverage, # changes fewer}}"
 }

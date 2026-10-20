@@ -122,3 +122,18 @@ it('requests ratings using engineer IDs with spaces intact', async () => {
   act(() => root.unmount())
   host.remove()
 })
+
+it('keeps an unused reserve opened for inspection out of the day headcount', async () => {
+  const scenario = engineersScenario()
+  scenario.engineers.push({ ...scenario.engineers[0], id: 'R-01', reserve: true })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  await act(async () => root.render(<EngineerList
+    scenario={scenario} plan={null} liveRoutes={null} selected="R-01" selectedOrder={null}
+    onSelect={vi.fn()} onSelectOrder={vi.fn()} simStates={null} unavailable={new Set()}
+    group={null} onGoToPlace={vi.fn()} filter={{ skills: [], transports: [] }} onFilter={vi.fn()} onHover={vi.fn()}
+  />))
+  expect(host.querySelectorAll('li.eng')).toHaveLength(3)
+  expect(host.querySelector('.eng-count')?.textContent).toBe('2')
+  act(() => root.unmount())
+})

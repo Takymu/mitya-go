@@ -1,7 +1,11 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 import { fixture } from '../src/data/fixture-transport'
 import { kernelDisplay, kernelScenario } from '../src/data/kernel-display'
+import { EngineerRoute, listedEngineers } from '../src/lists/EngineerList'
 
 describe('kernel display', () => {
   const display = kernelDisplay(fixture('kernel.plan'), fixture('kernel.paths'))
@@ -33,6 +37,45 @@ describe('kernel display', () => {
     expect(engineers[1].start_mode).not.toBe('home')
   })
 
+  it('keeps minute-based windows on frozen visits after an emergency', () => {
+    const view = fixture('kernel.plan')
+    view.routes.E01 = { ...view.routes.E02, engineer_id: 'E01' }
+    view.plan!.routes.E01 = view.plan!.routes.E02
+    const visit = view.routes.E01.visits[0]
+    const order = view.orders.find((item) => item.id === visit.order_id)!
+    order.fields.window_start = 660
+    order.fields.window_end = 780
+    order.window = null
+    Object.assign(visit, { arrive: 720, start: 720, finish: 750, frozen: true })
+
+    const shown = kernelDisplay(view, null)!
+
+    expect(shown.scenario.orders.find((item) => item.id === order.id)).toMatchObject({ window_start: '11:00', window_end: '13:00' })
+    expect(shown.plan.routes.find((route) => route.engineer_id === 'E01')!.stops[0]).toMatchObject({ locked: true, late_min: 0 })
+
+    visit.start = 785
+    expect(kernelDisplay(view, null)!.plan.routes.find((route) => route.engineer_id === 'E01')!.stops[0].late_min).toBe(5)
+  })
+
+  it.each([624, 720])('does not label a pinned visit at minute %s as late since midnight', (start) => {
+    const view = fixture('kernel.plan')
+    view.routes.E01 = { ...view.routes.E02, engineer_id: 'E01' }
+    view.plan!.routes.E01 = view.plan!.routes.E02
+    const visit = view.routes.E01.visits[0]
+    const order = view.orders.find((item) => item.id === visit.order_id)!
+    Object.assign(order, { window: null, fields: { ...order.fields, window_start: 600, window_end: 780 } })
+    Object.assign(visit, { start, arrive: start, finish: start + 30, frozen: true })
+
+    const display = kernelDisplay(view, null)!
+    const route = display.plan.routes.find((route) => route.engineer_id === 'E01')!
+    expect(route.stops[0].late_min).toBe(0)
+    const html = renderToStaticMarkup(createElement(EngineerRoute, {
+      route, color: 'var(--signal)', orders: Object.fromEntries(display.scenario.orders.map((order) => [order.id, order])), selectedOrder: null, onSelectOrder: () => undefined,
+    }))
+    expect(html).toContain('stop locked')
+    expect(html).not.toContain('class="late"')
+  })
+
   it('carries the kernel metrics and route geometry into the map and the tray', () => {
     expect(display!.plan.metrics.assigned).toBe(10)
     expect(display!.plan.metrics.urgent_assigned).toBe(1)
@@ -42,6 +85,25 @@ describe('kernel display', () => {
     expect(display!.geometry.legs.E07).toHaveLength(4)
     expect(display!.geometry.routes.E07.length).toBeGreaterThan(2)
     expect(display!.geometry.available).toBe(true)
+  })
+
+  it('recognizes kernel reserve profiles and leaves unused reserves out of the engineers tab', () => {
+    const view = fixture('kernel.plan')
+    const prototype = view.engineers[0]
+    view.engineers = Array.from({ length: 12 }, (_, index) => ({ ...prototype, id: `E${String(index + 1).padStart(2, '0')}` }))
+    const reserve = { ...prototype, id: 'R-E01-X001', fields: { ...prototype.fields, rating_tier: 'excellent' } }
+    view.engineers.push(reserve)
+    const { scenario, plan } = kernelDisplay(view, null)!
+    const listed = (selected: string | null = null) => listedEngineers(scenario, plan, null, selected, '').flatMap((place) => place.engineers.map((engineer) => engineer.id))
+
+    expect(scenario.engineers.at(-1)?.reserve).toBe(true)
+    expect(view.engineers).toHaveLength(13)
+    expect(listed()).toHaveLength(12)
+    expect(listed()).not.toContain(reserve.id)
+    expect(listed(reserve.id)).toContain(reserve.id)
+
+    plan.routes.push({ ...plan.routes[0], engineer_id: reserve.id })
+    expect(listed()).toContain(reserve.id)
   })
 
   it('counts emergencies by urgent priority only, never by skill', () => {

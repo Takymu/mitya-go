@@ -191,5 +191,10 @@
   "gps.failed": "Имитация GPS не переключилась: {reason}",
   "transit.walk": "Идёт пешком",
   "transit.wait": "{mode, select, metro {Ждёт поезд, линия {line},} mcd {Ждёт МЦД {line}} bus {Ждёт автобус {line}} tram {Ждёт трамвай {line}} other {Ждёт транспорт {line}}} на «{stop}»",
-  "transit.ride": "{mode, select, metro {Едет на метро, линия {line}} mcd {Едет на МЦД {line}} bus {Едет на автобусе {line}} tram {Едет на трамвае {line}} other {Едет на транспорте {line}}}"
+  "transit.ride": "{mode, select, metro {Едет на метро, линия {line}} mcd {Едет на МЦД {line}} bus {Едет на автобусе {line}} tram {Едет на трамвае {line}} other {Едет на транспорте {line}}}",
+  "decision.why.emergencies": "{count, plural, one {На # аварию больше в плане} few {На # аварии больше в плане} many {На # аварий больше в плане} other {На # аварии больше в плане}}",
+  "decision.why.orders": "{count, plural, one {На # заявку больше в плане} few {На # заявки больше в плане} many {На # заявок больше в плане} other {На # заявки больше в плане}}",
+  "decision.why.engineers": "{count, plural, one {На # инженера меньше} few {На # инженера меньше} many {На # инженеров меньше} other {На # инженера меньше}}",
+  "decision.why.km": "Покрытие то же, пробег меньше на {count}",
+  "decision.why.changes": "{count, plural, one {Покрытие то же, на # изменение меньше} few {Покрытие то же, на # изменения меньше} many {Покрытие то же, на # изменений меньше} other {Покрытие то же, на # изменения меньше}}"
 }

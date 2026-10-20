@@ -95,6 +95,7 @@ button.dy-alert:hover:not(:disabled) { border-color: var(--signal); border-left-
 .dy-variant-title { font-weight: 600; font-size: var(--font-m); }
 .dy-variant-mark { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-s); background: var(--signal-soft); color: var(--signal-ink); font-size: var(--font-s); font-weight: 500; }
 .dy-variant-figures { grid-column: 2 / -1; font-size: var(--font-s); color: var(--muted); font-variant-numeric: tabular-nums; }
+.dy-variant-why { grid-column: 2 / -1; font-size: var(--font-s); color: var(--signal-ink); }
 .dy-variant-drops { grid-column: 2 / -1; font-size: var(--font-s); color: var(--bad); }
 .dy-variant-loss { grid-column: 2 / -1; font-size: var(--font-s); color: var(--warn); }
 

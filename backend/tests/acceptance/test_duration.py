@@ -73,7 +73,7 @@ def test_complexity_changes_feasibility_and_recalculation_never_compounds(client
         day_id,
         plugins=DUR,
         plan_id=p0["plan"]["id"],
-        version=p0["plan"]["version"],
+        version=client.plan(day_id, p0["plan"]["id"])["plan"]["version"],
         at=480,
     )
     p1 = client.plan(day_id, second["plan_id"])
@@ -86,7 +86,7 @@ def test_complexity_changes_feasibility_and_recalculation_never_compounds(client
         day_id,
         plugins=DUR,
         plan_id=p1["plan"]["id"],
-        version=p1["plan"]["version"],
+        version=client.plan(day_id, p1["plan"]["id"])["plan"]["version"],
         at=480,
     )
     p2 = client.plan(day_id, third["plan_id"])

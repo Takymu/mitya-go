@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from itertools import accumulate
 from typing import Any
 
@@ -161,8 +161,9 @@ def feedback(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
         return Block(message(ID, "other-engineer"))
     run = view.day.day_id
     person = _person(done.engineer_id, view)
+    at = datetime.combine(_today(view), time(), tzinfo=datetime.fromisoformat(view.now).tzinfo) + timedelta(seconds=view.day.at_s)
     return [
-        Put(Feedback(f"{run}:{order_id}", done.engineer_id, person, order_id, stars, comment, run, view.now)),
+        Put(Feedback(f"{run}:{order_id}", done.engineer_id, person, order_id, stars, comment, run, at.isoformat())),
         Put(done),
     ]
 

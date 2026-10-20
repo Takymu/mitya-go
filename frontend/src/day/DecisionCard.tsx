@@ -258,6 +258,33 @@ function variantLoss(variant: Variant, review: EventReview): VariantLoss {
   return { emergencies, orders }
 }
 
+type Reason = { key: string; params: Record<string, string | number> }
+
+function recommendReason(review: EventReview): Reason | null {
+  const best = review.variants.find((item) => item.plan_id === review.recommended)
+  const others = review.variants.filter((item) => item.plan_id !== review.recommended)
+  if (!best || others.length === 0) return null
+  const ladder = [
+    (variant: Variant) => variant.metrics.urgent_assigned,
+    (variant: Variant) => variant.metrics.assigned,
+    (variant: Variant) => -variant.metrics.engineers_used,
+    (variant: Variant) => -variant.metrics.distance_total_km,
+    (variant: Variant) => -(review.changesByPlan[variant.plan_id]?.count ?? 0),
+  ]
+  const keys = ['emergencies', 'orders', 'engineers', 'km', 'changes']
+  const rank = (variant: Variant) => ladder.map((value) => value(variant))
+  const runner = others.reduce((top, item) => (compareRanks(rank(item), rank(top)) > 0 ? item : top))
+  const index = ladder.findIndex((value) => value(best) !== value(runner))
+  if (index < 0 || ladder[index](best) < ladder[index](runner)) return null
+  const gap = Math.abs(ladder[index](best) - ladder[index](runner))
+  return { key: `ui.day.decision.why.${keys[index]}`, params: { count: keys[index] === 'km' ? formatKm(gap, 0) : gap } }
+}
+
+function compareRanks(left: number[], right: number[]): number {
+  const index = left.findIndex((value, at) => value !== right[at])
+  return index < 0 ? 0 : left[index] - right[index]
+}
+
 function VariantList({ review }: { review: EventReview }) {
   const t = useT()
   const ids = review.variants.map((variant) => variant.plan_id)
@@ -279,6 +306,7 @@ function VariantRow({ variant, review, ids }: { variant: Variant; review: EventR
   const chosen = review.chosen === variant.plan_id
   const recommended = review.recommended === variant.plan_id
   const loss = recommended ? null : variantLoss(variant, review)
+  const reason = recommended ? recommendReason(review) : null
 
   return (
     <button
@@ -298,6 +326,7 @@ function VariantRow({ variant, review, ids }: { variant: Variant; review: EventR
         {variant.name === 'kernel' ? variant.title : variantTitle(variant)}
         {recommended && <span className="dy-variant-mark">{t('ui.day.decision.recommended')}</span>}
       </span>
+      {recommended && reason && <span className="dy-variant-why">{t(reason.key, reason.params)}</span>}
       <span className="dy-variant-figures">
         {t('ui.day.decision.figures', {
           changes: changes ? t('ui.day.changes.count', { count: changes.count }) : '',

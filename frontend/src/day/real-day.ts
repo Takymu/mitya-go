@@ -28,7 +28,7 @@ export interface FieldRow {
   mark: MarkAge
 }
 
-export function realEngineerState(engineerId: string, field: FieldEngineer | undefined, actual: Route | undefined, total: number): EngineerState {
+export function realEngineerState(engineerId: string, field: FieldEngineer | undefined, actual: Route | undefined, total: number, planned?: EngineerState): EngineerState {
   const finished = new Set(actual?.visits.filter((visit) => visit.finished).map((visit) => visit.order_id)).size
 
   return {
@@ -39,18 +39,19 @@ export function realEngineerState(engineerId: string, field: FieldEngineer | und
     until: null,
     done: finished,
     total,
+    activity: fieldStatus(field) === 'moving' && planned?.status === 'moving' && planned.orderId === field?.status?.order_id ? planned.activity : undefined,
   }
 }
 
-export function realEngineerStates(day: DayView, field: FieldView | null, routes: DisplayRoute[] = []): Record<string, EngineerState> {
+export function realEngineerStates(day: DayView, field: FieldView | null, routes: DisplayRoute[] = [], planned: Record<string, EngineerState> = {}): Record<string, EngineerState> {
   const states: Record<string, EngineerState> = {}
   const totals = new Map(routes.map((route) => [route.engineer_id, new Set(route.stops.map((stop) => stop.order_id)).size]))
   for (const engineerId of Object.keys(day.engineers)) {
     const actual = day.actual[engineerId]
-    states[engineerId] = realEngineerState(engineerId, field?.engineers[engineerId], actual, totals.get(engineerId) ?? 0)
+    states[engineerId] = realEngineerState(engineerId, field?.engineers[engineerId], actual, totals.get(engineerId) ?? 0, planned[engineerId])
   }
   for (const [engineerId, facts] of Object.entries(field?.engineers ?? {})) {
-    states[engineerId] ??= realEngineerState(engineerId, facts, day.actual[engineerId], totals.get(engineerId) ?? 0)
+    states[engineerId] ??= realEngineerState(engineerId, facts, day.actual[engineerId], totals.get(engineerId) ?? 0, planned[engineerId])
   }
   return states
 }

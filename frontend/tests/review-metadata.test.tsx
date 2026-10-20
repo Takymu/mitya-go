@@ -61,3 +61,12 @@ it('shows each supplied field independently and supports the legacy review date'
   expect(rows[3].textContent).toContain('Иван')
   expect(rows[3].querySelector('blockquote')?.textContent).toBe('Всё готово')
 })
+
+it('shows the clock time alongside the review date', () => {
+  const timestamp = '2026-08-17T14:35:27+03:00'
+  const rows = draw([{ stars: 5, at: timestamp }])
+
+  expect(rows[0].querySelector('time')?.dateTime).toBe(timestamp)
+  expect(rows[0].querySelector('time')?.textContent).toBe(new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-08-17T14:35:27')))
+  expect(rows[0].querySelector('time')?.textContent).toContain('14:35')
+})

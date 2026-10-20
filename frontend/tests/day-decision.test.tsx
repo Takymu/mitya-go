@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DataContext } from '../src/data/hooks'
 import { fixture, fixtureTransport } from '../src/data/fixture-transport'
+import { kernelDisplay } from '../src/data/kernel-display'
+import { kernelEventRecord } from '../src/day/kernel-events'
 import { createDataStore, type Transport } from '../src/data/store'
 import type { EventReview } from '../src/derive'
 import { setLang, setServerDictionaries } from '../src/i18n/i18n'
@@ -304,6 +306,8 @@ describe('event decision', () => {
 
     const rows = [...container.querySelectorAll('.dy-variant')]
     expect(rows[0].textContent).toContain('Рекомендуем')
+    expect(rows[0].querySelector('.dy-variant-why')?.textContent).toBe('На 1 аварию больше в плане')
+    expect(rows[1].querySelector('.dy-variant-why')).toBeNull()
     expect(rows[1].textContent).not.toContain('Рекомендуем')
     expect(rows[1].textContent).toContain('Теряет 1 аварию')
     expect(rows[1].textContent).toContain('Снимает с плана')
@@ -354,5 +358,25 @@ describe('event decision', () => {
     await mount(editor({ kernelDayId: null }), <DecisionCard review={review} alert={{ id: 'd', tone: 'decision', title: 'Нужно решение', text: 'Отмена' }} onPick={vi.fn()} />)
 
     expect(button('Начать день заново')).toBeUndefined()
+  })
+
+  it('does not warn of twelve hours of lateness when an emergency freezes a minute-based customer window', async () => {
+    const view = fixture('kernel.plan')
+    const visit = view.routes.E02.visits[0]
+    const order = view.orders.find((order) => order.id === visit.order_id)!
+    Object.assign(order, { window: { start: 660, end: 780 }, fields: { ...order.fields, window_start: 660, window_end: 780 } })
+    Object.assign(visit, { arrive: 720, start: 720, finish: 750 })
+    const before = kernelDisplay(view, null)!
+    order.window = null
+    visit.frozen = true
+    const after = kernelDisplay(view, null)!
+    const event = { type: 'urgent_order' as const, time: '11:00', order: { ...after.scenario.orders[0], id: 'SOS-FF' } }
+    const record = kernelEventRecord(event, before.plan, after.plan)
+    const current = { ...review, record, scenario: after.scenario, chosen: after.plan.id, variants: [], dropsByPlan: { [after.plan.id]: [] } }
+
+    await mount(editor({ kernelDayId: null }), <DecisionCard review={current} alert={{ id: 'd', tone: 'decision', title: 'Нужно решение', text: 'Авария' }} onPick={vi.fn()} />)
+
+    expect(container.querySelector('.dy-late')).toBeNull()
+    expect(container.textContent).not.toContain('позже окна на 12 ч')
   })
 })

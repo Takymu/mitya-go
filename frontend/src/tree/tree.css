@@ -1,6 +1,7 @@
 .tr-left { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4); min-height: 0; overflow: auto; }
 
 .tr-start { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.tr-plan-create { justify-content: flex-start; gap: var(--space-3); min-height: var(--control-m); margin-bottom: var(--space-2); }
 .tr-project-new, .tr-plan-settings { justify-content: flex-start; gap: var(--space-3); min-height: var(--control-m); padding: var(--space-2) var(--space-3); border: 0; background: none; font-size: var(--font-13); color: var(--muted); text-align: left; }
 .tr-project-new:hover:not(:disabled), .tr-plan-settings:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .tr-continue { justify-content: center; font-size: var(--font-s); color: var(--signal-ink); }

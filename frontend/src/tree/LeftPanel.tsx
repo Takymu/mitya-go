@@ -9,6 +9,7 @@ import { createFolder, newFolderId, updateFolders } from './folders'
 import { DATE_GROUPS, knownZoneFilter, PLAN_STATUSES, type TreeProject } from './project-tree'
 import { ProjectTree } from './ProjectTree'
 import { isFiltered, NO_FILTER, useTreeSettings, type TreeFilter } from './tree-settings'
+import { useDayPlanning } from './useDayPlanning'
 import { useCurrentFolderId, useProjects } from './useProjects'
 import './tree.css'
 
@@ -16,7 +17,9 @@ export function LeftPanel() {
   const { plan, simTouched, busy, uploading, actions, dialogs } = useEditor()
   const t = useT()
   const folder = useCurrentFolderId()
-  const { projects } = useProjects()
+  const { projects, currentId } = useProjects()
+  const currentDay = projects.find((project) => project.id === currentId)
+  const planning = useDayPlanning(currentDay)
   const [settings] = useTreeSettings()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -33,6 +36,10 @@ export function LeftPanel() {
   return (
     <div className="tr-left">
       <div className="tr-start">
+        <button type="button" className="primary tr-plan-create" title={currentDay ? t('ui.tree.plan.create-day', { name: currentDay.title }) : undefined} disabled={busy || !currentDay} onClick={planning.create}>
+          <Plus className="glyph" strokeWidth="var(--line-2)" aria-hidden />
+          {t('ui.tree.plan.create')}
+        </button>
         <button type="button" className="tr-project-new" disabled={busy || uploading !== null} onClick={() => runCommand('file.new')}>
           <Plus className="glyph" strokeWidth="var(--line-2)" aria-hidden />
           {t('ui.tree.project.new')}

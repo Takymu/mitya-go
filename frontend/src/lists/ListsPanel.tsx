@@ -55,7 +55,7 @@ export function ListsPanel() {
   const dayMode = useDayMode(kernel)
   const mode = kernelDay ? dayMode : 'simulation'
   const real = useRealDay()
-  const realStates = real.active && real.state === 'ready' && real.day !== null ? realEngineerStates(real.day, real.field, view.workspacePlan?.routes) : null
+  const realStates = real.active && real.state === 'ready' && real.day !== null ? realEngineerStates(real.day, real.field, view.workspacePlan?.routes, real.planned) : null
   const box = useRef<HTMLElement>(null)
   const wide = useWide(box)
   const [tab, setTab] = useState('orders')
@@ -78,7 +78,7 @@ export function ListsPanel() {
   const selectedTags = url.tags
   const filterTags = tags.enabled ? selectedTags : selectedTags.filter((tag) => !tag.startsWith('own:'))
   const orders = scenario === null ? [] : visibleOrders(scenario, shownPlan, map.queueFilter, required, query, filterTags, tags.index)
-  const engineers = scenario === null ? [] : listedEngineers(scenario, view.workspacePlan, engineerRoutes, map.selectedEngineer, query, filterTags, tags.index).flatMap((place) => place.engineers)
+  const engineers = scenario === null ? [] : listedEngineers(scenario, view.workspacePlan, engineerRoutes, null, query, filterTags, tags.index).flatMap((place) => place.engineers)
   const tagRows = scenario === null ? [] : [
     ...scenario.orders.map((order) => orderRowTags(order, shownPlan, tags.index)),
     ...scenario.engineers.map((engineer) => engineerRowTags(engineer, tags.index)),

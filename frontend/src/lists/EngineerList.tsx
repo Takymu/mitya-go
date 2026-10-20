@@ -189,6 +189,7 @@ export function EngineerList({
   const colorOf = useEngineerColor()
   const orders = ordersById(scenario)
   const visitsOf = visitCounter(plan, liveRoutes)
+  const total = scenario.engineers.filter((engineer) => !engineer.reserve || visitsOf(engineer.id) > 0).length
   const used = scenario.engineers.filter((e) => visitsOf(e.id) > 0).length
   const range = dayRange(scenario, plan?.routes ?? [])
   const places = listedEngineers(scenario, plan, liveRoutes, selected, query, selectedTags, tagIndex)
@@ -257,7 +258,7 @@ export function EngineerList({
     <div className="panel engineers" {...context.handlers}>
       {context.menu}
       <div className="panel-head">
-        <h2 className="eng-count">{plan || liveRoutes ? t('ui.planning.engineers.used', { used, total: ids.length }) : ids.length}</h2>
+        <h2 className="eng-count">{plan || liveRoutes ? t('ui.planning.engineers.used', { used, total }) : total}</h2>
       </div>
       <ul className="panel-scroll">
         {places.map((place) => [

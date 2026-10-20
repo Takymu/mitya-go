@@ -156,7 +156,7 @@ def test_a_review_is_kept_for_the_engineer_who_did_the_work_with_the_day_run(run
     feedback(runtime, stars=5)
 
     assert runtime.store.records(DAY.id).all(Feedback) == (
-        Feedback("d1:o1", "e1", "vostok:e1", "o1", 5, "Всё быстро", "d1", CLOCK),
+        Feedback("d1:o1", "e1", "vostok:e1", "o1", 5, "Всё быстро", "d1", "2026-10-19T10:00:00+03:00"),
     )
     assert ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 600}) == {
         "completion": {
@@ -174,7 +174,7 @@ def test_a_review_is_kept_for_the_engineer_who_did_the_work_with_the_day_run(run
             "stars": 5,
             "comment": "Всё быстро",
             "run": "d1",
-            "at": CLOCK,
+            "at": "2026-10-19T10:00:00+03:00",
         },
     }
 
@@ -319,7 +319,7 @@ def test_reviews_of_a_person_come_after_the_history_in_every_run_of_any_day(runt
     feedback(runtime, stars=2, comment="Опоздал")
     later = Day(id="d2", date="2026-10-20")
     runtime.store.apply(later.id, DISPATCHER, "kernel.import", [Put(later), Put(ENGINEERS[0])], CLOCK)
-    review = {"stars": 2, "comment": "Опоздал", "order_id": "o1", "run": "d1", "at": CLOCK, "past": None}
+    review = {"stars": 2, "comment": "Опоздал", "order_id": "o1", "run": "d1", "at": "2026-10-19T10:00:00+03:00", "past": None}
 
     today, tomorrow = reviews(runtime, "e1"), reviews(runtime, "e1", later.id)
 
@@ -327,3 +327,15 @@ def test_reviews_of_a_person_come_after_the_history_in_every_run_of_any_day(runt
     assert [item["stars"] for item in tomorrow] == [item["stars"] for item in today]
     assert len(today) == len(personnel.seed_reviews(SimpleNamespace(id="e1", workforce_id="vostok", reserve=False))) + 1
     assert reviews(runtime, "e2")[-1]["order_id"] is None
+
+
+def test_feedback_uses_the_day_date_and_clock_instead_of_the_wall_clock(runtime):
+    today = Day(id=DAY.id, date="2026-08-17", fields={"clock_s": 14 * 3600 + 35 * 60 + 27})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(today)], CLOCK)
+    complete(runtime, "o1", 600)
+
+    feedback(runtime)
+
+    review = runtime.store.records(DAY.id).all(Feedback)[0]
+    assert review.at == "2026-08-17T14:35:27+03:00"
+    assert runtime.clock() == CLOCK

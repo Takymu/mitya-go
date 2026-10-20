@@ -79,7 +79,7 @@ function PastOrderHeading({ order, open, onToggle }: { order: PastOrder; open: b
 export function EngineerReviews({ reviews, error, children }: { reviews: Review[] | null; error: string; children: ReactNode }) {
   const t = useT()
   const lang = useLang()
-  const dateFormat = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' })
+  const dateFormat = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' })
   const [opened, setOpened] = useState<number | null>(null)
 
   return (
@@ -90,7 +90,7 @@ export function EngineerReviews({ reviews, error, children }: { reviews: Review[
           <ol className="engineer-reviews-list">
             {reviews.map((review, index) => {
               const timestamp = (review.at ?? review.updated_at)?.trim()
-              const at = timestamp ? new Date(timestamp) : null
+              const at = timestamp ? new Date(timestamp.replace(/(?:Z|[+-]\d{2}:\d{2})$/, '')) : null
               const orderId = review.order_id?.trim()
               const author = review.author?.trim()
               const label = review.stars >= 5 ? 'excellent' : review.stars >= 4 ? 'good' : 'remarks'

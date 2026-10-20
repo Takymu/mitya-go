@@ -20,7 +20,7 @@ function DayMapOverlay() {
   const cursor = useCursorStates(sim.clock)
   const { simView } = view
   const execution = kernelDay && dayMode === 'execution'
-  const realStates = execution && real.state === 'ready' && real.day !== null ? Object.values(realEngineerStates(real.day, real.field, view.workspacePlan?.routes)) : []
+  const realStates = execution && real.state === 'ready' && real.day !== null ? Object.values(realEngineerStates(real.day, real.field, view.workspacePlan?.routes, real.planned)) : []
 
   return (
     <>

@@ -87,7 +87,7 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
   const actual = real.day?.actual[engineer.id]
   const facts = real.field?.engineers[engineer.id]
   const state = !plan ? null : real.active
-    ? real.day === null ? null : realEngineerState(engineer.id, facts, actual, new Set(route?.stops.map((stop) => stop.order_id)).size)
+    ? real.day === null ? null : realEngineerState(engineer.id, facts, actual, new Set(route?.stops.map((stop) => stop.order_id)).size, real.planned?.[engineer.id])
     : (view.simMode ? view.simView.byId[engineer.id] : cursor?.engineers[engineer.id]) ?? null
   const unavailable = real.active ? false : (view.simMode ? view.simView.unavailable : changes.unavailable).has(engineer.id)
   const seenS = facts?.last_mark_s ?? null

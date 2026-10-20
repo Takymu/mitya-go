@@ -19,8 +19,10 @@ const CURSOR_STATUSES: SimStatus[] = ['moving', 'onsite', 'waiting', 'lunch', 'i
 const NO_LEGS: CursorLegs = {}
 const NO_EVENTS: Event[] = []
 
-export function useCursorStates(at: number | null): CursorStates | null {
-  const [{ day, plan }] = useUrlState()
+export function useCursorStates(at: number | null, planId?: string | null): CursorStates | null {
+  const [url] = useUrlState()
+  const { day } = url
+  const plan = planId === undefined ? url.plan : planId
   const { data } = usePlanView(plan)
   const legs = usePaths(plan).data?.legs ?? NO_LEGS
   const watching = at !== null

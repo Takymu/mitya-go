@@ -7,6 +7,7 @@ import type { DayView, FieldView, Message } from '../kernel/types'
 import { PRESENCE_QUERY, type Presence } from '../plugins/engineer-link/presence'
 import { useEditor } from '../shell/editor-context'
 import { useDayMode } from './day-mode'
+import { useCursorStates, type CursorStates } from '../map/useCursorStates'
 
 export const REAL_POLL_MS = 10_000
 const PRESENCE_POLL_MS = 15_000
@@ -17,6 +18,7 @@ export interface RealDay {
   day: DayView | null
   field: FieldView | null
   error: Message | null
+  planned?: CursorStates['engineers']
 }
 
 interface Poll {
@@ -38,6 +40,7 @@ export function useRealDay(): RealDay {
   const fieldArgs = useMemo(() => ({ day_id: kernelDayId }), [kernelDayId])
   const dayView = useDayView(active ? kernelDayId : null, null)
   const fieldView = useFieldView(active ? kernelDayId : null)
+  const cursor = useCursorStates(active && dayView.data !== null ? dayView.data.at_s / 60 : null, dayView.data?.plan?.id ?? null)
   usePoll(store, 'kernel.day', dayArgs, active)
   usePoll(store, 'kernel.field', fieldArgs, active)
 
@@ -49,7 +52,7 @@ export function useRealDay(): RealDay {
   const ready = dayView.state === 'ready' && fieldView.state === 'ready'
   const state = ready ? 'ready' : error === null ? 'loading' : 'error'
 
-  return { active, state, day: dayView.data, field: fieldView.data, error }
+  return { active, state, day: dayView.data, field: fieldView.data, error, planned: cursor?.engineers }
 }
 
 function usePoll(store: DataStore, name: QueryName, args: Record<string, unknown>, active: boolean): void {

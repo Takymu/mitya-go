@@ -481,7 +481,7 @@ function MapViewInner({
         }
       : null
   const engineerStates = real.active
-    ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field, plan?.routes))
+    ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field, plan?.routes, real.planned))
     : sim?.states ?? (displayCursor ? Object.values(displayCursor.engineers) : [])
   const pending = sim ? EMPTY : displayCursor?.pendingOrders ?? EMPTY
 

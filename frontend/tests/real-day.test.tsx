@@ -7,6 +7,8 @@ import { kernelDisplay } from '../src/data/kernel-display'
 import { FieldMark } from '../src/inspector/EngineerCard'
 import type { DayView, FieldView } from '../src/kernel/types'
 import { completedActual, fieldPaths, fieldRows, markAge, realEngineerStates } from '../src/day/real-day'
+import { cursorStates } from '../src/map/useCursorStates'
+import type { TripLeg } from '../src/map/usePublicTrips'
 
 const DAY = fixture('kernel.day') as DayView
 const FIELD = fixture('kernel.field') as FieldView
@@ -35,6 +37,36 @@ describe('real day from kernel.field', () => {
     finished.actual.E02.visits[1].finished = false
 
     expect([...completedActual(finished)]).toEqual(['V-012'])
+  })
+
+  it('uses the planned transit phase at the day clock while keeping GPS coordinates', () => {
+    const plan = fixture('kernel.plan')
+    plan.routes.E01 = { ...plan.routes.E02, engineer_id: 'E01' }
+    const visit = plan.routes.E01.visits[0]
+    Object.assign(visit, { depart: 540, arrive: 570, start: 570, finish: 600 })
+    const field = structuredClone(FIELD)
+    field.engineers.E01.status = { order_id: visit.order_id, status: 'departed', t_s: 540 * 60 }
+    const legs: TripLeg[] = [
+      { mode: 'walk', path: [[0, 0], [0, 1]], text: { key: 'travel-transit.walk', params: { minutes: 4 } } },
+      { mode: 'bus', path: [[0, 1], [0, 3]], text: { key: 'travel-transit.ride', params: { line: '123', board: 'Школа', wait: 6, minutes: 10 } } },
+      { mode: 'walk', path: [[0, 3], [0, 4]], text: { key: 'travel-transit.walk', params: { minutes: 2 } } },
+      { mode: 'metro', path: [[0, 4], [0, 5]], text: { key: 'travel-transit.ride', params: { line: '3', board: 'Парк', wait: 3, minutes: 3 } } },
+      { mode: 'walk', path: [[0, 5], [0, 6]], text: { key: 'travel-transit.walk', params: { minutes: 2 } } },
+    ]
+    const at = (minute: number) => {
+      const day = { ...DAY, at_s: minute * 60 }
+      const planned = cursorStates(plan, day.at_s / 60, {}, { E01: { trips: [legs] } })
+      return realEngineerStates(day, field, [], planned.engineers).E01
+    }
+
+    for (const [minute, activity] of [[542, 'Идёт пешком'], [545, 'Ждёт автобус 123 на «Школа»'], [555, 'Едет на автобусе 123'], [561, 'Идёт пешком'], [566.5, 'Едет на метро, линия 3'], [569, 'Идёт пешком']] as const) {
+      expect(at(minute)).toMatchObject({ status: 'moving', position: [55.754, 37.615], activity })
+    }
+    expect(at(570).activity).toBeUndefined()
+    field.engineers.E01.status = { order_id: visit.order_id, status: 'started', t_s: 542 * 60 }
+    expect(at(545).activity).toBeUndefined()
+    field.engineers.E01.status = { order_id: 'another-order', status: 'departed', t_s: 542 * 60 }
+    expect(at(545).activity).toBeUndefined()
   })
 
   it('shows a completed visit as idle while other assigned jobs remain', () => {

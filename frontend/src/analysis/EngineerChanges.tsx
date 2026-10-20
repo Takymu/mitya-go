@@ -27,13 +27,19 @@ export function EngineerChanges({ before, after, scenario, onClose }: EngineerCh
   }
   const orderLine = (change: OrderChange) => {
     if (change.kind === 'lost') {
-      const target = change.after ? name(change.after.engineer, true) : change.afterPresent ? t('ui.analysis.changes.unplaced') : t('ui.analysis.changes.removed')
-      return <><span className="ec-minus">−</span> {change.id} {change.before?.stop.start} → {target}</>
+      const what = change.after
+        ? t('ui.analysis.changes.order.lost', { name: name(change.after.engineer, true) })
+        : t(change.afterPresent ? 'ui.analysis.changes.order.unplaced' : 'ui.analysis.changes.order.removed')
+      return <><span className="ec-minus">{change.id}</span> {change.before?.stop.start} · {what}</>
     }
     if (change.kind === 'gained') {
-      return <><span className="ec-plus">+</span> {change.id} {change.after?.stop.start} ← {name(change.before?.engineer ?? null, change.beforePresent)}</>
+      const what = change.before
+        ? t('ui.analysis.changes.order.gained', { name: name(change.before.engineer, true) })
+        : t(change.beforePresent ? 'ui.analysis.changes.order.from-unplaced' : 'ui.analysis.changes.order.new')
+      return <><span className="ec-plus">{change.id}</span> {change.after?.stop.start} · {what}</>
     }
-    return <><span className="ec-shift">~</span> {change.id} {change.before?.stop.start} → {change.after?.stop.start}{change.before?.stop.seq !== change.after?.stop.seq && <> ({t('ui.analysis.changes.position', { before: change.before?.stop.seq ?? 0, after: change.after?.stop.seq ?? 0 })})</>}</>
+    const moved = t('ui.analysis.changes.order.shifted', { before: change.before?.stop.start ?? '', after: change.after?.stop.start ?? '' })
+    return <><span className="ec-shift">{change.id}</span> · {moved}{change.before?.stop.seq !== change.after?.stop.seq && <>, {t('ui.analysis.changes.position', { before: change.before?.stop.seq ?? 0, after: change.after?.stop.seq ?? 0 })}</>}</>
   }
 
   return (
@@ -60,16 +66,17 @@ export function EngineerChanges({ before, after, scenario, onClose }: EngineerCh
                 shifted += 1
               }
             }
-            const counterpart = (id: string) => id === 'unplaced' ? t('ui.analysis.changes.unplaced') : id === 'removed' ? t('ui.analysis.changes.removed') : id === 'added' ? t('ui.analysis.changes.added') : name(id, true)
+            const sumLost = (id: string, count: number) => id === 'unplaced' ? t('ui.analysis.changes.sum.unplaced', { count }) : id === 'removed' ? t('ui.analysis.changes.sum.removed', { count }) : t('ui.analysis.changes.sum.lost', { count, name: name(id, true) })
+            const sumGained = (id: string, count: number) => id === 'unplaced' ? t('ui.analysis.changes.sum.from-unplaced', { count }) : id === 'added' ? t('ui.analysis.changes.sum.new', { count }) : t('ui.analysis.changes.sum.gained', { count, name: name(id, true) })
             return (
               <details className="ec-row" key={row.id}>
                 <summary>
                   <ChevronRight className="ec-chevron" size="var(--icon-m)" strokeWidth="var(--line-2)" aria-hidden />
                   <span className="ec-name">{row.name}</span>
                   <span className="ec-summary">
-                    {[...lost].map(([id, count]) => <span className="ec-transfer" key={`lost-${id}`}><span className="ec-minus">−{count}</span> → {counterpart(id)}</span>)}
-                    {[...gained].map(([id, count]) => <span className="ec-transfer" key={`gained-${id}`}><span className="ec-plus">+{count}</span> ← {counterpart(id)}</span>)}
-                    {shifted > 0 && <span className="ec-shift">~{shifted}</span>}
+                    {[...lost].map(([id, count]) => <span className="ec-transfer ec-minus" key={`lost-${id}`}>{sumLost(id, count)}</span>)}
+                    {[...gained].map(([id, count]) => <span className="ec-transfer ec-plus" key={`gained-${id}`}>{sumGained(id, count)}</span>)}
+                    {shifted > 0 && <span className="ec-shift">{t('ui.analysis.changes.sum.shifted', { count: shifted })}</span>}
                   </span>
                   <span className={`ec-metric ${row.minutesDelta > 0 ? 'ec-plus' : row.minutesDelta < 0 ? 'ec-minus' : ''}`}>{signed(row.minutesDelta, 'minutes')}</span>
                   <span className={`ec-metric ${row.kmDelta > 0 ? 'ec-plus' : row.kmDelta < 0 ? 'ec-minus' : ''}`}>{signed(row.kmDelta, 'km')}</span>

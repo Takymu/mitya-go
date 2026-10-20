@@ -50,16 +50,17 @@ test('engineer changes show transfers and shifts, then include unchanged enginee
   act(() => root.render(<EngineerChanges before={before} after={after} scenario={scenario} onClose={() => {}} />))
   expect(host.querySelectorAll('.ec-row')).toHaveLength(2)
   expect(host.querySelector('.ec-row')?.textContent).toContain('Инженер 02')
-  expect(host.textContent).toContain('−1 → Инженер 02')
-  expect(host.textContent).toContain('+1 ← Инженер 01')
+  expect(host.textContent).toContain('передал 1: Инженер 02')
+  expect(host.textContent).toContain('получил 1 от: Инженер 01')
   expect(host.textContent).toContain('−4,0 км')
 
   const engineerOne = [...host.querySelectorAll('.ec-row')].find((row) => row.querySelector('.ec-name')?.textContent === 'Инженер 01') as HTMLElement
   expect(engineerOne.querySelector('summary .ec-chevron')).not.toBeNull()
   act(() => (engineerOne.querySelector('summary') as HTMLElement).click())
   expect((engineerOne as HTMLDetailsElement).open).toBe(true)
-  expect(host.textContent).toContain('V-001 10:00 → Инженер 02')
-  expect(host.textContent).toContain('V-002 14:00 → 14:30')
+  expect(host.textContent).toContain('V-001 10:00 · передана: Инженер 02')
+  expect(host.textContent).toContain('V-002 · сдвинута 14:00 → 14:30')
+  expect(host.textContent).toContain('V-003 16:00 · была без исполнителя')
   expect(host.textContent).not.toContain('69967')
 
   const filter = host.querySelector('.ec-filter input') as HTMLInputElement
