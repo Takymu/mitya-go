@@ -21,6 +21,7 @@ interface PlanRowProps {
   plan: TreePlan
   current: boolean
   locked: boolean
+  busy?: boolean
   openTotal: number | null
   onOpen: () => void
   onHover: (plan: TreePlan | null) => void
@@ -29,7 +30,7 @@ interface PlanRowProps {
   onRecompute?: () => void
 }
 
-export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onCompare, onSelect, onRecompute }: PlanRowProps) {
+export function PlanRow({ plan, current, locked, busy = false, openTotal, onOpen, onHover, onCompare, onSelect, onRecompute }: PlanRowProps) {
   const t = useT()
   const compute = useLastCompute()
   const staleLabel = t(plan.edited ? 'ui.tree.plan.needs-recompute' : 'ui.tree.plan.stale')
@@ -155,16 +156,16 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
         </div>, document.body,
       )}
       <span className="tr-plan-actions">
-        <button type="button" className="tr-act" aria-label={compareLabel} title={compareHint} disabled={locked || onCompare === null} onClick={onCompare ?? undefined}>
+        <button type="button" className="tr-act" aria-label={compareLabel} title={compareHint} disabled={locked || busy || onCompare === null} onClick={onCompare ?? undefined}>
           <ArrowLeftRight className="glyph" aria-hidden="true" />
         </button>
         {plan.stale && onRecompute ? (
           <button type="button" className="tr-act" aria-label={t('ui.tree.plan.recompute')} aria-description={staleReason} title={`${t('ui.tree.plan.recompute')}
-${staleReason}`} disabled={locked} onClick={onRecompute}>
+${staleReason}`} disabled={locked || busy} onClick={onRecompute}>
             <RotateCw className="glyph" strokeWidth="var(--line-2)" aria-hidden="true" />
           </button>
         ) : onSelect && !plan.stale ? (
-          <button type="button" className="tr-act" aria-label={selectLabel} title={selectLabel} disabled={locked} onClick={onSelect}>
+          <button type="button" className="tr-act" aria-label={selectLabel} title={selectLabel} disabled={locked || busy} onClick={onSelect}>
             <Check className="glyph" aria-hidden="true" />
           </button>
         ) : <span className="tr-action-slot" aria-hidden="true" />}

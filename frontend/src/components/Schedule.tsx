@@ -154,7 +154,7 @@ export function Schedule(props: ScheduleProps) {
       return
     }
     setCarried(null)
-    const loaded = await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
+    const loaded = await fetchCandidates(plan.id, orderId, now === null ? null : hhmm(now))
     if (loaded.state === 'error' || carrySeq.current !== seq || carriedId.current !== orderId) {
       return
     }
@@ -172,7 +172,7 @@ export function Schedule(props: ScheduleProps) {
     }
     setDrop({ orderId, engineerId, state: 'loading' })
     const supplied = props.dragRows?.orderId === orderId ? props.dragRows.rows : null
-    const loaded = supplied ? { state: 'ready' as const, rows: supplied } : await fetchCandidates(plan.id, orderId, undefined, now === null ? null : hhmm(now))
+    const loaded = supplied ? { state: 'ready' as const, rows: supplied } : await fetchCandidates(plan.id, orderId, now === null ? null : hhmm(now))
     if (loaded.state === 'error') {
       refuse(loaded.text)
       return

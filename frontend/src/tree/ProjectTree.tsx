@@ -9,7 +9,7 @@ import { useEditor } from '../shell/editor-context'
 import { folderOf, foldersFor, isZoneFolder, moveProject, renameFolder, updateFolders, useFolders, type FolderState, type TreeFolder } from './folders'
 import { DayItem } from './DayItem'
 import { DayContextMenu } from './DayContextMenu'
-import { DayMetaDialog } from './DayMetaDialog'
+import { DayMetaDialog, type DayField } from './DayMetaDialog'
 import { PendingPlan } from './PendingPlan'
 import { useDayPlanning } from './useDayPlanning'
 import { PlanActions } from './PlanActions'
@@ -253,7 +253,7 @@ function ProjectItem({ project, tree, folderLabel }: { project: TreeProject; tre
   const { setDay, busy } = useEditor()
   const { data } = tree
   const context = useContextTarget()
-  const [edit, setEdit] = useState<{ field: 'name' | 'date'; returnFocus: HTMLElement } | null>(null)
+  const [edit, setEdit] = useState<{ field: DayField; returnFocus: HTMLElement } | null>(null)
   const planning = useDayPlanning(project)
   const createLabel = t('ui.tree.plan.create-day', { name: project.title })
   const current = project.id === data.currentId
@@ -322,7 +322,8 @@ export function PlanList({ plans, data, dayId, label }: { plans: TreePlan[]; dat
       <PlanRow
         plan={plan}
         current={plan.id === openId}
-        locked={sim.playing || (busy && !plan.preview) || review !== null}
+        locked={sim.playing || review !== null}
+        busy={busy && !plan.preview}
         openTotal={openTotal}
         onOpen={() => data.open(plan)}
         onHover={data.hover}

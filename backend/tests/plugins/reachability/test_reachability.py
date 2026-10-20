@@ -9,9 +9,10 @@ from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Event, Order, Plan, Point, PositionFact, StatusFact
 from planner.kernel.runtime import commands, day, loader
 from planner.kernel.runtime.store import open_store
-from planner.kernel.runtime.view import Runtime, open_view
+from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
 from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, OrderWindow, RouteWindow, SyncVisit
+from planner.plugins.reachability.candidates import NEAREST, TRIALS
 
 from tests.kernel.runtime.test_end_to_end import TOYS, StraightLine, metres, module
 from tests.plugins.rating.test_rating import MINE, ReviewsArgs
@@ -319,6 +320,36 @@ def test_a_candidates_query_costs_the_same_on_a_long_route_as_on_a_short_one(tmp
     long = make_runtime(tmp_path / "long", monkeypatch, (*unreachable, *extra), longer)
 
     assert matrices(long, monkeypatch, "o4") == matrices(short, monkeypatch, "o4")
+
+
+def test_a_large_crew_checks_only_the_nearest_engineers_with_the_validator(runtime, monkeypatch):
+    crowd = tuple(
+        Engineer(
+            id=f"c{index:03d}",
+            name=f"Инженер {index}",
+            mode="car",
+            fields={"start": {"lat": 55.75 - index / 500, "lon": 37.60}},
+        )
+        for index in range(117)
+    )
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", list(map(Put, crowd)), CLOCK)
+    probed, evaluate = [], RuntimeView.evaluate
+
+    def counted(self, routes, changes=(), only=None):
+        if only is not None:
+            probed.append(frozenset(only))
+        return evaluate(self, routes, changes, only)
+
+    monkeypatch.setattr(RuntimeView, "evaluate", counted)
+    rows = {row["engineer_id"]: row for row in ask(runtime, "candidates", order_id="o2")}
+    engineers = {engineer_id for only in probed for engineer_id in only}
+
+    assert len(rows) == 120
+    assert len(probed) <= NEAREST * TRIALS
+    assert len(engineers) <= NEAREST
+    assert {"e1", "e2", "e3", "c000"} <= engineers and "c116" not in engineers
+    assert rows["c116"]["reason"] == dumped(message("reachability", "farther"))
+    assert rows["c000"]["feasible"] and rows["e2"]["feasible"]
 
 
 def test_the_zone_holds_the_orders_reachable_within_the_free_time_and_its_border(runtime):

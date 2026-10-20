@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from planner.kernel import FROZEN
+from planner.kernel import FROZEN, KERNEL
 from planner.kernel.api import View
 from planner.kernel.evaluation import Evaluation, Violation
 from planner.kernel.messages import Message, message
@@ -18,6 +18,7 @@ from planner.kernel.vocabulary import Instance
 from planner.plugins.reachability.reach import PLUGIN
 
 TRIALS = 3
+NEAREST = 24
 
 
 class CandidatesArgs(BaseModel):
@@ -107,9 +108,11 @@ def candidates(args: Mapping[str, Any], view: View) -> tuple[Candidate, ...]:
         frozen=frozenset(visit.order_id for state in view.day.engineers.values() for visit in state.done),
         instance=view.instance(),
     )
+    engineers = tuple(view.all(Engineer))
+    checked = nearest(engineers, move, view)
     rows = (
-        candidate(engineer, move, view).model_copy(update={"rating": rating(engineer.id, view)})
-        for engineer in view.all(Engineer)
+        candidate(engineer, move, view, engineer.id in checked).model_copy(update={"rating": rating(engineer.id, view)})
+        for engineer in engineers
     )
     return tuple(sorted(rows, key=lambda row: (not row.feasible, row.total_delta_m or 0)))
 
@@ -133,18 +136,54 @@ def walked(view: View) -> dict[str, tuple[str, ...]]:
     }
 
 
-def candidate(engineer: Engineer, move: Move, view: View) -> Candidate:
+def nearest(engineers: Sequence[Engineer], move: Move, view: View) -> frozenset[str]:
+    """Кого проверять валидатором: бригады заявки и NEAREST открытых инженеров с допуском по меньшему крюку."""
+    open_ids = [
+        engineer.id
+        for engineer in engineers
+        if not closed(engineer.id, view) and not refused(move.instance, engineer.id, move.order_id)
+    ]
+    ranked = sorted(open_ids, key=lambda engineer_id: detour(move, engineer_id))
+    return frozenset((*move.crews, *ranked[:NEAREST]))
+
+
+def closed(engineer_id: str, view: View) -> bool:
+    """Инженер недоступен до конца дня."""
+    state = view.day.engineers.get(engineer_id)
+    return state is not None and state.closed
+
+
+def refused(instance: Instance, engineer_id: str, order_id: str) -> bool:
+    """Словарь не даёт инженеру заявку: нет маршрута инженера или он не в списке допущенных."""
+    spec = next((item for item in instance.routes if item.id == engineer_id), None)
+    order = next((item for item in instance.orders if item.id == order_id), None)
+    return spec is None or (order is not None and order.allowed is not None and engineer_id not in order.allowed)
+
+
+def detour(move: Move, engineer_id: str) -> float:
+    """Крюк самой короткой вставки по матрице пробега; без оценки по словарю бесконечность."""
+    current = move.without.get(engineer_id, ())
+    first = len(tuple(takewhile(move.frozen.__contains__, current)))
+    lengths = insertions(move.instance, engineer_id, move.order_id, current, first)
+    return lengths[0][0] - path_m(move.instance, engineer_id, current[first:]) if lengths else float("inf")
+
+
+def candidate(engineer: Engineer, move: Move, view: View, checked: bool) -> Candidate:
     """Строка инженера: самая короткая допустимая вставка после выполненных визитов или отказ самой короткой."""
     blocked = Candidate(engineer_id=engineer.id, feasible=False, donor_removed_m=move.removed_m)
-    state = view.day.engineers.get(engineer.id)
     if move.order_id in move.frozen:
         return blocked.model_copy(update={"reason": message(PLUGIN, "locked")})
-    if state is not None and state.closed:
+    if closed(engineer.id, view):
         return blocked.model_copy(update={"reason": message(PLUGIN, "unavailable")})
+    if refused(move.instance, engineer.id, move.order_id):
+        reason = message(KERNEL, "violation.allowed", order_id=move.order_id, engineer_id=engineer.id)
+        return blocked.model_copy(update={"reason": reason})
+    if not checked:
+        return blocked.model_copy(update={"reason": message(PLUGIN, "farther")})
     current = move.without.get(engineer.id, ())
     first = len(tuple(takewhile(move.frozen.__contains__, current)))
     only = {engineer.id, *move.crews}
-    refused: tuple[Violation, ...] = ()
+    refused_by: tuple[Violation, ...] = ()
     for position in cheapest(move.instance, engineer.id, move.order_id, current, first):
         sequence = (*current[:position], move.order_id, *current[position:])
         after = view.evaluate({**move.without, engineer.id: sequence}, only=only)
@@ -153,25 +192,37 @@ def candidate(engineer: Engineer, move: Move, view: View) -> Candidate:
             return blocked.model_copy(update={"reason": message(PLUGIN, "no-room")})
         if not violations:
             return placed(engineer.id, position, sequence, after, move)
-        refused = refused or violations
-    reason, cause = refusal(refused, move.order_id)
+        refused_by = refused_by or violations
+    reason, cause = refusal(refused_by, move.order_id)
     return blocked.model_copy(update={"reason": reason, "cause": cause})
 
 
 def cheapest(instance: Instance, engineer_id: str, order_id: str, route: Sequence[str], first: int) -> list[int]:
     """Не больше TRIALS позиций вставки по возрастанию пробега; кому заявку не дать по словарю, одна для причины."""
-    spec = next((item for item in instance.routes if item.id == engineer_id), None)
+    lengths = insertions(instance, engineer_id, order_id, route, first)
+    return [position for _, position in lengths[:TRIALS]] if lengths else [first]
+
+
+def insertions(
+    instance: Instance, engineer_id: str, order_id: str, route: Sequence[str], first: int
+) -> list[tuple[int, int]]:
+    """Пробег по матрице и позиция каждой вставки после выполненных по возрастанию; не дать по словарю: пусто."""
     order = next((item for item in instance.orders if item.id == order_id), None)
-    if spec is None or order is None or (order.allowed is not None and engineer_id not in order.allowed):
-        return [first]
+    if order is None or refused(instance, engineer_id, order_id):
+        return []
+    positions = range(first, len(route) + 1)
+    return sorted(
+        (path_m(instance, engineer_id, (*route[first:position], order_id, *route[position:])), position)
+        for position in positions
+    )
+
+
+def path_m(instance: Instance, engineer_id: str, sequence: Sequence[str]) -> int:
+    """Пробег по матрице от старта инженера через заявки sequence."""
+    spec = next(item for item in instance.routes if item.id == engineer_id)
     metres, nodes = instance.travel[spec.mode].distance_m, {item.id: item.node for item in instance.orders}
-
-    def length(position: int) -> int:
-        sequence = (*route[first:position], order_id, *route[position:])
-        path = (spec.start_node, *(nodes[item] for item in sequence if item in nodes))
-        return sum(metres[here][there] for here, there in pairwise(path))
-
-    return sorted(range(first, len(route) + 1), key=length)[:TRIALS]
+    path = (spec.start_node, *(nodes[item] for item in sequence if item in nodes))
+    return sum(metres[here][there] for here, there in pairwise(path))
 
 
 def placed(engineer_id: str, position: int, sequence: tuple[str, ...], after: Evaluation, move: Move) -> Candidate:

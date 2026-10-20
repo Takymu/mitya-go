@@ -66,6 +66,17 @@ describe('plan notes', () => {
   })
 })
 
+describe('plan row while another plan is calculating', () => {
+  it('opens the plan and keeps acceptance unavailable', () => {
+    const html = renderToString(
+      <PlanRow plan={plan('p-0101')} current={false} locked={false} busy openTotal={null} onOpen={() => undefined} onHover={() => undefined} onCompare={null} onSelect={() => undefined} />,
+    )
+
+    expect(html).toMatch(/<button[^>]*class="tr-plan-open"(?![^>]*disabled)/)
+    expect(html).toMatch(/aria-label="[^"]*"[^>]*title="[^"]*"[^>]*disabled=""[^>]*>/)
+  })
+})
+
 describe('plan progress', () => {
   it('shows the operation progress in percent while the plan is calculating', () => {
     rememberCompute({ state: 'running', progress: 0.37, message: null, planId: null })

@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { DayContextMenu } from '../tree/DayContextMenu'
-import { DayMetaDialog } from '../tree/DayMetaDialog'
+import { DayMetaDialog, type DayField } from '../tree/DayMetaDialog'
 import type { TreeProject } from '../tree/project-tree'
 import { useContextTarget } from '../tree/useContextTarget'
 import { useProjects } from '../tree/useProjects'
@@ -18,7 +18,7 @@ export function ContextChip() {
   const context = useContextTarget()
   const project = projects.find((item) => item.id === dayId)
   const planning = useDayPlanning(project)
-  const [edit, setEdit] = useState<{ project: TreeProject; field: 'name' | 'date'; returnFocus: HTMLElement } | null>(null)
+  const [edit, setEdit] = useState<{ project: TreeProject; field: DayField; returnFocus: HTMLElement } | null>(null)
 
   return (
     <div className="sh-chip-box">

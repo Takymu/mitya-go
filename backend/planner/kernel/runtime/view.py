@@ -170,7 +170,8 @@ class RuntimeView:
 
     def instance(self) -> Instance:
         """assembly.assemble без движка: сведённый словарь всех включённых плагинов до свёртки ярусов, копией."""
-        return self._assembled().instance.model_copy(deep=True)
+        instance = self._assembled().instance
+        return copy.deepcopy(instance, {id(matrix): matrix for matrix in _matrices(instance)})
 
     def evaluate(
         self,
@@ -273,6 +274,12 @@ class RuntimeView:
 
 
 _MISSING = object()
+
+
+def _matrices(instance: Instance) -> tuple[tuple[tuple[int, ...], ...], ...]:
+    """Матрицы словаря из кортежей чисел: копия их не меняет, поэтому deepcopy их не обходит."""
+    travel = (matrix for spec in instance.travel.values() for matrix in (spec.time_min, spec.distance_m))
+    return (*travel, *(leg.matrix for leg in instance.legs))
 
 
 def _kind(change: Change) -> type:

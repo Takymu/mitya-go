@@ -2,6 +2,7 @@ import { useT } from '../i18n/I18nProvider'
 import { ContextMenu } from '../shell/ContextMenu'
 import { useEditor } from '../shell/editor-context'
 import { folderOf, foldersFor, isZoneFolder, moveProject, updateFolders, useFolders } from './folders'
+import type { DayField } from './DayMetaDialog'
 import type { TreeProject } from './project-tree'
 import { useProjects } from './useProjects'
 
@@ -13,7 +14,7 @@ interface DayContextMenuProps {
   onClose: () => void
   onCreate: () => void
   onSettings: () => void
-  onEdit: (field: 'name' | 'date') => void
+  onEdit: (field: DayField) => void
 }
 
 export function DayContextMenu({ project, onCreate, onSettings, onEdit, ...target }: DayContextMenuProps) {
@@ -31,6 +32,7 @@ export function DayContextMenu({ project, onCreate, onSettings, onEdit, ...targe
       <button type="button" role="menuitem" disabled={busy} onClick={onSettings}>{t('ui.tree.plan.create-settings')}</button>
       <button type="button" role="menuitem" onClick={() => onEdit('name')}>{t('ui.tree.project.rename')}</button>
       <button type="button" role="menuitem" onClick={() => onEdit('date')}>{t('ui.tree.project.change-date')}</button>
+      <button type="button" role="menuitem" disabled={busy} onClick={() => onEdit('crew')}>{t('ui.tree.project.crew')}</button>
       {destinations.map((folder) => <button key={folder.id} type="button" role="menuitem" disabled={busy} onClick={() => updateFolders((current) => moveProject(current, project, folder.id))}>{t('ui.tree.project.move-to', { name: folder.name ?? t('ui.tree.folder.no-zone') })}</button>)}
     </ContextMenu>
   )

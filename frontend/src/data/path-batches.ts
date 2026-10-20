@@ -38,13 +38,13 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     return () => {
       session.consumers -= 1
       queueMicrotask(() => {
-        if (session.consumers === 0) {
+        if (session.consumers === 0 && store.revision() !== revision) {
           session.cancelled = true
           store.deleteSession(key, session)
         }
       })
     }
-  }, [store, key, session])
+  }, [store, key, session, revision])
 
   useEffect(() => {
     if (!dayId || !plan || !view.data || session.started) {

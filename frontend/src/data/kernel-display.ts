@@ -52,7 +52,7 @@ function planOf(view: PlanView, scenario: Scenario, routeLegs: Record<string, [n
     kind: 'optimized',
     origin: originOf(view.plan!.origin),
     params: {
-      objective: 'auto',
+      objective: view.plan!.params.plugins.includes('rating') && view.plan!.params.settings.rating?.priority === true ? 'rating_priority' : 'auto',
       time_limit_s: timeLimit ?? 20,
       seed: view.plan!.seed ?? numberAt(view.plan!.params.settings.kernel?.seed) ?? 0,
       stability_weight_m: numberAt(view.plan!.params.settings.stability?.price_m) ?? 0,

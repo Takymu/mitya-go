@@ -36,3 +36,21 @@ it('loads candidates for schedule versions while ignoring geometry-only changes'
 
   act(() => root.unmount())
 })
+
+it('sends one candidates query while the same order of the same plan is still loading', async () => {
+  query.mockClear()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const onPreview = vi.fn()
+  const plan = { id: 'plan-2', version: 1, routes: [{ engineer_id: 'e1', stops: [{ order_id: 'o1', travel_path: [] }] }] } as unknown as Plan
+
+  function Consumer({ assigned }: { assigned: string }) {
+    useJobCandidates({ plan, orderId: 'o1', enabled: true, locked: false, assignedEngineerId: assigned, onPreview, onAssign: async () => ({ ok: true, text: '' }) })
+    return null
+  }
+
+  await act(async () => root.render(<><Consumer assigned="e1" /><Consumer assigned="e2" /></>))
+  expect(query).toHaveBeenCalledTimes(1)
+
+  act(() => root.unmount())
+})

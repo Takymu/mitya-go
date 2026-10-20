@@ -39,9 +39,18 @@ def test_a_crew_below_the_area_minimum_is_refused():
 
 
 def test_a_crew_above_the_largest_size_is_refused():
-    answer = resize_crew(DATA, {"count": 101}, imported("demo"))
+    answer = resize_crew(DATA, {"count": 201}, imported("demo"))
 
-    assert answer == Block(message("data-beeline", "crew.too-large", max=100))
+    assert answer == Block(message("data-beeline", "crew.too-large", max=200))
+
+
+def test_a_crowd_of_a_hundred_and_twenty_replaces_the_whole_crew():
+    changes = resize_crew(DATA, {"count": 120}, imported("demo"))
+
+    engineers = puts(changes, Engineer)
+    assert len(engineers) == 120
+    assert {"E01", "E120"} <= set(engineers)
+    assert not [change for change in changes if isinstance(change, Delete)]
 
 
 def test_a_preset_adds_its_order_and_the_kernel_event_at_its_minute():

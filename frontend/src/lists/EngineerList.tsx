@@ -17,6 +17,7 @@ import { MiniSchedule } from '../components/MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from '../components/PlaceCard'
 import { TransportIcon } from '../components/TransportIcon'
 import { EngineerDetails, ratingScore, type ChangePlan } from '../components/Stage2Details'
+import { byScore } from '../components/useJobCandidates'
 import { TagChips } from './TagChips'
 import { EMPTY_TAG_INDEX, engineerRowTags, matchesTagFilter, type TagIndex } from './tags-filter'
 import './EngineerList.css'
@@ -111,25 +112,38 @@ export function listedEngineers(
     .filter((place) => place.engineers.length > 0)
 }
 
-function RatingShort({ engineer, plan }: { engineer: Engineer; plan: Plan | null }) {
-  const t = useT()
+function useRatingSource(plan: Plan | null): { dayId: string | null; kernel: boolean } {
   const { props, kernel: features } = useSlotContext()
-  const [computed, setComputed] = useState<CandidateRating | null>(null)
   const dayId = plan?.scenario_id ?? props.dayId
-  const kernel = plan?.params?.travel_model === 'kernel' || (plan === null && dayId !== null && features.enabled('rating'))
+  return { dayId, kernel: plan?.params?.travel_model === 'kernel' || (plan === null && dayId !== null && features.enabled('rating')) }
+}
+
+function useKernelRatings(plan: Plan | null, ids: string[]): Record<string, CandidateRating> {
+  const [ratings, setRatings] = useState<Record<string, CandidateRating>>({})
+  const { dayId, kernel } = useRatingSource(plan)
+  const key = ids.join(' ')
   useEffect(() => {
     if (!kernel || dayId === null) {
       return
     }
     let active = true
-    setComputed(null)
-    void kernelQuery<CandidateRating>('rating.engineer', { day_id: dayId, ...(plan ? { plan_id: plan.id } : {}), engineer_id: engineer.id })
-      .then((rating) => active && setComputed(rating))
-      .catch(() => undefined)
+    setRatings({})
+    const ask = (id: string) => kernelQuery<CandidateRating>('rating.engineer', { day_id: dayId, ...(plan ? { plan_id: plan.id } : {}), engineer_id: id }).then((rating) => [id, rating] as const)
+    void Promise.allSettled(key.split(' ').filter(Boolean).map(ask)).then((answers) => {
+      if (active) {
+        setRatings(Object.fromEntries(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : []))))
+      }
+    })
     return () => {
       active = false
     }
-  }, [kernel, dayId, plan?.id, engineer.id])
+  }, [kernel, dayId, plan?.id, key])
+  return ratings
+}
+
+function RatingShort({ engineer, plan, computed }: { engineer: Engineer; plan: Plan | null; computed: CandidateRating | undefined }) {
+  const t = useT()
+  const { kernel } = useRatingSource(plan)
   if (kernel && !computed) {
     return null
   }
@@ -175,8 +189,11 @@ export function EngineerList({
   const used = scenario.engineers.filter((e) => visitsOf(e.id) > 0).length
   const range = dayRange(scenario, plan?.routes ?? [])
   const places = listedEngineers(scenario, plan, liveRoutes, selected, query, selectedTags, tagIndex)
+  const ratings = useKernelRatings(plan, ids)
+  const ratingFirst = plan?.params?.objective === 'rating_priority'
   const ordered = (engineers: Engineer[]) =>
-    [...engineers].sort((a, b) => Number(unavailable.has(a.id)) - Number(unavailable.has(b.id)))
+    (ratingFirst ? byScore(engineers, (engineer) => ratings[engineer.id]?.score ?? engineer.rating_score) : [...engineers])
+      .sort((a, b) => Number(unavailable.has(a.id)) - Number(unavailable.has(b.id)))
 
   const renderEngineer = (engineer: Engineer) => {
     const route = plan?.routes.find((r) => r.engineer_id === engineer.id)
@@ -204,7 +221,7 @@ export function EngineerList({
             </span>
             <span className="eng-kind">
               <TransportIcon transport={engineer.transport} />
-              <RatingShort key={plan?.id} engineer={engineer} plan={plan} />
+              <RatingShort engineer={engineer} plan={plan} computed={ratings[engineer.id]} />
               <TagChips tags={engineerRowTags(engineer, tagIndex)} className="eng-row-tags" />
             </span>
           </span>

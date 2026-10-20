@@ -6,9 +6,14 @@ import { KernelError } from '../kernel/client'
 import type { TreeProject } from './project-tree'
 import './day-meta-dialog.css'
 
+export type DayField = 'name' | 'date' | 'crew'
+
+const CROWD = 120
+const MAX_CREW = 200
+
 interface DayMetaDialogProps {
   project: TreeProject
-  initialFocus: 'name' | 'date'
+  initialFocus: DayField
   returnFocus: HTMLElement | null
   onClose: () => void
 }
@@ -19,15 +24,18 @@ export function DayMetaDialog({ project, initialFocus, returnFocus, onClose }: D
   const dialog = useRef<HTMLDialogElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const dateInput = useRef<HTMLInputElement>(null)
+  const crewInput = useRef<HTMLInputElement>(null)
+  const crew = initialFocus === 'crew'
   const submitting = useRef(false)
   const [title, setTitle] = useState(project.title)
   const [date, setDate] = useState(project.date)
+  const [count, setCount] = useState(String(CROWD))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     dialog.current?.showModal()
-    const input = initialFocus === 'name' ? nameInput : dateInput
+    const input = { name: nameInput, date: dateInput, crew: crewInput }[initialFocus]
     input.current?.focus()
     return () => returnFocus?.focus()
   }, [initialFocus, returnFocus])
@@ -38,10 +46,10 @@ export function DayMetaDialog({ project, initialFocus, returnFocus, onClose }: D
       return
     }
     const name = title.trim()
-    if (!name || !date) {
+    if (crew ? !Number.isInteger(Number(count)) : !name || !date) {
       return
     }
-    if (name === project.title && date === project.date) {
+    if (!crew && name === project.title && date === project.date) {
       onClose()
       return
     }
@@ -49,11 +57,13 @@ export function DayMetaDialog({ project, initialFocus, returnFocus, onClose }: D
     setPending(true)
     setError(null)
     try {
-      await store.transport.command({
-        name: 'data-beeline.update-day',
-        day_id: project.id,
-        args: { ...(name !== project.title && { title: name }), ...(date !== project.date && { date }) },
-      })
+      await store.transport.command(crew
+        ? { name: 'data-beeline.resize-crew', day_id: project.id, args: { count: Number(count) } }
+        : {
+            name: 'data-beeline.update-day',
+            day_id: project.id,
+            args: { ...(name !== project.title && { title: name }), ...(date !== project.date && { date }) },
+          })
       store.invalidate()
       onClose()
     } catch (failure) {
@@ -67,7 +77,13 @@ export function DayMetaDialog({ project, initialFocus, returnFocus, onClose }: D
   return (
     <dialog ref={dialog} className="tr-dialog tr-day-meta-dialog" aria-labelledby="tr-day-meta-title" onCancel={(event) => { if (submitting.current) event.preventDefault(); else onClose() }} onClose={onClose}>
       <form className="tr-dialog-body" aria-busy={pending} onSubmit={(event) => { void submit(event) }}>
-        <h2 id="tr-day-meta-title">{t('ui.tree.project.edit')}</h2>
+        <h2 id="tr-day-meta-title">{t(crew ? 'ui.tree.project.crew-title' : 'ui.tree.project.edit')}</h2>
+        {crew ? (
+          <label>
+            {t('ui.tree.project.crew-count')}
+            <input ref={crewInput} className="tr-search" name="crewCount" autoComplete="off" type="number" inputMode="numeric" min={1} max={MAX_CREW} step={1} required value={count} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setCount(event.target.value)} />
+          </label>
+        ) : <>
         <label>
           {t('ui.tree.project.name')}
           <input ref={nameInput} className="tr-search" name="dayTitle" autoComplete="off" autoFocus={initialFocus === 'name'} required maxLength={120} value={title} onFocus={(event) => initialFocus === 'name' && event.currentTarget.select()} onChange={(event) => setTitle(event.target.value)} />
@@ -76,10 +92,11 @@ export function DayMetaDialog({ project, initialFocus, returnFocus, onClose }: D
           {t('ui.tree.project.date')}
           <input ref={dateInput} className="tr-search" name="dayDate" autoComplete="off" type="date" autoFocus={initialFocus === 'date'} required value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
+        </>}
         {error && <p role="alert">{error}</p>}
         <div className="tr-action-buttons">
           <button type="button" disabled={pending} onClick={onClose}>{t('ui.common.cancel')}</button>
-          <button type="submit" className="primary" disabled={pending || title.trim() === '' || date === ''}>{t('ui.common.save')}</button>
+          <button type="submit" className="primary" disabled={pending || (crew ? count === '' : title.trim() === '' || date === '')}>{t('ui.common.save')}</button>
         </div>
       </form>
     </dialog>

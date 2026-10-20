@@ -4,6 +4,7 @@
   "no-order": "Order {order_id} not found",
   "locked": "The visit has already started or finished",
   "unavailable": "The engineer is unavailable",
+  "farther": "Not checked: other engineers are closer",
   "no-room": "The order does not fit into the route",
   "pushes": "The insertion would shift order {order_id}",
   "no-engineer": "Engineer {engineer_id} not found",

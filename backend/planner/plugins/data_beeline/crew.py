@@ -19,7 +19,7 @@ MODES = ("car", "foot", "bike", "public")
 SKILL_SIZES = {"one": 1, "two": 2, "three": 3}
 MAX_ATTEMPTS = 100
 MIN_ENGINEERS = 6
-MAX_ENGINEERS = 100
+MAX_ENGINEERS = 200
 
 
 @dataclass(frozen=True)

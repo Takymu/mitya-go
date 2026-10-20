@@ -27,6 +27,11 @@ export function blockedReasons(rows: Candidate[]): { code: CandidateReasonCode |
   return [...counts].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count)
 }
 
+export function byScore<T>(items: T[], scoreOf: (item: T) => number | null | undefined): T[] {
+  const score = (item: T) => scoreOf(item) ?? -Infinity
+  return [...items].sort((a, b) => score(b) - score(a))
+}
+
 type CandidateRows = { state: 'loading' } | Loaded
 
 type Loaded = { state: 'ready'; rows: Candidate[] } | { state: 'error'; text: string }
@@ -80,7 +85,20 @@ export function candidateFromKernel(row: KernelCandidate): Candidate {
   }
 }
 
-export async function fetchCandidates(planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null): Promise<Loaded> {
+const pending = new Map<string, Promise<Loaded>>()
+
+export function fetchCandidates(planId: string, orderId: string, atTime?: string | null): Promise<Loaded> {
+  const key = [planId, orderId, atTime ?? ''].join('|')
+  const known = pending.get(key)
+  if (known) {
+    return known
+  }
+  const loading = loadCandidates(planId, orderId, atTime).finally(() => pending.delete(key))
+  pending.set(key, loading)
+  return loading
+}
+
+async function loadCandidates(planId: string, orderId: string, atTime?: string | null): Promise<Loaded> {
   try {
     const args = { plan_id: planId, order_id: orderId, ...(atTime ? { at: minutes(atTime) } : {}) }
     const rows = await query<KernelCandidate[]>('reachability.candidates', args)
@@ -88,14 +106,14 @@ export async function fetchCandidates(planId: string, orderId: string, signal?: 
       return { state: 'ready', rows: rows.map(candidateFromKernel) }
     }
   } catch {
-    return legacyCandidates(planId, orderId, signal, atTime)
+    return legacyCandidates(planId, orderId, atTime)
   }
-  return legacyCandidates(planId, orderId, signal, atTime)
+  return legacyCandidates(planId, orderId, atTime)
 }
 
-async function legacyCandidates(planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null): Promise<Loaded> {
+async function legacyCandidates(planId: string, orderId: string, atTime?: string | null): Promise<Loaded> {
   try {
-    return { state: 'ready', rows: await api.candidates(planId, orderId, signal, atTime) }
+    return { state: 'ready', rows: await api.candidates(planId, orderId, undefined, atTime) }
   } catch (error) {
     return { state: 'error', text: (error as Error).message }
   }
@@ -134,11 +152,16 @@ export function useJobCandidates({ plan, orderId, enabled, locked, assignedEngin
     }
     const controller = new AbortController()
     setRows({ state: 'loading' })
-    void fetchCandidates(plan.id, orderId, controller.signal, atTime).then((loaded) => {
+    void fetchCandidates(plan.id, orderId, atTime).then((loaded) => {
       if (controller.signal.aborted) {
         return
       }
-      setRows(loaded.state === 'ready' ? { state: 'ready', rows: loaded.rows.filter((row) => row.engineer_id !== assignedEngineerId) } : loaded)
+      if (loaded.state !== 'ready') {
+        setRows(loaded)
+        return
+      }
+      const rows = loaded.rows.filter((row) => row.engineer_id !== assignedEngineerId)
+      setRows({ state: 'ready', rows: plan.params?.objective === 'rating_priority' ? byScore(rows, (row) => row.rating?.score) : rows })
     })
     return () => controller.abort()
   }, [enabled, locked, plan.id, plan.version, orderId, assignedEngineerId, key, atTime])
