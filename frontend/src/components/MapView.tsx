@@ -33,9 +33,11 @@ import { TrailLegend } from '../map/TrailLegend'
 import { TrailsLayer } from '../map/TrailsLayer'
 import { pathsFromPlan } from '../map/trailPaths'
 import { trailStyle } from '../map/trailStyle'
+import { useCursorStates } from '../map/useCursorStates'
+import { publicTripSegments, usePublicTrips, type TripSegment } from '../map/usePublicTrips'
 import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day'
 import { useRealDay } from '../day/use-real-day'
-import { MapControls } from './MapControls'
+import { MapControls, useRouteTrails } from './MapControls'
 import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
 import { baseIcon, homeIcon, engineerIcon, officeIcon, pinBadgeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
@@ -120,21 +122,6 @@ function FlyToFocus({ focus, orders }: FlyToFocusProps) {
   return null
 }
 
-type CanvasInternals = { _map?: L.Map & { _animatingZoom?: boolean }; _update: () => void; _onZoomEnd: () => void }
-
-function idleCanvas(renderer: L.Canvas): CanvasInternals | null {
-  const canvas = renderer as unknown as CanvasInternals
-  return canvas._map && !canvas._map._animatingZoom ? canvas : null
-}
-
-function repaint(renderer: L.Canvas): void {
-  idleCanvas(renderer)?._update()
-}
-
-function reproject(renderer: L.Canvas): void {
-  idleCanvas(renderer)?._onZoomEnd()
-}
-
 function NoWheelZoomWhileDragging() {
   const map = useMap()
   useEffect(() => {
@@ -147,38 +134,6 @@ function NoWheelZoomWhileDragging() {
       map.off('dragend', resume)
     }
   }, [map])
-  return null
-}
-
-interface RedrawWhileMovingProps {
-  renderer: L.Canvas
-}
-
-function RedrawWhileMoving({ renderer }: RedrawWhileMovingProps) {
-  const map = useMap()
-  useEffect(() => {
-    const onZoom = () => reproject(renderer)
-    const onMove = () => repaint(renderer)
-    map.on('zoom', onZoom)
-    map.on('move', onMove)
-    return () => {
-      map.off('zoom', onZoom)
-      map.off('move', onMove)
-    }
-  }, [map, renderer])
-  return null
-}
-
-interface RepaintOnChangeProps {
-  renderer: L.Canvas
-  signal: unknown[]
-}
-
-function RepaintOnChange({ renderer, signal }: RepaintOnChangeProps) {
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => repaint(renderer))
-    return () => cancelAnimationFrame(frame)
-  }, [renderer, ...signal])
   return null
 }
 
@@ -380,9 +335,11 @@ function MapViewInner({
   hoverEngineer,
   dimmed,
 }: MapViewProps) {
-  const renderer = useMemo(() => L.canvas({ tolerance: 6, padding: 0.5 }), [])
   const [map, setMap] = useState<L.Map | null>(null)
-  const { cursor } = useEditor()
+  const { cursor, workspace, sim: daySimulation } = useEditor()
+  const dayCursor = useCursorStates(workspace === 'day' ? daySimulation.clock : null)
+  const displayCursor = workspace === 'day' ? dayCursor : cursor
+  const [routesVisible, setRoutesVisible] = useRouteTrails(workspace)
   const real = useRealDay()
   const tool = useActiveTool()
   const { moving } = useToolMarks()
@@ -416,6 +373,22 @@ function MapViewInner({
     () => Object.fromEntries(scenario.engineers.map((e) => [e.id, e])) as Record<string, Engineer>,
     [scenario],
   )
+  const publicRoutes = useMemo(() => Object.fromEntries(
+    Object.entries(sequences)
+      .filter(([id]) => routesVisible && !routesOverride && engineersById[id]?.transport === 'public')
+      .map(([id, list]) => [id, straightPath(id, list, scenario, orders)])
+      .filter(([, points]) => (points as LatLon[]).length > 1),
+  ) as Record<string, LatLon[]>, [sequences, routesVisible, routesOverride, engineersById, scenario, orders])
+  const publicTrips = usePublicTrips(publicRoutes, slotProps.dayId, slotProps.planId)
+  const publicSegments = useMemo(() => Object.fromEntries(
+    Object.entries(publicTrips).flatMap(([id, answer]) => {
+      if (answer.trips.length !== sequences[id]?.length) {
+        return []
+      }
+      const segments = publicTripSegments(answer, trails?.legs[id] ?? [], trails?.estimated[id] ?? [])
+      return segments.length ? [[id, segments]] : []
+    }),
+  ) as Record<string, TripSegment[]>, [publicTrips, sequences, trails])
   const orderVisit = (orderId: string): OrderCardVisit | null => {
     const info = shown[orderId]
     const engineer = info && engineersById[info.engineerId]
@@ -476,8 +449,8 @@ function MapViewInner({
       : null
   const engineerStates = real.active
     ? real.day === null ? [] : Object.values(realEngineerStates(real.day, real.field))
-    : sim?.states ?? (cursor ? Object.values(cursor.engineers) : [])
-  const pending = sim ? EMPTY : cursor?.pendingOrders ?? EMPTY
+    : sim?.states ?? (displayCursor ? Object.values(displayCursor.engineers) : [])
+  const pending = sim ? EMPTY : displayCursor?.pendingOrders ?? EMPTY
 
   const center: LatLon = [scenario.office.lat ?? 55.75, scenario.office.lon ?? 37.62]
   const places = useMemo(() => startPlaces(scenario), [scenario])
@@ -497,8 +470,9 @@ function MapViewInner({
 
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
-      {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode} />}
-      {shownTrails && <TrailLegend />}
+      {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode}
+        routesVisible={routesVisible} onRoutesVisible={setRoutesVisible} />}
+      {routesVisible && shownTrails && <TrailLegend />}
       <MapContainer
         ref={setMap}
         center={center}
@@ -506,8 +480,6 @@ function MapViewInner({
         zoomSnap={1}
         zoomControl={false}
         className="leaflet-container"
-        preferCanvas
-        renderer={renderer}
         attributionControl={false}
       >
         <AttributionControl position="bottomright" prefix={false} />
@@ -517,9 +489,7 @@ function MapViewInner({
         />
         <KeepFramed scenario={scenario} keep={selectedOrder ? orderPoint(orders[selectedOrder]) : null} />
         <FlyToFocus focus={mapFocus} orders={orders} />
-        <RedrawWhileMoving renderer={renderer} />
         <NoWheelZoomWhileDragging />
-        <RepaintOnChange renderer={renderer} signal={[sequences, geometry, roadLegs, plan, preview]} />
         <FitSelectedRoute frame={focus.active ? [...focus.selected].join(',') : selectedEngineer} points={selectedRoutePoints} keepView={selectedOrder !== null} />
         <PickMapPoint onPick={pickPoint ?? clickMap} />
         <ClearOnEmptyClick onClear={pickPoint || clickMap ? null : clearSelection} />
@@ -528,31 +498,41 @@ function MapViewInner({
         <ForgetClosedPopup />
         {movingFrom && <MovingLine from={movingFrom} color={tokens.signal} />}
 
-        {Object.entries(sequences).map(([id, list]) => {
+        {routesVisible && Object.entries(sequences).map(([id, list]) => {
           const color = focus.colorOf(id)
           const isAffected = affected?.has(id)
           const positions = routePath(id, list, !routesOverride)
-          if (!positions.length) {
+          const segments = publicSegments[id]
+          if (!positions.length && !segments) {
             return null
           }
           const trail = trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: false })
           return (
-            <Polyline
-              key={`r-${id}-${isAffected ? 'old' : 'cur'}`}
-              positions={positions}
-              pathOptions={{
-                color,
-                weight: isAffected ? 2.5 : focusedEngineer === id || hoverEngineer === id ? trail.weight + 1.5 : trail.weight,
-                opacity: isAffected ? 0.5 : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
-                dashArray: isAffected ? '6 7' : focus.cueOf(id) === 'alt' ? '10 5' : trail.dashArray,
-              }}
-              bubblingMouseEvents={false}
-              eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
-            />
+            <Fragment key={`r-${id}-${isAffected ? 'old' : 'cur'}`}>
+              {(segments ?? [{ mode: engineersById[id]?.transport ?? 'car', path: positions, estimated: false }]).map((segment, index) => {
+                const style = segments ? trailStyle({ transport: segment.mode, travelled: false, estimated: segment.estimated }) : trail
+                return <Polyline
+                  key={index}
+                  positions={segment.path}
+                  pathOptions={{
+                    className: segments ? segment.estimated ? 'route-estimated-leg' : segment.mode === 'foot' ? 'route-walk-leg' : 'route-public-leg' : undefined,
+                    color,
+                    weight: isAffected ? 2.5 : focusedEngineer === id || hoverEngineer === id ? style.weight + 1.5 : style.weight,
+                    opacity: isAffected ? 0.5 : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
+                    dashArray: isAffected ? '6 7' : focus.cueOf(id) === 'alt' ? '10 5' : style.dashArray,
+                  }}
+                  bubblingMouseEvents={false}
+                  eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
+                >
+                  {segments && <Tooltip direction="top">{t(segment.estimated ? 'ui.map.trail.estimated' : `ui.map.trail.${segment.mode}`)}</Tooltip>}
+                </Polyline>
+              })}
+            </Fragment>
           )
         })}
-        {shownTrails && <TrailsLayer paths={shownTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null} />}
-        {preview &&
+        {routesVisible && shownTrails && <TrailsLayer paths={shownTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
+          segments={publicSegments} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
+        {routesVisible && preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline
               key={`p-${id}`}

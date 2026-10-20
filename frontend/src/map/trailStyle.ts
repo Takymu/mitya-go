@@ -29,10 +29,10 @@ const TRAVELLED_EXTRA_WEIGHT = 0.5
 const MIN_MARKER_PATH_PX = 18
 
 const TRANSPORT_STYLES: Record<Transport, Omit<TrailStyle, 'opacity'>> = {
-  foot: { weight: 2.5, dashArray: '1 6', marker: 'footprint', spacingPx: 22 },
-  bike: { weight: 3, dashArray: '7 4', marker: 'bike', spacingPx: 42 },
-  car: { weight: 4, dashArray: undefined, marker: 'car', spacingPx: 68 },
-  public: { weight: 4, dashArray: '12 4 2 4', marker: 'bus', spacingPx: 68 },
+  foot: { weight: 2.5, dashArray: '1 6', marker: 'footprint', spacingPx: 80 },
+  bike: { weight: 3, dashArray: '7 4', marker: 'bike', spacingPx: 100 },
+  car: { weight: 4, dashArray: undefined, marker: 'car', spacingPx: 120 },
+  public: { weight: 4, dashArray: '12 4 2 4', marker: 'bus', spacingPx: 120 },
 }
 
 const markerCache = new WeakMap<LatLon[], Map<string, TrailMarkerPoint[]>>()

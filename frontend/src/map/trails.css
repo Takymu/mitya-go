@@ -1,3 +1,5 @@
+.map-shell .leaflet-overlay-pane path { vector-effect: non-scaling-stroke; }
+
 .trail-legend {
   position: absolute;
   top: var(--space-3);
@@ -25,26 +27,31 @@
 .trail-legend .transport-icon { flex: none; width: var(--icon-s); height: var(--icon-s); color: var(--ink); }
 .trail-turn-dot { width: var(--marker-xs); height: var(--marker-xs); margin-left: var(--space-3); border: var(--line-2) solid var(--warn); border-radius: 50%; background: var(--surface); }
 
-.trail-icon-wrap { background: none; border: none; }
+.trail-icon-wrap { background: none; border: none; cursor: pointer; }
 .trail-icon {
   display: grid;
   place-items: center;
-  width: var(--icon-l);
-  height: var(--icon-l);
+  width: var(--row-l);
+  height: var(--row-l);
   color: var(--c);
   transform: rotate(var(--turn));
   transform-origin: 50% 50%;
-  filter: drop-shadow(0 0 1px var(--surface)) drop-shadow(0 0 1px var(--surface));
+  filter: drop-shadow(0 0 var(--line-1) var(--surface)) drop-shadow(0 0 var(--line-1) var(--surface));
   pointer-events: none;
 }
-.trail-icon-footprint { width: var(--marker-s); height: var(--marker-s); }
-.trail-trail { width: var(--marker-s); height: var(--marker-s); fill: currentColor; }
+.trail-icon-wrap:focus-visible { outline: var(--line-2) solid var(--focus); outline-offset: var(--space-1); }
+.trail-trail { width: var(--marker-xs); height: var(--marker-xs); fill: currentColor; }
 .trail-vehicle {
-  width: var(--marker-m);
-  height: var(--marker-m);
+  width: var(--marker-xs);
+  height: var(--marker-xs);
   fill: none;
   stroke: currentColor;
   stroke-width: var(--line-2);
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.trail-icon-wrap:is(:hover, :focus-visible, .trail-icon-active) .trail-trail,
+.trail-icon-wrap:is(:hover, :focus-visible, .trail-icon-active) .trail-vehicle {
+  width: var(--icon-m);
+  height: var(--icon-m);
 }

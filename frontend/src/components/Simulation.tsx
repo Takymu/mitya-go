@@ -5,7 +5,7 @@ import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
 import { useT } from '../i18n/I18nProvider'
 import type { Translator } from '../i18n/i18n'
-import { engineerState, eventKindTitle, marksFromEvents, STATUS_RU, type EngineerState, type Simulation, type Speed } from '../sim'
+import { engineerState, eventKindTitle, marksFromEvents, STATUS_RU, type EngineerState, type SimStatus, type Simulation, type Speed } from '../sim'
 import { hhmm, minutes } from '../time'
 import type { EventKind, Order, Plan, PlanGeometry, Scenario } from '../types'
 import './Simulation.css'
@@ -153,22 +153,27 @@ function playLabel(sim: Simulation, t: Translator): string {
 }
 
 interface StatusLegendProps {
-  states: EngineerState[]
+  states?: EngineerState[]
   active: EngineerState['status'] | null
   onPick?: (status: EngineerState['status']) => void
+  cursor?: { time: number; counts: [SimStatus, number][] }
 }
 
-export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
+export function StatusLegend({ states = NO_STATES, active, onPick, cursor }: StatusLegendProps) {
+  const t = useT()
   const counts = new Map<string, number>()
   for (const s of states) counts.set(s.status, (counts.get(s.status) ?? 0) + 1)
+  const shown = cursor?.counts ?? (Object.keys(STATUS_RU) as EngineerState['status'][])
+    .filter((key) => counts.get(key) || key === active)
+    .map((key) => [key, counts.get(key) ?? 0] as [SimStatus, number])
   return (
-    <div className="status-legend">
-      {(Object.keys(STATUS_RU) as EngineerState['status'][])
-        .filter((key) => counts.get(key) || key === active)
-        .map((key) => (
+    <div className="status-legend" role={cursor ? 'group' : undefined} aria-label={cursor ? t('ui.time.statuses', { time: cursor.time }) : undefined}>
+      {shown.map(([key, count]) => {
+        const label = cursor ? t(`ui.time.status.${key}`) : STATUS_RU[key]
+        return (
           onPick === undefined ? (
-            <span key={key} className={`status s-${key}`}>
-              {STATUS_RU[key]} {counts.get(key) ?? 0}
+            <span key={key} className={`status s-${key} ${count === 0 ? 'is-zero' : ''}`}>
+              {label} {count}
             </span>
           ) : (
             <button
@@ -178,10 +183,11 @@ export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
               aria-pressed={key === active}
               onClick={() => onPick(key)}
             >
-              {STATUS_RU[key]} {counts.get(key) ?? 0}
+              {label} {count}
             </button>
           )
-        ))}
+        )
+      })}
     </div>
   )
 }

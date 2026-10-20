@@ -20,7 +20,7 @@ describe('значки слоя следов', () => {
     const legs = Object.fromEntries(
       Array.from({ length: 8 }, (_, engineer) => [
         `E${engineer}`,
-        Array.from({ length: 5 }, () => line(0, 0.2)),
+        Array.from({ length: 5 }, () => line(0, 0.5)),
       ]),
     )
     const indexes = Object.fromEntries(Object.keys(legs).map((id) => [id, [false, false, false, false, false]]))
@@ -95,5 +95,24 @@ describe('значки слоя следов', () => {
     expect(road.length).toBeGreaterThan(0)
     expect(road.every((marker) => marker.kind === 'bike')).toBe(true)
     expect(estimated).toEqual([])
+  })
+
+  it('показывает пешие и транспортные значки только на своих участках поездки', () => {
+    const markers = trailLayerMarkers({
+      paths: paths({ legs: { E1: [line(0, 0.8)] } }),
+      segments: { E1: [
+        { mode: 'foot', path: line(0, 0.4), estimated: false },
+        { mode: 'public', path: line(0.4, 0.8), estimated: false },
+      ] },
+      transportOf: () => 'public',
+      opacityOf: () => 1,
+      project,
+      inViewport: everywhere,
+      zoom: 12,
+    })
+
+    expect(markers.some((marker) => marker.kind === 'footprint' && marker.point[1] < 0.4)).toBe(true)
+    expect(markers.some((marker) => marker.kind === 'bus' && marker.point[1] > 0.4)).toBe(true)
+    expect(markers.some((marker) => marker.kind === 'bus' && marker.point[1] < 0.4)).toBe(false)
   })
 })

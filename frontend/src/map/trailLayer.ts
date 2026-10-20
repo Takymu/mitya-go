@@ -3,6 +3,7 @@ import type { PathsView } from '../kernel/types'
 import type { Transport } from '../types'
 import { isEstimatedDetour } from './trailPaths'
 import { trailMarkers, trailStyle, type TrailMarkerKind } from './trailStyle'
+import type { TripSegment } from './usePublicTrips'
 
 export const TRAIL_MARKER_BUDGET = 600
 const MARKERS_PER_LEG = 120
@@ -33,6 +34,7 @@ export interface TrailMarkerInput {
   inViewport: (point: LatLon) => boolean
   zoom: number
   budget?: number
+  segments?: Record<string, TripSegment[]>
 }
 
 export function trailLayerMarkers(input: TrailMarkerInput): TrailMarkerPlacement[] {
@@ -57,6 +59,16 @@ export function trailLayerMarkers(input: TrailMarkerInput): TrailMarkerPlacement
 function trailSources(input: TrailMarkerInput): TrailMarkerSource[] {
   const sources: TrailMarkerSource[] = []
   for (const [engineerId, legs] of Object.entries(input.paths.legs)) {
+    const detailed = input.segments?.[engineerId]
+    if (detailed) {
+      for (const segment of detailed) {
+        const style = trailStyle({ transport: segment.mode, travelled: false, estimated: segment.estimated })
+        if (style.marker !== 'none') {
+          sources.push({ engineerId, kind: style.marker, line: segment.path, spacingPx: style.spacingPx, opacity: input.opacityOf(engineerId) })
+        }
+      }
+      continue
+    }
     const transport = input.transportOf(engineerId)
     const estimated = input.paths.estimated[engineerId] ?? []
     legs.forEach((line, index) => {

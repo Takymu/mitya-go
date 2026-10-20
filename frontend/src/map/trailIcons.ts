@@ -16,9 +16,9 @@ const VEHICLE: Record<Exclude<ShownMarker, 'footprint'>, string> = {
 
 const iconCache = new Map<string, L.DivIcon>()
 
-export function trailMarkerIcon(marker: ShownMarker, bearing: number, color: string): L.DivIcon {
+export function trailMarkerIcon(marker: ShownMarker, bearing: number, color: string, active = false): L.DivIcon {
   const rotation = rotationFor(marker, bearing)
-  const key = `${marker}|${Math.round(rotation / 5)}|${color}`
+  const key = `${marker}|${Math.round(rotation / 5)}|${color}|${active}`
   const cached = iconCache.get(key)
   if (cached) {
     return cached
@@ -28,10 +28,10 @@ export function trailMarkerIcon(marker: ShownMarker, bearing: number, color: str
     ? `<svg class="trail-trail" viewBox="0 0 12 12" aria-hidden="true"><g fill="currentColor">${FOOTPRINT}</g></svg>`
     : `<svg class="trail-vehicle" viewBox="0 0 24 24" aria-hidden="true"><path d="${VEHICLE[marker]}"/></svg>`
   const icon = L.divIcon({
-    className: 'trail-icon-wrap',
+    className: active ? 'trail-icon-wrap trail-icon-active' : 'trail-icon-wrap',
     html: `<span class="trail-icon trail-icon-${marker}" style="--c:${color};--turn:${rotation}deg">${glyph}</span>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
   })
   iconCache.set(key, icon)
   return icon

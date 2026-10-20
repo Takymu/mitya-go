@@ -5,17 +5,14 @@ import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
 import { dayRange } from '../sim'
 import { useStoredChoice } from '../useStoredChoice'
-import { countStatuses, type CursorStates } from './useCursorStates'
 import './time-cursor.css'
 
 const HOUR_STEP_MIN = 120
 const SHIFT_STEP_MIN = 15
 const SHOWN = [true, false] as const
 const STEP_KEYS: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }
-const NO_ENGINEERS: CursorStates['engineers'] = {}
-
 export function TimeCursor() {
-  const { at, setAt, plan, scenario, now, cursor } = useEditor()
+  const { at, setAt, plan, scenario, now } = useEditor()
   const t = useT()
   const [shown, setShown] = useStoredChoice('layout:time-cursor', SHOWN, true)
   const visible = shown || at !== null
@@ -32,7 +29,7 @@ export function TimeCursor() {
     return null
   }
 
-  return <TimeBar range={dayRange(scenario, plan.routes)} at={at} now={now} setAt={setAt} cursor={cursor} />
+  return <TimeBar range={dayRange(scenario, plan.routes)} at={at} now={now} setAt={setAt} />
 }
 
 interface TimeBarProps {
@@ -40,10 +37,9 @@ interface TimeBarProps {
   at: number | null
   now: number | null
   setAt: (minute: number | null) => void
-  cursor: CursorStates | null
 }
 
-function TimeBar({ range, at, now, setAt, cursor }: TimeBarProps) {
+function TimeBar({ range, at, now, setAt }: TimeBarProps) {
   const t = useT()
   const [from, to] = range
   const clamp = (minute: number) => Math.min(to, Math.max(from, Math.round(minute)))
@@ -87,25 +83,6 @@ function TimeBar({ range, at, now, setAt, cursor }: TimeBarProps) {
           {t('ui.time.now')}
         </button>
       </div>
-      <StatusCounts engineers={cursor?.engineers ?? NO_ENGINEERS} at={at} />
-    </div>
-  )
-}
-
-function StatusCounts({ engineers, at }: { engineers: CursorStates['engineers']; at: number | null }) {
-  const t = useT()
-
-  return (
-    <div className={at === null ? 'tc-counts is-idle' : 'tc-counts'} role="group" aria-label={t('ui.time.statuses', { time: at ?? 0 })}>
-      {countStatuses(engineers).map(([status, count]) => {
-        const label = t(`ui.time.status.${status}`)
-        return (
-          <span key={status} className={count === 0 ? `status s-${status} is-zero` : `status s-${status}`} title={`${label} ${count}`}>
-            <span className="tc-name">{label} </span>
-            <span className="tc-count">{count}</span>
-          </span>
-        )
-      })}
     </div>
   )
 }

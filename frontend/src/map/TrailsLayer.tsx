@@ -12,6 +12,7 @@ import { trailMarkerIcon } from './trailIcons'
 import { trailLayerMarkers } from './trailLayer'
 import { isEstimatedDetour } from './trailPaths'
 import { trailStyle } from './trailStyle'
+import type { TripSegment } from './usePublicTrips'
 import './trails.css'
 
 interface TrailsLayerProps {
@@ -19,9 +20,12 @@ interface TrailsLayerProps {
   engineers: Record<string, Engineer>
   dimmed: (engineerId: string) => boolean
   allLegs?: boolean
+  selectedEngineer?: string | null
+  onSelectEngineer?: (engineerId: string, point: LatLon) => void
+  segments?: Record<string, TripSegment[]>
 }
 
-export function TrailsLayer({ paths, engineers, dimmed, allLegs = false }: TrailsLayerProps) {
+export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selectedEngineer, onSelectEngineer, segments }: TrailsLayerProps) {
   const map = useMap()
   const colors = useMapColors()
   const t = useT()
@@ -38,11 +42,15 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false }: Trail
     project,
     inViewport: (point) => map.getBounds().contains(point),
     zoom: map.getZoom(),
+    segments,
   })
 
   return (
     <>
       {Object.entries(paths.legs).map(([engineerId, legs]) => {
+        if (segments?.[engineerId]) {
+          return null
+        }
         const engineer = engineers[engineerId]
         if (!engineer) {
           return null
@@ -75,12 +83,16 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false }: Trail
         <Marker
           key={`trail-mark-${marker.engineerId}-${index}`}
           position={marker.point}
-          icon={trailMarkerIcon(marker.kind, marker.bearing, colors.ink)}
+          icon={trailMarkerIcon(marker.kind, marker.bearing, colors.ink, selectedEngineer === marker.engineerId)}
           opacity={marker.opacity}
           zIndexOffset={-200}
-          keyboard={false}
-          interactive={false}
-        />
+          keyboard={markers.findIndex((item) => item.engineerId === marker.engineerId) === index}
+          title={t(`ui.map.trail.${engineers[marker.engineerId]?.transport ?? 'car'}`)}
+          bubblingMouseEvents={false}
+          eventHandlers={{ click: () => onSelectEngineer?.(marker.engineerId, marker.point) }}
+        >
+          <Tooltip direction="top">{t(`ui.map.trail.${engineers[marker.engineerId]?.transport ?? 'car'}`)}</Tooltip>
+        </Marker>
       ))}
       {Object.entries(paths.detours).map(([engineerId, detours]) => {
         const engineer = engineers[engineerId]

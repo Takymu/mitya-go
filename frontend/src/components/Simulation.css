@@ -14,7 +14,8 @@
   box-shadow: 0 1px var(--space-2) var(--overlay);
 }
 .status-legend .status { border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: var(--row-s); border-radius: var(--radius-pill); }
-.status-legend button.status { border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: var(--row-s); border-radius: var(--radius-pill); }
+.status-legend .status.is-zero { --status-bg: transparent; --status-fg: var(--muted); }
+.status-legend button.status { min-height: var(--row-l); border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: var(--row-s); border-radius: var(--radius-pill); }
 .status-legend button.status:hover:not(:disabled) { border-color: var(--status-fg); color: var(--status-fg); }
 .status-legend button.status.on { border-color: currentColor; font-weight: 600; }
 

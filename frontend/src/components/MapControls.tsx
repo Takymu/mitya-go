@@ -6,12 +6,14 @@ import type { LatLon } from '../geo'
 import { useT } from '../i18n/I18nProvider'
 import { goToPoint } from '../map-focus'
 import { scaleBar } from '../map-scale'
+import type { Workspace } from '../shell/editor-context'
 import { PLACE_GLYPH } from './mapIcons'
 import '../map-controls.css'
 
 const COLOR_MODES: ColorMode[] = ['engineer', 'office', 'transport']
 const SCALE_PX = 80
 const FIT_PADDING: L.PointTuple = [28, 28]
+const ROUTE_TRAILS_KEY = 'map:route-trails:'
 
 const ICON = {
   plus: 'M9 3.5v11M3.5 9h11',
@@ -26,9 +28,36 @@ interface MapControlsProps {
   office: LatLon | null
   colorMode: ColorMode
   onColorMode: (mode: ColorMode) => void
+  routesVisible: boolean
+  onRoutesVisible: (visible: boolean) => void
 }
 
-export function MapControls({ map, bounds, office, colorMode, onColorMode }: MapControlsProps) {
+function readRouteTrails(workspace: Workspace): boolean {
+  try {
+    return localStorage.getItem(ROUTE_TRAILS_KEY + workspace) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+export function useRouteTrails(workspace: Workspace) {
+  const [visibleByWorkspace, setVisibleByWorkspace] = useState<Record<Workspace, boolean>>(() => ({
+    planning: readRouteTrails('planning'),
+    day: readRouteTrails('day'),
+    analysis: readRouteTrails('analysis'),
+  }))
+  const setVisible = (visible: boolean) => {
+    setVisibleByWorkspace((current) => ({ ...current, [workspace]: visible }))
+    try {
+      localStorage.setItem(ROUTE_TRAILS_KEY + workspace, String(visible))
+    } catch {
+      return
+    }
+  }
+  return [visibleByWorkspace[workspace], setVisible] as const
+}
+
+export function MapControls({ map, bounds, office, colorMode, onColorMode, routesVisible, onRoutesVisible }: MapControlsProps) {
   const t = useT()
   useMapTick(map)
   const zoom = map.getZoom()
@@ -36,7 +65,7 @@ export function MapControls({ map, bounds, office, colorMode, onColorMode }: Map
   return (
     <div className="mp-controls" role="group" aria-label={t('ui.map.controls')}>
       <div className="mp-zone mp-top">
-        <LayerMenu mode={colorMode} onMode={onColorMode} />
+        <LayerMenu mode={colorMode} onMode={onColorMode} routesVisible={routesVisible} onRoutesVisible={onRoutesVisible} />
       </div>
       <div className="mp-group mp-zoom">
         <MapButton label={t('ui.map.zoomIn')} disabled={zoom >= map.getMaxZoom()} onClick={() => map.zoomIn()}>
@@ -101,9 +130,11 @@ function MapIcon({ path }: { path: string }) {
 interface LayerMenuProps {
   mode: ColorMode
   onMode: (mode: ColorMode) => void
+  routesVisible: boolean
+  onRoutesVisible: (visible: boolean) => void
 }
 
-function LayerMenu({ mode, onMode }: LayerMenuProps) {
+function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible }: LayerMenuProps) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -118,6 +149,10 @@ function LayerMenu({ mode, onMode }: LayerMenuProps) {
       </div>
       {open && (
         <div className="mp-layer-menu" role="group" aria-label={t('ui.map.layers')}>
+          <label className="mp-layer-toggle">
+            <input type="checkbox" checked={routesVisible} onChange={(event) => onRoutesVisible(event.target.checked)} />
+            {t('ui.map.trail.title')}
+          </label>
           <span className="mp-menu-title">{t('ui.map.colorMode')}</span>
           <div className="seg" role="group" aria-label={t('ui.map.colorMode')}>
             {COLOR_MODES.map((option) => (

@@ -48,9 +48,9 @@ export function EditorShell({ children }: { children?: ReactNode }) {
       </SidePanel>
       <div className={cx('sh-center', listsOpen && 'lists-open')} style={style} aria-busy={busy}>
         <div className="sh-strip">
-          <ProposalBar />
           {Strip && <Strip />}
         </div>
+        <ProposalBar />
         <Maximizable className={running ? 'sh-map is-running' : 'sh-map'} hidden={Full !== undefined}>
           <ShellMap />
           {MapOverlay && <MapOverlay />}
