@@ -10,3 +10,5 @@ export const parkingIcon = L.divIcon({
 })
 
 export const parkingTriedIcon = L.divIcon({ ...parkingIcon.options, className: 'parking-icon-wrap parking-tried' })
+
+export const parkingDoorIcon = L.divIcon({ ...parkingIcon.options, className: 'parking-icon-wrap parking-at-door' })

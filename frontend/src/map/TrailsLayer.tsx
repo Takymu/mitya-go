@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useReducer } from 'react'
+import { Fragment, useEffect, useReducer, useState } from 'react'
 import { CircleMarker, Marker, Polyline, Tooltip, useMap } from 'react-leaflet'
 
 import { useMapColors } from '../colors'
@@ -9,9 +9,9 @@ import type { Translator } from '../i18n/i18n'
 import type { Detour, PathsView } from '../kernel/types'
 import type { Engineer } from '../types'
 import { trailMarkerIcon } from './trailIcons'
-import { trailLayerMarkers } from './trailLayer'
+import { parkingClearOfStops, parkingPlacement, trailLayerMarkers } from './trailLayer'
 import type { parkingLayerVisits } from './trailLayer'
-import { parkingIcon, parkingTriedIcon } from './parkingIcon'
+import { parkingDoorIcon, parkingIcon, parkingTriedIcon } from './parkingIcon'
 import { isEstimatedDetour } from './trailPaths'
 import { trailStyle } from './trailStyle'
 import type { TripSegment } from './usePublicTrips'
@@ -48,26 +48,59 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selecte
     segments,
   })
 
+  const stops = Object.values(paths.legs).flatMap((legs) => legs.flatMap((line) => line.length ? [line[line.length - 1]] : []))
+  const parkingStops = [...stops, ...parking.flatMap((item) => item.door ? [item.door] : [])]
+  const [parkingSize] = useState(() => {
+    const style = getComputedStyle(document.documentElement)
+    return { clearance: parseFloat(style.getPropertyValue('--parking-stop-clearance')), offset: parseFloat(style.getPropertyValue('--parking-door-offset')) }
+  })
+  const clearOfStops = (point: LatLon, offset: [number, number] = [0, 0]) => parkingClearOfStops(point, parkingStops, project, parkingSize.clearance, offset)
+  const visibleParking = map.getZoom() >= 16 ? parking.flatMap((item) => {
+    const placement = parkingPlacement(item, paths)
+    return placement ? [placement] : []
+  }) : []
+
   return (
     <>
-      {parking.map(({ visit, spot, tried, walk, actual }) => (
-        <Fragment key={`parking-${visit.engineer_id}-${visit.order_id}`}>
-          {walk.length > 1 && <Polyline positions={walk} className="parking-walk" pathOptions={{ opacity: opacityOf(visit.engineer_id) }} interactive={false} />}
-          {tried.map((point, index) => (
-            <Marker key={index} position={[point.lat, point.lon]} icon={parkingTriedIcon} opacity={opacityOf(visit.engineer_id)} keyboard={false} interactive={false} />
-          ))}
-          <Marker
-            position={[spot.lat, spot.lon]}
-            icon={parkingIcon}
-            opacity={opacityOf(visit.engineer_id)}
-            keyboard={false}
-            interactive={false}
-            title={t(actual ? 'ui.map.parking.actual' : 'ui.map.parking.planned', { order: visit.order_id })}
-          >
-            <Tooltip direction="top">{t(actual ? 'ui.map.parking.actual' : 'ui.map.parking.planned', { order: visit.order_id })}</Tooltip>
-          </Marker>
-        </Fragment>
-      ))}
+      {visibleParking.map(({ visit, spot, tried, walk, actual, door }) => {
+        const label = t(actual ? 'ui.map.parking.actual' : 'ui.map.parking.planned', { order: visit.order_id })
+        const minutes = actual ? visit.actual! : visit
+        const details = t(actual ? 'ui.map.parking.actualMinutes' : 'ui.map.parking.modelMinutes', { search: minutes.search_minutes, walk: minutes.walk_minutes })
+        const estimate = !actual && visit.kind === 'street' ? t('ui.map.parking.estimatedStreet') : ''
+        const title = [label, details, estimate].filter(Boolean).join('. ')
+        const atDoor = actual && door?.[0] === spot.lat && door[1] === spot.lon
+        const offset: [number, number] = atDoor ? [parkingSize.offset, -parkingSize.offset] : [0, 0]
+        return (
+          <Fragment key={`parking-${visit.engineer_id}-${visit.order_id}`}>
+            {walk.length > 1 && <Polyline positions={walk} className="parking-walk" pathOptions={{ opacity: opacityOf(visit.engineer_id) }} interactive={false} />}
+            {tried.filter((point) => clearOfStops([point.lat, point.lon])).map((point, index) => (
+              <Marker key={index} position={[point.lat, point.lon]} icon={parkingTriedIcon} opacity={opacityOf(visit.engineer_id)} keyboard={false} interactive={false} zIndexOffset={-500} />
+            ))}
+            {clearOfStops([spot.lat, spot.lon], offset) && <Marker
+              key={title}
+              position={[spot.lat, spot.lon]}
+              icon={atDoor ? parkingDoorIcon : parkingIcon}
+              opacity={opacityOf(visit.engineer_id)}
+              keyboard
+              zIndexOffset={-100}
+              bubblingMouseEvents={false}
+              title={title}
+              alt={title}
+              eventHandlers={{ keydown: ({ originalEvent, target }) => {
+                if (originalEvent.key === 'Escape') {
+                  target.closeTooltip()
+                }
+              } }}
+            >
+              <Tooltip direction="top">
+                <div>{label}</div>
+                <div>{details}</div>
+                {estimate && <div>{estimate}</div>}
+              </Tooltip>
+            </Marker>}
+          </Fragment>
+        )
+      })}
       {Object.entries(paths.legs).map(([engineerId, legs]) => {
         if (segments?.[engineerId]) {
           return null

@@ -1,5 +1,7 @@
 import threading
 
+import httpx
+import numpy as np
 import pytest
 from planner.core.models import Transport
 from planner.core.travel import TravelModel
@@ -8,6 +10,7 @@ from planner.kernel.records import Point
 from planner.kernel.runtime import commands, day
 
 from tests.plugins.travel_roads.kernel import DAY, DISPATCHER, demo_points, make_runtime, view_of
+from tests.plugins.travel_roads.kernel import FakeOsrm
 
 
 def rows(matrix):
@@ -55,3 +58,72 @@ def test_the_estimate_note_reads_as_an_estimate_by_speed(tmp_path, monkeypatch):
     text = view.text(message("travel-basic", "estimate", mode="bike"))
 
     assert text.startswith("Время на велосипеде оценено по средней скорости")
+
+
+@pytest.mark.parametrize("mode", ["foot", "bike"])
+def test_external_shapes_draw_streets_without_changing_travel_estimates(tmp_path, monkeypatch, mode):
+    server = FakeOsrm()
+    monkeypatch.setattr(httpx, "get", server)
+    points = [Point(55.75, 37.60), Point(55.76, 37.62), Point(55.77, 37.64)]
+    view = view_of(make_runtime(tmp_path, monkeypatch, {"travel-basic": {"external_shapes": True}}))
+
+    before = view.travel(mode, points)
+    assert server.urls == []
+    lines, estimated = view.traced(mode, points)
+
+    np.testing.assert_allclose(lines, (
+        ((55.75, 37.60), (55.755, 37.61), (55.76, 37.62)),
+        ((55.76, 37.62), (55.765, 37.63), (55.77, 37.64)),
+    ))
+    assert estimated == (False, False)
+    assert len(server.urls) == 1
+    assert server.urls[0].startswith(f"https://routing.openstreetmap.de/routed-{mode}/route/v1/driving/")
+    assert view.travel(mode, points) == before
+
+
+def test_external_shapes_use_persistent_cache_separated_by_profile(tmp_path, monkeypatch):
+    server = FakeOsrm()
+    monkeypatch.setattr(httpx, "get", server)
+    points = [Point(55.75, 37.60), Point(55.76, 37.62)]
+    settings = {"travel-basic": {"external_shapes": True}}
+    cache_dir = tmp_path / "cache"
+    first = view_of(make_runtime(tmp_path / "first", monkeypatch, settings, cache_dir=cache_dir))
+    expected = first.traced("bike", points)
+    second = view_of(make_runtime(tmp_path / "second", monkeypatch, settings, cache_dir=cache_dir))
+
+    assert second.traced("bike", points) == expected
+    assert len(server.urls) == 1
+    second.traced("foot", points)
+    assert len(server.urls) == 2
+
+
+@pytest.mark.parametrize("failure", ["timeout", "http", "malformed"])
+def test_external_shape_failure_keeps_the_estimated_straight_line(tmp_path, monkeypatch, failure):
+    def failed(url, params, timeout):
+        assert params == {"overview": "full", "geometries": "geojson"}
+        assert timeout == 2.0
+        if failure == "timeout":
+            raise httpx.ReadTimeout("unavailable")
+        return httpx.Response(
+            503 if failure == "http" else 200,
+            json={"code": "Ok", "routes": []},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx, "get", failed)
+    points = [Point(55.75, 37.60), Point(55.76, 37.62)]
+    view = view_of(make_runtime(tmp_path, monkeypatch, {"travel-basic": {"external_shapes": True}}))
+
+    assert view.traced("bike", points) == ((((55.75, 37.60), (55.76, 37.62)),), (True,))
+
+
+@pytest.mark.parametrize("settings", [{}, {"travel-basic": {"external_shapes": False}}])
+def test_external_shapes_are_optional_and_default_off_in_tests(tmp_path, monkeypatch, settings):
+    server = FakeOsrm()
+    monkeypatch.setattr(httpx, "get", server)
+    points = [Point(55.75, 37.60), Point(55.76, 37.62)]
+
+    view = view_of(make_runtime(tmp_path, monkeypatch, settings))
+    assert view.traced("bike", points)[1] == (True,)
+
+    assert server.urls == []

@@ -85,10 +85,13 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
   const restart = t('ui.day.restart')
   const [from, to] = sim.range
   const pct = (minute: number) => ((minute - from) / (to - from)) * 100
-  const hours: number[] = []
-  for (let minute = Math.ceil(from / 120) * 120; minute <= to; minute += 120) {
-    hours.push(minute)
+  const hours: number[] = [from]
+  for (let minute = Math.ceil(from / 120) * 120; minute < to; minute += 120) {
+    if (minute - from >= 60 && to - minute >= 60) {
+      hours.push(minute)
+    }
   }
+  hours.push(to)
   return (
     <div className="sim-bar">
       {lead}

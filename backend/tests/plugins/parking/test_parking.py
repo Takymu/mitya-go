@@ -24,6 +24,7 @@ from planner.kernel.settings import Layer
 from planner.kernel.terms import DropPrice
 from planner.kernel.views import PlanArgs
 from planner.kernel.vocabulary import Solution, Supports, TravelMatrix
+from planner.plugins.parking.records import candidates, load_config, load_parkings
 
 DATA = Path(__file__).parents[4] / "data"
 DAY = Day(id="d1", date="2026-10-19")
@@ -297,6 +298,8 @@ def test_the_plan_query_exposes_model_minutes_and_the_simulator_sample(street_on
     first = answer["visits"][0]
     assert first["spot"] == {"lat": NEAR_KREMLIN.lat, "lon": NEAR_KREMLIN.lon, "address": ""}
     assert (first["kind"], first["search_minutes"], first["walk_minutes"]) == ("street", 7, 4)
+    config = load_config(DATA / "config" / "parking.yaml")
+    assert first["walk_m"] == config.zone_at(NEAR_KREMLIN.lat, NEAR_KREMLIN.lon).street_walk_m
     planned = read_plan(street_only, DISPATCHER, PlanArgs(day_id=DAY.id, plan_id=plan.id))
     assert [visit["arrive_at_s"] for visit in answer["visits"]] == [
         visit.arrive * 60 for visit in planned.routes["e1"].visits
@@ -340,6 +343,13 @@ def test_the_plan_query_uses_a_listed_lot_without_changing_its_coordinates(tmp_p
 
     assert first["spot"] == {"lat": 55.7565, "lon": 37.6176, "address": ""}
     assert first["kind"] == "lot"
+    config = load_config(DATA / "config" / "parking.yaml")
+    candidate = next(
+        item
+        for item in candidates(config, NEAR_KREMLIN.lat, NEAR_KREMLIN.lon, load_parkings(lots))
+        if item.parking.id == "lot-1"
+    )
+    assert first["walk_m"] == candidate.walk_m
 
 
 @pytest.mark.parametrize(

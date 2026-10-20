@@ -185,11 +185,12 @@ export function engineerState(
 }
 
 export function dayRange(scenario: Scenario, routes: Route[]): [number, number] {
+  const departures = routes.flatMap((route) => route.stops.length ? [departureMin(route.stops[0])] : [])
   const starts = scenario.engineers.map((e) => minutes(e.shift_start))
   const ends = scenario.engineers.map((e) => minutes(e.shift_end))
-  const finishes = routes.flatMap((r) => r.stops.map((s) => minutes(s.finish)))
-  const from = starts.length ? Math.min(...starts) : 9 * 60
-  const to = Math.max(...ends, ...finishes, 18 * 60)
+  const finishes = routes.flatMap((route) => [...route.stops.map((stop) => minutes(stop.finish)), ...(route.end_time ? [minutes(route.end_time)] : [])])
+  const from = departures.length ? Math.min(...departures) : starts.length ? Math.min(...starts) : 9 * 60
+  const to = ends.length || finishes.length ? Math.max(...ends, ...finishes) : 18 * 60
   return [Math.floor(from / 30) * 30, Math.ceil(to / 30) * 30]
 }
 

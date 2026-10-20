@@ -12,6 +12,7 @@ export interface ParkingVisit {
   kind: string
   search_minutes: number
   walk_minutes: number
+  walk_m: number
   arrive_at_s: number
   actual?: {
     spot: ParkingSpot

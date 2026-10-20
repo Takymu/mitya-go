@@ -132,7 +132,9 @@ export default function App() {
   const kernelReady = kernelOwned && kernelPlanView.state === 'ready'
   const kernelAvailable = kernelPlanView.data?.undo != null || tags.lastEditSeq !== null
   const dayClock = useKernelClock(kernelDayId, kernel)
-  const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job, onClock: dayClock, minClock: kernelClock })
+  const shownPlan = kernelDayId === null ? plan : display?.plan ?? null
+  const shownScenario = kernelDayId === null ? scenario : display?.scenario ?? dayScenario
+  const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job, onClock: dayClock, minClock: kernelClock, scenario: shownScenario, plan: shownPlan, kernelDay: kernelDayId !== null })
   const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, setError })
   const assignRoute = useKernelAssign(assign)
   const { copyPlan, saveCurrent, openSaved, removeSaved } = useSavedPlans({ state, accept, showPlan, map, previews, setError })
@@ -337,9 +339,6 @@ export default function App() {
       setWorkspace('analysis')
     },
   }
-
-  const shownPlan = kernelDayId === null ? plan : display?.plan ?? null
-  const shownScenario = kernelDayId === null ? scenario : display?.scenario ?? dayScenario
 
   const editor: EditorContextValue = {
     workspace,

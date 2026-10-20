@@ -88,10 +88,13 @@ function TimeBar({ range, at, now, setAt }: TimeBarProps) {
 }
 
 function hourMarks([from, to]: [number, number]): number[] {
-  const marks: number[] = []
-  for (let minute = Math.ceil(from / HOUR_STEP_MIN) * HOUR_STEP_MIN; minute <= to; minute += HOUR_STEP_MIN) {
-    marks.push(minute)
+  const marks: number[] = [from]
+  for (let minute = Math.ceil(from / HOUR_STEP_MIN) * HOUR_STEP_MIN; minute < to; minute += HOUR_STEP_MIN) {
+    if (minute - from >= HOUR_STEP_MIN / 2 && to - minute >= HOUR_STEP_MIN / 2) {
+      marks.push(minute)
+    }
   }
+  marks.push(to)
 
   return marks
 }

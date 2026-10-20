@@ -1,8 +1,7 @@
-import { orderPoint, startPoint, type LatLon } from '../geo'
+import { haversineKm, orderPoint, startPoint, type LatLon } from '../geo'
 import type { Detour, PathsView } from '../kernel/types'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, PlanGeometry, Scenario } from '../types'
-import type { ParkingVisit } from './useParking'
 
 const ROAD_SOURCE = 'road'
 const STRAIGHT_POINTS = 2
@@ -11,15 +10,35 @@ export interface TrailDetour extends Detour {
   estimated: boolean
 }
 
-export function parkingWalk(visit: ParkingVisit, door: LatLon | null, actual = false): LatLon[] {
-  if (!door) {
+export function parkingWalk(spot: LatLon, door: LatLon | null): LatLon[] {
+  if (!door || (spot[0] === door[0] && spot[1] === door[1])) {
     return []
   }
-  const spot = actual ? visit.actual?.spot : visit.spot
-  if (!spot || (spot.lat === door[0] && spot.lon === door[1])) {
+  return [spot, door]
+}
+
+export function streetParkingWalk(line: LatLon[], door: LatLon | null, walkM: number): LatLon[] {
+  const end = line[line.length - 1]
+  if (!door || !end || !(walkM > 0) || haversineKm(end, door) > 0.03) {
     return []
   }
-  return [[spot.lat, spot.lon], door]
+  const path = [...line]
+  if (end[0] !== door[0] || end[1] !== door[1]) {
+    path.push(door)
+  }
+  let remaining = walkM
+  for (let index = path.length - 1; index > 0; index -= 1) {
+    const from = path[index - 1]
+    const to = path[index]
+    const length = haversineKm(from, to) * 1000
+    if (length > 0 && remaining <= length) {
+      const fraction = 1 - remaining / length
+      const spot: LatLon = [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]
+      return [spot, ...path.slice(index)]
+    }
+    remaining -= length
+  }
+  return []
 }
 
 export function isEstimatedDetour(detour: Detour): boolean {

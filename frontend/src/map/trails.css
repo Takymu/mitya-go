@@ -48,10 +48,12 @@
 }
 
 .parking-icon-wrap {
+  display: grid;
+  place-items: center;
   width: var(--row-l);
   height: var(--row-l);
-  margin-left: var(--space-3);
-  margin-top: calc(-1 * (var(--row-l) + var(--space-3)));
+  margin-left: calc(var(--row-l) / -2);
+  margin-top: calc(var(--row-l) / -2);
   background: none;
   border: none;
 }
@@ -60,11 +62,34 @@
   place-items: center;
   width: var(--row-l);
   height: var(--row-l);
-  color: var(--ink);
-  background: var(--surface);
-  border: var(--line-1) solid var(--line);
-  border-radius: var(--radius-s);
+  pointer-events: none;
 }
-.parking-glyph { width: var(--icon-s); height: var(--icon-s); stroke-width: var(--line-2); flex: none; }
+.parking-glyph {
+  width: var(--row-l);
+  height: var(--row-l);
+  stroke: var(--parking-sign-ink);
+  stroke-width: var(--parking-sign-border);
+  fill: var(--parking-sign-fill);
+  flex: none;
+}
+.parking-glyph path { fill: none; stroke-width: var(--line-2); }
+.parking-icon-wrap:is(:hover, :focus-visible) .parking-glyph { fill: var(--parking-sign-hover); }
+.parking-icon-wrap:focus-visible { outline: var(--line-2) solid var(--focus); outline-offset: var(--space-1); }
 .parking-walk { stroke: var(--ink); stroke-width: var(--line-2); stroke-dasharray: var(--line-1) var(--space-2); stroke-linecap: round; }
-.parking-tried .parking-marker { color: var(--muted); background: var(--surface-2); opacity: var(--parking-tried-opacity); }
+.parking-tried .parking-marker { opacity: var(--parking-tried-opacity); }
+
+.parking-at-door {
+  margin-left: calc(var(--parking-door-offset) - var(--row-l) / 2);
+  margin-top: calc(-1 * var(--parking-door-offset) - var(--row-l) / 2);
+}
+.parking-at-door::before {
+  content: '';
+  position: absolute;
+  right: 50%;
+  top: 50%;
+  width: calc(var(--parking-door-offset) * 1.414214);
+  border-top: var(--line-1) dotted var(--parking-sign-fill);
+  transform: rotate(-45deg);
+  transform-origin: right center;
+  pointer-events: none;
+}

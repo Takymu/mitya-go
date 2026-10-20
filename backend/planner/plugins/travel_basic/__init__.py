@@ -4,22 +4,34 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import BaseModel
 
+from planner.kernel import FROZEN
 from planner.kernel.api import Line, PluginApi, View
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Point
 from planner.kernel.vocabulary import TravelMatrix
+from planner.plugins.travel_basic.geometry import MAX_WAYPOINTS, osrm_route_shape, split_legs
 
 PLUGIN = "travel-basic"
 EARTH_RADIUS_KM = 6371.0088
 DETOUR_CALIBRATION = ((0.5, 1.74), (2.0, 1.61), (6.0, 1.48), (20.0, 1.25), (60.0, 1.19))
 LOG_KM = np.log10([km for km, _ in DETOUR_CALIBRATION])
 FACTORS = np.array([factor for _, factor in DETOUR_CALIBRATION])
+
+
+class Settings(BaseModel):
+    """Внешняя геометрия пеших и велосипедных маршрутов только для карты."""
+
+    model_config = FROZEN
+
+    external_shapes: bool = True
 
 
 @dataclass(frozen=True)
@@ -29,6 +41,7 @@ class Profile:
     mode: str
     overhead_min: float
     segments: tuple[tuple[float, float], ...]
+    cache_dir: Path | None = None
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
         """Минуты по профилю и метры по прямой с поправкой на извилистость; на месте ноль минут, заметка об оценке."""
@@ -38,8 +51,19 @@ class Profile:
         return TravelMatrix(time_min=whole(minutes), distance_m=whole(km * 1000.0))
 
     def path(self, points: Sequence[Point], view: View) -> Sequence[Line | None] | None:
-        """Линий нет: база рисует прямые."""
-        return None
+        """Пешая и велосипедная геометрия для карты; без ответа база рисует оценочную прямую."""
+        if self.mode not in ("foot", "bike") or self.cache_dir is None:
+            return None
+        if not Settings.model_validate(view.settings).external_shapes:
+            return None
+        places = [(point.lat, point.lon) for point in points]
+        lines: list[Line | None] = []
+        for start in range(0, len(places) - 1, MAX_WAYPOINTS - 1):
+            span = places[start : start + MAX_WAYPOINTS]
+            shape = osrm_route_shape(span, self.mode, self.cache_dir)
+            legs = split_legs(span, shape) if shape else [None] * (len(span) - 1)
+            lines.extend(leg if leg is not None and len(leg) > 2 else None for leg in legs)
+        return lines
 
     def minutes(self, distance_km: float) -> float:
         """Минуты на distance_km: надбавка и участки пути со своей скоростью."""
@@ -68,6 +92,7 @@ MANIFEST = Manifest(
     version="1.0.0",
     contract="1.1",
     provides=tuple(f"travel-time:{mode}" for mode in PROFILES),
+    settings=Settings.model_json_schema(),
     i18n=PLUGIN,
 )
 
@@ -75,7 +100,7 @@ MANIFEST = Manifest(
 def register(api: PluginApi) -> None:
     """Поставщики travel-time:foot, travel-time:bike и запасной travel-time:public, запрос справки describe."""
     for mode, profile in PROFILES.items():
-        api.add("travel-time", profile, key=mode)
+        api.add("travel-time", replace(profile, cache_dir=api.cache_dir), key=mode)
     api.add("queries", describe, key="describe")
 
 

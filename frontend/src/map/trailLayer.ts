@@ -6,21 +6,44 @@ import { trailMarkers, trailStyle, type TrailMarkerKind } from './trailStyle'
 import type { TripSegment } from './usePublicTrips'
 import { orderPoint } from '../geo'
 import type { Order } from '../types'
-import { parkingWalk } from './trailPaths'
+import { parkingWalk, streetParkingWalk } from './trailPaths'
 import type { ParkingVisit } from './useParking'
 
 export const TRAIL_MARKER_BUDGET = 600
 const MARKERS_PER_LEG = 120
 
 export function parkingLayerVisits(visits: ParkingVisit[], orders: Record<string, Order>, atS: number | null, reached?: Set<string>) {
+  const indices = new Map<string, number>()
   return visits.flatMap((visit) => {
+    const routeIndex = indices.get(visit.engineer_id) ?? 0
+    indices.set(visit.engineer_id, routeIndex + 1)
     const actual = atS !== null
     if (actual && (!visit.actual || visit.arrive_at_s > atS || (reached && !reached.has(visit.order_id)))) {
       return []
     }
     const spot = actual ? visit.actual!.spot : visit.spot
     const tried = actual ? visit.actual!.tried.filter((point) => point.lat !== spot.lat || point.lon !== spot.lon) : []
-    return [{ visit, spot, tried, walk: parkingWalk(visit, orderPoint(orders[visit.order_id]), actual), actual }]
+    const door = orderPoint(orders[visit.order_id])
+    return [{ visit, spot, tried, door, routeIndex, walk: parkingWalk([spot.lat, spot.lon], door), actual }]
+  })
+}
+
+export function parkingPlacement(item: ReturnType<typeof parkingLayerVisits>[number], paths: PathsView) {
+  if (item.actual || item.visit.kind !== 'street') {
+    return item
+  }
+  const line = paths.legs[item.visit.engineer_id]?.[item.routeIndex] ?? []
+  const walk = streetParkingWalk(line, item.door, item.visit.walk_m)
+  const start = walk[0]
+  return start ? { ...item, spot: { lat: start[0], lon: start[1] }, walk } : null
+}
+
+export function parkingClearOfStops(point: LatLon, stops: LatLon[], project: (point: LatLon) => [number, number], clearance: number, offset: [number, number] = [0, 0]): boolean {
+  const projected = project(point)
+  const pixel = [projected[0] + offset[0], projected[1] + offset[1]]
+  return stops.every((stop) => {
+    const target = project(stop)
+    return Math.abs(pixel[0] - target[0]) >= clearance || Math.abs(pixel[1] - target[1]) >= clearance
   })
 }
 

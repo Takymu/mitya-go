@@ -66,6 +66,7 @@ class ParkingVisit:
     search_minutes: int
     walk_minutes: int
     arrive_at_s: int
+    walk_m: float
     actual: ActualParking
 
 
@@ -181,6 +182,11 @@ class ParkingModel:
                     search_minutes=round(minutes.search_min),
                     walk_minutes=round(minutes.walk_min),
                     arrive_at_s=visit.arrive * 60,
+                    walk_m=next(
+                        item.candidate.walk_m
+                        for item in self.attempts(order.point, hour, spread)
+                        if item.candidate.parking == place
+                    ),
                     actual=ActualParking(actual.park, actual.tried, actual.arrive_min - actual.leave_min, actual.leave_min),
                 ))
         return ParkingPlan(tuple(visits))

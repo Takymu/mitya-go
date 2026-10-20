@@ -149,6 +149,12 @@
   --marker-xl: 28px;
   --marker-2xl: 40px;
   --parking-tried-opacity: 0.35;
+  --parking-sign-fill: rgba(27, 91, 180, 0.88);
+  --parking-sign-hover: #1b5bb4;
+  --parking-sign-ink: #ffffff;
+  --parking-sign-border: var(--line-1);
+  --parking-stop-clearance: 32px;
+  --parking-door-offset: 32px;
 
   --panel-left-min: 220px;
   --panel-left: 240px;

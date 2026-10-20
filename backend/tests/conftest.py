@@ -128,6 +128,9 @@ def offline(patch: pytest.MonkeyPatch) -> None:
 def no_network():
     """Тесты не ходят в интернет: travel-roads и геокодеры включены по умолчанию, а ответ сети не воспроизводим."""
     with pytest.MonkeyPatch.context() as patch:
+        from planner.plugins.travel_basic import MANIFEST
+
+        patch.setitem(MANIFEST.settings["properties"]["external_shapes"], "default", False)
         offline(patch)
         yield
 

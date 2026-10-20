@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { dayRange } from './sim'
 import { hhmm, minutes } from './time'
-import type { RunningJob } from './types'
+import type { Plan, RunningJob, Scenario } from './types'
 import type { useEventApply } from './useEventApply'
 import type { useEventReview } from './useEventReview'
 import type { PlanState } from './usePlanState'
@@ -16,24 +16,36 @@ interface DaySimulationInput {
   job: RunningJob | null
   onClock?: (minute: number) => void
   minClock?: number | null
+  scenario: Scenario | null
+  plan: Plan | null
+  kernelDay: boolean
 }
 
-export function useDaySimulation({ state, applyEvent, eventReview, run, job, onClock, minClock = null }: DaySimulationInput) {
-  const { initial, plan, history, operationalClock, pauseSimulation } = state
+export function useDaySimulation({ state, applyEvent, eventReview, run, job, onClock, minClock = null, scenario, plan, kernelDay }: DaySimulationInput) {
+  const { history, operationalClock, pauseSimulation } = state
+  const initial = kernelDay ? null : state.initial
+  const dayId = scenario?.id ?? null
 
-  const range = useMemo<[number, number]>(
-    () => (initial ? dayRange(initial.scenario, initial.optimized.routes) : [8 * 60, 22 * 60]),
-    [initial],
-  )
-  const sim = useSimulation({ range, run: applyEvent, onClock, minClock })
-  const simTouched = !!plan?.event || history.length > 0 || sim.clock > range[0] || sim.playing
+  const [from, to] = scenario ? dayRange(scenario, plan?.routes ?? []) : [8 * 60, 22 * 60]
+  const range = useMemo<[number, number]>(() => [from, to], [from, to])
+  const clockFloor = minClock !== null && minClock > 0 ? minClock : initial?.execution_time ? minutes(initial.execution_time) : null
+  const sim = useSimulation({ range, run: applyEvent, onClock, minClock: clockFloor })
+  const simTouched = clockFloor !== null || !!plan?.event || (!kernelDay && history.length > 0) || sim.clock > range[0] || sim.playing
   operationalClock.current = simTouched ? hhmm(sim.clock) : null
   pauseSimulation.current = () => { if (sim.playing) sim.toggle() }
 
+  const source = useRef<{ initial: typeof initial; dayId: typeof dayId; from: number } | null>(null)
   useEffect(() => {
+    const previous = source.current
+    source.current = { initial, dayId, from }
+    const changedDay = previous === null || previous.initial !== initial || previous.dayId !== dayId
+    if (!changedDay && (previous.from === from || clockFloor !== null || sim.playing || sim.clock !== previous.from)) {
+      return
+    }
     eventReview.reviewRef.current?.decide(false)
-    sim.reset(initial?.scenario.events ?? [], initial?.execution_time ? minutes(initial.execution_time) : range[0], initial?.optimized.event_history)
-  }, [initial, range, sim.reset])
+    const start = clockFloor ?? from
+    sim.reset(initial?.scenario.events ?? [], start, initial?.optimized.event_history)
+  }, [initial, dayId, from, clockFloor, sim.clock, sim.playing, sim.reset, eventReview.reviewRef])
 
   const resetToInitial = useCallback(async () => {
     eventReview.reviewRef.current?.decide(false)
