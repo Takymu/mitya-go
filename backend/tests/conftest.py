@@ -179,3 +179,12 @@ def fresh_plan() -> dict:
     response = TestClient(app).post("/api/plans", json={"scenario_id": "demo", "params": FAST})
     assert response.status_code == 200, response.text
     return response.json()
+
+
+@pytest.fixture(autouse=True)
+def isolated_shape_caches(tmp_path, monkeypatch):
+    """Поставленная геометрия и рабочий кэш не влияют на поддельные сетевые ответы тестов."""
+    from planner.core import geometry
+
+    monkeypatch.setattr(geometry, "SHIPPED_SHAPES_DIR", tmp_path / "shipped-shapes")
+    monkeypatch.setattr(geometry, "CACHE_DIR", tmp_path / "geometry-cache")

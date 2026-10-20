@@ -21,19 +21,22 @@ it('stops an abandoned batch loop and releases its session', async () => {
   const host = document.createElement('div')
   const root = createRoot(host)
 
+  const seen: Loaded<PathsView>[] = []
   function Consumer() {
-    usePathBatches(store, 'demo', view)
+    seen.push(usePathBatches(store, 'demo', view))
     return null
   }
 
   act(() => root.render(<Consumer />))
-  expect(pending).toHaveLength(1)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(pending).toHaveLength(2)
   act(() => root.unmount())
-  await act(async () => pending[0](fixture('kernel.paths')))
-  expect(pending).toHaveLength(1)
+  await act(async () => pending.forEach((resolve) => resolve(fixture('kernel.paths'))))
+  expect(pending).toHaveLength(2)
 
   const nextRoot = createRoot(host)
-  await act(async () => nextRoot.render(<Consumer />))
-  expect(pending).toHaveLength(2)
+  act(() => nextRoot.render(<Consumer />))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(seen.at(-1)?.data?.legs).not.toEqual({})
   act(() => nextRoot.unmount())
 })

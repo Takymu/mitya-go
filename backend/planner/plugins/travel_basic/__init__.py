@@ -16,7 +16,7 @@ from planner.kernel.api import Line, PluginApi, View
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Point
-from planner.kernel.route_geometry import MAX_WAYPOINTS, osrm_route_shape, split_legs
+from planner.kernel.route_geometry import osrm_route_legs
 from planner.kernel.vocabulary import TravelMatrix
 
 PLUGIN = "travel-basic"
@@ -42,6 +42,7 @@ class Profile:
     overhead_min: float
     segments: tuple[tuple[float, float], ...]
     cache_dir: Path | None = None
+    shipped_dir: Path | None = None
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
         """Минуты по профилю и метры по прямой с поправкой на извилистость; на месте ноль минут, заметка об оценке."""
@@ -57,13 +58,7 @@ class Profile:
         if not Settings.model_validate(view.settings).external_shapes:
             return None
         places = [(point.lat, point.lon) for point in points]
-        lines: list[Line | None] = []
-        for start in range(0, len(places) - 1, MAX_WAYPOINTS - 1):
-            span = places[start : start + MAX_WAYPOINTS]
-            shape = osrm_route_shape(span, self.mode, self.cache_dir)
-            legs = split_legs(span, shape) if shape else [None] * (len(span) - 1)
-            lines.extend(leg if leg is not None and len(leg) > 2 else None for leg in legs)
-        return lines
+        return osrm_route_legs(places, self.mode, self.cache_dir, shipped_dir=self.shipped_dir)
 
     def minutes(self, distance_km: float) -> float:
         """Минуты на distance_km: надбавка и участки пути со своей скоростью."""
@@ -100,7 +95,7 @@ MANIFEST = Manifest(
 def register(api: PluginApi) -> None:
     """Поставщики travel-time:foot, travel-time:bike и запасной travel-time:public, запрос справки describe."""
     for mode, profile in PROFILES.items():
-        api.add("travel-time", replace(profile, cache_dir=api.cache_dir), key=mode)
+        api.add("travel-time", replace(profile, cache_dir=api.cache_dir, shipped_dir=api.data_dir / "cache" / "shapes"), key=mode)
     api.add("queries", describe, key="describe")
 
 

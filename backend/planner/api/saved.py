@@ -188,9 +188,10 @@ def load_as_copy(saved_id: str, onto: PlanRecord) -> PlanRecord:
 
 
 def rename(saved_id: str, name: str) -> SavedBrief:
-    entry = {**_read(saved_id), "name": name}
-    write_json(_path(saved_id), entry)
-    return _brief(entry)
+    with store.lock:
+        entry = {**_read(saved_id), "name": name}
+        write_json(_path(saved_id), entry)
+        return _brief(entry)
 
 
 def copy(saved_id: str, name: str) -> SavedBrief:
@@ -216,7 +217,8 @@ def export_report(saved_id: str) -> dict:
 
 
 def delete(saved_id: str) -> None:
-    path = _path(saved_id)
-    if not path.is_file():
-        raise KeyError(saved_id)
-    path.unlink()
+    with store.lock:
+        path = _path(saved_id)
+        if not path.is_file():
+            raise KeyError(saved_id)
+        path.unlink()

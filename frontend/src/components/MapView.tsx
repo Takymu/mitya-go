@@ -350,7 +350,10 @@ function MapViewInner({
   const focus = useEngineerFocus()
   const svgRenderer = useMemo(() => L.svg(), [])
   const orders = useMemo(() => ordersById(scenario), [scenario])
-  const pathsView = usePaths(plan?.id ?? null).data
+  const pathsView = usePaths(plan?.id ?? null, map ? (points) => {
+    const bounds = map.getBounds()
+    return points.some((point, index) => bounds.contains(point) || index > 0 && bounds.intersects(L.latLngBounds([points[index - 1], point])))
+  } : undefined).data
   const trails = useMemo(
     () => !routesOverride && plan && (geometry || pathsView?.plan?.id === plan.id)
       ? pathsView && pathsView.plan?.id === plan.id ? pathsView : pathsFromPlan(plan, scenario, orders, geometry)
@@ -540,7 +543,7 @@ function MapViewInner({
 
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
-      <RouteLoading completed={completedLegs} total={totalLegs} />
+      <RouteLoading key={plan?.id} completed={completedLegs} total={totalLegs} />
       {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode}
         routesVisible={routesVisible} onRoutesVisible={setRoutesVisible}>
         {routesVisible && shownTrails && <TrailLegend />}

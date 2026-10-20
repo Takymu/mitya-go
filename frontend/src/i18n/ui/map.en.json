@@ -1,5 +1,6 @@
 {
   "routes.loading": "Loading routes: {completed} of {total}",
+  "routes.loadingEstimate": "Loading routes: {completed} of {total} · ~{seconds} s",
   "controls": "Map controls",
   "layers": "Layers",
   "colorMode": "Route colours",

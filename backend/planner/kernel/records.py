@@ -259,6 +259,7 @@ class RecordType:
     migrations: Mapping[int, Migration] = field(default_factory=dict)
     scope: Literal["day", "global"] = "day"
     plan_fact: bool = False
+    planning_input: bool = True
 
 
 EVENT_DATA: Mapping[str, type[BaseModel]] = MappingProxyType({

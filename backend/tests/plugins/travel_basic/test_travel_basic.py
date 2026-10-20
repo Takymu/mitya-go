@@ -100,7 +100,7 @@ def test_external_shapes_use_persistent_cache_separated_by_profile(tmp_path, mon
 @pytest.mark.parametrize("failure", ["timeout", "http", "malformed"])
 def test_external_shape_failure_keeps_the_estimated_straight_line(tmp_path, monkeypatch, failure):
     def failed(url, params, timeout):
-        assert params == {"overview": "full", "geometries": "geojson"}
+        assert params == {"overview": "full", "geometries": "geojson", "steps": "true", "continue_straight": "false"}
         assert timeout == 2.0
         if failure == "timeout":
             raise httpx.ReadTimeout("unavailable")

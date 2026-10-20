@@ -95,6 +95,7 @@ class Store(Protocol):
         request_id: str | None = None,
         digest: str | None = None,
         reverts: int | None = None,
+        layers: Mapping[str, tuple[Change, ...]] | None = None,
     ) -> Entry:
         """Изменения разом с undo_of, digest и reverts в Entry; global в общее хранилище; store.kind, store.day."""
 
@@ -802,6 +803,7 @@ class _FileStore:
             "actor": asdict(entry.actor),
             "changes": self._encode_changes(entry.changes),
             "undo": self._encode_changes(entry.undo),
+            "layers": {plan_id: self._encode_changes(changes) for plan_id, changes in entry.layers.items()},
         }
 
     def _decode_entry(self, item: Mapping[str, Any]) -> Entry:
@@ -810,6 +812,7 @@ class _FileStore:
             "actor": Actor(**item["actor"]),
             "changes": self._decode_changes(item["changes"]),
             "undo": self._decode_changes(item["undo"]),
+            "layers": {plan_id: self._decode_changes(changes) for plan_id, changes in item.get("layers", {}).items()},
         })
 
     def _key(self, change: Change) -> Key:
@@ -903,6 +906,7 @@ class _FileStore:
         request_id: str | None = None,
         digest: str | None = None,
         reverts: int | None = None,
+        layers: Mapping[str, tuple[Change, ...]] | None = None,
     ) -> Entry:
         _check_day(day_id)
         keys = [self._key(change) for change in changes]
@@ -919,6 +923,7 @@ class _FileStore:
             request_id=request_id,
             digest=digest,
             reverts=reverts,
+            layers=dict(layers or {}),
         )
         undo = [lambda: self._forget_empty(day_id)]
         for key, change in zip(keys, changes, strict=True):

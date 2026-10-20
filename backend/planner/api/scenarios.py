@@ -163,5 +163,8 @@ def _save_upload(scenario: Scenario) -> None:
         scenario.id = free
         if scenario.name in scenario_store.names():
             scenario.name = f"{scenario.name} ({free.rsplit('-', 1)[1]})"
+    try:
+        kernel.import_scenario(scenario)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(422, f"Сценарий несовместим с ядром: {exc}") from None
     scenario_store.save(scenario)
-    kernel.import_scenario(scenario)

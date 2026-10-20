@@ -16,8 +16,15 @@ from tests.kernel.runtime.world import CLOCK, DAY, DISPATCHER, PLAN, MemoryStore
 FIXTURE = Path(__file__).parents[5] / "frontend" / "src" / "kernel" / "fixtures" / "plan-tree.json"
 
 
+class RecordTypesOnly:
+    """Реестр без расчёта: дерево узнаёт только виды записей."""
+
+    def record_types(self):
+        return ()
+
+
 def no_registry(plugins):
-    raise AssertionError("дерево не пересчитывает планы")
+    return RecordTypesOnly()
 
 
 def runtime_of(store):

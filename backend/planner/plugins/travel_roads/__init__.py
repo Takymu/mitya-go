@@ -32,5 +32,5 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Поставщик travel-time:car с адресом OSRM из настроек и кэшем ответов в папке плагина, запрос справки describe."""
-    api.add("travel-time", Roads(Settings.model_validate(api.settings).osrm_url, api.cache_dir), key=CAR)
+    api.add("travel-time", Roads(Settings.model_validate(api.settings).osrm_url, api.cache_dir, api.data_dir / "cache" / "shapes"), key=CAR)
     api.add("queries", describe, key="describe")

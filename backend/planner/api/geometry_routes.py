@@ -23,6 +23,7 @@ def plan_geometry(plan_id: str, engineer_ids: list[str] | None = Query(default=N
     geometry = geometry_module.build(record.geo, record.plan, engineer_ids=engineer_ids)
     from planner.api.store import store
     with store.lock:
+        record = lookup.record(plan_id)
         for route in record.plan.routes:
             for stop, path in zip(route.stops, geometry.legs.get(route.engineer_id, [])):
                 if path:

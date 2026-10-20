@@ -6,7 +6,7 @@ import math
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from types import MappingProxyType
@@ -663,6 +663,8 @@ def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: Run
     runtime.store.set_layer(plan_id, (*outcome.changes, *_flat(gate)))
     runtime.store.cache(plan_id, plan.version, outcome.evaluation)
     runtime.store.save()
+    if runtime.on_plan_commit is not None:
+        runtime.on_plan_commit(runtime, plan)
     return plan
 
 
@@ -684,11 +686,12 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
     gate = run_hooks(view, "before:select", Moment("before:select", plan=plan))
     if isinstance(gate, Block):
         return gate
-    layers = tuple(change for item in _lineage(records, plan) for change in runtime.store.layer(item))
+    originals = {item: runtime.store.layer(item) for item in _lineage(records, plan)}
+    layers = tuple(change for layer in originals.values() for change in layer)
     previous = _selected(records)
     released = () if previous is None or previous.id == plan_id else (Put(replace(previous, status="draft")),)
     changes = (*layers, *released, Put(replace(plan, status=SELECTED)))
-    entry = runtime.store.apply(plan.day_id, actor, "kernel.select", changes, view.now)
+    entry = runtime.store.apply(plan.day_id, actor, "kernel.select", changes, view.now, layers=originals)
     _journal(view, "before:select", gate, entry.seq)
     for item in _lineage(records, plan):
         runtime.store.set_layer(item, ())
@@ -732,18 +735,23 @@ def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bo
 
 def _kept(runtime: Runtime, day_id: str, plan: Plan | None, entry: Entry, selecting: bool) -> bool:
     """Обычная запись не старит основу; факты могут сохранить только выбираемый черновик дрейфа."""
-    if all(map(_routine, entry.changes)):
+    plugins = {plugin for change in entry.changes if isinstance(change, Put) and isinstance(change.record, Plan)
+               for plugin in change.record.params.plugins}
+    if plan is not None:
+        plugins.update(plan.params.plugins)
+    metadata = {kind.cls for kind in runtime.registry(tuple(sorted(plugins))).record_types() if not kind.planning_input}
+    if all(_routine(change, metadata) or _title_only(change, entry) for change in entry.changes):
         return True
     if plan is None or not selecting:
         return False
-    if entry.action == "kernel.select" and _same_layer(runtime, day_id, plan, entry):
+    if entry.action == "kernel.select" and _same_layer(runtime, day_id, plan, entry, metadata):
         return True
     from planner.kernel.runtime import drift
 
     return plan.origin == drift.ORIGIN and drift.valid(runtime, day_id, plan)
 
 
-def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry) -> bool:
+def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry, metadata: Collection[type]) -> bool:
     """Выбор другого варианта сохраняет основу при совпадающих изменениях черновика, кроме фактов и событий."""
     records = runtime.store.records(day_id)
     layer = {
@@ -752,7 +760,7 @@ def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry) -> bool
     }
     facts = {kind.cls for kind in runtime.registry(plan.params.plugins).record_types() if kind.plan_fact}
     for change in entry.changes:
-        if _routine(change):
+        if _routine(change, metadata) or _title_only(change, entry):
             continue
         key = (type(change.record), change.record.id) if isinstance(change, Put) else (change.kind, change.id)
         if key[0] in {Event, StatusFact, *facts} or layer.get(key) != change:
@@ -760,8 +768,17 @@ def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry) -> bool
     return True
 
 
-def _routine(change: Change) -> bool:
-    return isinstance(change.record, (Plan, PositionFact)) if isinstance(change, Put) else change.kind is Plan
+def _title_only(change: Change, entry: Entry) -> bool:
+    if not isinstance(change, Put) or not isinstance(change.record, Day):
+        return False
+    previous = next((undo.record for undo in entry.undo if isinstance(undo, Put)
+                     and isinstance(undo.record, Day) and undo.record.id == change.record.id), None)
+    return previous is not None and replace(change.record, title=previous.title) == previous
+
+
+def _routine(change: Change, metadata: Collection[type] = ()) -> bool:
+    kind = type(change.record) if isinstance(change, Put) else change.kind
+    return kind in metadata or (isinstance(change.record, (Plan, PositionFact)) if isinstance(change, Put) else kind is Plan)
 
 
 def _puts_plan(change: Change, plan_id: str) -> bool:
@@ -850,7 +867,7 @@ def variant_outcomes(
     cancel: Cancel | None = None,
     report: Report | None = None,
     taken: Callable[[Entry], None] | None = None,
-    observe: Callable[[PlanRequest, Outcome | Block | None], None] | None = None,
+    observe: Callable[[PlanRequest, Outcome | Block | None], bool | None] | None = None,
     names: Sequence[str] = (),
     cancel_for: Callable[[int], Cancel] | None = None,
     preview: Callable[[PlanRequest, Outcome], None] | None = None,
@@ -888,7 +905,8 @@ def variant_outcomes(
             return outcome
         if observe is not None:
             outcome = built(outcome)
-            observe(variant, outcome)
+            if observe(variant, outcome) is False:
+                continue
         calculated.append((variant, outcome))
     return tuple(calculated)
 

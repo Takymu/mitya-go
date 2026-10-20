@@ -34,7 +34,7 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Читает сеть из папки данных (без читаемых файлов плагин выключается) и регистрирует travel-time:public и trip."""
-    transit = Transit(api.data_dir / Settings.model_validate(api.settings).data, api.cache_dir)
+    transit = Transit(api.data_dir / Settings.model_validate(api.settings).data, api.cache_dir, api.data_dir / "cache" / "shapes")
     network.load(transit.folder)
     api.add("travel-time", transit, key=PUBLIC)
     api.add("queries", Query(transit.trip, TripArgs, TripAnswer), key="trip")

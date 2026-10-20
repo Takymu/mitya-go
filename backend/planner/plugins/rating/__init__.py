@@ -121,7 +121,7 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Вклады плагина."""
-    api.add("records", RecordType(f"{PLUGIN}.used", Used))
+    api.add("records", RecordType(f"{PLUGIN}.used", Used, planning_input=False))
     api.on("before:commit", remember)
     api.add("objective", objective)
     api.add("metrics", metrics)

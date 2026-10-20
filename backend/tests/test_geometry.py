@@ -281,8 +281,8 @@ def test_fetch_legs_take_a_chain_in_one_request_and_cache_each_leg(monkeypatch, 
 
     found = geometry.fetch_legs({first, second}, "http://osrm.test", chains=[[first, second]])
     assert len(calls) == 1
-    assert found[first] == [[55.702, 37.605]]
-    assert found[second] == [[55.708, 37.615]]
+    assert found[first] == [[55.70, 37.60], [55.702, 37.605], [55.705, 37.61]]
+    assert found[second] == [[55.705, 37.61], [55.708, 37.615], [55.71, 37.62]]
 
     again = geometry.fetch_legs({first, second}, "http://osrm.test")
     assert len(calls) == 1
@@ -301,3 +301,25 @@ def test_fetch_legs_leave_unreachable_legs_empty_and_pause(monkeypatch, isolated
 
     monkeypatch.setattr(httpx, "get", refuse)
     assert geometry.fetch_legs({leg}, "http://osrm.test") == {leg: None}
+
+
+def test_shipped_legs_precede_a_cached_runtime_whole_route(monkeypatch):
+    import httpx
+
+    from planner.kernel.route_geometry import shape_leg_path
+
+    points = [(55.70, 37.60), (55.71, 37.61), (55.72, 37.62)]
+    first = [[55.70, 37.60], [55.706, 37.604], [55.71, 37.61]]
+    second = [[55.71, 37.61], [55.716, 37.614], [55.72, 37.62]]
+    geometry._store_line(points, [[55.70, 37.60], [55.80, 37.80], [55.72, 37.62]])
+    for pair, line in zip(zip(points, points[1:]), (first, second)):
+        path = shape_leg_path(geometry.SHIPPED_SHAPES_DIR, pair, geometry.OSRM_PROFILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(line), encoding="utf-8")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("поставленные отрезки уже содержат весь маршрут")
+
+    monkeypatch.setattr(httpx, "get", refuse)
+
+    assert geometry.fetch_line(points, UNREACHABLE) == ([*first, *second[1:]], None)

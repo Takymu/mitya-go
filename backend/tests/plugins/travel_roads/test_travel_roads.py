@@ -97,7 +97,7 @@ def test_a_refused_map_line_keeps_road_distances_and_only_a_failing_server_rests
     notes = []
     matrix = view_of(runtime, notes.append).travel("car", places)
 
-    assert [service_of(url) for url in server.urls] == (["route"] if rests else ["route", "table"])
+    assert [service_of(url) for url in server.urls] == (["route"] * (3 if status == 429 else 1) if rests else ["route", "table"])
     assert notes == ([message("travel-roads", "fallback")] if rests else [])
     assert (matrix.distance_m[0][1] == round(grid_m((37.60, 55.76), (37.60, 55.77)))) is not rests
 
@@ -283,7 +283,7 @@ def test_a_malformed_osrm_reply_is_neither_used_nor_cached(tmp_path, monkeypatch
     ]
 
 
-def test_distances_and_lines_from_one_osrm_server_are_not_reused_for_another(tmp_path, monkeypatch):
+def test_distances_keep_server_identity_and_map_lines_reuse_the_profile_endpoints(tmp_path, monkeypatch):
     server = FakeOsrm()
     monkeypatch.setattr(httpx, "get", server)
     places = [order.point for order in ORDERS]
@@ -294,7 +294,7 @@ def test_distances_and_lines_from_one_osrm_server_are_not_reused_for_another(tmp
         view_of(runtime).travel("car", places)
         view_of(runtime).path("car", places[:2])
 
-    assert [url.split("/")[2] for url in server.urls] == ["a.osrm.test"] * 2 + ["b.osrm.test"] * 2
+    assert [url.split("/")[2] for url in server.urls] == ["a.osrm.test"] * 2 + ["b.osrm.test"]
 
 
 def test_a_route_longer_than_osrm_accepts_is_still_drawn_along_the_roads(tmp_path, monkeypatch):

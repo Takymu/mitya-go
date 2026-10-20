@@ -8,6 +8,7 @@ import { api } from '../src/api'
 import { fixture, fixtureTransport } from '../src/data/fixture-transport'
 import { DataContext, useKernelPaths, usePaths } from '../src/data/hooks'
 import { kernelDisplay } from '../src/data/kernel-display'
+import { usePathBatches, type PathPriority } from '../src/data/path-batches'
 import { createDataStore } from '../src/data/store'
 import { straightPath } from '../src/geo'
 import { RouteLoading } from '../src/map/RouteLoading'
@@ -70,8 +71,9 @@ it('shares bounded kernel prefetch, draws no pending leg and advances determinat
     return null
   }
   await act(async () => { root.render(createElement(DataContext.Provider, { value: store }, createElement(Probe), createElement(SecondConsumer))) })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
-  expect(pending).toHaveLength(1)
+  expect(pending).toHaveLength(2)
   expect(pending[0].ids).toEqual(['E07', 'E10'])
   expect(query.mock.calls.filter(([name]) => name === 'kernel.plan')).toHaveLength(1)
   expect(container.querySelector('progress')?.value).toBe(0)
@@ -106,6 +108,89 @@ it('hides completed route progress and keeps the requested count in its accessib
   expect(container.querySelector('progress')?.max).toBe(120)
   await act(async () => { root.render(createElement(RouteLoading, { completed: 120, total: 120 })) })
   expect(container.textContent).toBe('')
+})
+
+it('estimates remaining seconds from the observed completion rate and resets after progress restarts', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  const { root, container } = mount()
+  await act(async () => { root.render(createElement(RouteLoading, { completed: 0, total: 65 })) })
+  expect(container.textContent).toBe('Загрузка маршрутов: 0 из 65')
+  now.mockReturnValue(10000)
+  await act(async () => { root.render(createElement(RouteLoading, { completed: 12, total: 65 })) })
+  expect(container.textContent).toBe('Загрузка маршрутов: 12 из 65 · ~40 с')
+  expect(container.querySelector('progress')?.getAttribute('aria-label')).toBe(container.textContent)
+  now.mockReturnValue(20000)
+  await act(async () => { root.render(createElement(RouteLoading, { completed: 0, total: 65 })) })
+  expect(container.textContent).toBe('Загрузка маршрутов: 0 из 65')
+  now.mockReturnValue(21000)
+  await act(async () => { root.render(createElement(RouteLoading, { completed: 13, total: 65 })) })
+  expect(container.textContent).toBe('Загрузка маршрутов: 13 из 65 · ~4 с')
+})
+
+it('prioritizes the current viewport, shares two concurrent batches and publishes out-of-order results', async () => {
+  const view = fixture('kernel.plan')
+  const order = view.orders[0]
+  view.engineers = Array.from({ length: 7 }, (_, index) => ({ ...view.engineers[0], id: `engineer-${index}`, start: { lat: index, lon: 0 } }))
+  view.plan!.routes = Object.fromEntries(view.engineers.map((engineer) => [engineer.id, [order.id]]))
+  const pending: { ids: string[]; resolve: (paths: PathsView) => void }[] = []
+  const query = vi.fn((_name: string, args: Record<string, unknown>) => new Promise<PathsView>((resolve) => pending.push({ ids: args.engineer_ids as string[], resolve })))
+  const store = createDataStore(fixtureTransport({ query: query as ReturnType<typeof fixtureTransport>['query'] }))
+  const { root, container } = mount()
+  let visible = 6
+  const priority: PathPriority = (points) => points[0]?.[0] === visible
+  function Probe({ priority }: { priority?: PathPriority }) {
+    const paths = usePathBatches(store, 'demo', { state: 'ready', data: view, error: null }, priority)
+    return createElement('output', null, JSON.stringify({ state: paths.state, ids: Object.keys(paths.data?.legs ?? {}) }))
+  }
+  const answer = (index: number, plan = view.plan) => ({
+    plan,
+    legs: Object.fromEntries(pending[index].ids.map((id) => [id, [[[0, 0], [1, 1]]]])),
+    estimated: Object.fromEntries(pending[index].ids.map((id) => [id, [false]])),
+    detours: {},
+  }) as PathsView
+  await act(async () => { root.render(createElement('div', null, createElement(Probe), createElement(Probe, { priority }))) })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  expect(pending.map((batch) => batch.ids)).toEqual([['engineer-6'], ['engineer-0', 'engineer-1']])
+  visible = 5
+  await act(async () => { pending[1].resolve(answer(1)) })
+  expect(pending[2].ids).toEqual(['engineer-5'])
+  expect(JSON.parse(container.querySelector('output')!.textContent!)).toEqual({ state: 'loading', ids: ['engineer-0', 'engineer-1'] })
+  await act(async () => { pending[0].resolve(answer(0)) })
+  expect(pending[3].ids).toEqual(['engineer-2', 'engineer-3'])
+  await act(async () => { pending[2].resolve(answer(2)) })
+  expect(pending[4].ids).toEqual(['engineer-4'])
+  await act(async () => { pending[4].resolve(answer(4)) })
+  expect(JSON.parse(container.querySelector('output')!.textContent!).state).toBe('loading')
+  await act(async () => { pending[3].resolve(answer(3)) })
+  expect(JSON.parse(container.querySelector('output')!.textContent!)).toEqual({ state: 'ready', ids: ['engineer-0', 'engineer-1', 'engineer-6', 'engineer-5', 'engineer-4', 'engineer-2', 'engineer-3'] })
+  expect(query).toHaveBeenCalledTimes(5)
+})
+
+it('ignores paths from a stale plan version and does not carry them into the next plan session', async () => {
+  const view = fixture('kernel.plan')
+  view.plan!.routes = { E07: view.plan!.routes.E07 }
+  const pending: { resolve: (paths: PathsView) => void }[] = []
+  const query = vi.fn(() => new Promise<PathsView>((resolve) => pending.push({ resolve })))
+  const store = createDataStore(fixtureTransport({ query: query as ReturnType<typeof fixtureTransport>['query'] }))
+  const { root, container } = mount()
+  const shapes = fixture('kernel.paths')
+  shapes.estimated.E07 = shapes.estimated.E07.map(() => false)
+  function Probe() {
+    const paths = usePathBatches(store, 'demo', { state: 'ready', data: view, error: null })
+    return createElement('output', null, JSON.stringify(paths.data))
+  }
+  await act(async () => { root.render(createElement(Probe)) })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  await act(async () => { pending[0].resolve({ ...shapes, plan: { ...view.plan!, version: view.plan!.version + 1 } }) })
+  expect(JSON.parse(container.textContent!).estimated.E07.every(Boolean)).toBe(true)
+  expect(JSON.parse(container.textContent!).legs.E07).not.toEqual(shapes.legs.E07)
+  view.plan = { ...view.plan!, id: 'next-plan', version: 1 }
+  await act(async () => { root.render(createElement(Probe)) })
+  expect(JSON.parse(container.textContent!).legs).toEqual({})
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  await act(async () => { pending[1].resolve({ ...shapes, plan: view.plan }) })
+  expect(JSON.parse(container.textContent!).plan.id).toBe('next-plan')
+  expect(JSON.parse(container.textContent!).estimated.E07.some(Boolean)).toBe(false)
 })
 
 it('leaves live legs absent while loading and marks only failed legs estimated across batches', async () => {

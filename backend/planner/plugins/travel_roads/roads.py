@@ -20,6 +20,7 @@ import numpy as np
 from planner.kernel.api import Cancel, Line, View
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Point
+from planner.kernel.route_geometry import cached_shape_leg, osrm_get, payload_legs, store_shape_leg
 from planner.kernel.vocabulary import TravelMatrix
 
 PLUGIN = "travel-roads"
@@ -49,9 +50,10 @@ logger = logging.getLogger(__name__)
 class Roads:
     """Поставщик travel-time:car; после сбоя сети OSRM не спрашивается COOLDOWN_S секунд."""
 
-    def __init__(self, osrm_url: str, cache_dir: Path) -> None:
+    def __init__(self, osrm_url: str, cache_dir: Path, shipped_dir: Path | None = None) -> None:
         self.osrm_url = osrm_url.rstrip("/")
         self.cache_dir = cache_dir
+        self.shipped_dir = shipped_dir
         self.down_until = 0.0
         self.noted: WeakKeyDictionary[Cancel, list[Message]] = WeakKeyDictionary()
         self.fallen: WeakKeyDictionary[Cancel, set[str]] = WeakKeyDictionary()
@@ -141,28 +143,22 @@ class Roads:
         """Линии отрезков [широта, долгота] из кэша по отрезку, недостающие от OSRM; без линии None, база рисует прямую."""
         places = [(point.lat, point.lon) for point in points]
         server = self.osrm_url or PUBLIC_OSRM
-        files = [self.cache_dir / "leg" / f"{cache_key(server, leg)}.json" for leg in itertools.pairwise(places)]
-        lines = [line_of(read_json(file)) for file in files]
+        pairs = list(itertools.pairwise(places))
+        files = [self.cache_dir / "leg" / f"{cache_key(server, leg)}.json" for leg in pairs]
+        lines = [cached_shape_leg(pair, CAR, self.cache_dir, self.shipped_dir) or line_of(read_json(file)) for pair, file in zip(pairs, files)]
         for run in gaps(lines):
             span = places[run[0] : run[-1] + 2]
-            road = self.route_line(server, span, view.cancel)
-            for index, leg in zip(run, split_legs(span, road) if road else ()):
-                if len(leg) > 2:
+            params = {"overview": "full", "geometries": "geojson", "steps": "true", "continue_straight": "false"}
+            payload = self.request(server, "route", span, params, ROUTE_TIMEOUT_S, view.cancel)
+            try:
+                fetched_legs = payload_legs(span, payload["routes"][0]) if payload else ()
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                fetched_legs = ()
+            for index, leg in zip(run, fetched_legs):
+                if leg is not None:
                     lines[index] = leg
-                    write_json(files[index], leg)
+                    store_shape_leg(pairs[index], CAR, leg, self.cache_dir)
         return lines
-
-    def route_line(self, server: str, places: Sequence[Place], cancel: Cancel) -> Line | None:
-        """Линия маршрута по дорогам через все точки от OSRM или None."""
-        params = {"overview": "full", "geometries": "geojson", "continue_straight": "false"}
-        payload = self.request(server, "route", places, params, ROUTE_TIMEOUT_S, cancel)
-        try:
-            line = line_of(payload["routes"][0]["geometry"]["coordinates"], lon_first=True) if payload else None
-        except (KeyError, IndexError, TypeError):
-            line = None
-        if payload and line is None:
-            logger.warning("геометрия OSRM route не разобрана")
-        return line
 
 
 def gaps(lines: Sequence[Line | None]) -> list[list[int]]:
@@ -210,7 +206,7 @@ def fetched(url: str, params: dict[str, str], timeout_s: float, cancel: Cancel) 
 def get(url: str, params: dict[str, str], timeout_s: float) -> httpx.Response | Exception:
     """httpx.get, исключение возвращается значением."""
     try:
-        return httpx.get(url, params=params, timeout=timeout_s)
+        return osrm_get(url, params, timeout_s)
     except Exception as exc:
         return exc
 

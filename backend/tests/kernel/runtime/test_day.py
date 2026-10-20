@@ -76,9 +76,12 @@ class MemoryStore:
     def journal(self, day_id, since=0):
         return tuple(entry for entry in self.entries if entry.seq > since)
 
-    def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None):
+    def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None, layers=None):
         self.data = applied(self.data, changes)
-        entry = Entry(len(self.entries) + 1, day_id, actor, action, tuple(changes), (), at, cause, request_id)
+        entry = Entry(
+            len(self.entries) + 1, day_id, actor, action, tuple(changes), (), at, cause, request_id,
+            layers=dict(layers or {}),
+        )
         self.entries.append(entry)
         return entry
 
@@ -554,6 +557,22 @@ def test_before_commit_hook_sees_the_committed_plan_id(opened):
 
     assert seen == [committed]
     assert runtime.store.layer(committed.id) == (Put(clone),)
+
+
+def test_commit_notifies_prefetch_after_the_plan_and_schedule_are_saved(opened):
+    seen = []
+
+    def saved(runtime, plan):
+        assert runtime.store.records(plan.day_id).get(Plan, plan.id) == plan
+        assert runtime.store.cached(plan.id, plan.version) == PLANNED
+        seen.append(plan)
+
+    runtime = replace(runtime_with(), on_plan_commit=saved)
+    request = day.PlanRequest(day_id="d1", actor=KERNEL_ACTOR, params=VariantParams())
+
+    committed = day.commit(runtime, request, draft_outcome())
+
+    assert seen == [committed]
 
 
 def test_a_before_commit_block_writes_nothing(opened):

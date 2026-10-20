@@ -92,7 +92,7 @@ def test_failed_or_offline_shapes_remain_estimated(tmp_path, monkeypatch, failur
 
     def failed(url, params, timeout):
         calls.append(url)
-        assert params == {"overview": "full", "geometries": "geojson"}
+        assert params == {"overview": "full", "geometries": "geojson", "steps": "true", "continue_straight": "false"}
         assert timeout == 2.0
         if failure == "timeout":
             raise httpx.ReadTimeout("unavailable")

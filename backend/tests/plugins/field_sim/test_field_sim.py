@@ -1,6 +1,7 @@
 """Плагин field-sim в базе: загрузка по конфигу деплойера, факты через часы дня, ответ клиента, повтор и запись дня."""
 
 import time
+from dataclasses import replace
 from itertools import pairwise
 from types import MappingProxyType
 
@@ -24,6 +25,7 @@ from planner.kernel.records import (
     Visit,
 )
 from planner.kernel.runtime import commands, day
+from planner.kernel.runtime.view import RuntimeView
 from planner.plugins.field_sim import jsonl
 from planner.plugins.field_sim.jsonl import replay
 from planner.plugins.field_sim.simulator import Settings, Times
@@ -84,6 +86,19 @@ def test_the_day_clock_puts_simulated_facts_of_the_selected_plan_into_the_day(ru
     state = day.state_at(runtime, DAY.id, NOON)
     assert [visit.order_id for visit in state.engineers["e1"].done] == list(plan.routes["e1"])
     assert all(visit.frozen for visit in view_at(runtime, plan, NOON).actual()["e1"].visits)
+
+
+def test_tick_simulates_the_selected_plan_without_requesting_display_geometry(runtime, monkeypatch):
+    selected_plan(runtime, ON)
+
+    def display_only(view, mode, points):
+        raise AssertionError("Simulation must not request display geometry")
+
+    monkeypatch.setattr(RuntimeView, "path", display_only)
+    later = replace(runtime, clock=lambda: "2026-10-19T12:00:00+03:00")
+
+    assert commands.tick(later, {DAY.id: 0}) == {DAY.id: NOON}
+    assert list(runtime.store.records(DAY.id).all(PositionFact))
 
 
 def test_a_repeated_window_gives_the_same_facts(runtime):

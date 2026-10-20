@@ -3,7 +3,7 @@ import type { CardArgs, CardView, CompareView, DayView, FieldView, PathsView, Pl
 import { useUrlState } from '../state/useUrlState'
 import { useLastCompute } from './last-compute'
 import { createDataStore, queryKey, type DataStore, type Loaded, type QueryArgs, type QueryName, type QueryResult } from './store'
-import { usePathBatches } from './path-batches'
+import { usePathBatches, type PathPriority } from './path-batches'
 
 export const DataContext = createContext<DataStore>(createDataStore())
 
@@ -39,15 +39,15 @@ export function useCompare(a: string | null, b: string | null): Loaded<CompareVi
   return useQuery('kernel.compare', a === null || b === null ? NO_PLAN : { a, b })
 }
 
-export function usePaths(planId: string | null): Loaded<PathsView> {
+export function usePaths(planId: string | null, priority?: PathPriority): Loaded<PathsView> {
   const [{ day }] = useUrlState()
-  return useKernelPaths(day, planId)
+  return useKernelPaths(day, planId, priority)
 }
 
-export function useKernelPaths(dayId: string | null, planId: string | null): Loaded<PathsView> {
+export function useKernelPaths(dayId: string | null, planId: string | null, priority?: PathPriority): Loaded<PathsView> {
   const store = useContext(DataContext)
   const plan = useKernelPlan(dayId, planId)
-  return usePathBatches(store, dayId, plan)
+  return usePathBatches(store, dayId, plan, priority)
 }
 
 export function useCard(target: Omit<CardArgs, 'day_id'>): Loaded<CardView> {

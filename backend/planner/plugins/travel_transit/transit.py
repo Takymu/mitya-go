@@ -121,6 +121,7 @@ class Transit:
 
     folder: Path
     cache_dir: Path | None = None
+    shipped_dir: Path | None = None
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
         """Минуты по графу у остановок, пара с точкой вне сети по профилю скорости с заметкой; метры по прямой."""
@@ -165,7 +166,7 @@ class Transit:
         path: list[tuple[float, float]] = []
         for start in range(0, len(points) - 1, MAX_WAYPOINTS - 1):
             span = points[start : start + MAX_WAYPOINTS]
-            shape = osrm_route_shape(span, profile, self.cache_dir)
+            shape = osrm_route_shape(span, profile, self.cache_dir, self.shipped_dir)
             if shape is None:
                 return leg
             path.extend(shape[1:] if path else shape)

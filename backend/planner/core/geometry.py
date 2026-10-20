@@ -14,7 +14,11 @@ from pathlib import Path
 from planner.core.models import Plan, Scenario
 from planner.core.travel import OSRM_PROFILE, PUBLIC_OSRM, haversine_km, osrm_cache_key
 from planner.core.validate import Geo
-from planner.paths import CACHE_DIR
+from planner.kernel.route_geometry import cached_shape_leg, payload_legs, route_payload, store_shape_leg
+from planner.paths import CACHE_DIR as DATA_CACHE_DIR, RUNTIME_DIR
+
+CACHE_DIR = RUNTIME_DIR / "cache"
+SHIPPED_SHAPES_DIR = DATA_CACHE_DIR / "shapes"
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +55,10 @@ def _cache_path(points: list[tuple[float, float]]) -> Path:
 
 
 def _cached_line(points: list[tuple[float, float]]) -> list[list[float]] | None:
+    if len(points) == 2:
+        cached = cached_shape_leg(points, OSRM_PROFILE, CACHE_DIR, SHIPPED_SHAPES_DIR)
+        if cached is not None:
+            return [list(point) for point in cached]
     path = _cache_path(points)
     if not path.is_file():
         return None
@@ -79,32 +87,23 @@ def fetch_line(
     if len(points) > MAX_WAYPOINTS:
         return None, f"слишком много точек в маршруте: {len(points)}"
 
+    if len(points) > 2:
+        cached_legs = [cached_shape_leg(pair, OSRM_PROFILE, CACHE_DIR, SHIPPED_SHAPES_DIR) for pair in zip(points, points[1:])]
+        if all(leg is not None for leg in cached_legs):
+            return [list(point) for index, leg in enumerate(cached_legs) for point in (leg if index == 0 else leg[1:])], None
+
     cached = _cached_line(points)
     if cached is not None:
         return cached, None
 
-    import httpx
-
-    coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points)
-    url = f"{base_url.rstrip('/')}/route/v1/{OSRM_PROFILE}/{coordinates}"
     try:
-        response = httpx.get(
-            url,
-            params={"overview": "full", "geometries": "geojson", "continue_straight": "false"},
-            timeout=timeout,
-        )
-        response.raise_for_status()
-        payload = response.json()
+        route = route_payload(points, base_url, timeout)
+        line = [[lat, lon] for lon, lat in route["geometry"]["coordinates"]]
+        for pair, piece in zip(zip(points, points[1:]), payload_legs(points, route)):
+            if piece is not None:
+                store_shape_leg(pair, OSRM_PROFILE, piece, CACHE_DIR)
     except Exception as exc:
         return None, f"{type(exc).__name__}: {exc}"
-
-    if payload.get("code") != "Ok" or not payload.get("routes"):
-        return None, f"ответ без маршрута ({payload.get('code')})"
-
-    try:
-        line = [[lat, lon] for lon, lat in payload["routes"][0]["geometry"]["coordinates"]]
-    except Exception as exc:
-        return None, f"не разобрали геометрию: {exc}"
 
     _store_line(points, line)
     return line, None
@@ -182,7 +181,10 @@ def build(
         )
 
     for engineer_id, (line, error) in fetched.items():
-        result.legs[engineer_id] = split_legs(tasks[engineer_id], line)
+        result.legs[engineer_id] = [
+            _cached_line([*pair]) or piece
+            for pair, piece in zip(zip(tasks[engineer_id], tasks[engineer_id][1:]), split_legs(tasks[engineer_id], line))
+        ]
         if line:
             result.routes[engineer_id] = line
         elif error:
@@ -258,14 +260,14 @@ def _fetch_chain(chain: list[Leg], base_url: str) -> tuple[dict[Leg, list[list[f
     for leg, piece in zip(chain, split_legs(points, line)):
         if len(piece) < 3:
             continue
-        lines[leg] = piece[1:-1]
-        _store_line([*leg], lines[leg])
+        lines[leg] = _cached_line([*leg]) or piece
+        store_shape_leg(leg, OSRM_PROFILE, tuple(map(tuple, lines[leg])), CACHE_DIR)
     return lines, error is not None
 
 
 def _run(tasks: list, base_url: str, found: dict, deadline: float) -> int:
-    if not tasks:
-        return 0
+    if not tasks or time.monotonic() >= deadline:
+        return len(tasks)
     pool = ThreadPoolExecutor(max_workers=LEG_WORKERS)
     futures = [pool.submit(task, item, base_url) for task, item in tasks]
     failures = 0
@@ -295,9 +297,10 @@ def fetch_legs(
 
     deadline = time.monotonic() + LEG_DEADLINE_S
     whole = [
-        chain
+        chain[start : start + MAX_WAYPOINTS - 1]
         for chain in chains or []
-        if len(chain) < MAX_WAYPOINTS and sum(leg in missing for leg in chain) >= 2
+        for start in range(0, len(chain), MAX_WAYPOINTS - 1)
+        if sum(leg in missing for leg in chain[start : start + MAX_WAYPOINTS - 1]) >= 2
     ]
     failures = _run([(_fetch_chain, chain) for chain in whole], url, found, deadline)
     tasks = len(whole)

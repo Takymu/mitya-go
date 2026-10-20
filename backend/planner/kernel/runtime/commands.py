@@ -626,8 +626,9 @@ def _selection_layers(view: RuntimeView, call: CommandCall, entry: Entry) -> Non
         change.record for change in entry.changes
         if isinstance(change, Put) and isinstance(change.record, Plan) and change.record.status == SELECTED
     )
-    layer = tuple(change for change in entry.changes if _key(change)[0] is not Plan) if call.name == UNDO else ()
-    view.store.set_layer(plan.id, layer)
+    layers = entry.layers or {plan.id: tuple(change for change in entry.changes if _key(change)[0] is not Plan)}
+    for plan_id, layer in layers.items():
+        view.store.set_layer(plan_id, layer if call.name == UNDO else ())
 
 
 def _changed_later(
@@ -1289,7 +1290,7 @@ class _ComputeProgress:
                 self.variants[index - 1].update(state="cancelled", remaining_s=0)
                 self._publish()
 
-    def observe(self, request: PlanRequest, outcome: Outcome | Block | None) -> None:
+    def observe(self, request: PlanRequest, outcome: Outcome | Block | None) -> bool:
         with self.runner.state_lock:
             if outcome is None:
                 self.index += 1
@@ -1302,16 +1303,17 @@ class _ComputeProgress:
                 if self.thread is None:
                     self.thread = threading.Thread(target=self._tick, daemon=True)
                     self.thread.start()
-                return
+                return True
             self.finish()
-            if isinstance(outcome, Block):
-                cancelled = self.runner.cancels[self.operation_id].is_set() or self.cancels[self.index - 1].is_set()
+            cancelled = self.runner.cancels[self.operation_id].is_set() or self.cancels[self.index - 1].is_set()
+            if isinstance(outcome, Block) or cancelled:
                 self.variants[self.index - 1].update(state="cancelled" if cancelled else "failed", remaining_s=0)
                 self.previews = [item for item in self.previews if item["variant_index"] != self.index]
             else:
                 self.variants[self.index - 1].update(state="done", progress=1.0, remaining_s=0)
                 self.preview(request, outcome)
             self._publish()
+            return not cancelled
 
     def preview(self, request: PlanRequest, outcome: Outcome) -> None:
         with self.runner.state_lock:

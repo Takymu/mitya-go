@@ -12,7 +12,7 @@ import numpy as np
 from planner.core.models import Transport
 from planner.core.text import short_number
 from planner.paths import CACHE_DIR
-from planner.kernel.route_geometry import osrm_cache_key
+from planner.kernel.route_geometry import osrm_cache_key, osrm_get
 
 EARTH_RADIUS_KM = 6371.0088
 
@@ -216,12 +216,10 @@ class OsrmTravel(TravelModel):
         self._time_cache.clear()
 
     def _fetch(self) -> np.ndarray | None:
-        import httpx
-
         coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in self.points)
         url = f"{self.base_url}/table/v1/{OSRM_PROFILE}/{coordinates}"
         try:
-            response = httpx.get(url, params={"annotations": "distance"}, timeout=self.timeout_s)
+            response = osrm_get(url, {"annotations": "distance"}, self.timeout_s)
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:

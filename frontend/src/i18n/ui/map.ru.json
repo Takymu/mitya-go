@@ -1,5 +1,6 @@
 {
   "routes.loading": "Загрузка маршрутов: {completed} из {total}",
+  "routes.loadingEstimate": "Загрузка маршрутов: {completed} из {total} · ~{seconds} с",
   "controls": "Управление картой",
   "layers": "Слои",
   "colorMode": "Раскраска маршрутов",

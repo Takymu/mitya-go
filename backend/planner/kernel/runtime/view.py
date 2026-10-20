@@ -41,6 +41,7 @@ class Runtime:
     deployer: Layer
     clock: Callable[[], str]
     base_url: str = ""
+    on_plan_commit: Callable[[Runtime, Plan], None] | None = None
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
@@ -12,6 +13,7 @@ from fastapi import APIRouter
 
 from planner.kernel.runtime import commands, http, loader
 from planner.kernel.changes import Block, Committed, Conflict
+from planner.kernel.api import FILE_NAME
 from planner.core.models import Scenario
 from planner.kernel.records import Day
 from planner.kernel.runtime.day import ensure_baseline
@@ -20,6 +22,7 @@ from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.settings import merge_layers
 from planner.paths import DATA_DIR, RUNTIME_DIR
+from planner.warm_shapes import prefetch
 
 KERNEL_DIR = RUNTIME_DIR / "kernel"
 LOG = logging.getLogger(__name__)
@@ -55,6 +58,7 @@ def router() -> APIRouter:
     try:
         built = runtime()
         bootstrap(built)
+        built = replace(built, on_plan_commit=prefetch)
     except Exception:
         LOG.exception("kernel runtime did not start, kernel routes are off")
         return APIRouter()
@@ -79,19 +83,30 @@ def bootstrap(built: Runtime) -> None:
     from planner.plugins.data_beeline.scenario import ScenarioIn
 
     for path in sorted((DATA_DIR / "scenarios").glob("*.json")):
-        scenario = ScenarioIn.model_validate_json(path.read_bytes())
-        if built.store.records(scenario.id).get(Day, scenario.id) is None:
-            imported = commands.import_day(built, scenario.id, path.stem, path.read_bytes())
-            if not isinstance(imported, Committed):
-                raise RuntimeError(imported)
+        try:
+            scenario = ScenarioIn.model_validate_json(path.read_bytes())
+            if built.store.records(scenario.id).get(Day, scenario.id) is None:
+                imported = commands.import_day(built, scenario.id, path.stem, path.read_bytes())
+                if not isinstance(imported, Committed):
+                    raise RuntimeError(imported)
+        except Exception:
+            LOG.exception("kernel scenario bootstrap failed: %s", path)
     for today in built.store.days():
-        baseline = ensure_baseline(built, today.id)
-        if isinstance(baseline, (Block, Conflict)):
-            raise RuntimeError(baseline)
+        try:
+            baseline = ensure_baseline(built, today.id)
+            if isinstance(baseline, (Block, Conflict)):
+                raise RuntimeError(baseline)
+        except Exception:
+            LOG.exception("kernel baseline bootstrap failed: %s", today.id)
 
 
 def import_scenario(scenario: Scenario) -> None:
     """Сценарий старого API сразу появляется в работающем ядре с базовым черновиком."""
+    from planner.plugins.data_beeline.scenario import ScenarioIn
+
+    ScenarioIn.model_validate_json(scenario.model_dump_json())
+    if not FILE_NAME.fullmatch(scenario.id):
+        raise ValueError("Некорректный номер сценария.")
     if ACTIVE is None:
         return
     imported = commands.import_day(ACTIVE, scenario.id, f"{scenario.id}.json", scenario.model_dump_json().encode())

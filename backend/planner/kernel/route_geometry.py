@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import logging
 import math
+import threading
+import time
 from collections.abc import Sequence
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
@@ -18,7 +22,16 @@ OSRM_PROFILE = "driving"
 MAX_WAYPOINTS = 25
 LEG_SLACK_KM = 0.5
 EARTH_RADIUS_KM = 6371.0088
+SERVER_WORKERS = 3
+REQUEST_RETRIES = 2
+COOLDOWN_S = 30.0
+_service_down_until: dict[tuple[Path, str], float] = {}
 Place = tuple[float, float]
+
+logger = logging.getLogger(__name__)
+_server_lock = threading.Lock()
+_server_slots: dict[str, threading.BoundedSemaphore] = {}
+_server_retry_at: dict[str, float] = {}
 
 
 def osrm_cache_key(points: list[tuple[float, float]], profile: str = OSRM_PROFILE) -> str:
@@ -29,35 +42,140 @@ def osrm_cache_key(points: list[tuple[float, float]], profile: str = OSRM_PROFIL
     return hashlib.sha256(f"{profile}|{payload}".encode()).hexdigest()[:16]
 
 
-def osrm_route_shape(
-    points: list[tuple[float, float]], profile: str, cache_dir: Path
-) -> tuple[tuple[float, float], ...] | None:
-    """Геометрия FOSSGIS для карты из кэша или сети с коротким ожиданием; ошибка даёт None."""
-    cached = cache_dir / f"{osrm_cache_key(points, profile)}.json"
-    try:
-        line = _route_shape(json.loads(cached.read_text(encoding="utf-8")))
+def shape_leg_path(folder: Path, points: Sequence[Place], profile: str) -> Path:
+    """Файл отрезка по профилю и направленным концам с округлением около метра."""
+    mode = "car" if profile == OSRM_PROFILE else profile
+    key = "_".join(f"{lat:.5f},{lon:.5f}" for lat, lon in points)
+    return folder / mode / f"{key}.json"
+
+
+def cached_shape_leg(
+    points: Sequence[Place], profile: str, cache_dir: Path, shipped_dir: Path | None = None
+) -> Line | None:
+    """Отрезок сначала из поставленного кэша, затем из рабочего кэша процесса."""
+    folders = (shipped_dir, cache_dir / "shapes") if shipped_dir is not None else (cache_dir / "shapes",)
+    for folder in folders:
+        path = shape_leg_path(folder, points, profile)
+        try:
+            line = _route_shape(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
         if line is not None:
             return line
-    except (OSError, ValueError):
-        pass
-    coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points)
-    url = f"https://routing.openstreetmap.de/routed-{profile}/route/v1/{OSRM_PROFILE}/{coordinates}"
+    return None
+
+
+def store_shape_leg(points: Sequence[Place], profile: str, line: Line, cache_dir: Path) -> None:
+    """Сохраняет отрезок только в явно указанный рабочий кэш."""
+    path = shape_leg_path(cache_dir / "shapes", points, profile)
     try:
-        response = httpx.get(url, params={"overview": "full", "geometries": "geojson"}, timeout=2.0)
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("code") != "Ok":
-            return None
-        line = _route_shape(payload["routes"][0]["geometry"]["coordinates"], lon_first=True)
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return None
-    if line is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(line), encoding="utf-8")
+    except OSError as exc:
+        logger.warning("геометрия не сохранена в кэш %s: %s", path, exc)
+
+
+def osrm_get(url: str, params: dict[str, str], timeout: float) -> httpx.Response:
+    """Не более SERVER_WORKERS запросов к серверу; после 429 общая пауза и две повторные попытки."""
+    server = urlsplit(url).netloc
+    with _server_lock:
+        slots = _server_slots.setdefault(server, threading.BoundedSemaphore(SERVER_WORKERS))
+    with slots:
+        for attempt in range(REQUEST_RETRIES + 1):
+            with _server_lock:
+                delay = _server_retry_at.get(server, 0.0) - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            response = httpx.get(url, params=params, timeout=timeout)
+            if getattr(response, "status_code", 200) != 429:
+                return response
+            try:
+                delay = float(response.headers.get("Retry-After", 0))
+            except (TypeError, ValueError):
+                delay = 0.0
+            delay = min(max(delay, 0.5 * 2**attempt), 10.0)
+            with _server_lock:
+                _server_retry_at[server] = max(_server_retry_at.get(server, 0.0), time.monotonic() + delay)
+        return response
+
+
+def route_payload(points: Sequence[Place], base_url: str, timeout: float) -> dict:
+    """Один многоточечный запрос OSRM с геометрией каждого шага."""
+    coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points)
+    url = f"{base_url.rstrip('/')}/route/v1/{OSRM_PROFILE}/{coordinates}"
+    response = osrm_get(
+        url,
+        {"overview": "full", "geometries": "geojson", "steps": "true", "continue_straight": "false"},
+        timeout,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or payload.get("code") != "Ok" or not payload.get("routes"):
+        raise ValueError("ответ без маршрута")
+    return payload["routes"][0]
+
+
+def payload_legs(points: Sequence[Place], route: dict) -> list[Line | None]:
+    """Отрезки по шагам OSRM, при отсутствии шагов разделение общей линии у визитов."""
+    result: list[Line | None] = []
+    raw_legs = route.get("legs", ())
+    if len(raw_legs) == len(points) - 1:
+        for leg in raw_legs:
+            pieces = [_route_shape(step["geometry"]["coordinates"], lon_first=True) for step in leg.get("steps", ())]
+            if not pieces or any(piece is None for piece in pieces):
+                break
+            result.append(tuple(point for index, piece in enumerate(pieces) for point in (piece if index == 0 else piece[1:])))
+        if len(result) == len(points) - 1:
+            return result
+    line = _route_shape(route.get("geometry", {}).get("coordinates"), lon_first=True)
+    if line is None:
+        return [None] * (len(points) - 1)
+    return [piece if len(piece) > 2 else None for piece in split_legs(points, line)] if len(points) > 2 else [line]
+
+
+def osrm_route_legs(
+    points: Sequence[Place], profile: str, cache_dir: Path, *,
+    shipped_dir: Path | None = None, base_url: str | None = None, timeout: float = 2.0
+) -> list[Line | None]:
+    """Отрезки из общего кэша; соседние пропуски одним запросом, не более 25 точек."""
+    pairs = list(itertools.pairwise(points))
+    service = (cache_dir, profile)
+    lines = [cached_shape_leg(pair, profile, cache_dir, shipped_dir) for pair in pairs]
+    server = base_url or f"https://routing.openstreetmap.de/routed-{profile}"
+    index = 0
+    while index < len(lines):
+        if lines[index] is not None:
+            index += 1
+            continue
+        end = index + 1
+        while end < len(lines) and lines[end] is None and end - index < MAX_WAYPOINTS - 1:
+            end += 1
+        span = points[index : end + 1]
+        if time.monotonic() < _service_down_until.get(service, 0.0):
+            break
         try:
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_text(json.dumps(line), encoding="utf-8")
-        except OSError:
-            pass
-    return line
+            route = route_payload(span, server, timeout)
+            fetched = payload_legs(span, route)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            fetched = [None] * (end - index)
+        if all(line is None for line in fetched):
+            _service_down_until[service] = time.monotonic() + COOLDOWN_S
+        for offset, line in enumerate(fetched, index):
+            if line is not None:
+                lines[offset] = line
+                store_shape_leg(pairs[offset], profile, line, cache_dir)
+        index = end
+    return lines
+
+
+def osrm_route_shape(
+    points: list[tuple[float, float]], profile: str, cache_dir: Path, shipped_dir: Path | None = None
+) -> Line | None:
+    """Целая линия из повторно используемых отрезков; ошибка любого отрезка даёт None."""
+    lines = osrm_route_legs(points, profile, cache_dir, shipped_dir=shipped_dir)
+    if not lines or any(line is None for line in lines):
+        return None
+    return tuple(point for index, line in enumerate(lines) for point in (line if index == 0 else line[1:]))
 
 
 def _route_shape(raw, lon_first: bool = False) -> tuple[tuple[float, float], ...] | None:

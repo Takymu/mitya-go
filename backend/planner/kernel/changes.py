@@ -84,6 +84,7 @@ class Entry:
     request_id: str | None = None
     digest: str | None = None
     reverts: int | None = None
+    layers: Mapping[str, tuple[Change, ...]] = field(default_factory=dict)
 
 
 def _commands(entries: Sequence[Entry], actor: Actor) -> list[Entry]:

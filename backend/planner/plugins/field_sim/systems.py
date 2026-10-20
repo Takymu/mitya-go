@@ -177,7 +177,7 @@ def _legs(
         return ()
     mode = mode_of(view, engineer)
     points = (origin, *(point for _, point in stops))
-    lines = view.path(mode, points)
+    lines = tuple((_coords(begin), _coords(end)) for begin, end in zip(points, points[1:]))
     return tuple(
         Leg(
             visit,

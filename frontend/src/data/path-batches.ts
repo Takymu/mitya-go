@@ -4,15 +4,19 @@ import type { PathsView, PlanView } from '../kernel/types'
 import { queryKey, type DataStore, type Loaded } from './store'
 
 const BATCH_SIZE = 2
+const CONCURRENT_BATCHES = 2
+
+export type PathPriority = (points: [number, number][]) => boolean
 
 interface PathSession {
   started: boolean
   consumers: number
   cancelled: boolean
   value: Loaded<PathsView>
+  priority?: PathPriority
 }
 
-export function usePathBatches(store: DataStore, dayId: string | null, view: Loaded<PlanView>): Loaded<PathsView> {
+export function usePathBatches(store: DataStore, dayId: string | null, view: Loaded<PlanView>, priority?: PathPriority): Loaded<PathsView> {
   const revision = useSyncExternalStore(store.subscribeRevision, store.revision, store.revision)
   const plan = view.data?.plan
   const key = queryKey('path-batches', { dayId, plan: plan?.id, version: plan?.version, revision })
@@ -22,6 +26,9 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     cancelled: false,
     value: { state: 'loading', data: plan ? { plan: { id: plan.id, version: plan.version }, legs: {}, estimated: {}, detours: {} } : null, error: null },
   }))
+  if (priority) {
+    session.priority = priority
+  }
   const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key])
   const snapshot = () => session.value
   const loaded = useSyncExternalStore(subscribe, snapshot, snapshot)
@@ -46,17 +53,27 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     session.started = true
     const current = view.data
     const engineers = Object.entries(plan.routes).filter(([, stops]) => stops.length).map(([id]) => id)
-    void (async () => {
-      for (let index = 0; index < engineers.length; index += BATCH_SIZE) {
-        const ids = engineers.slice(index, index + BATCH_SIZE)
+    const total = engineers.length
+    const points = new Map(current.orders.map((order) => [order.id, order.point]))
+    const routePoints = new Map(current.engineers.map((engineer) => [engineer.id, [engineer.start, ...(plan.routes[engineer.id] ?? []).map((id) => points.get(id))]
+      .filter((point) => point != null).map((point): [number, number] => [point.lat, point.lon])]))
+    let completed = 0
+    const worker = async () => {
+      while (engineers.length && !session.cancelled && store.revision() === revision) {
+        const visible = engineers.filter((id) => session.priority?.(routePoints.get(id) ?? []))
+        const ids = (visible.length ? visible : engineers).slice(0, BATCH_SIZE)
+        for (const id of ids) {
+          engineers.splice(engineers.indexOf(id), 1)
+        }
         const answer = await store.load('kernel.paths', { day_id: dayId, plan_id: plan.id, engineer_ids: ids })
-        if (session.cancelled) {
+        if (session.cancelled || store.revision() !== revision) {
           return
         }
         const fallback = failedPaths(current, ids)
         const data = answer.data?.plan?.id === plan.id && answer.data.plan.version === plan.version ? answer.data : fallback
+        completed += ids.length
         session.value = {
-          state: index + BATCH_SIZE >= engineers.length ? 'ready' : 'loading',
+          state: completed === total ? 'ready' : 'loading',
           data: {
             plan: { id: plan.id, version: plan.version },
             legs: { ...session.value.data?.legs, ...fallback.legs, ...data.legs },
@@ -67,11 +84,14 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
         }
         store.emit(key)
       }
+    }
+    setTimeout(() => {
       if (!engineers.length) {
         session.value = { ...session.value, state: 'ready' }
         store.emit(key)
       }
-    })()
+      void Promise.all(Array.from({ length: CONCURRENT_BATCHES }, worker))
+    }, 0)
   }, [store, dayId, plan, view.data, session, key])
 
   if (!plan) {

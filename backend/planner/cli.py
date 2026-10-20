@@ -369,6 +369,28 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_warm_shapes(args: argparse.Namespace) -> int:
+    import json
+
+    from planner.warm_shapes import warm
+
+    if not 1 <= args.time_limit <= 600:
+        print('error: "--time-limit должен быть от 1 до 600 секунд"')
+        return 2
+    try:
+        result = warm(args.output, args.day, args.time_limit)
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"error: {json.dumps(str(error), ensure_ascii=False)}")
+        return 1
+    for key, value in result.items():
+        if isinstance(value, list):
+            items = ",".join(json.dumps(item, ensure_ascii=False) for item in value)
+            print(f"{key}[{len(value)}]: {items}")
+        else:
+            print(f"{key}: {json.dumps(value, ensure_ascii=False)}")
+    return int(bool(result["failed_days"] or result["missing_legs"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="planner", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -433,6 +455,16 @@ def main(argv: list[str] | None = None) -> int:
     serve_cmd.add_argument("--port", type=int, default=8000)
     serve_cmd.add_argument("--reload", action="store_true")
     serve_cmd.set_defaults(func=cmd_serve)
+
+    warm_cmd = sub.add_parser(
+        "warm-shapes",
+        help="предзагрузить дороги встроенных дней и стандартных планов",
+        epilog="Примеры: planner warm-shapes; planner warm-shapes --day demo --time-limit 20",
+    )
+    warm_cmd.add_argument("--day", action="append", help="имя встроенного дня; можно повторить, по умолчанию все")
+    warm_cmd.add_argument("--output", type=Path, default=CACHE_DIR / "shapes", help="каталог поставляемого кэша")
+    warm_cmd.add_argument("--time-limit", type=int, default=20, help="бюджет каждого стандартного плана, секунды")
+    warm_cmd.set_defaults(func=cmd_warm_shapes)
 
     args = parser.parse_args(argv)
     return args.func(args)
