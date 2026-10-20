@@ -58,7 +58,7 @@ function DeviceAccess({ engineerId, token, onDenied }: { engineerId: string; tok
   const t = useT()
   const store = useContext(DataContext)
   const identity = usePluginQuery<{ engineer_id: string }>('engineer-link.me', {})
-  if (identity.error !== null || identity.state === 'off') {
+  if (identity.state === 'off' || (identity.error !== null && (identity.error.key !== 'ui.data.unreachable' || identity.data === null))) {
     const denied = identity.state === 'off' || identity.error?.key !== 'ui.data.unreachable'
     return <Notice text={t(denied ? 'ui.engineer-app.access-denied' : 'ui.data.unreachable')} onRetry={denied ? undefined : () => store.invalidate()} />
   }

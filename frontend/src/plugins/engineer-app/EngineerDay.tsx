@@ -1,10 +1,10 @@
-import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { DataContext, useCompare, useFieldView } from '../../data/hooks'
 import { addressWithoutCity } from '../../derive'
 import { useT } from '../../i18n/I18nProvider'
 import { formatDate, formatDuration, formatKm } from '../../i18n/format'
-import type { DayView, EngineerView, Message, Plan, PlanView, Point, Window } from '../../kernel/types'
+import type { DayView, EngineerView, Message, Plan, PlanView, Window } from '../../kernel/types'
 import { canPress, currentIndex, dayRows, lateMinutes, routeChanges, shiftOf, stampFor, steps, type DayRow, type RouteChange, type Stage, type Step } from './engineer-day'
 import { createMarkStore, isTokenRejected, pushFieldEvents, sendPosition, statusEvent } from './field'
 
@@ -20,7 +20,7 @@ interface EngineerDayProps {
 const SEEN_KEY = 'engineer-app.seen.'
 const METERS_PER_KM = 1000
 const SECONDS_PER_MINUTE = 60
-const ROUTE_TYPE: Record<string, string> = { car: 'auto', public: 'mt', bike: 'bc', foot: 'pd' }
+const EngineerNavigation = lazy(() => import('./EngineerNavigation').then((module) => ({ default: module.EngineerNavigation })))
 
 export function EngineerDay({ view, plan, day, engineer, token, onDenied }: EngineerDayProps) {
   const t = useT()
@@ -52,7 +52,17 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
   const done = rows.filter((row) => row.finished).length
   const shift = shiftOf(engineer)
   const row = current < 0 ? null : rows[current]
+  const [navigating, setNavigating] = useState(false)
+  const navigatorButton = useRef<HTMLButtonElement>(null)
+  const wasNavigating = useRef(false)
   const ready = canPress(clockS, shift) && field.data !== null
+
+  useEffect(() => {
+    if (!navigating && wasNavigating.current) {
+      navigatorButton.current?.focus()
+    }
+    wasNavigating.current = navigating
+  }, [navigating])
 
   function press(stage: Stage) {
     if (clockS === null || row === null || !ready || !steps(row).some((step) => step.stage === stage && (step.state === 'next' || step.state === 'failed'))) {
@@ -63,7 +73,11 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
 
   return (
     <>
-      <div className="ea-scroll" role="region" aria-label={t('ui.engineer-app.route')} tabIndex={0}>
+      {navigating && row !== null ? (
+        <Suspense fallback={<div className="ea-scroll" role="status">{t('ui.engineer-app.loading')}</div>}>
+          <EngineerNavigation view={view} engineer={engineer} rows={rows} current={current} onBack={() => setNavigating(false)} />
+        </Suspense>
+      ) : <div className="ea-scroll" role="region" aria-label={t('ui.engineer-app.route')} tabIndex={0}>
         <DayHeader engineer={engineer} date={view.day.date} shift={shift} done={done} total={rows.length} />
         {row === null ? (
           <p className="ea-empty">{t(rows.length === 0 ? 'ui.engineer-app.no-orders' : 'ui.engineer-app.all-done')}</p>
@@ -72,8 +86,8 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
         )}
         <ChangeNotice key={plan.id} plan={plan} engineerId={engineer.id} changes={changes} view={view} day={day} />
         <DayList rows={rows} current={current} added={added} />
-      </div>
-      {row !== null && <StepBar steps={steps(row)} ready={ready} point={row.order?.point ?? null} mode={engineer.mode} onPress={press} />}
+      </div>}
+      {row !== null && <StepBar steps={steps(row)} ready={ready} onNavigate={navigating || row.order?.point == null ? undefined : () => setNavigating(true)} navigatorButton={navigatorButton} onPress={press} />}
     </>
   )
 }
@@ -294,12 +308,12 @@ function workOf(row: DayRow): string {
 interface StepBarProps {
   steps: Step[]
   ready: boolean
-  point: Point | null
-  mode: string
+  onNavigate?: () => void
+  navigatorButton: React.RefObject<HTMLButtonElement>
   onPress: (stage: Stage) => void
 }
 
-function StepBar({ steps: shown, ready, point, mode, onPress }: StepBarProps) {
+function StepBar({ steps: shown, ready, onNavigate, navigatorButton, onPress }: StepBarProps) {
   const t = useT()
   const active = shown.find((step) => step.state !== 'done')
   if (active === undefined) {
@@ -322,7 +336,7 @@ function StepBar({ steps: shown, ready, point, mode, onPress }: StepBarProps) {
           </li>
         ))}
       </ol>
-      <div className="ea-actions">
+      <div className={onNavigate ? 'ea-actions' : 'ea-actions ea-actions-single'}>
         <button
           type="button"
           className={`ea-primary ea-primary-${active.state}`}
@@ -338,10 +352,10 @@ function StepBar({ steps: shown, ready, point, mode, onPress }: StepBarProps) {
           <span className="ea-primary-name">{t(`ui.engineer-app.step.${active.stage}`)}</span>
           <span className="ea-primary-note">{stepNote(t, active)}</span>
         </button>
-        {point && (
-          <a className="ea-secondary" href={navigatorUrl(point, mode)} target="_blank" rel="noreferrer">
+        {onNavigate && (
+          <button type="button" className="ea-secondary" ref={navigatorButton} onClick={onNavigate}>
             {t('ui.engineer-app.navigator')}
-          </a>
+          </button>
         )}
       </div>
     </footer>
@@ -353,10 +367,6 @@ function failedText(t: ReturnType<typeof useT>, shown: Step[]): string {
   const text = reason ? t(reason) : null
 
   return text === null || text === reason?.key ? t('ui.engineer-app.failed') : t('ui.engineer-app.failed-because', { reason: text })
-}
-
-function navigatorUrl(point: Point, mode: string): string {
-  return `https://yandex.ru/maps/?rtext=~${point.lat},${point.lon}&rtt=${ROUTE_TYPE[mode] ?? 'auto'}`
 }
 
 function stepNote(t: ReturnType<typeof useT>, step: Step): string {

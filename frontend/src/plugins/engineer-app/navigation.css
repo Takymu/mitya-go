@@ -1,0 +1,242 @@
+.ea-actions-single {
+  grid-template-columns: 1fr;
+}
+
+.ea-navigation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.ea-nav-header {
+  display: grid;
+  gap: var(--space-3);
+  padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-5) var(--space-4);
+}
+
+.ea-navigation .lucide {
+  flex: none;
+  width: var(--icon-l);
+  height: var(--icon-l);
+  stroke-width: var(--line-2);
+}
+
+.ea-nav-back {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-3);
+  padding-inline: 0;
+}
+
+.ea-nav-back:hover,
+.ea-nav-back:active {
+  color: var(--ink);
+}
+
+.ea-nav-header h1 {
+  margin: 0;
+  font-size: var(--font-17);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ea-nav-facts {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.ea-nav-facts dt {
+  color: var(--muted);
+  font-size: var(--font-12);
+}
+
+.ea-nav-facts dd {
+  margin: 0;
+  font-size: var(--font-17);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ea-nav-map {
+  position: relative;
+  min-height: 0;
+  isolation: isolate;
+}
+
+.ea-navigation-map {
+  width: 100%;
+  height: 100%;
+  background: var(--ground);
+}
+
+.ea-navigation-map .leaflet-tile-pane {
+  filter: var(--map-tiles-filter);
+}
+
+.ea-navigation-map .leaflet-control-attribution {
+  font-family: var(--font-family-ui);
+  font-size: var(--font-11);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.ea-navigation-map .leaflet-control-attribution a {
+  color: var(--signal-ink);
+}
+
+.ea-navigation .ea-nav-follow {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  z-index: var(--z-map);
+  width: var(--ea-touch);
+  min-width: var(--ea-touch);
+  min-height: var(--ea-touch);
+  padding: 0;
+  cursor: pointer;
+}
+
+.ea-nav-follow[aria-pressed='true'] {
+  background: var(--signal-soft);
+  border-color: var(--signal);
+}
+
+.ea-nav-follow:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: default;
+}
+
+.ea-nav-location-message {
+  position: absolute;
+  inset-inline: var(--space-4);
+  inset-block-end: var(--space-6);
+  z-index: var(--z-map);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-13);
+}
+
+.ea-nav-line {
+  stroke: var(--signal);
+  stroke-width: var(--line-4);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ea-nav-line-foot {
+  stroke: var(--ink);
+  stroke-width: var(--line-3);
+  stroke-dasharray: var(--line-1) var(--space-3);
+}
+
+.ea-nav-line-estimated {
+  stroke-dasharray: var(--space-3) var(--space-2);
+}
+
+.ea-map-marker {
+  display: grid;
+  place-items: center;
+  width: var(--marker-xl);
+  height: var(--marker-xl);
+  margin-inline-start: calc(var(--marker-xl) / -2);
+  margin-block-start: calc(var(--marker-xl) / -2);
+  border: var(--line-2) solid var(--signal);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--signal-ink);
+}
+
+.ea-map-origin {
+  width: var(--marker-s);
+  height: var(--marker-s);
+  margin-inline-start: calc(var(--marker-s) / -2);
+  margin-block-start: calc(var(--marker-s) / -2);
+  border-color: var(--ink);
+}
+
+.ea-map-location {
+  width: var(--marker-m);
+  height: var(--marker-m);
+  margin-inline-start: calc(var(--marker-m) / -2);
+  margin-block-start: calc(var(--marker-m) / -2);
+  background: var(--signal);
+  border-color: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ea-map-parking {
+  border-radius: var(--radius-s);
+}
+
+.ea-nav-directions {
+  max-height: var(--panel-left-min);
+  padding: var(--space-3) var(--space-5) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--font-14);
+}
+
+.ea-nav-stage-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ea-nav-stage-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ea-nav-stage-list li span:last-child:not(:nth-child(2)) {
+  margin-inline-start: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ea-nav-stage-metrics {
+  display: grid;
+  gap: var(--space-1);
+  text-align: end;
+  font-size: var(--font-13);
+}
+
+.ea-app .ea-steps {
+  padding-block-end: max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+.ea-nav-external {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--ea-touch);
+  color: var(--signal-ink);
+  text-underline-offset: var(--space-2);
+  font-size: var(--font-13);
+}
+
+.ea-nav-external:hover,
+.ea-nav-external:active {
+  color: var(--ink);
+}
+
+.ea-nav-external:focus-visible,
+.ea-nav-directions:focus-visible,
+.ea-navigation-map:focus-visible {
+  outline: var(--line-2) solid var(--focus);
+  outline-offset: calc(-1 * var(--line-2));
+}
