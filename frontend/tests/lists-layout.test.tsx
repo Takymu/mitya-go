@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState, type ReactNode } from 'react'
+import { act, useCallback, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import type { AssignResult } from '../src/components/useJobCandidates'
 import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
 import { setDayMode } from '../src/day/day-mode'
+import { api } from '../src/api'
 import { ListsPanel } from '../src/lists/ListsPanel'
 import { EngineerRoute } from '../src/lists/EngineerList'
 import { listTabs, nextTab } from '../src/lists/lists-view'
@@ -25,7 +26,7 @@ import { clampSize, defaultPanel, PANEL_LIMITS, readPanel, writePanel } from '..
 import { SlotContextProvider } from '../src/slots/Slot'
 import type { FrontendPlugin, SlotProps } from '../src/slots/types'
 import { readUrlState, writeUrlState } from '../src/state/url-state'
-import type { Plan, Scenario } from '../src/types'
+import type { EventKind, Plan, Scenario } from '../src/types'
 import { NO_FILTER } from '../src/engineer-filter'
 import fieldPlugins from './fixtures/kernel/field-events-plugins.json'
 
@@ -129,27 +130,34 @@ const plan = {
     },
   ],
   unassigned: [],
+  metrics: { late_risk: null },
 } as unknown as Plan
 
 const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' }
 const pluginStatus = { enabled: true, manifest: { id: 'stress', frontend: true } } as unknown as PluginStatus
 const stressPlugin: FrontendPlugin = { id: 'stress', panels: [{ id: 'load', title: 'Нагрузка', Component: () => <p>нагрузка</p> }] }
 
-function Editor({ workspace, startOpen, plugins = [], real = false, startInspectorOpen = true, assign = async () => ({ ok: true, text: '' }) }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean; startInspectorOpen?: boolean; assign?: () => Promise<AssignResult> }) {
+function Editor({ workspace, startOpen, plugins = [], real = false, startInspectorOpen = true, emergencyForm = false, assign = async () => ({ ok: true, text: '' }) }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[]; real?: boolean; startInspectorOpen?: boolean; emergencyForm?: boolean; assign?: () => Promise<AssignResult> }) {
+  const [queueFilter, setQueueFilter] = useState<'all' | 'unplaced' | 'urgent' | 'required'>('all')
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [open, setOpen] = useState(startOpen)
+  const [sizes, setSizes] = useState<Record<string, number>>({})
+  const resize = useCallback((_panel: string, size: number) => setSizes((previous) => ({ ...previous, [workspace]: size })), [workspace])
   const [inspectorOpen, setInspectorOpen] = useState(startInspectorOpen)
+  const [form, setForm] = useState<EventKind | null>(emergencyForm ? 'urgent_order' : null)
+  const sim = { events: [], clock: 600, clockLabel: '10:00', busy: false, add: () => undefined }
+  const simView = { form, setForm, picked: emergencyForm ? [55.7, 37.6] : null, setPicked: () => undefined, states: [], statusFilter: null, setStatusFilter: () => undefined, byId: {}, group: null, unavailable: new Set() }
   const editor = {
     workspace,
     plan,
-    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: false, nowLabel: '' },
+    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: emergencyForm, simView, nowLabel: '' },
     live: { liveRoutes: null },
-    sim: { events: [] },
+    sim,
     hoverPlan: null,
     review: null,
     map: {
-      queueFilter: 'all',
-      setQueueFilter: () => undefined,
+      queueFilter,
+      setQueueFilter,
       selectedOrder,
       selectOrder: setSelectedOrder,
       selectedEngineer: null,
@@ -169,17 +177,21 @@ function Editor({ workspace, startOpen, plugins = [], real = false, startInspect
     kernel: kernelOf({ state: 'on', plugins: real ? fieldPlugins as never : plugins.length > 0 ? [pluginStatus] : [] } as never),
     kernelDay: real,
     panels: {
-      bottom: { open, size: 300 },
+      bottom: { open, size: sizes[workspace] ?? 300 },
       right: { open: inspectorOpen, size: 360 },
       toggle: (panel: string) => panel === 'right' ? setInspectorOpen((value) => !value) : setOpen((value) => !value),
+      resize,
     },
   } as unknown as EditorContextValue
 
   return (
     <SlotContextProvider value={SLOT_PROPS} kernel={editor.kernel} plugins={plugins}>
       <EditorContext.Provider value={editor}>
-        <ListsPanel />
-        <output data-inspector-open={inspectorOpen}>{editor.selection.orders.join(',')}</output>
+        <div className="sh-center">
+          <div className="sh-view" />
+          <ListsPanel />
+          <output data-inspector-open={inspectorOpen} data-panel-height={sizes[workspace] ?? 300}>{editor.selection.orders.join(',')}</output>
+        </div>
       </EditorContext.Provider>
     </SlotContextProvider>
   )
@@ -269,14 +281,14 @@ describe('lists layout', () => {
     expect(defaultPanel('bottom', 'planning', 1280).size).toBeLessThan(PANEL_LIMITS.bottom.initial)
   })
 
-  it('keeps the lists size across a reload for every workspace', () => {
+  it('keeps one lists state for all workspaces across a reload', () => {
     const store = memoryStore()
     writePanel(store, 'bottom', 'planning', { open: true, size: 280 })
     writePanel(store, 'bottom', 'day', { open: true, size: 420 })
 
-    expect(readPanel(store, 'bottom', 'planning', 1920)).toEqual({ open: true, size: 280 })
-    expect(readPanel(store, 'bottom', 'day', 1920)).toEqual({ open: true, size: 420 })
-    expect([...store.items.keys()].sort()).toEqual(['layout:bottom:day', 'layout:bottom:planning'])
+    expect(readPanel(store, 'bottom', 'planning', 1920)).toEqual({ open: true, size: 420 })
+    expect(readPanel(store, 'bottom', 'analysis', 1920)).toEqual({ open: true, size: 420 })
+    expect([...store.items.keys()].sort()).toEqual(['layout:bottom'])
   })
 
   it('clamps the lists height to the panel limits', () => {
@@ -335,6 +347,104 @@ describe('lists tabs', () => {
     expect(box.querySelector('.ls-drag-layer')).toBeNull()
   })
 
+  it('places one active quick-filter set after Filters and keeps its selection across tabs', () => {
+    const box = mount(<Editor workspace="planning" startOpen />)
+    const toolbar = box.querySelector('.ls-tags')!
+    const quick = toolbar.querySelector('.ls-filter')!
+    expect(toolbar.firstElementChild?.className).toBe('ls-filter-trigger')
+    expect(toolbar.children[1]).toBe(quick)
+    expect(box.querySelectorAll('.ls-filter')).toHaveLength(1)
+    expect(box.querySelector('.ls-orders .ls-filter')).toBeNull()
+    const search = box.querySelector('input[type=search]')!
+    expect(search.closest('.ls-head')).not.toBeNull()
+
+    act(() => quick.querySelectorAll<HTMLButtonElement>('button')[1].click())
+    expect(box.querySelectorAll('.ls-orders tbody tr')).toHaveLength(1)
+    expect(box.querySelector('.ls-orders tbody')?.textContent).toContain('V-002')
+    act(() => tab(box, 'Инженеры').click())
+    expect(box.querySelector('.ls-filter')).toBeNull()
+    expect(box.querySelectorAll('.ls-filter-trigger')).toHaveLength(1)
+    act(() => tab(box, 'Заявки').click())
+    expect(box.querySelector('.ls-filter button[aria-selected="true"]')?.textContent).toContain('не размещены')
+    expect(box.querySelector('input[type=search]')).toBe(search)
+  })
+
+  it('maximizes every list tab, follows viewport resizing and restores the custom height', () => {
+    let measure: () => void = () => undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(element: HTMLElement) {
+        if (element.classList.contains('sh-center')) {
+          measure = () => this.callback([], this as unknown as ResizeObserver)
+        }
+      }
+      disconnect() {}
+    })
+    const box = mount(<Editor workspace="planning" startOpen />)
+    let available = 800
+    const height = () => Number(box.querySelector<HTMLOutputElement>('output')!.dataset.panelHeight)
+    Object.defineProperty(box.querySelector('.sh-view'), 'offsetHeight', { get: () => Math.max(0, available - height()) })
+    Object.defineProperty(box.querySelector('.ls-panel'), 'offsetHeight', { get: () => Math.min(available, height()) })
+    const maximize = () => box.querySelector<HTMLButtonElement>('.ls-maximize')!
+    act(() => maximize().click())
+    expect(height()).toBe(800)
+    expect(maximize().getAttribute('aria-pressed')).toBe('true')
+    act(() => {
+      available = 600
+      measure()
+    })
+    expect(height()).toBe(600)
+    act(() => tab(box, 'Расписание').click())
+    expect(maximize().getAttribute('aria-pressed')).toBe('true')
+    expect(box.querySelector('.sh-view-max')).toBeNull()
+    expect(box.querySelector('.expand-controls > button')).toBeNull()
+    const views = box.querySelectorAll<HTMLButtonElement>('.expand-controls .seg button')
+    expect(views).toHaveLength(3)
+    act(() => views[1].click())
+    expect(box.querySelector('.sched-table')).not.toBeNull()
+    expect(box.querySelector('.sched-gantt')).toBeNull()
+    act(() => tab(box, 'Заявки').click())
+    const source = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-001"]')!
+    dragStart(source)
+    expect(box.querySelector('.ls-drag-layer .gantt')).not.toBeNull()
+    dragEnd(source)
+    act(() => tab(box, 'Расписание').click())
+    expect(box.querySelector('.sched-table')).not.toBeNull()
+    act(() => box.querySelector<HTMLButtonElement>('.expand-controls .seg button')!.click())
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', key: 'j', ctrlKey: true, altKey: true, bubbles: true }))
+    })
+    expect(height()).toBe(300)
+    expect(maximize().getAttribute('aria-pressed')).toBe('false')
+    expect(maximize().getAttribute('aria-keyshortcuts')).toBe('Control+Alt+J')
+    expect(maximize().title).toContain('Ctrl+Alt+J')
+
+    act(() => maximize().click())
+    act(() => box.querySelector<HTMLButtonElement>('.ls-head > button[aria-expanded]')!.click())
+    expect(height()).toBe(300)
+    expect(box.querySelector('.ls-maximize')).toBeNull()
+    act(() => tab(box, 'Заявки').click())
+    expect(maximize().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('restores the old workspace height without carrying maximization into the next workspace', () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    })
+    const box = mount(<Editor workspace="planning" startOpen />)
+    Object.defineProperty(box.querySelector('.sh-view'), 'offsetHeight', { value: 500 })
+    Object.defineProperty(box.querySelector('.ls-panel'), 'offsetHeight', { value: 300 })
+    act(() => box.querySelector<HTMLButtonElement>('.ls-maximize')!.click())
+    expect(box.querySelector<HTMLOutputElement>('output')!.dataset.panelHeight).toBe('800')
+    act(() => root!.render(<Editor workspace="day" startOpen />))
+    expect(box.querySelector('.ls-maximize')?.getAttribute('aria-pressed')).toBe('false')
+    expect(box.querySelector<HTMLOutputElement>('output')!.dataset.panelHeight).toBe('300')
+    act(() => root!.render(<Editor workspace="planning" startOpen />))
+    expect(box.querySelector('.ls-maximize')?.getAttribute('aria-pressed')).toBe('false')
+    expect(box.querySelector<HTMLOutputElement>('output')!.dataset.panelHeight).toBe('300')
+  })
+
   it('moves between tabs with arrows, Home and End and wraps around', () => {
     const tabs = ['orders', 'engineers', 'schedule']
     expect(nextTab(tabs, 'orders', 'ArrowRight')).toBe('engineers')
@@ -382,6 +492,16 @@ describe('lists tabs', () => {
     expect(panel.getAttribute('aria-labelledby')).toBe(tab(box, 'Инженеры').id)
     expect(tab(box, 'Инженеры').getAttribute('aria-controls')).toBe(panel.id)
     expect(tab(box, 'Инженеры').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('opens the Events tab and bottom panel when an emergency form is pending', async () => {
+    vi.spyOn(api, 'workTypes').mockResolvedValue([{ priority: 'urgent', duration_min: 80, skill: 'emergency', work_type: 'Авария', priority_tier: 0 } as never])
+    const box = mount(<Editor workspace="day" startOpen={false} emergencyForm />)
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+
+    expect(box.querySelector('.ls-body')?.getAttribute('data-tab')).toBe('events')
+    expect(box.querySelector('.ls-expand:not(.ls-maximize)')?.getAttribute('aria-expanded')).toBe('true')
+    expect(box.querySelector('.ev-form .picked')?.textContent).toContain('55.70000, 37.60000')
   })
 
   it('moves the selection and focus between tabs from the keyboard with one tab stop', () => {
@@ -515,7 +635,6 @@ describe('global selection', () => {
         scenario={scenario}
         plan={plan}
         filter="all"
-        onFilter={() => undefined}
         query=""
         selectedOrder="V-001"
         onSelectOrder={() => undefined}

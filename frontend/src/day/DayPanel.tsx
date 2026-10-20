@@ -136,7 +136,15 @@ function AddEvent() {
           states={simView.states}
           picked={simView.picked}
           busy={sim.busy}
-          onCancel={() => (form === 'urgent_order' ? setEmergencyTool(false) : setForm(null))}
+          onCancel={() => {
+            if (form === 'urgent_order') {
+              setEmergencyTool(false)
+              setForm(null)
+              setPicked(null)
+            } else {
+              setForm(null)
+            }
+          }}
           onAdd={(event) => {
             sim.add(event)
             setEmergencyTool(false)

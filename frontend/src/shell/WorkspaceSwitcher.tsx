@@ -85,9 +85,10 @@ export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContext
   if (workspace === 'day' && mode === 'execution') {
     return { text: t('ui.day.mode.execution'), alert: false }
   }
-  if (workspace === 'day' && editor.simTouched) {
+  if (workspace === 'day') {
     const time = hhmm(Math.floor(editor.sim.clock))
-    return { text: editor.sim.playing ? time : t('ui.shell.status.paused', { time }), alert: false }
+    const state = editor.sim.clock >= editor.sim.range[1] ? 'finished' : editor.sim.playing ? 'running' : editor.simTouched ? 'paused' : 'unstarted'
+    return { text: t(`ui.shell.status.${state}`, { time }), alert: false }
   }
   if (workspace === 'analysis') {
     if (editor.plan === null || editor.analysisPair === undefined || editor.compared === undefined) {

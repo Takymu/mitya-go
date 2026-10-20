@@ -46,7 +46,6 @@ body > .schedule.sc-full { position: fixed; inset: 0; z-index: var(--z-dialog); 
 .sched-gantt .legend { flex: 1 1 auto; min-width: 0; height: 1lh; overflow: hidden; }
 .sw.urgent { position: relative; overflow: hidden; background: var(--tier2); }
 .sw.changed { background: var(--tier2); box-shadow: 0 0 0 var(--line-2) var(--changed); }
-.sh-dock .g-track { margin-right: calc(var(--space-7) + var(--space-3)); }
 .drag-preview {
   position: absolute;
   right: var(--space-4);

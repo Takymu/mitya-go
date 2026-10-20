@@ -1,6 +1,12 @@
+.dy-bar { align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: var(--line-1) solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
 .dy-bar > .sim-bar { flex: 1; }
-.dy-mode { align-self: center; background: var(--surface); }
-.dy-mode button { padding: var(--space-2) var(--space-4); }
+.dy-bar .sim-controls { gap: var(--space-3); padding: 0; border: 0; border-radius: 0; }
+.dy-bar .sim-clock { min-width: calc(var(--col-s) - var(--space-5)); font-size: var(--font-17); }
+.dy-mode { align-self: center; background: var(--surface-2); }
+.dy-mode button { min-height: var(--control-m); padding: var(--space-2) var(--space-3); font-size: var(--font-12); }
+.dy-mode button.on { background: var(--signal); color: var(--on-fill); font-weight: 600; }
+
+.dy-mode-requirement { max-width: var(--col-3xl); margin: 0; padding: var(--space-3); font-size: var(--font-13); }
 
 .dy-panel {
   --dy-inside: calc(var(--space-1) + var(--space-2));

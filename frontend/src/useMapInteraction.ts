@@ -6,6 +6,7 @@ import type { CandidatePreview, MapFocus } from './components/MapView'
 import type { PlaceFocusTarget } from './components/PlaceCard'
 import { NO_FILTER, type EngineerFilter } from './engineer-filter'
 import type { LatLon } from './geo'
+import { activeToolId, SELECT_TOOL } from './tools/registry'
 
 type Selection =
   | { kind: 'order'; id: string }
@@ -14,7 +15,7 @@ type Selection =
 
 const EMPTY_IDS: string[] = []
 
-const isTextControl = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLSelectElement
+const isTextControl = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))
 
 export function useMapInteraction() {
   const [selection, setSelection] = useState<Selection>(null)
@@ -54,7 +55,7 @@ export function useMapInteraction() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isTextControl(event.target)) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isTextControl(event.target) && activeToolId() === SELECT_TOOL) {
         setSelection(null)
       }
     }

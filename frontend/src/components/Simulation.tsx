@@ -1,5 +1,7 @@
+import { Pause, Play, RotateCcw } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 
+import { moveRadio } from '../day/roving'
 import { ordersById } from '../derive'
 import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
@@ -82,7 +84,11 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
   const t = useT()
   const restart = t('ui.day.restart')
   const [from, to] = sim.range
-  const pct = (t: number) => ((t - from) / (to - from)) * 100
+  const pct = (minute: number) => ((minute - from) / (to - from)) * 100
+  const hours: number[] = []
+  for (let minute = Math.ceil(from / 120) * 120; minute <= to; minute += 120) {
+    hours.push(minute)
+  }
   return (
     <div className="sim-bar">
       {lead}
@@ -93,24 +99,21 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
           onClick={sim.toggle}
           disabled={sim.busy}
           aria-label={sim.playing ? t('ui.day.sim.pause') : t('ui.day.sim.play')}
+          title={playLabel(sim, t)}
         >
-          {sim.playing ? <PauseGlyph /> : <PlayGlyph />}
-          {playLabel(sim, t)}
+          {sim.playing ? <Pause className="glyph" strokeWidth="var(--line-2)" aria-hidden /> : <Play className="glyph" strokeWidth="var(--line-2)" aria-hidden />}
         </button>
         <div className="sim-clock" aria-live="off">
           {sim.clockLabel}
         </div>
-        <div className="seg" role="radiogroup" aria-label={t('ui.day.sim.speed')}>
+        <div className="seg sim-speeds" role="radiogroup" aria-label={t('ui.day.sim.speed')}>
           {([30, 60, 120] as Speed[]).map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={sim.speed === s} className={sim.speed === s ? 'on' : ''} onClick={() => sim.setSpeed(s)}>
+            <button key={s} type="button" role="radio" aria-checked={sim.speed === s} className={sim.speed === s ? 'on' : ''} tabIndex={sim.speed === s ? 0 : -1} onClick={() => sim.setSpeed(s)} onKeyDown={(event) => moveRadio(event, [30, 60, 120] as Speed[], sim.speed, sim.setSpeed)}>
               {t('ui.day.sim.speed-option', { speed: s })}
             </button>
           ))}
         </div>
         <div className="scrub">
-          <span className="scrub-end" aria-hidden>
-            {hhmm(from)}
-          </span>
           <div className="scrub-track">
             <div className="scrub-ticks" aria-hidden>
               {sim.events.map((e) => (
@@ -130,15 +133,16 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
               value={Math.floor(sim.clock)}
               disabled={sim.busy}
               aria-label={t('ui.day.sim.clock')}
+              aria-valuetext={sim.clockLabel}
               onChange={(e) => sim.setClock(Number(e.target.value))}
             />
+            <div className="scrub-hours" aria-hidden>
+              {hours.map((minute) => <span key={minute} style={{ left: `${pct(minute)}%` }}>{hhmm(minute)}</span>)}
+            </div>
           </div>
-          <span className="scrub-end" aria-hidden>
-            {hhmm(to)}
-          </span>
         </div>
         <button type="button" className="ghost restart" onClick={onReset} disabled={sim.busy} aria-label={restart} title={restart}>
-          <RestartGlyph />
+          <RotateCcw className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         </button>
       </div>
     </div>
@@ -192,27 +196,3 @@ export function StatusLegend({ states = NO_STATES, active, onPick, cursor }: Sta
   )
 }
 
-
-function RestartGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.8h2.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function PlayGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M4.5 2.8v10.4L13 8z" fill="currentColor" />
-    </svg>
-  )
-}
-function PauseGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <rect x="3.5" y="2.8" width="3" height="10.4" rx="0.8" fill="currentColor" />
-      <rect x="9.5" y="2.8" width="3" height="10.4" rx="0.8" fill="currentColor" />
-    </svg>
-  )
-}

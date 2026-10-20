@@ -8,7 +8,7 @@ import { PANEL_LIMITS } from '../shell/usePanelLayout'
 const KEY_STEP = 16
 const MAP_MIN = 0
 
-function availableHeight(center: HTMLElement): number {
+export function availableHeight(center: HTMLElement): number {
   const parts = center.querySelectorAll<HTMLElement>(':scope > .sh-view, :scope > .ls-panel')
   const shared = [...parts].reduce((sum, part) => sum + part.offsetHeight, 0)
   return Math.max(PANEL_LIMITS.bottom.min, Math.min(PANEL_LIMITS.bottom.max, shared - MAP_MIN))

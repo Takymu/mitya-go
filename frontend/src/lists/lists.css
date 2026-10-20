@@ -103,6 +103,8 @@
   border-bottom: var(--line-1) solid var(--line-soft);
   background: var(--surface-2);
 }
+.ls-tags > .ls-filter { flex: none; flex-wrap: nowrap; gap: var(--space-3); padding: 0; border: 0; }
+.ls-tags > .ls-filter button { min-block-size: var(--row-l); white-space: nowrap; }
 .ls-panel:has(.ls-filter-panel) { overflow: visible; z-index: var(--z-popover); }
 .ls-filter-trigger, .ls-tags-clear {
   display: inline-flex;

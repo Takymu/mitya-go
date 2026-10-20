@@ -64,12 +64,13 @@ export function Schedule(props: ScheduleProps) {
   const [inPlace, setInPlace] = useState(false)
   const scrollShare = useRef<{ left: number; top: number } | null>(null)
   const [view, setView] = useStoredChoice<ScheduleView>('schedule-view', VIEW_KEYS, 'gantt')
+  const shownView = props.dock && props.draggingOrder ? 'gantt' : view
   const name = (id: string) => engineerName(scenario.engineers, id)
-  const showGantt = !open || view !== 'routes'
-  const showTable = open && view !== 'gantt'
+  const showGantt = (!props.dock && !open) || shownView !== 'routes'
+  const showTable = (props.dock || open) && shownView !== 'gantt'
   const covering = open && !inPlace
   const urgent = scenario.orders.some((order) => order.priority === 'urgent' || order.skill === 'emergency')
-  const controls = <ExpandControls expanded={open} view={view} onView={setView} onToggle={() => expand(!open)} />
+  const controls = <ExpandControls expanded={props.dock || open} view={shownView} onView={setView} onToggle={props.dock ? undefined : () => expand(!open)} />
 
   function expand(next: boolean) {
     const gantt = layout.current?.querySelector('.sched-gantt .sched-scroll')
@@ -203,7 +204,7 @@ export function Schedule(props: ScheduleProps) {
   }
 
   const body = (
-    <div className={cx('schedule', open && 'sc-full')} ref={layout} style={{ gridTemplateRows: scheduleRows(open, view, share) }}>
+    <div className={cx('schedule', open && 'sc-full')} ref={layout} style={{ gridTemplateRows: scheduleRows(props.dock || open, shownView, share) }}>
       {showGantt && (
         <section className="sched-gantt">
           <div className="sched-head">
@@ -344,7 +345,7 @@ interface ExpandControlsProps {
   expanded: boolean
   view: ScheduleView
   onView: (view: ScheduleView) => void
-  onToggle: () => void
+  onToggle?: () => void
 }
 
 function ExpandControls({ expanded, view, onView, onToggle }: ExpandControlsProps) {
@@ -361,9 +362,11 @@ function ExpandControls({ expanded, view, onView, onToggle }: ExpandControlsProp
           ))}
         </div>
       )}
-      <button type="button" className="ghost small" onClick={onToggle} aria-pressed={expanded}>
-        {t(expanded ? 'ui.planning.schedule.collapse' : 'ui.planning.schedule.expand')}
-      </button>
+      {onToggle && (
+        <button type="button" className="ghost small" onClick={onToggle} aria-pressed={expanded}>
+          {t(expanded ? 'ui.planning.schedule.collapse' : 'ui.planning.schedule.expand')}
+        </button>
+      )}
     </div>
   )
 }

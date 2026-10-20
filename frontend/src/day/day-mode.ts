@@ -12,9 +12,16 @@ const listeners = new Set<() => void>()
 let mode: DayMode = 'simulation'
 let decisionCards = 0
 
-export function hasFieldEvents(kernel: Kernel): boolean {
+export function missingFieldRequirement(kernel: Kernel): 'field-source' | 'engineer-link' | null {
   const enabled = kernel.plugins.filter((status) => status.enabled)
-  return enabled.some((status) => (status.manifest.provides ?? []).includes(FIELD_EVENTS)) && enabled.some((status) => status.manifest.id === ENGINEER_LINK)
+  if (!enabled.some((status) => (status.manifest.provides ?? []).includes(FIELD_EVENTS))) {
+    return 'field-source'
+  }
+  return enabled.some((status) => status.manifest.id === ENGINEER_LINK) ? null : 'engineer-link'
+}
+
+export function hasFieldEvents(kernel: Kernel): boolean {
+  return missingFieldRequirement(kernel) === null
 }
 
 export function useDayMode(kernel: Kernel): DayMode {

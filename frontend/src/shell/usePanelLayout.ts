@@ -94,7 +94,11 @@ export function usePanelLayout(workspace: Workspace): PanelLayout {
 
   const update = useCallback(
     (panel: PanelName, change: (size: PanelSize) => PanelSize) =>
-      setLayouts((all) => ({ ...all, [workspace]: { ...all[workspace], [panel]: change(all[workspace][panel]) } })),
+      setLayouts((all) => {
+        const next = change(all[workspace][panel])
+        const shared = panel === 'bottom' ? WORKSPACES : [workspace]
+        return { ...all, ...Object.fromEntries(shared.map((name) => [name, { ...all[name], [panel]: next }])) }
+      }),
     [workspace],
   )
   const toggle = useCallback((panel: PanelName) => update(panel, (size) => ({ ...size, open: !size.open })), [update])
@@ -131,7 +135,7 @@ function screenHeight(): number {
 }
 
 function panelKey(panel: PanelName, workspace: Workspace): string {
-  return `layout:${panel}:${workspace}`
+  return panel === 'bottom' ? 'layout:bottom' : `layout:${panel}:${workspace}`
 }
 
 function parseSize(text: string): PanelSize | null {

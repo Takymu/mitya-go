@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssignResult } from '../src/components/useJobCandidates'
 import {
   builtinTools,
+  cancelToolEdit,
+  confirmToolEdit,
+  PIN_TOOL,
   currentMarks,
   hotkeyLabel,
   keepActiveIn,
@@ -12,11 +15,11 @@ import {
   registerToolHotkeys,
   resetMarks,
   RULER_TOOL,
-  rulerKm,
   UNASSIGN_TOOL,
   type ToolActions,
 } from '../src/tools/builtin-tools'
 import type { SlotProps } from '../src/slots/types'
+import { currentRuler, resetRuler, rulerKm } from '../src/tools/ruler-store'
 import { registerTool, SELECT_TOOL, setActiveTool, useActiveTool, useTools, type Tool } from '../src/tools/registry'
 
 const NO_PROPS: SlotProps = { dayId: null, planId: null, planVersion: null, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' }
@@ -74,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   setActiveTool(SELECT_TOOL)
   resetMarks()
+  resetRuler()
   for (const cleanup of cleanups.splice(0)) {
     cleanup()
   }
@@ -121,16 +125,20 @@ describe('built-in tools', () => {
     expect(actions.selectOrder).toHaveBeenCalledWith('V-001')
 
     move.onEngineerClick?.('E-03', selecting('V-001'))
+    expect(assign).not.toHaveBeenCalled()
+    await confirmToolEdit(actions)
     await vi.waitFor(() => expect(currentMarks().moving).toBeNull())
 
     expect(assign).toHaveBeenCalledWith('V-001', 'E-03', 'best')
   })
 
   it('keep the order picked and show the server reason when the move fails', async () => {
-    const move = tool(install(fakeActions(async () => ({ ok: false, text: 'Нет навыка' }))), MOVE_TOOL)
+    const actions = fakeActions(async () => ({ ok: false, text: 'Нет навыка' }))
+    const move = tool(install(actions), MOVE_TOOL)
 
     move.onOrderClick?.('V-001', NO_PROPS)
     move.onEngineerClick?.('E-03', selecting('V-001'))
+    await confirmToolEdit(actions)
     await vi.waitFor(() => expect(currentMarks().note).toEqual({ text: 'Нет навыка', error: true }))
 
     expect(currentMarks().moving).toBe('V-001')
@@ -160,10 +168,12 @@ describe('built-in tools', () => {
     expect(currentMarks().moving).toBe('V-008')
 
     move.onOrderClick?.('V-007', selecting('V-008'))
+    expect(assign).not.toHaveBeenCalled()
+    await confirmToolEdit(actions)
     await vi.waitFor(() => expect(currentMarks().moving).toBeNull())
 
     expect(assign).toHaveBeenCalledWith('V-008', 'E-05', 'best')
-    expect(currentMarks().note).toEqual({ text: 'ui.map.note.moved V-008', error: false })
+    expect(currentMarks().note).toEqual({ text: 'ui.map.note.moved V-008', error: false, undo: true })
   })
 
   it('select the removed order and name it in the note', async () => {
@@ -171,10 +181,38 @@ describe('built-in tools', () => {
     const unassign = tool(install(actions), UNASSIGN_TOOL)
 
     unassign.onOrderClick?.('V-031', NO_PROPS)
-    await vi.waitFor(() => expect(currentMarks().note).toEqual({ text: 'ui.map.note.unassigned V-031', error: false }))
+    expect(actions.unassign).not.toHaveBeenCalled()
+    await confirmToolEdit(actions)
+    await vi.waitFor(() => expect(currentMarks().note).toEqual({ text: 'ui.map.note.unassigned V-031', error: false, undo: true }))
 
     expect(actions.selectOrder).toHaveBeenCalledWith('V-031')
     expect(actions.unassign).toHaveBeenCalledWith('V-031')
+  })
+
+  it('cancels a pending edit without changing the plan', async () => {
+    const actions = fakeActions()
+    const move = tool(install(actions), MOVE_TOOL)
+    move.onOrderClick?.('V-001', NO_PROPS)
+    move.onEngineerClick?.('E-03', selecting('V-001'))
+
+    cancelToolEdit()
+    await confirmToolEdit(actions)
+
+    expect(actions.assign).not.toHaveBeenCalled()
+    expect(currentMarks().moving).toBe('V-001')
+    expect(currentMarks().pending).toBeNull()
+  })
+
+  it('toggles pinning on each click', () => {
+    const pinned = new Set<string>()
+    const actions = fakeActions()
+    actions.togglePinned = (orderId) => pinned.has(orderId) ? void pinned.delete(orderId) : void pinned.add(orderId)
+    const pin = tool(install(actions), PIN_TOOL)
+
+    pin.onOrderClick?.('V-001', NO_PROPS)
+    expect(pinned.has('V-001')).toBe(true)
+    pin.onOrderClick?.('V-001', NO_PROPS)
+    expect(pinned.has('V-001')).toBe(false)
   })
 
   it('give every editing tool its own cursor', () => {
@@ -212,7 +250,7 @@ describe('built-in tools', () => {
     ruler.onMapClick?.({ lat: 55.76, lon: 37.6 }, NO_PROPS)
     ruler.onMapClick?.({ lat: 55.77, lon: 37.6 }, NO_PROPS)
 
-    expect(currentMarks().ruler).toHaveLength(3)
-    expect(rulerKm(currentMarks().ruler)).toBeCloseTo(2.22, 2)
+    expect(currentRuler().draft?.points).toHaveLength(3)
+    expect(rulerKm(currentRuler().draft!.points)).toBeCloseTo(2.22, 2)
   })
 })

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react'
 
 import { cx } from '../classes'
+import { useCommand } from '../commands/registry'
 import { DayPanel } from '../day/DayPanel'
 import { RECOVERY_TAB, subscribeRecovery, takeRecoveryRequest } from '../plugins/recommendations/affected'
 import { useDayMode } from '../day/day-mode'
@@ -11,13 +13,13 @@ import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
 import { STATUS_RU, type SimStatus } from '../sim'
 import { useUrlState } from '../state/useUrlState'
-import { Maximizable } from '../shell/Maximizable'
 import { activePlugins } from '../slots/registry'
 import { PluginBoundary, useSlotContext } from '../slots/Slot'
 import { ScheduleDock } from '../workspaces/ScheduleDock'
 import { EngineerList, listedEngineers } from './EngineerList'
-import { OrdersTable, visibleOrders } from './OrdersTable'
+import { OrderQuickFilters, OrdersTable, visibleOrders } from './OrdersTable'
 import { TagBar } from './TagBar'
+import { availableHeight } from './ListsResize'
 import { availableTags, engineerFilterFromTags, engineerFilterTags, engineerRowTags, orderRowTags } from './tags-filter'
 import { NO_DAY_TAGS } from './use-day-tags'
 import { listTabs, nextTab, WIDE_LISTS } from './lists-view'
@@ -124,6 +126,18 @@ export function ListsPanel() {
     }
   }
 
+  useEffect(() => {
+    if (workspace !== 'day' || view.simView.form !== 'urgent_order') {
+      return
+    }
+    if (active !== 'events') {
+      setTab('events')
+    }
+    if (!open) {
+      panels.toggle('bottom')
+    }
+  }, [workspace, view.simView.form, active, open, panels.toggle])
+
   const selectOrder = (id: string) => {
     map.selectOrder(id)
     if (!panels.right.open) {
@@ -159,7 +173,6 @@ export function ListsPanel() {
           scenario={scenario}
           plan={shownPlan}
           filter={map.queueFilter}
-          onFilter={map.setQueueFilter}
           query={query}
           selectedOrder={map.selectedOrder}
           onSelectOrder={selectOrder}
@@ -206,11 +219,7 @@ export function ListsPanel() {
       )
     }
     if (id === 'schedule') {
-      return (
-        <Maximizable className="sh-dock">
-          <ScheduleDock draggingOrder={dragOrder} onOrderDragEnd={() => setDragOrder(null)} onRefusal={dragSchedule ? setDragRefusal : undefined} />
-        </Maximizable>
-      )
+      return <ScheduleDock draggingOrder={dragOrder} onOrderDragEnd={() => setDragOrder(null)} onRefusal={dragSchedule ? setDragRefusal : undefined} />
     }
     if (id === 'events') {
       return <DayPanel />
@@ -254,13 +263,16 @@ export function ListsPanel() {
           <span className="sr-only">{t('ui.shell.lists.search')}</span>
           <input type="search" value={query} aria-label={t('ui.shell.lists.search')} placeholder={t('ui.shell.lists.search')} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && pickFirst()} />
         </label>
+        {open && <ListsMaximize key={workspace} box={box} />}
         <button type="button" className="ls-expand" aria-expanded={open} aria-label={expandLabel} title={expandLabel} onClick={() => panels.toggle('bottom')}>
-          <svg viewBox="0 0 16 16" className="glyph" aria-hidden>
-            <path d={open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {open ? <ChevronUp className="glyph" strokeWidth="var(--line-2)" aria-hidden /> : <ChevronDown className="glyph" strokeWidth="var(--line-2)" aria-hidden />}
         </button>
       </div>
-      {showTags && <TagBar tags={tagsForBar} selected={sharedFilters} onChange={changeFilters} />}
+      {showTags && (
+        <TagBar tags={tagsForBar} selected={sharedFilters} onChange={changeFilters}>
+          {active === 'orders' && <OrderQuickFilters scenario={scenario} plan={shownPlan} filter={map.queueFilter} required={required} onFilter={map.setQueueFilter} />}
+        </TagBar>
+      )}
       {open && (
         <div className={cx('ls-body', paired && 'pair')} data-tab={active}>
           {paired && (
@@ -281,5 +293,42 @@ export function ListsPanel() {
         </div>
       )}
     </section>
+  )
+}
+
+function ListsMaximize({ box }: { box: RefObject<HTMLElement> }) {
+  const { panels } = useEditor()
+  const t = useT()
+  const [maximized, setMaximized] = useState(false)
+  const previousHeight = useRef(panels.bottom.size)
+  const resize = panels.resize
+
+  useLayoutEffect(() => {
+    const center = box.current?.parentElement
+    if (!maximized || !center) {
+      return
+    }
+    const measure = () => resize('bottom', availableHeight(center))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(center)
+    return () => {
+      observer.disconnect()
+      resize('bottom', previousHeight.current)
+    }
+  }, [box, maximized, resize])
+
+  const label = t(maximized ? 'ui.shell.view.restore' : 'ui.shell.view.maximize')
+  const toggle = () => {
+    if (!maximized) {
+      previousHeight.current = panels.bottom.size
+    }
+    setMaximized(!maximized)
+  }
+  useCommand({ id: 'shell.panel.bottom.maximize', title: label, hotkey: 'Ctrl+Alt+KeyJ', run: toggle })
+  return (
+    <button type="button" className="ls-expand ls-maximize" aria-label={label} title={`${label} (Ctrl+Alt+J)`} aria-keyshortcuts="Control+Alt+J" aria-pressed={maximized} onClick={toggle}>
+      {maximized ? <Minimize2 className="glyph" strokeWidth="var(--line-2)" aria-hidden /> : <Maximize2 className="glyph" strokeWidth="var(--line-2)" aria-hidden />}
+    </button>
   )
 }

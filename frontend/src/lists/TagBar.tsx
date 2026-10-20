@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Filter } from 'lucide-react'
 
 import { useT } from '../i18n/I18nProvider'
 import { TagChips, TagToggle } from './TagChips'
@@ -8,6 +9,7 @@ interface TagBarProps {
   tags: TagChip[]
   selected: string[]
   onChange: (tags: string[]) => void
+  children?: ReactNode
 }
 
 const SECTIONS: { id: string; groups: TagGroupId[] }[] = [
@@ -17,7 +19,7 @@ const SECTIONS: { id: string; groups: TagGroupId[] }[] = [
   { id: 'status', groups: ['status'] },
 ]
 
-export function TagBar({ tags, selected, onChange }: TagBarProps) {
+export function TagBar({ tags, selected, onChange, children }: TagBarProps) {
   const t = useT()
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
@@ -67,17 +69,18 @@ export function TagBar({ tags, selected, onChange }: TagBarProps) {
     }
   }, [open])
 
-  if (groups.length === 0 && applied.length === 0) {
+  if (groups.length === 0 && applied.length === 0 && !children) {
     return null
   }
 
   return (
     <div ref={box} className="ls-tags" role="group" aria-label={t('ui.shell.filters.title')}>
       <button ref={trigger} type="button" className="ls-filter-trigger" aria-expanded={open} aria-label={t('ui.shell.filters.count', { count: applied.length })} aria-controls={`${id}-panel`} onClick={() => setOpen((previous) => !previous)}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M4 8h8M6 13h4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+        <Filter className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         {t('ui.shell.filters.title')}
         <span className="ls-filter-count">{applied.length}</span>
       </button>
+      {children}
       <TagChips tags={applied} onRemove={(tag) => onChange(selected.filter((token) => token !== tag.token))} className="ls-applied-filters" />
       {applied.length > 0 && <button type="button" className="ls-tags-clear" onClick={() => onChange([])}>{t('ui.shell.filters.clear')}</button>}
       {open && (

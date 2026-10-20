@@ -13,6 +13,7 @@ export interface Tool {
   id: string
   icon: ReactNode
   title: string
+  status?: string
   hotkey?: string
   workspaces: Workspace[]
   cursor: string
@@ -54,7 +55,7 @@ export function registerTool(tool: Tool): () => void {
 
 export function useRegisterTool(tool: Tool): void {
   const latest = useRef(tool)
-  const { id, title, hotkey, cursor } = tool
+  const { id, title, status, hotkey, cursor } = tool
   const workspaces = tool.workspaces.join(' ')
   const clicks = [tool.onMapClick, tool.onOrderClick, tool.onEngineerClick].map(Boolean).join(' ')
 
@@ -62,7 +63,7 @@ export function useRegisterTool(tool: Tool): void {
     latest.current = tool
   })
 
-  useEffect(() => registerTool(callingLatest(latest)), [id, title, hotkey, cursor, workspaces, clicks])
+  useEffect(() => registerTool(callingLatest(latest)), [id, title, status, hotkey, cursor, workspaces, clicks])
 }
 
 export function useTools(workspace: Workspace): Tool[] {
@@ -83,6 +84,9 @@ export function useActiveTool(): Tool | null {
 }
 
 export function setActiveTool(id: string): void {
+  if (state.active === id) {
+    return
+  }
   if (id === SELECT_TOOL) {
     releaseEscape?.()
     releaseEscape = null
@@ -96,6 +100,14 @@ export function setActiveTool(id: string): void {
   }
 
   changed(id)
+}
+
+export function toggleActiveTool(id: string): void {
+  setActiveTool(state.active === id ? SELECT_TOOL : id)
+}
+
+export function activeToolId(): string {
+  return state.active
 }
 
 function changed(active: string) {

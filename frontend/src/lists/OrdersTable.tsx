@@ -18,7 +18,6 @@ interface OrdersTableProps {
   scenario: Scenario
   plan: Plan | null
   filter: QueueFilter
-  onFilter: (f: QueueFilter) => void
   query: string
   selectedOrder: string | null
   onSelectOrder: (id: string) => void
@@ -91,10 +90,17 @@ function textOfQuery(query: string, value: string): boolean {
   return text !== '' && value.toLowerCase().includes(text)
 }
 
-export function OrdersTable({ scenario, plan, filter, onFilter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX, draggingOrder = null, onDragOrder }: OrdersTableProps) {
+interface OrderQuickFiltersProps {
+  scenario: Scenario
+  plan: Plan | null
+  filter: QueueFilter
+  required: Set<string>
+  onFilter: (filter: QueueFilter) => void
+}
+
+export function OrderQuickFilters({ scenario, plan, filter, required, onFilter }: OrderQuickFiltersProps) {
   const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
-  const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
   const isUrgent = (o: Order) => o.priority === 'urgent' || effectiveTier(o) === 1
   const isUnplaced = (o: Order) => Boolean(plan && !refs[o.id] && !cancelledAt(o))
   const counts = {
@@ -103,17 +109,25 @@ export function OrdersTable({ scenario, plan, filter, onFilter, query, selectedO
     urgent: scenario.orders.filter(isUrgent).length,
     required: scenario.orders.filter((o) => required.has(o.id)).length,
   }
+  return (
+    <div className="ls-filter" role="tablist" aria-label={t('ui.planning.queue.filter')}>
+      {QUEUE_FILTERS.filter((key) => key !== 'required' || counts.required > 0 || filter === 'required').map((key) => (
+        <button key={key} type="button" role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => onFilter(key)}>
+          {t(`ui.planning.queue.${key}`)} <span className="n">{counts[key]}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function OrdersTable({ scenario, plan, filter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX, draggingOrder = null, onDragOrder }: OrdersTableProps) {
+  const t = useT()
+  const refs = plan ? stopsByOrder(plan) : {}
+  const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
   const items = visibleOrders(scenario, plan, filter, required, query, selectedTags, tagIndex)
 
   return (
     <div className="panel ls-orders">
-      <div className="ls-filter" role="tablist" aria-label={t('ui.planning.queue.filter')}>
-        {QUEUE_FILTERS.filter((key) => key !== 'required' || counts.required > 0 || filter === 'required').map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => onFilter(key)}>
-            {t(`ui.planning.queue.${key}`)} <span className="n">{counts[key]}</span>
-          </button>
-        ))}
-      </div>
       <div className="panel-scroll ls-scroll">
         <table className="ls-table">
           <thead>
@@ -226,7 +240,7 @@ function OrderRow(p: OrderRowProps) {
       <td>{order.work_type}</td>
       <td>{SKILL_RU[order.skill]}</td>
       <td className="ls-window">{t('ui.planning.range', { start: order.window_start, end: order.window_end })}</td>
-      <td>
+      <td className="ls-priority-cell">
         <span className="ls-priority">
           <i className={`tier-dot t${tier}`} />
           <PriorityTag order={order} />
@@ -238,11 +252,11 @@ function OrderRow(p: OrderRowProps) {
       </td>
       <td className="ls-engineer">
         {engineer ? (
-          <>
-            <i className="dot" style={{ background: colorOf(ref_!.engineerId) }} />
-            <span>{engineer}</span>
+          <span className="ls-engineer-inner">
+            <i className="dot" style={{ background: colorOf(ref_!.engineerId) }} aria-hidden="true" />
+            <span className="ls-engineer-name" title={engineer}>{engineer}</span>
             {ref_!.stop.locked && <LockIcon title={t('ui.planning.locked')} />}
-          </>
+          </span>
         ) : (
           <span className="muted">{t('ui.shell.lists.unassigned')}</span>
         )}

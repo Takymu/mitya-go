@@ -51,7 +51,7 @@ describe('analysis tab verdict', () => {
       kernelDay: false,
       plan: { id: 'plan-b', metrics },
       review: null,
-      sim: { clock: 0, playing: false },
+      sim: { clock: 0, playing: false, range: [480, 1320] },
       simTouched: false,
       analysisPair: { a: 'plan-a', b: 'plan-b' },
       compared: { byId: {
@@ -82,7 +82,7 @@ describe('analysis tab verdict', () => {
     const editor = {
       plan: { id: 'plan-b', metrics },
       review: null,
-      sim: { clock: 0, playing: false },
+      sim: { clock: 0, playing: false, range: [480, 1320] },
       simTouched: false,
       analysisPair: { a: null, b: null },
       compared: { byId: { 'plan-b': { optimized: { id: 'plan-b', metrics }, baseline: null, scenario: {} } } },

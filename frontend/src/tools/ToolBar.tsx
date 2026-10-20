@@ -1,68 +1,101 @@
-import { useEffect, useMemo, type KeyboardEvent } from 'react'
-import { CircleMarker, Polyline, Tooltip } from 'react-leaflet'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { Undo2, X } from 'lucide-react'
+
+import { runCommand, useCommandList } from '../commands/registry'
 
 import { useMapColors } from '../colors'
-import { formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
-import { BUILTIN_ORDER, builtinTools, clearNote, hotkeyLabel, keepActiveIn, registerToolHotkeys, resetMarks, rulerKm, useToolMarks } from './builtin-tools'
-import { SELECT_TOOL, setActiveTool, useActiveTool, useRegisterTool, useTools, type Tool } from './registry'
+import { BUILTIN_ORDER, builtinTools, cancelToolEdit, clearNote, confirmToolEdit, hotkeyLabel, keepActiveIn, registerToolHotkeys, resetMarks, useToolMarks } from './builtin-tools'
+import { SELECT_TOOL, toggleActiveTool, useActiveTool, useRegisterTool, useTools, type Tool } from './registry'
 import './tools.css'
 
 export function ToolBar() {
-  const { workspace, plan, actions, selectOrder, selectEngineer } = useEditor()
+  const { workspace, plan, scenario, busy, actions, selectOrder, selectEngineer } = useEditor()
   const t = useT()
   const colors = useMapColors()
   const engineerOf = (orderId: string) => plan?.routes.find((route) => route.stops.some((stop) => stop.order_id === orderId))?.engineer_id ?? null
-  const builtins = builtinTools({ t, colors, engineerOf, selectOrder, selectEngineer, ...actions })
+  const toolActions = { t, colors, engineerOf, selectOrder, selectEngineer, ...actions }
+  const builtins = builtinTools(toolActions)
   for (const tool of builtins) {
     useRegisterTool(tool)
   }
   const listed = useTools(workspace)
   const tools = useMemo(() => inBuiltinOrder(listed), [listed])
-  const activeId = useActiveTool()?.id ?? SELECT_TOOL
-  const { note } = useToolMarks()
+  const active = useActiveTool()
+  const activeId = active?.id ?? SELECT_TOOL
+  const { note, pending } = useToolMarks()
+  const [hovered, setHovered] = useState<Tool | null>(null)
+  const [focused, setFocused] = useState<Tool | null>(null)
+  const hinted = hovered ?? focused
+  const hint = hinted?.hotkey ? t('ui.map.tool.hint', { title: hinted.title, key: hotkeyLabel(hinted.hotkey) }) : hinted?.title
+  const canUndo = useCommandList().find((command) => command.id === 'plan.undo')?.enabled === true
+  const question = pending && t(pending.engineerId === null ? 'ui.map.confirm.unassign' : 'ui.map.confirm.move', {
+    order: pending.orderId,
+    engineer: scenario?.engineers.find((engineer) => engineer.id === pending.engineerId)?.name ?? pending.engineerId ?? '',
+  })
 
   useEffect(() => registerToolHotkeys(tools), [tools])
   useEffect(() => resetMarks(), [activeId])
+  useEffect(() => cancelToolEdit(), [plan?.id])
   useEffect(() => keepActiveIn(tools, activeId), [tools, activeId])
 
   return (
-    <div className="tl-bar">
-      <div className="tl-group" role="toolbar" aria-label={t('ui.map.tools')} aria-orientation="vertical" onKeyDown={roveFocus}>
-        {tools.map((tool) => (
-          <ToolButton key={tool.id} tool={tool} active={tool.id === activeId} />
-        ))}
+    <>
+      <div className="tl-bar">
+        <div className="tl-group" role="toolbar" aria-label={t('ui.map.tools')} aria-orientation="vertical" onKeyDown={roveFocus}>
+          {tools.map((tool) => (
+            <ToolButton key={tool.id} tool={tool} active={tool.id === activeId} onHover={setHovered} onFocusTool={setFocused} />
+          ))}
+        </div>
       </div>
-      <div className={note ? `tl-note${note.error ? ' tl-error' : ''}` : 'tl-note-idle'}>
-        <p role="status">{note?.text}</p>
-        {note && (
-          <button type="button" className="tl-note-close" aria-label={t('ui.map.note.close')} title={t('ui.map.note.close')} onClick={clearNote}>
-            <svg className="tl-icon" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M5 5l8 8M13 5l-8 8" />
-            </svg>
+      <div className={`tl-status${note?.error ? ' tl-error' : ''}`}>
+        <p role="status">{question || hint || note?.text || active?.status || active?.title}</p>
+        {pending && (
+          <div className="tl-confirm" role="group" aria-label={question || undefined}>
+            <button type="button" className={`tl-confirm-button${pending.engineerId === null ? ' tl-destructive' : ''}`} disabled={busy} onClick={() => void confirmToolEdit(toolActions)}>
+              {t(pending.engineerId === null ? 'ui.map.confirm.remove' : 'ui.map.confirm.transfer')}
+            </button>
+            <button type="button" className="tl-confirm-button" onClick={cancelToolEdit}>{t('ui.map.confirm.cancel')}</button>
+          </div>
+        )}
+        {!pending && note?.undo && (
+          <button type="button" className="tl-confirm-button" disabled={!canUndo} onClick={() => { if (runCommand('plan.undo')) clearNote() }}>
+            <Undo2 className="tl-icon" aria-hidden="true" />
+            {t('ui.map.note.undo')}
+          </button>
+        )}
+        {!pending && note && (
+          <button type="button" className="tl-note-close" aria-label={t('ui.map.note.close')} onClick={clearNote}>
+            <X className="tl-icon" aria-hidden="true" />
           </button>
         )}
       </div>
-    </div>
+    </>
   )
 }
 
-function ToolButton({ tool, active }: { tool: Tool; active: boolean }) {
-  const t = useT()
+function ToolButton({ tool, active, onHover, onFocusTool }: {
+  tool: Tool
+  active: boolean
+  onHover: (tool: Tool | null) => void
+  onFocusTool: (tool: Tool | null) => void
+}) {
   const key = tool.hotkey ? hotkeyLabel(tool.hotkey) : undefined
-  const hint = key ? t('ui.map.tool.hint', { title: tool.title, key }) : tool.title
 
   return (
     <button
       type="button"
-      className={tool.id === SELECT_TOOL ? 'tl-btn tl-default' : 'tl-btn'}
-      data-hint={hint}
+      className="tl-btn"
       aria-label={tool.title}
       aria-keyshortcuts={key}
       aria-pressed={active}
       tabIndex={active ? 0 : -1}
-      onClick={() => setActiveTool(tool.id)}
+      onMouseEnter={() => onHover(tool)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onFocusTool(tool)}
+      onBlur={() => onFocusTool(null)}
+      onClick={() => { toggleActiveTool(tool.id); onHover(null); onFocusTool(null) }}
     >
       {tool.icon}
     </button>
@@ -91,27 +124,4 @@ function roveFocus(event: KeyboardEvent<HTMLDivElement>) {
   buttons[(at + step + buttons.length) % buttons.length]?.focus()
 }
 
-export function ToolMapLayer() {
-  const { ruler } = useToolMarks()
-  const colors = useMapColors()
-  if (ruler.length === 0) {
-    return null
-  }
-  const points = ruler.map((point): [number, number] => [point.lat, point.lon])
-  const style = { color: colors.ink, weight: 2 }
-
-  return (
-    <>
-      <Polyline positions={points} pathOptions={{ ...style, dashArray: '6 5' }} interactive={false} />
-      {points.map((point, index) => (
-        <CircleMarker key={index} center={point} radius={4} pathOptions={{ ...style, fillColor: colors.surface, fillOpacity: 1 }} interactive={false}>
-          {index === points.length - 1 && (
-            <Tooltip permanent direction="right" offset={[8, 0]} className="tl-ruler">
-              {formatKm(rulerKm(ruler), 1)}
-            </Tooltip>
-          )}
-        </CircleMarker>
-      ))}
-    </>
-  )
-}
+export { RulerLayer as ToolMapLayer } from './RulerLayer'
