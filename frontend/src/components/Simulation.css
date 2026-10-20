@@ -1,20 +1,20 @@
 .status-legend {
   user-select: none;
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 800;
+  left: var(--offset-5);
+  bottom: var(--offset-5);
+  z-index: var(--z-map);
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-  max-width: calc(100% - 120px);
+  max-width: calc(100% - var(--col-m) - var(--space-6));
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   border-radius: var(--radius-s);
   padding: var(--space-2);
-  box-shadow: 0 1px 4px var(--overlay);
+  box-shadow: 0 1px var(--space-2) var(--overlay);
 }
 .status-legend .status { border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: var(--row-s); border-radius: var(--radius-pill); }
-.status-legend button.status { border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: 17px; border-radius: var(--radius-pill); }
+.status-legend button.status { border: 1px solid transparent; padding: 0 var(--space-2); font-size: var(--font-xs); line-height: var(--row-s); border-radius: var(--radius-pill); }
 .status-legend button.status:hover:not(:disabled) { border-color: var(--status-fg); color: var(--status-fg); }
 .status-legend button.status.on { border-color: currentColor; font-weight: 600; }
 
@@ -30,22 +30,22 @@
   padding: 0 var(--space-3) 0 var(--space-4);
   min-width: 0;
 }
-.play { min-width: 96px; justify-content: center; padding: var(--space-2) var(--space-4); }
+.play { min-width: var(--col-m); justify-content: center; padding: var(--space-2) var(--space-4); }
 .sim-controls .seg button, .sim-controls .ghost { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .sim-controls .restart { flex: none; padding-left: var(--space-3); padding-right: var(--space-3); }
-.sim-controls .restart .glyph { width: 16px; height: 16px; }
-.sim-clock { font-size: var(--font-2xl); font-weight: 600; letter-spacing: -0.02em; min-width: 64px; line-height: 1; }
-.scrub { flex: 1; display: flex; align-items: center; gap: var(--space-3); min-width: 120px; }
+.sim-controls .restart .glyph { width: var(--icon-m); height: var(--icon-m); }
+.sim-clock { font-size: var(--font-2xl); font-weight: 600; letter-spacing: -0.02em; min-width: var(--col-s); line-height: 1; }
+.scrub { flex: 1; display: flex; align-items: center; gap: var(--space-3); min-width: calc(var(--col-m) + var(--space-6)); }
 .scrub-end { flex: none; font-size: var(--font-s); color: var(--muted); }
 .scrub-track { flex: 1; position: relative; padding-top: var(--space-3); min-width: 0; }
 .scrub-track input { display: block; width: 100%; margin: 0; }
-.scrub-ticks { position: absolute; top: 0; left: 8px; right: 8px; height: 8px; }
-.tick { position: absolute; width: 4px; height: 8px; border-radius: var(--radius-2xs); background: var(--signal); transform: translateX(-50%); }
+.scrub-ticks { position: absolute; top: 0; left: var(--space-3); right: var(--space-3); height: var(--space-3); }
+.tick { position: absolute; width: var(--space-2); height: var(--space-3); border-radius: var(--radius-2xs); background: var(--signal); transform: translateX(-50%); }
 .tick.done { background: var(--good); }
 .tick.failed { background: var(--bad); }
 .tick.running { background: var(--changed); }
 
 @media (max-width: 1180px) {
   .sim-controls { gap: var(--space-3); }
-  .sim-clock { font-size: var(--font-2xl); min-width: 58px; }
+  .sim-clock { font-size: var(--font-2xl); min-width: calc(var(--col-s) - var(--offset-3)); }
 }

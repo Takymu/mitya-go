@@ -11,7 +11,7 @@
 .map-shell .leaflet-popup-content-wrapper, .map-shell .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .map-shell a.leaflet-popup-close-button { color: var(--faint); }
 .map-shell a.leaflet-popup-close-button:hover { color: var(--ink); }
-.map-shell .leaflet-tooltip { background: var(--surface); border-color: var(--line); color: var(--ink); box-shadow: 0 1px 3px var(--overlay); }
+.map-shell .leaflet-tooltip { background: var(--surface); border-color: var(--line); color: var(--ink); box-shadow: 0 var(--line-1) var(--line-3) var(--overlay); }
 .map-shell .leaflet-tooltip-top::before { border-top-color: var(--surface); }
 .map-shell .leaflet-tooltip-bottom::before { border-bottom-color: var(--surface); }
 .map-shell .leaflet-tooltip-left::before { border-left-color: var(--surface); }
@@ -20,8 +20,8 @@
 .vm-wrap, .em-wrap { background: none; border: none; }
 .vm {
   position: relative;
-  width: 20px;
-  height: 20px;
+  width: var(--marker-l);
+  height: var(--marker-l);
   border-radius: 50%;
   background: var(--c);
   color: var(--on-mark);
@@ -30,48 +30,48 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--on-mark);
-  box-shadow: 0 0 0 1px var(--overlay), 0 1px 3px var(--overlay);
-  transition: transform 0.15s, opacity 0.15s;
+  border: var(--line-2) solid var(--on-mark);
+  box-shadow: 0 0 0 var(--line-1) var(--overlay), 0 var(--line-1) var(--line-3) var(--overlay);
+  transition: transform var(--dur-fast), opacity var(--dur-fast);
   cursor: pointer;
 }
-.vm.urgent { border-color: var(--bad); border-width: 2px; }
+.vm.urgent { border-color: var(--bad); border-width: var(--line-2); }
 .vm.locked { background: var(--frozen); color: var(--on-fill); }
-.vm.changed { box-shadow: 0 0 0 3px var(--changed), 0 1px 3px var(--overlay); }
-.vm .pin-badge { position: absolute; top: -7px; right: -8px; width: 13px; height: 13px; }
+.vm.changed { box-shadow: 0 0 0 var(--line-3) var(--changed), 0 var(--line-1) var(--line-3) var(--overlay); }
+.vm .pin-badge { position: absolute; top: calc(var(--offset-4) * -1); right: calc(var(--offset-4) * -1); width: var(--marker-s); height: var(--marker-s); }
 .vm-eng {
   position: absolute;
-  left: 13px;
-  bottom: -8px;
-  min-width: 14px;
-  height: 14px;
+  left: var(--offset-5);
+  bottom: calc(var(--offset-4) * -1);
+  min-width: var(--icon-s);
+  height: var(--icon-s);
   box-sizing: border-box;
-  padding: 0 3px;
-  border: 1.5px solid var(--c);
+  padding: 0 var(--space-1);
+  border: var(--line-2) solid var(--c);
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--font-2xs);
   font-weight: 700;
-  line-height: 11px;
+  line-height: var(--font-11);
   display: grid;
   place-items: center;
-  box-shadow: 0 1px 3px var(--overlay);
+  box-shadow: 0 var(--line-1) var(--line-3) var(--overlay);
   pointer-events: none;
 }
-.pin-badge { display: block; width: 13px; height: 13px; filter: drop-shadow(0 1px 1px var(--overlay)); }
-.pin-badge circle { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
-.pin-badge path { fill: var(--surface); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
-.vm.moving { outline: 2px dashed var(--signal); outline-offset: 3px; }
+.pin-badge { display: block; width: var(--marker-s); height: var(--marker-s); filter: drop-shadow(0 var(--line-1) var(--line-1) var(--overlay)); }
+.pin-badge circle { fill: var(--ink); stroke: var(--surface); stroke-width: var(--line-2); }
+.pin-badge path { fill: var(--surface); stroke: var(--surface); stroke-width: var(--line-1); stroke-linejoin: round; stroke-linecap: round; }
+.vm.moving { outline: var(--line-2) dashed var(--signal); outline-offset: var(--line-3); }
 .vm.faint { opacity: 0.25; }
-.vm.done { background: var(--on-mark); color: var(--c); border: 2px solid var(--c); opacity: 0.7; }
-.vm.selected { transform: scale(1.35); box-shadow: 0 0 0 3px var(--ink), 0 2px 6px var(--overlay); opacity: 1; }
+.vm.done { background: var(--on-mark); color: var(--c); border: var(--line-2) solid var(--c); opacity: 0.7; }
+.vm.selected { transform: scale(1.35); box-shadow: 0 0 0 var(--line-3) var(--ink), 0 var(--line-2) var(--offset-3) var(--overlay); opacity: 1; }
 
-.pick-pin { width: 22px; height: 22px; border-radius: 50%; background: var(--bad); border: 3px solid var(--on-mark); box-shadow: 0 0 0 2px var(--bad), 0 2px 6px var(--overlay); }
+.pick-pin { width: var(--marker-l); height: var(--marker-l); border-radius: 50%; background: var(--bad); border: var(--line-3) solid var(--on-mark); box-shadow: 0 0 0 var(--line-2) var(--bad), 0 var(--line-2) var(--offset-3) var(--overlay); }
 
 .em {
-  width: 26px;
-  height: 26px;
+  width: var(--marker-xl);
+  height: var(--marker-xl);
   border-radius: var(--radius-s);
   background: var(--c);
   color: var(--on-mark);
@@ -80,57 +80,57 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--on-mark);
-  box-shadow: 0 1px 5px var(--overlay);
+  border: var(--line-2) solid var(--on-mark);
+  box-shadow: 0 var(--line-1) var(--line-4) var(--overlay);
   cursor: pointer;
 }
-.em-onsite { border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent), 0 1px 5px var(--overlay); }
+.em-onsite { border-radius: 50%; box-shadow: 0 0 0 var(--line-3) color-mix(in srgb, var(--c) 35%, transparent), 0 var(--line-1) var(--line-4) var(--overlay); }
 .em-waiting { border-style: dashed; border-color: var(--ink); }
 .em-lunch { background: var(--on-mark); color: var(--c); border-color: var(--c); }
 .em.dim { opacity: 0.5; box-shadow: none; animation: none; }
 .em-idle { opacity: 0.85; background: var(--on-mark); color: var(--c); border-color: var(--c); }
 .em-done { background: var(--faint); color: var(--on-fill); opacity: 0.8; }
 .em-unavailable { background: var(--faint); border-color: var(--bad); color: var(--on-fill); }
-.em-delayed { box-shadow: 0 0 0 3px var(--bad); animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 35%, transparent); } }
+.em-delayed { box-shadow: 0 0 0 var(--line-3) var(--bad); animation: pulse var(--dur-pulse) var(--ease-in-out) infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 var(--offset-3) color-mix(in srgb, var(--bad) 35%, transparent); } }
 
-.order-tip { width: max-content; max-width: 300px; white-space: normal; overflow-wrap: anywhere; font-size: var(--font-s); }
+.order-tip { width: max-content; max-width: var(--panel-left-max); white-space: normal; overflow-wrap: anywhere; font-size: var(--font-s); }
 .leaflet-container:has(.leaflet-popup) .leaflet-tooltip { display: none; }
 .tip-warn { color: var(--warn); }
 .leaflet-tooltip { font: inherit; }
-.focus-pulse { --mark: var(--stop); background: none; border: none; animation: fp-fade 2.4s linear forwards; }
+.focus-pulse { --mark: var(--stop); background: none; border: none; animation: fp-fade calc(var(--dur-pulse) * 2) var(--ease-linear) forwards; }
 .fp-ring {
   position: absolute;
-  left: -20px;
-  top: -20px;
-  width: 40px;
-  height: 40px;
+  left: calc(var(--marker-2xl) / -2);
+  top: calc(var(--marker-2xl) / -2);
+  width: var(--marker-2xl);
+  height: var(--marker-2xl);
   border-radius: 50%;
-  border: 3px solid var(--mark);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--on-mark) 85%, transparent);
-  animation: fp-ring 0.8s ease-out 0.25s 2 both;
+  border: var(--line-3) solid var(--mark);
+  box-shadow: 0 0 0 var(--line-2) color-mix(in srgb, var(--on-mark) 85%, transparent);
+  animation: fp-ring var(--dur-long) var(--ease-out) var(--dur-base) 2 both;
   pointer-events: none;
 }
 .fp-pin {
   position: absolute;
-  left: -14px;
-  top: -38px;
-  width: 28px;
-  height: 38px;
+  left: calc(var(--icon-s) * -1);
+  top: calc((var(--marker-2xl) - var(--space-1)) * -1);
+  width: var(--marker-xl);
+  height: calc(var(--marker-2xl) - var(--space-1));
   overflow: visible;
-  filter: drop-shadow(0 2px 3px var(--overlay));
+  filter: drop-shadow(0 var(--line-2) var(--line-3) var(--overlay));
   transform-origin: 50% 100%;
-  animation: fp-drop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fp-drop var(--dur-slow) var(--ease-out) both;
   pointer-events: none;
 }
-.fp-pin path { fill: var(--mark); stroke: color-mix(in srgb, var(--mark) 70%, var(--on-bright)); stroke-width: 1; }
+.fp-pin path { fill: var(--mark); stroke: color-mix(in srgb, var(--mark) 70%, var(--on-bright)); stroke-width: var(--line-1); }
 .fp-pin circle { fill: var(--on-mark); }
 @keyframes fp-ring {
   from { transform: scale(0.3); opacity: 1; }
   to { transform: scale(1.5); opacity: 0; }
 }
 @keyframes fp-drop {
-  from { transform: translateY(-18px); opacity: 0; }
+  from { transform: translateY(calc(var(--row-s) * -1)); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 @keyframes fp-fade {

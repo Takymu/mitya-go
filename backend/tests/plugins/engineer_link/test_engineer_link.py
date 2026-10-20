@@ -120,6 +120,8 @@ def token_of(link):
 
 
 def test_the_issued_link_opens_the_engineer_page_and_its_token_names_the_engineer(client):
+    statuses = client.get("/api/plugins").json()
+    assert [status["manifest"]["frontend"] for status in statuses if status["manifest"]["id"] == "engineer-link"] == [True]
     link = issued(client, "e1")
 
     assert link["url"].startswith(f"{BASE}/?page=engineer-app.day&engineers=e1#token=")

@@ -5,6 +5,7 @@ import type { Scenario, Transport } from './types'
 
 export type ColorMode = 'engineer' | 'office' | 'transport'
 
+/* ds-allow-hardcode:start палитра цветов инженеров и офисов - исходные данные генератора, не оформление */
 const PALETTE = [
   '#0078c0',
   '#5a8003',
@@ -40,6 +41,7 @@ const PALETTE_DARK = [
   '#0c9c57',
   '#9e8645',
 ]
+/* ds-allow-hardcode:end */
 
 const DARK_OF = new Map(PALETTE.map((color, index) => [color, PALETTE_DARK[index]]))
 const GENERATED_DARK = new Map<string, string>()
@@ -60,7 +62,7 @@ const DARK_CHROMA = 0.14
 const GAMUT_STEP = 0.002
 const HUE_CUE_GAP = 30
 const NEUTRAL_TOKEN = '--eng-neutral'
-const NEUTRAL_FALLBACK = '#8a949e'
+const NEUTRAL_FALLBACK = '#8a949e' // ds-allow-hardcode: совпадает с токеном --eng-neutral для среды без DOM
 
 interface Oklch {
   lightness: number

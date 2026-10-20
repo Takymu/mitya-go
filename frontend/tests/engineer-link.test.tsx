@@ -1,11 +1,16 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hasFieldEvents } from '../src/day/day-mode'
-import type { PluginStatus } from '../src/kernel/types'
+import * as client from '../src/kernel/client'
+import type { Committed, PluginStatus } from '../src/kernel/types'
 import { kernelOf } from '../src/kernel/useKernel'
 import plugin from '../src/plugins/engineer-link'
-import { engineerAppUrl } from '../src/plugins/engineer-link/presence'
+import { setLang } from '../src/i18n/i18n'
+import type { SlotProps } from '../src/slots/types'
 import { qrMatrix } from '../src/plugins/engineer-link/qr'
 import fieldPlugins from './fixtures/kernel/field-events-plugins.json'
 import basePlugins from './fixtures/kernel/plugins.json'
@@ -29,25 +34,96 @@ describe('engineer link QR', () => {
 })
 
 describe('engineer link section', () => {
+  const Section = plugin.slots!['engineer-card']!
+  const props: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, selection: { orders: [], engineers: ['E09'] }, at: 600, workspace: 'day' }
+  const url = 'http://10.0.0.5:8000/?page=engineer-app.day&engineers=E09#token=issued-token'
+  const committed = (link = url): Committed => ({ seq: 1, day_id: 'demo', plan_id: null, version: null, result: { url: link } })
+  let root: Root | null = null
+  let host: HTMLDivElement
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    setLang('ru')
+    vi.spyOn(client, 'query').mockResolvedValue([])
+    vi.spyOn(client, 'command').mockResolvedValue(committed())
+    host = document.createElement('div')
+    document.body.append(host)
+  })
+
   afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    host.remove()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('links the engineer app page of the engineer and drops the editor state', () => {
-    expect(engineerAppUrl('E 09', 'http://10.0.0.5:8000/?day=demo&plan=p1#x')).toBe('http://10.0.0.5:8000/?page=engineer-app.day&engineers=E+09')
+  async function mount(next = props) {
+    root ??= createRoot(host)
+    await act(async () => root!.render(<Section {...next} />))
+  }
+
+  async function clickIssue() {
+    await act(async () => host.querySelector<HTMLButtonElement>('button')!.click())
+  }
+
+  it('issues a token link only after an explicit press and draws its QR', async () => {
+    await mount()
+    expect(client.command).not.toHaveBeenCalled()
+    expect(host.querySelector('a')).toBeNull()
+    expect(host.querySelector('.el-qr')).toBeNull()
+    expect(host.textContent).toContain('Выдать ссылку')
+    await clickIssue()
+    expect(client.command).toHaveBeenCalledTimes(1)
+    expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E09' } })
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(host.querySelector('.el-qr')?.getAttribute('aria-label')).toBe('QR приложения инженера')
   })
 
-  it('draws the link and the QR for the selected engineer in the engineer card slot', () => {
-    vi.stubGlobal('window', { location: { href: 'http://10.0.0.5:8000/?day=demo' } })
-    const Section = plugin.slots!['engineer-card']!
-    const html = renderToString(<Section dayId="demo" planId="p1" planVersion={1} selection={{ orders: [], engineers: ['E09'] }} at={600} workspace="day" />)
-    expect(html).toContain('href="http://10.0.0.5:8000/?page=engineer-app.day&amp;engineers=E09"')
-    expect(html).toContain('class="el-qr"')
+  it('disables issuance while pending and discards a late link after selection changes', async () => {
+    let finish!: (result: Committed) => void
+    vi.mocked(client.command).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    await mount()
+    await act(async () => {
+      const button = host.querySelector<HTMLButtonElement>('button')!
+      button.click()
+      button.click()
+    })
+    expect(client.command).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('button')?.disabled).toBe(true)
+    expect(host.textContent).toContain('Выдаём ссылку…')
+    await mount({ ...props, selection: { orders: [], engineers: ['E10'] } })
+    await act(async () => finish(committed()))
+    expect(host.querySelector('a')).toBeNull()
+    await clickIssue()
+    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10' } })
+    await mount({ ...props, dayId: 'another-day' })
+    expect(host.querySelector('a')).toBeNull()
   })
 
-  it('draws nothing without a selected engineer', () => {
-    const Section = plugin.slots!['engineer-card']!
-    expect(renderToString(<Section dayId="demo" planId={null} planVersion={null} selection={{ orders: [], engineers: [] }} at={null} workspace="day" />)).toBe('')
+  it('shows a Russian error and permits retry without exposing a link', async () => {
+    vi.mocked(client.command).mockRejectedValueOnce(new Error('network failure'))
+    await mount()
+    await clickIssue()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Не удалось выдать ссылку. Попробуйте ещё раз.')
+    expect(host.querySelector('a')).toBeNull()
+    expect(host.querySelector('button')?.disabled).toBe(false)
+    await clickIssue()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+  })
+
+  it('rejects a successful response without a link', async () => {
+    vi.mocked(client.command).mockResolvedValueOnce({ ...committed(), result: {} })
+    await mount()
+    await clickIssue()
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    expect(host.querySelector('.el-qr')).toBeNull()
+  })
+
+  it('draws nothing without a day or selected engineer', () => {
+    expect(renderToString(<Section {...props} selection={{ orders: [], engineers: [] }} />)).toBe('')
+    expect(renderToString(<Section {...props} dayId={null} />)).toBe('')
   })
 })
 

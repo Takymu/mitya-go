@@ -113,7 +113,7 @@ function LunchIcon() {
       <path d="M2.5 1.5v3a1 1 0 0 0 2 0v-3" />
       <path d="M3.5 1.5v9" />
       <path d="M8.5 1.5v9" />
-      <path d="M8.5 1.5c1.5 0 2 1.2 2 3s-.5 2.5-2 2.5" />
+      <path d="M8.5 1.5c1.5 0 2 1.2 2 3s-.5 2.5-2 2.5" />{/* ds-allow-hardcode: данные контура SVG */}
     </svg>
   )
 }

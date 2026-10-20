@@ -31,10 +31,10 @@
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--line-soft);
-  transition: background 0.12s;
+  transition: background var(--dur-fast);
 }
-.cand.ok.active { background: var(--signal-soft); box-shadow: inset 3px 0 0 var(--signal); }
-.cand.ok.picked { background: var(--signal-soft); box-shadow: inset 3px 0 0 var(--signal), inset 0 0 0 1px var(--signal); }
+.cand.ok.active { background: var(--signal-soft); box-shadow: inset var(--line-3) 0 0 var(--signal); }
+.cand.ok.picked { background: var(--signal-soft); box-shadow: inset var(--line-3) 0 0 var(--signal), inset 0 0 0 1px var(--signal); }
 .cand-main {
   display: flex;
   align-items: center;
@@ -54,10 +54,10 @@
 .cand-rating { font-size: var(--font-s); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .give { padding: var(--space-2) var(--space-4); }
 .shifted { margin-top: var(--space-1); }
-.shifted li { display: grid; grid-template-columns: 64px 1fr auto; gap: var(--space-3); padding: var(--space-1) 0; color: var(--ink); }
-.cand-error { grid-column: 1 / -1; font-size: var(--font-s); color: var(--bad); padding-left: calc(10px + var(--space-3)); }
+.shifted li { display: grid; grid-template-columns: var(--col-s) 1fr auto; gap: var(--space-3); padding: var(--space-1) 0; color: var(--ink); }
+.cand-error { grid-column: 1 / -1; font-size: var(--font-s); color: var(--bad); padding-left: calc(var(--marker-s) + var(--space-3)); }
 .cand.no { color: var(--faint); }
-.cand.no .cand-main.static { display: grid; grid-template-columns: 10px minmax(0, auto) minmax(0, 1fr); gap: var(--space-3); }
+.cand.no .cand-main.static { display: grid; grid-template-columns: var(--marker-s) minmax(0, auto) minmax(0, 1fr); gap: var(--space-3); }
 .cand.no .dot { opacity: 0.45; }
 .cand.no .cand-name { font-weight: 500; color: var(--muted); }
 .cand-reason { font-size: var(--font-s); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -80,6 +80,6 @@
 }
 .dock-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); font-size: var(--font-m); }
 .dock-note { font-size: var(--font-s); }
-.cand-dock .shifted li { grid-template-columns: 58px 1fr auto; }
+.cand-dock .shifted li { grid-template-columns: calc(var(--col-s) - var(--space-2) - var(--space-1)) 1fr auto; }
 .job-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .stage2-details:last-child { border-bottom: 0; }

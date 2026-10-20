@@ -30,6 +30,7 @@ MANIFEST = Manifest(
     requires=("field-http",),
     settings=Settings.model_json_schema(),
     i18n=PLUGIN,
+    frontend=True,
     queries={
         "me": query_spec(NoArgs, Me),
         "presence": query_spec(NoArgs, list[Presence]),

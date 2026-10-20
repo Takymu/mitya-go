@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { useT } from '../../i18n/I18nProvider'
+import { command, KernelError } from '../../kernel/client'
+import type { Message } from '../../kernel/types'
 import type { SlotProps } from '../../slots/types'
 import { hhmm } from '../../time'
-import { engineerAppUrl, usePresence, type Presence } from './presence'
+import { usePresence, type Presence } from './presence'
 import { qrMatrix } from './qr'
 import './engineer-link.css'
 
@@ -17,20 +19,61 @@ export function EngineerLinkSection({ selection, dayId, at }: SlotProps) {
   if (dayId === null || !engineerId) {
     return null
   }
-  const url = engineerAppUrl(engineerId)
   const item = presence instanceof Error ? null : presence?.find((entry) => entry.engineer_id === engineerId) ?? null
 
   return (
     <section className="el-section" aria-label={t('ui.day.link.title')}>
       <h3 className="el-title">{t('ui.day.link.title')}</h3>
       {item && <PresenceBadge item={item} />}
-      <div className="el-body">
-        <QrCode text={url} label={t('ui.day.link.qr')} />
-        <a className="el-url" href={url} target="_blank" rel="noreferrer">
-          {t('ui.day.link.open')}
-        </a>
-      </div>
+      <IssuedLink key={JSON.stringify([dayId, engineerId])} dayId={dayId} engineerId={engineerId} />
     </section>
+  )
+}
+
+function IssuedLink({ dayId, engineerId }: { dayId: string; engineerId: string }) {
+  const t = useT()
+  const [url, setUrl] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const issuing = useRef(false)
+  const [error, setError] = useState<Message | null>(null)
+
+  async function issue() {
+    if (issuing.current) {
+      return
+    }
+    issuing.current = true
+    setPending(true)
+    setError(null)
+    try {
+      const committed = await command({ name: 'engineer-link.issue', day_id: dayId, args: { engineer_id: engineerId } })
+      if (typeof committed.result.url !== 'string' || !committed.result.url) {
+        throw new Error()
+      }
+      setUrl(committed.result.url)
+    } catch (failure) {
+      setError(failure instanceof KernelError && failure.reasons[0] ? failure.reasons[0] : { key: 'ui.day.link.failed', params: {} })
+    } finally {
+      issuing.current = false
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="el-issue" aria-live="polite" aria-busy={pending}>
+      {url ? (
+        <div className="el-body">
+          <QrCode text={url} label={t('ui.day.link.qr')} />
+          <a className="el-url" href={url} target="_blank" rel="noreferrer">
+            {t('ui.day.link.open')}
+          </a>
+        </div>
+      ) : (
+        <button type="button" className="small" disabled={pending} onClick={issue}>
+          {t(pending ? 'ui.day.link.issuing' : 'ui.day.link.issue')}
+        </button>
+      )}
+      {error && <p className="el-error" role="alert">{t(error) === error.key ? t('ui.day.link.failed') : t(error)}</p>}
+    </div>
   )
 }
 

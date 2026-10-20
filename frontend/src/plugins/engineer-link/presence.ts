@@ -45,13 +45,6 @@ export function usePresence(dayId: string | null, at: number | null): Presence[]
   return presence
 }
 
-export function engineerAppUrl(engineerId: string, base: string = window.location.href): string {
-  const url = new URL(base)
-  url.search = new URLSearchParams({ page: 'engineer-app.day', engineers: engineerId }).toString()
-  url.hash = ''
-  return url.toString()
-}
-
 function presenceArgs(dayId: string | null, at: number | null): Record<string, unknown> {
   const args: Record<string, unknown> = {}
   if (dayId !== null) {
