@@ -187,5 +187,8 @@
   "gps.connect": "Connect the rest to GPS simulation",
   "gps.state": "GPS simulation: {count, plural, one {# engineer} other {# engineers}}",
   "gps.disconnect": "Turn off GPS simulation",
-  "gps.failed": "GPS simulation was not switched: {reason}"
+  "gps.failed": "GPS simulation was not switched: {reason}",
+  "transit.walk": "Walking",
+  "transit.wait": "{mode, select, metro {Waiting for a train, line {line},} mcd {Waiting for MCD {line}} bus {Waiting for bus {line}} tram {Waiting for tram {line}} other {Waiting for line {line}}} at “{stop}”",
+  "transit.ride": "{mode, select, metro {Riding the metro, line {line}} mcd {Riding MCD {line}} bus {Riding bus {line}} tram {Riding tram {line}} other {Riding line {line}}}"
 }

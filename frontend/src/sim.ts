@@ -2,6 +2,7 @@ import { orderPoint, pointAlong, startPoint, type LatLon } from './geo'
 import { tr } from './i18n/i18n'
 import { stopsByOrder } from './derive'
 import { engineerName } from './labels'
+import type { TripLeg } from './map/usePublicTrips'
 import { departureMin, minutes } from './time'
 import type { Engineer, EventKind, Order, Plan, PlanEvent, Route, Scenario } from './types'
 import type { PlanChanges } from './variant-diff'
@@ -65,6 +66,53 @@ export interface EngineerState {
   until: number | null
   done: number
   total: number
+  activity?: string
+}
+
+export interface TransitStep {
+  kind: 'walk' | 'wait' | 'ride'
+  minutes: number
+  path: LatLon[]
+  mode: string
+  line: string
+  stop: string
+}
+
+export function transitSteps(legs: TripLeg[]): TransitStep[] {
+  return legs.flatMap((leg): TransitStep[] => {
+    const params = leg.text?.params ?? {}
+    const minutes = Number(params.minutes ?? 0)
+    if (leg.mode === 'walk') {
+      return [{ kind: 'walk', minutes, path: leg.path, mode: leg.mode, line: '', stop: '' }]
+    }
+    const ride = { mode: leg.mode, line: String(params.line ?? ''), stop: String(params.board ?? ''), path: leg.path }
+    return [{ ...ride, kind: 'wait', minutes: Number(params.wait ?? 0) }, { ...ride, kind: 'ride', minutes }]
+  })
+}
+
+export function transitAt(steps: TransitStep[], share: number): { position: LatLon | null; step: TransitStep } | null {
+  const total = steps.reduce((sum, step) => sum + step.minutes, 0)
+  if (total <= 0) {
+    return null
+  }
+  let left = Math.min(1, Math.max(0, share)) * total
+  for (const step of steps) {
+    if (left < step.minutes || step === steps[steps.length - 1]) {
+      const position = step.kind === 'wait' ? step.path[0] ?? null : pointAlong(step.path, step.minutes > 0 ? left / step.minutes : 1)
+      return { position, step }
+    }
+    left -= step.minutes
+  }
+  return null
+}
+
+export function transitPhrase(step: TransitStep): string {
+  return tr(`ui.day.transit.${step.kind}`, { mode: step.mode, line: step.line, stop: step.stop })
+}
+
+export function transitState(legs: TripLeg[] | undefined, share: number): { position: LatLon | null; activity: string } | null {
+  const found = transitAt(transitSteps(legs ?? []), share)
+  return found && { position: found.position, activity: transitPhrase(found.step) }
 }
 
 export interface EngineerMarks {
@@ -96,6 +144,7 @@ export function engineerState(
   scenario: Scenario,
   orders: Record<string, Order>,
   marks: EngineerMarks | undefined,
+  trips: TripLeg[][] = [],
 ): EngineerState {
   const stops = route?.stops ?? []
   const baseState: EngineerState = {
@@ -128,7 +177,9 @@ export function engineerState(
     if (clock < arrival) {
       const drivingMinutes = arrival - departure - lunchMinutesWithin(departure, arrival)
       const travelShare = drivingMinutes > 0 ? (clock - departure - lunchMinutesWithin(departure, clock)) / drivingMinutes : 1
-      state = { ...baseState, status: 'moving', position: pointAlong(legs[i] ?? [], travelShare) ?? stopPoint, orderId: stop.order_id, until: arrival }
+      const transit = transitState(trips[i], travelShare)
+      const position = transit ? transit.position : pointAlong(legs[i] ?? [], travelShare)
+      state = { ...baseState, status: 'moving', position: position ?? stopPoint, orderId: stop.order_id, until: arrival, ...transit }
       break
     }
     if (clock < start) {

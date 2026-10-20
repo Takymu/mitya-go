@@ -32,11 +32,12 @@ Longitude = Annotated[float, Field(ge=-180, le=180)]
 
 
 class TripArgs(BaseModel):
-    """Точки маршрута [широта, долгота] по порядку."""
+    """Точки маршрута [широта, долгота] по порядку; shapes=False оставляет линии графа без внешнего сервиса."""
 
     model_config = FROZEN
 
     points: tuple[tuple[Latitude, Longitude], ...] = Field(min_length=2, max_length=MAX_TRIP_POINTS)
+    shapes: bool = True
 
 
 class TripLeg(BaseModel):
@@ -144,8 +145,8 @@ class Transit:
 
     def trip(self, args: Mapping[str, Any], view: View) -> TripAnswer:
         """Запрос trip: участки каждого отрезка с линией, цветом и подписью и подпись источников данных."""
-        coords = TripArgs.model_validate(args).points
-        trips = tuple(trip_legs(legs or ()) for legs in self.legs(coords, view))
+        checked = TripArgs.model_validate(args)
+        trips = tuple(trip_legs(legs or ()) for legs in self.legs(checked.points, view if checked.shapes else None))
         return TripAnswer(trips=trips, attribution=message(PLUGIN, "attribution"))
 
     def legs(self, coords: Sequence[tuple[float, float]], view: View | None = None) -> list[list[Leg] | None]:

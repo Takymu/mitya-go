@@ -15,7 +15,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
 
 from planner.kernel import KERNEL
-from planner.kernel.api import FILE_NAME
+from planner.kernel.api import UPLOAD_NAME
 from planner.kernel.changes import Actor, CommandCall, Committed, Conflict
 from planner.kernel.editor import Notification, Operation
 from planner.kernel.manifest import PluginStatus
@@ -176,7 +176,7 @@ def post_import(
 ) -> Operation:
     """POST /api/imports/{key}: Operations.start_import с файлами по имени; файл больше 64 МБ это 413."""
     names = [file.filename or "" for file in files]
-    wrong = next((name for name in names if not FILE_NAME.fullmatch(name) or names.count(name) > 1), None)
+    wrong = next((name for name in names if not UPLOAD_NAME.fullmatch(name) or names.count(name) > 1), None)
     if wrong is not None:
         raise HTTPException(status_code=422, detail=jsonable_encoder(message(KERNEL, "upload.name", name=wrong)))
     contents = {name: file.file.read(MAX_UPLOAD_BYTES + 1) for name, file in zip(names, files, strict=True)}

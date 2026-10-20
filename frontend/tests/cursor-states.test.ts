@@ -88,4 +88,17 @@ describe('cursorStates', () => {
     expect(state.position?.[0]).toBeCloseTo(55.7, 2)
     expect(state.position?.[1]).toBeGreaterThan(37.7)
   })
+
+  it('places a public transport engineer by the trip legs and names the current leg', () => {
+    const trip = [
+      { mode: 'walk', path: [[55.7, 37.6], [55.7, 37.7]] as [number, number][], text: { key: 'travel-transit.walk', params: { minutes: 5 } } },
+      { mode: 'bus', path: [[55.7, 37.7], [55.8, 37.8]] as [number, number][], text: { key: 'travel-transit.ride', params: { mode: 'bus', line: '732', board: 'Высота', alight: 'X', wait: 5, minutes: 10 } } },
+    ]
+    const trips = { E1: { trips: [trip] } }
+    expect(cursorStates(PLAN, 601, {}, trips).engineers.E1).toMatchObject({ status: 'moving', activity: 'Идёт пешком' })
+    expect(cursorStates(PLAN, 605, {}, trips).engineers.E1).toMatchObject({ position: [55.7, 37.7], activity: 'Ждёт автобус 732 на «Высота»' })
+    expect(cursorStates(PLAN, 609, {}, trips).engineers.E1).toMatchObject({ position: [55.7, 37.7], activity: 'Ждёт автобус 732 на «Высота»' })
+    expect(cursorStates(PLAN, 615, {}, trips).engineers.E1).toMatchObject({ position: [55.75, 37.75], activity: 'Едет на автобусе 732' })
+    expect(cursorStates(PLAN, 620, {}, trips).engineers.E1).toMatchObject({ status: 'waiting', position: [55.8, 37.8] })
+  })
 })

@@ -24,6 +24,7 @@ export function ScheduleDock({ draggingOrder = null, onOrderDragEnd, onRefusal }
       onSelectOrder={map.selectOrder}
       onGoToOrder={map.focusOrder}
       onSelectEngineer={map.selectEngineer}
+      onHoverEngineer={map.setHoverEngineer}
       onAssign={actions.assign}
       draggingOrder={draggingOrder}
       onOrderDragEnd={onOrderDragEnd}

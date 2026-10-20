@@ -49,6 +49,7 @@ function Facts({ engineer, state, unavailable, planLabel, mark }: FactsProps) {
       {state && (
         <div className="fact">
           <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span>
+          {state.activity && <span>{state.activity}</span>}
           <span className="muted">{t('ui.planning.engineer.done', { done: state.done, total: state.total })}</span>
         </div>
       )}

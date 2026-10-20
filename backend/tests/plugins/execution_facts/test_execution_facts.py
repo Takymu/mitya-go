@@ -259,10 +259,11 @@ def test_reviews_of_a_person_come_after_the_history_in_every_run_of_any_day(runt
     feedback(runtime, stars=2, comment="Опоздал")
     later = Day(id="d2", date="2026-10-20")
     runtime.store.apply(later.id, DISPATCHER, "kernel.import", [Put(later), Put(ENGINEERS[0])], CLOCK)
-    review = {"stars": 2, "comment": "Опоздал", "order_id": "o1", "run": "d1", "at": CLOCK}
+    review = {"stars": 2, "comment": "Опоздал", "order_id": "o1", "run": "d1", "at": CLOCK, "past": None}
 
     today, tomorrow = reviews(runtime, "e1"), reviews(runtime, "e1", later.id)
 
-    assert today[-1] == review and tomorrow == today
+    assert today[-1] == review and tomorrow[-1] == review
+    assert [item["stars"] for item in tomorrow] == [item["stars"] for item in today]
     assert len(today) == len(personnel.seed_reviews(SimpleNamespace(id="e1", workforce_id="vostok", reserve=False))) + 1
     assert reviews(runtime, "e2")[-1]["order_id"] is None

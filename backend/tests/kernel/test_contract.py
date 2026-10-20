@@ -1,7 +1,7 @@
 import pytest
 
 from planner.kernel import CONTRACT_VERSION
-from planner.kernel.api import COLLECT, FILE_NAME, FIRST, HOOKS, POINTS, SELECT, SUM
+from planner.kernel.api import COLLECT, FILE_NAME, FIRST, HOOKS, POINTS, SELECT, SUM, UPLOAD_NAME
 from planner.kernel.vocabulary import FEATURES, VOCABULARY_VERSION
 
 
@@ -59,3 +59,13 @@ def test_upload_name_outside_the_safe_set_is_rejected(name):
 @pytest.mark.parametrize("name", ["orders.xlsx", "dop_dni-2026.10.19.csv", "demo"])
 def test_plain_upload_name_is_accepted(name):
     assert FILE_NAME.fullmatch(name)
+
+
+@pytest.mark.parametrize("name", ["Восток Синтетические данные.csv", "orders (2).xlsx", "dop_dni-2026.10.19.csv"])
+def test_organiser_upload_names_are_accepted(name):
+    assert UPLOAD_NAME.fullmatch(name)
+
+
+@pytest.mark.parametrize("name", ["../../../etc/passwd", "..", ".", ".env", "dir/orders.xlsx", "a\\b.csv", "", "_x"])
+def test_upload_name_with_a_path_or_hidden_start_is_rejected(name):
+    assert UPLOAD_NAME.fullmatch(name) is None

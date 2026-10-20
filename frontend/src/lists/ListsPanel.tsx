@@ -209,6 +209,7 @@ export function ListsPanel() {
             }
             setDragOrder(orderId)
           }}
+          onHoverEngineer={map.setHoverEngineer}
         />
       )
     }

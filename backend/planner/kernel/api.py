@@ -44,6 +44,7 @@ T_co = TypeVar("T_co", covariant=True)
 
 Line = tuple[tuple[float, float], ...]
 FILE_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}")
+UPLOAD_NAME = re.compile(r"[^\W_][\w .()-]{0,127}")
 
 
 @dataclass(frozen=True)

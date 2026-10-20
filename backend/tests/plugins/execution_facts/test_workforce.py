@@ -1,9 +1,10 @@
 import sys
+from datetime import date, timedelta
 from functools import cache
 
 import pytest
 from planner.kernel.changes import Actor, CommandCall, Committed, Put
-from planner.kernel.records import Engineer, StatusFact
+from planner.kernel.records import Day, Engineer, StatusFact
 from planner.kernel.runtime import commands, loader
 from planner.kernel.runtime.read import answer
 from planner.kernel.runtime.store import open_store
@@ -79,3 +80,21 @@ def test_the_demo_day_shares_the_directory_of_vostok(runtime):
     demo = imported(runtime, "demo")
 
     assert runtime.store.records(demo).get(Engineer, "E01").fields["workforce_id"] == "vostok"
+
+
+def test_every_history_review_names_a_past_order_of_the_region(runtime):
+    day_id = imported(runtime, "vostok")
+
+    history = reviews(runtime, day_id)
+    past = [review["past"] for review in history]
+
+    assert len(history) >= 40 and all(past)
+    assert reviews(runtime, day_id) == history
+    assert len({order["id"] for order in past}) == len(past)
+    assert all(order["id"].startswith("И-2026-") and order["work_type"] and order["address"] for order in past)
+    assert all(order["actual_min"] > 0 and order["planned_min"] > 0 for order in past)
+    assert all(order["finish"] > order["arrive"] for order in past)
+    dates = [order["date"] for order in past]
+    assert dates == sorted(dates)
+    today = date.fromisoformat(runtime.store.records(day_id).get(Day, day_id).date)
+    assert str(today - timedelta(days=90)) <= dates[0] and dates[-1] < str(today)

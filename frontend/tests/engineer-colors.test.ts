@@ -141,6 +141,35 @@ describe('engineer focus', () => {
     expect(mapFaded('E-02', base)).toBe(true)
   })
 
+  it('gives a hovered engineer a temporary second focus', () => {
+    const colors: Record<string, string> = { 'E-01': '#111111', 'E-02': '#222222', 'E-03': '#333333' }
+    const focus = focusState(['E-01'], (id) => colors[id], '#8a949e', 'E-02')
+
+    expect(focus.hovered).toBe('E-02')
+    expect(focus.colorOf('E-01')).toBe('#111111')
+    expect(focus.colorOf('E-02')).toBe('#222222')
+    expect(focus.colorOf('E-03')).toBe('#8a949e')
+    expect(focus.dimmed('E-02')).toBe(false)
+    expect(focus.dimmed('E-01')).toBe(true)
+    expect(focus.dimmed('E-03')).toBe(true)
+    expect(focus.opacityOf('E-02')).toBe(1)
+    expect(focus.opacityOf('E-01')).toBe(0.6)
+    expect(focus.opacityOf('E-03')).toBe(0.35)
+  })
+
+  it('restores the selection view when the hover ends', () => {
+    const colors: Record<string, string> = { 'E-01': '#111111', 'E-02': '#222222', 'E-03': '#333333' }
+    const focus = focusState(['E-01'], (id) => colors[id], '#8a949e')
+
+    expect(focus.hovered).toBeNull()
+    expect(focus.colorOf('E-01')).toBe('#111111')
+    expect(focus.colorOf('E-02')).toBe('#8a949e')
+    expect(focus.dimmed('E-01')).toBe(false)
+    expect(focus.dimmed('E-02')).toBe(true)
+    expect(focus.opacityOf('E-01')).toBe(1)
+    expect(focus.opacityOf('E-02')).toBe(1)
+  })
+
   it('marks the second of two close hues with a second cue', () => {
     const hues: Record<string, number> = { 'E-01': 10, 'E-02': 25, 'E-03': 180 }
 

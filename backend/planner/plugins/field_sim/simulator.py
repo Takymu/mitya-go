@@ -40,6 +40,7 @@ FORGOT_VISIT = "forgot-visit"
 Coords = tuple[float, float]
 Pause = tuple[int, int] | None
 Fact = PositionFact | StatusFact
+Phase = tuple[float, tuple[Coords, ...]]
 
 
 class Settings(BaseModel):
@@ -67,12 +68,13 @@ class Settings(BaseModel):
 
 @dataclass(frozen=True)
 class Leg:
-    """Плановый визит, ломаная от точки выезда до адреса, место машины и секунды шагов, которые уже есть в дне."""
+    """Плановый визит, ломаная до адреса, место машины, шаги из дня и участки пути общественным транспортом."""
 
     visit: Visit
     path: tuple[Coords, ...]
     park: Coords | None = None
     reached: Mapping[str, int] = field(default_factory=dict)
+    phases: tuple[Phase, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -308,9 +310,7 @@ def _steps(times: Times) -> tuple[tuple[str, int], ...]:
 def _tracks(crew: Crew, visits: Sequence[Times], walk_s: int) -> dict[str, Track]:
     entrance = crew.legs[0].path[0]
     if not crew.car:
-        moves = (
-            Segment(times.departure_s, times.arrival_s, leg.path, times.pause) for leg, times in zip(crew.legs, visits)
-        )
+        moves = (segment for leg, times in zip(crew.legs, visits) for segment in _phased(times, leg))
         return {"person": Track(entrance, tuple(moves))}
     person: list[Segment] = []
     drives: list[Segment] = []
@@ -319,6 +319,24 @@ def _tracks(crew: Crew, visits: Sequence[Times], walk_s: int) -> dict[str, Track
         person += walks
         drives.append(drive)
     return {"person": Track(entrance, tuple(person)), "car": Track(entrance, tuple(drives))}
+
+
+def _phased(times: Times, leg: Leg) -> tuple[Segment, ...]:
+    """Отрезки участков пути по их минутам, растянутым на время в пути без перерыва; ожидание стоит на остановке."""
+    pause = times.pause
+    paused = pause[1] - pause[0] if pause else 0
+    total = sum(minutes for minutes, _ in leg.phases)
+    moving = times.arrival_s - times.departure_s - paused
+    if total <= 0 or moving <= 0:
+        return (Segment(times.departure_s, times.arrival_s, leg.path, pause),)
+
+    def wall(done: float) -> int:
+        at_s = times.departure_s + round(moving * done / total)
+        return at_s + paused if pause and at_s > pause[0] else at_s
+
+    ends = [*(wall(done) for done in accumulate(minutes for minutes, _ in leg.phases[:-1])), times.arrival_s]
+    starts = [times.departure_s, *ends[:-1]]
+    return tuple(Segment(start, end, path, pause) for start, end, (_, path) in zip(starts, ends, leg.phases))
 
 
 def _car_leg(times: Times, leg: Leg, car_at: Coords, walk_s: int) -> tuple[tuple[Segment, ...], Segment]:

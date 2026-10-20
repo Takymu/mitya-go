@@ -308,6 +308,25 @@ def test_a_crew_in_a_fleet_car_gets_its_parking_spot_from_arrival():
     assert found[0].car and found[0].legs[0].park == (spot.lat, spot.lon)
 
 
+def test_a_public_transport_crew_gets_the_trip_legs_without_external_shapes():
+    asked = []
+
+    def trip(capability, key, args):
+        asked.append((capability, key, args["shapes"]))
+        walk = {"mode": "walk", "path": [args["points"][0], (55.70, 37.71)], "text": {"params": {"minutes": 3}}}
+        ride = {"mode": "bus", "path": [(55.70, 37.71), args["points"][1]], "text": {"params": {"wait": 6, "minutes": 9}}}
+        return {"trips": [[walk, ride]]}
+
+    services = {"start_point": lambda engineer: StartPoint(Point(55.70, 37.70)), "query": trip}
+    view = adapter_view({}, services, (Engineer("e3", "Сидоров", "public"),))
+
+    found = crews(view, Evaluation(routes={"e3": Route("e3", (visit("o1", 540, 558),))}), seed=0)
+
+    assert asked == [("travel-time", "trip", False)]
+    assert [(minutes, len(path)) for minutes, path in found[0].legs[0].phases] == [(3, 2), (6, 1), (9, 2)]
+    assert found[0].legs[0].phases[1][1] == ((55.70, 37.71),)
+
+
 @pytest.mark.parametrize(
     ("times", "now_s", "key"),
     [

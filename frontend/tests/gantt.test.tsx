@@ -6,7 +6,7 @@ vi.mock('leaflet', () => ({
 vi.mock('react-leaflet', () => ({}))
 
 import { renderToString } from 'react-dom/server'
-import { EngineerColorContext, EngineerSelectionContext } from '../src/colors'
+import { EngineerColorContext, EngineerHoverContext, EngineerSelectionContext } from '../src/colors'
 import { Gantt } from '../src/components/Gantt'
 import type { Plan, Scenario } from '../src/types'
 
@@ -176,6 +176,43 @@ describe('gantt view', () => {
 
     expect(html.match(/g-row dim/g)).toHaveLength(1)
     expect(html.match(/g-name on/g)).toHaveLength(2)
+  })
+
+  it('подсвечивает наведённого инженера и приглушает выбранного на время наведения', () => {
+    const second = { ...scenario.engineers[0], id: 'E2', name: 'Инженер 2' }
+    const third = { ...scenario.engineers[0], id: 'E3', name: 'Инженер 3' }
+    const three = { ...scenario, engineers: [scenario.engineers[0], second, third] } as Scenario
+    const colorOf = (id: string) => (id === 'E1' ? '#111111' : id === 'E2' ? '#222222' : '#333333')
+    const html = renderToString(
+      <EngineerSelectionContext.Provider value={['E1']}>
+        <EngineerHoverContext.Provider value="E2">
+          <EngineerColorContext.Provider value={colorOf}>
+            <Gantt
+              scenario={three}
+              plan={plan}
+              now={null}
+              nowLabel=""
+              selectedOrder={null}
+              selectedEngineer="E1"
+              changed={new Set()}
+              unavailable={new Set()}
+              onSelectOrder={noop}
+              onSelectEngineer={noop}
+              onDropVisit={noop}
+              onCarryVisit={noop}
+              carried={null}
+              dropTarget={null}
+            />
+          </EngineerColorContext.Provider>
+        </EngineerHoverContext.Provider>
+      </EngineerSelectionContext.Provider>,
+    )
+
+    expect(html.match(/g-row dim/g)).toHaveLength(2)
+    expect(html.match(/g-name on/g)).toHaveLength(1)
+    expect(html).toContain('background:#111111')
+    expect(html).toContain('border-color:#222222')
+    expect(html).toContain('border-color:#8a949e')
   })
 
   it('делит инженеров по местам выезда, когда мест несколько', () => {

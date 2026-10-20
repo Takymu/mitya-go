@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from datetime import date
 from itertools import accumulate
 from typing import Any
 
@@ -21,6 +22,7 @@ from planner.kernel.records import (
     INTERRUPTED,
     ORDER_CANCELLED,
     STARTED,
+    Day,
     Engineer,
     Event,
     Order,
@@ -29,7 +31,7 @@ from planner.kernel.records import (
     StatusFact,
     Visit,
 )
-from planner.plugins.execution_facts.history import synthetic
+from planner.plugins.execution_facts.history import past_orders, synthetic
 
 ID = "execution-facts"
 STAGES = (DEPARTED, ARRIVED, STARTED, FINISHED)
@@ -59,8 +61,27 @@ class ReviewsArgs(BaseModel):
     engineer_id: str = Field(min_length=1)
 
 
+class PastOrder(BaseModel):
+    """Прошлая заявка отзыва синтетической истории: номер, тип, адрес, дата, время на месте и итог."""
+
+    model_config = FROZEN
+
+    id: str
+    work_type: str
+    task: str
+    address: str
+    lat: float
+    lon: float
+    date: str
+    planned_min: int
+    actual_min: int
+    arrive: str
+    finish: str
+    result: str
+
+
 class Review(BaseModel):
-    """Отзыв в ответе of; у синтетической истории есть только оценка."""
+    """Отзыв в ответе of; у синтетической истории оценка и прошлая заявка."""
 
     model_config = FROZEN
 
@@ -69,6 +90,7 @@ class Review(BaseModel):
     order_id: str | None = None
     run: str | None = None
     at: str | None = None
+    past: PastOrder | None = None
 
 
 MANIFEST = Manifest(
@@ -76,7 +98,10 @@ MANIFEST = Manifest(
     version="1.0.0",
     contract="1.0",
     provides=("reviews",),
-    fields={"engineer": {"workforce_id": {"type": "string"}}},
+    fields={
+        "engineer": {"workforce_id": {"type": "string"}},
+        "order": {"work_type": {"type": "string"}, "hd_type": {"type": "string"}},
+    },
     queries={"of": query_spec(ReviewsArgs, list[Review])},
     i18n=ID,
 )
@@ -166,11 +191,36 @@ def reviews_of(args: Mapping[str, Any], view: View) -> list[Review]:
     given = sorted((item for item in view.all(Feedback) if item.person == person), key=lambda item: item.at)
     engineer = view.get(Engineer, engineer_id)
     workforce = "reserve-pool" if engineer and engineer.fields.get("rating_tier") else _workforce(engineer_id, view)
-    history = [Review(stars=stars) for stars in synthetic(engineer_id, workforce)]
+    stars = synthetic(engineer_id, workforce)
+    past = past_orders(engineer_id, workforce, stars, _pool(view), _today(view)) or [None] * len(stars)
+    history = [Review(stars=mark, past=order) for mark, order in zip(stars, past, strict=True)]
     return history + [
         Review(stars=item.stars, comment=item.comment, order_id=item.order_id, run=item.run, at=item.at)
         for item in given
     ]
+
+
+def _pool(view: View) -> list[dict[str, Any]]:
+    """Адреса и типы работ заявок дня с точкой, по id: из них берутся прошлые заявки истории."""
+    orders = sorted((order for order in view.all(Order) if order.point), key=lambda order: order.id)
+    return [
+        {
+            "work_type": str(order.fields.get("work_type") or ""),
+            "task": str(order.fields.get("hd_type") or ""),
+            "address": order.point.address,
+            "lat": order.point.lat,
+            "lon": order.point.lon,
+            "planned_min": view.duration(order) or 60,
+        }
+        for order in orders
+        if order.point and order.fields.get("work_type")
+    ]
+
+
+def _today(view: View) -> date:
+    """Дата дня, иначе дата текущего момента."""
+    day = view.get(Day, view.day.day_id)
+    return date.fromisoformat((day.date if day else view.now)[:10])
 
 
 def finished(order_id: str, view: View) -> StatusFact | None:

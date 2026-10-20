@@ -8,3 +8,10 @@
 .engineer-reviews-list dd { margin: 0; }
 .engineer-reviews-list blockquote { margin: var(--space-3) 0 0; white-space: pre-wrap; }
 .engineer-reviews-list .engineer-review-label { margin: var(--space-3) 0 0; color: var(--muted); }
+.engineer-review-order { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: var(--row-l); margin-block-end: var(--space-2); padding: 0; border: none; background: none; color: var(--ink); font-weight: 600; text-align: start; }
+.engineer-review-order:hover { color: var(--signal-ink); }
+.past-order-icon { inline-size: var(--icon-m); block-size: var(--icon-m); flex: none; }
+.past-order { margin-block-start: var(--space-3); padding: var(--space-3) var(--space-4); border: var(--line-1) solid var(--line-soft); border-radius: var(--radius-m); background: var(--surface-2); }
+.past-order dl { margin-block: 0 var(--space-3); }
+.past-order .is-over { color: var(--warn); }
+.past-order > button { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--row-l); }

@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from './api'
-import { EngineerColorContext, EngineerSelectionContext } from './colors'
+import { EngineerColorContext, EngineerHoverContext, EngineerSelectionContext } from './colors'
 import { useUndoCommand } from './commands/undo'
 import { useCommand } from './commands/registry'
 import { DataContext, useDayView, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
@@ -444,20 +444,22 @@ export default function App() {
         <EditorContext.Provider value={editor}>
           <EngineerColorContext.Provider value={colorOf}>
             <EngineerSelectionContext.Provider value={map.selectedEngineers}>
-              <EditorShell>{review && eventReview.details && <EventReviewSchedule review={review} onClose={() => eventReview.setDetails(false)} />}</EditorShell>
-              <Toasts
-                error={error}
-                notice={editNotice}
-                canRetry={!catalog.scenarios.length}
-                onRetry={catalog.reload}
-                onCloseError={() => setError(null)}
-                onCloseNotice={() => setEditNotice(null)}
-              />
-              {pendingSwitch && (
-                <div className="sh-confirm">
-                  <SwitchConfirm clock={sim.clock} onConfirm={confirmSwitch} onCancel={() => setPendingSwitch(null)} />
-                </div>
-              )}
+              <EngineerHoverContext.Provider value={map.hoverEngineer}>
+                <EditorShell>{review && eventReview.details && <EventReviewSchedule review={review} onClose={() => eventReview.setDetails(false)} />}</EditorShell>
+                <Toasts
+                  error={error}
+                  notice={editNotice}
+                  canRetry={!catalog.scenarios.length}
+                  onRetry={catalog.reload}
+                  onCloseError={() => setError(null)}
+                  onCloseNotice={() => setEditNotice(null)}
+                />
+                {pendingSwitch && (
+                  <div className="sh-confirm">
+                    <SwitchConfirm clock={sim.clock} onConfirm={confirmSwitch} onCancel={() => setPendingSwitch(null)} />
+                  </div>
+                )}
+              </EngineerHoverContext.Provider>
             </EngineerSelectionContext.Provider>
           </EngineerColorContext.Provider>
         </EditorContext.Provider>

@@ -298,3 +298,23 @@ def test_a_day_of_twenty_car_crews_on_long_road_lines_is_simulated_within_two_se
     simulate(crews, Settings(enabled=True))
 
     assert time.perf_counter() - started < 2
+
+
+def test_a_public_transport_engineer_stands_at_the_stop_while_waiting_and_rides_the_line():
+    stop, change = at_km(1), at_km(4)
+    phases = (
+        (5, (at_km(0), stop)),
+        (10, (stop,)),
+        (10, (stop, change)),
+        (5, (change, at_km(5))),
+    )
+    visit = Visit("A", minute("09:00"), minute("09:30"), minute("09:30"), minute("10:00"))
+    crew = Crew("E", (Leg(visit, (at_km(0), at_km(5)), phases=phases),))
+
+    found = fixes(simulate([crew], Settings(**QUIET, step_s=60, noise_m=3, max_delay_min=0)))
+
+    waiting = [found[at(f"09:{minute:02d}")] for minute in range(6, 15)]
+    assert all(haversine_km(point.lat, point.lon, *stop) < 0.05 for point in waiting)
+    riding = [found[at(f"09:{minute:02d}")].lon for minute in (16, 20, 24)]
+    assert lon_km(1) < riding[0] < riding[1] < riding[2] < lon_km(4)
+    assert haversine_km(*at_km(5), found[at("09:30")].lat, found[at("09:30")].lon) < 0.05

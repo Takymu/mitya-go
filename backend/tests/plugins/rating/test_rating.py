@@ -212,11 +212,11 @@ def test_demo_review_count_and_history_match_the_legacy_rating(runtime_for, with
         assert [review["stars"] for review in answer["reviews"]] == [review["stars"] for review in legacy["reviews"]]
         given = sorted((item for item in feedback if item.engineer_id == engineer.id), key=lambda item: item.at, reverse=True)
         assert answer["reviews"][:len(given)] == [
-            {"stars": item.stars, "comment": item.comment, "at": item.at, "order_id": item.order_id, "run": item.run}
+            {"stars": item.stars, "comment": item.comment, "at": item.at, "order_id": item.order_id, "run": item.run, "past": None}
             for item in given
         ]
         assert all(
-            review == {"stars": stars, "comment": "", "at": None, "order_id": None, "run": None}
+            review | {"past": None} == {"stars": stars, "comment": "", "at": None, "order_id": None, "run": None, "past": None}
             for review, stars in zip(answer["reviews"][len(given):], reversed(personnel.seed_reviews(engineer)))
         )
 

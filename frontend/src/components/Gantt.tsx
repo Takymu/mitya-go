@@ -82,6 +82,7 @@ interface GanttProps {
   unavailable: Set<string>
   onSelectOrder: (orderId: string) => void
   onSelectEngineer: (engineerId: string | null) => void
+  onHoverEngineer?: (engineerId: string | null) => void
   onDropVisit: (orderId: string, engineerId: string) => void
   onCarryVisit: (orderId: string | null) => void
   carried: { orderId: string; rows: Candidate[] } | null
@@ -131,6 +132,7 @@ export function Gantt({
   unavailable,
   onSelectOrder,
   onSelectEngineer,
+  onHoverEngineer,
   onDropVisit,
   onCarryVisit,
   carried,
@@ -280,6 +282,14 @@ export function Gantt({
             }}
             className={cx('g-row', dim && 'dim', isOver && 'over', isTarget && 'target', allowed && 'can', refused && 'cannot', unavailable.has(engineer.id) && 'off')}
             title={refusal ?? undefined}
+            onMouseEnter={() => onHoverEngineer?.(engineer.id)}
+            onMouseLeave={() => onHoverEngineer?.(null)}
+            onFocus={() => onHoverEngineer?.(engineer.id)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                onHoverEngineer?.(null)
+              }
+            }}
             onDragOver={(e) => {
               if (!dragging && carried === null) {
                 return

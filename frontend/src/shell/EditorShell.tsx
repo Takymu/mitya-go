@@ -110,6 +110,7 @@ function ShellMap() {
       pickedPoint={simPicking ? simView.picked : null}
       onSelectOrder={map.selectOrder}
       onSelectEngineer={map.selectEngineer}
+      onHoverEngineer={map.setHoverEngineer}
       colorMode={map.colorMode}
       onColorMode={map.setColorMode}
       hoverEngineer={map.hoverEngineer}

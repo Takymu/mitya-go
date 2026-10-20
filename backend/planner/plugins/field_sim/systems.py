@@ -30,6 +30,7 @@ from planner.plugins.field_sim.simulator import (
     Crew,
     Fact,
     Leg,
+    Phase,
     Settings,
     Simulated,
     Times,
@@ -38,6 +39,7 @@ from planner.plugins.field_sim.simulator import (
 )
 
 CAR = "car"
+PUBLIC = "public"
 SELECTED = "selected"
 KEPT_DAYS = 8
 LINK = "engineer-link"
@@ -178,15 +180,36 @@ def _legs(
     mode = mode_of(view, engineer)
     points = (origin, *(point for _, point in stops))
     lines = tuple((_coords(begin), _coords(end)) for begin, end in zip(points, points[1:]))
+    phases = _transit(view, points) if mode == PUBLIC else ((),) * len(stops)
     return tuple(
         Leg(
             visit,
             (_coords(begin), *line, _coords(point)),
             _park(view, mode, point, visit.arrive, seed),
             reached.get((engineer.id, visit.order_id), {}),
+            phase,
         )
-        for (visit, point), line, begin in zip(stops, lines, points)
+        for (visit, point), line, begin, phase in zip(stops, lines, points, phases)
     )
+
+
+def _transit(view: View, points: Sequence[Point]) -> tuple[tuple[Phase, ...], ...]:
+    """Участки поездки каждого отрезка из запроса trip по линиям графа: пешком, ожидание на остановке, поездка."""
+    try:
+        answer = view.query("travel-time", "trip", {"points": [_coords(point) for point in points], "shapes": False})
+    except ValueError:
+        answer = None
+    trips = answer["trips"] if answer else [[] for _ in points[1:]]
+    return tuple(tuple(phase for leg in legs for phase in _phases(leg)) for legs in trips)
+
+
+def _phases(leg: Mapping[str, Any]) -> tuple[Phase, ...]:
+    path = tuple(tuple(point) for point in leg["path"])
+    if not path:
+        return ()
+    params = leg["text"]["params"]
+    riding = (params["minutes"], path)
+    return ((params["wait"], path[:1]), riding) if leg["mode"] != "walk" else (riding,)
 
 
 def _park(view: View, mode: str, point: Point, at: int, seed: int) -> Coords | None:

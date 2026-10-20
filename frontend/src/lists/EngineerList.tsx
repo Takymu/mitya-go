@@ -211,6 +211,12 @@ export function EngineerList({
         className={cx('eng', isSelected && 'selected', off && 'off', !visits && 'idle', isOut && 'out')}
         onMouseEnter={() => onHover(engineer.id)}
         onMouseLeave={() => onHover(null)}
+        onFocus={() => onHover(engineer.id)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            onHover(null)
+          }
+        }}
       >
         <button type="button" data-context-kind="engineer" data-context-id={engineer.id} className="eng-row" onClick={() => onSelect(isSelected && expandSelected ? null : engineer.id)} aria-expanded={expandSelected ? isSelected : undefined}>
           <i className="eng-dot" style={{ background: visits ? color : 'transparent', borderColor: color }} />
@@ -226,7 +232,7 @@ export function EngineerList({
             </span>
           </span>
           <span className="eng-state">
-            {state ? <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span> : off && <span className="eng-tag">{t('ui.planning.engineers.off')}</span>}
+            {state ? <span className={`status s-${state.status}`} title={state.activity}>{STATUS_RU[state.status]}</span> : off && <span className="eng-tag">{t('ui.planning.engineers.off')}</span>}
           </span>
           <span className="eng-load">
             <MiniSchedule engineer={engineer} route={liveRoutes ? undefined : route} range={range} color={color} />

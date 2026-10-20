@@ -5,6 +5,8 @@ import { queryKey, type DataStore, type Loaded } from './store'
 
 const BATCH_SIZE = 2
 const CONCURRENT_BATCHES = 2
+const KEPT_SESSIONS = 20
+const keptKeys = new WeakMap<DataStore, string[]>()
 
 export type PathPriority = (points: [number, number][]) => boolean
 
@@ -17,15 +19,17 @@ interface PathSession {
 }
 
 export function usePathBatches(store: DataStore, dayId: string | null, view: Loaded<PlanView>, priority?: PathPriority): Loaded<PathsView> {
-  const revision = useSyncExternalStore(store.subscribeRevision, store.revision, store.revision)
   const plan = view.data?.plan
-  const key = queryKey('path-batches', { dayId, plan: plan?.id, version: plan?.version, revision })
-  const session = store.session<PathSession>(key, () => ({
-    started: false,
-    consumers: 0,
-    cancelled: false,
-    value: { state: 'loading', data: plan ? { plan: { id: plan.id, version: plan.version }, legs: {}, estimated: {}, detours: {} } : null, error: null },
-  }))
+  const key = queryKey('path-batches', { dayId, plan: plan?.id, version: plan?.version })
+  const session = store.session<PathSession>(key, () => {
+    keep(store, key)
+    return {
+      started: false,
+      consumers: 0,
+      cancelled: false,
+      value: { state: 'loading', data: plan ? { plan: { id: plan.id, version: plan.version }, legs: {}, estimated: {}, detours: {} } : null, error: null },
+    }
+  })
   if (priority) {
     session.priority = priority
   }
@@ -37,14 +41,8 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     session.consumers += 1
     return () => {
       session.consumers -= 1
-      queueMicrotask(() => {
-        if (session.consumers === 0 && store.revision() !== revision) {
-          session.cancelled = true
-          store.deleteSession(key, session)
-        }
-      })
     }
-  }, [store, key, session, revision])
+  }, [session])
 
   useEffect(() => {
     if (!dayId || !plan || !view.data || session.started) {
@@ -59,14 +57,14 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
       .filter((point) => point != null).map((point): [number, number] => [point.lat, point.lon])]))
     let completed = 0
     const worker = async () => {
-      while (engineers.length && !session.cancelled && store.revision() === revision) {
+      while (engineers.length && !session.cancelled) {
         const visible = engineers.filter((id) => session.priority?.(routePoints.get(id) ?? []))
         const ids = (visible.length ? visible : engineers).slice(0, BATCH_SIZE)
         for (const id of ids) {
           engineers.splice(engineers.indexOf(id), 1)
         }
         const answer = await store.load('kernel.paths', { day_id: dayId, plan_id: plan.id, engineer_ids: ids })
-        if (session.cancelled || store.revision() !== revision) {
+        if (session.cancelled) {
           return
         }
         const fallback = failedPaths(current, ids)
@@ -98,6 +96,23 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     return { state: view.state, data: view.state === 'ready' ? { plan: null, legs: {}, estimated: {}, detours: {} } : null, error: view.error }
   }
   return view.state === 'error' || view.state === 'off' ? { ...view, data: null } : loaded
+}
+
+function keep(store: DataStore, key: string) {
+  const keys = keptKeys.get(store) ?? []
+  keptKeys.set(store, keys)
+  keys.push(key)
+  while (keys.length > KEPT_SESSIONS) {
+    const oldest = keys.shift()!
+    const session = store.session<PathSession | null>(oldest, () => null)
+    if (session && session.consumers === 0) {
+      session.cancelled = true
+      store.deleteSession(oldest, session)
+    } else if (session) {
+      keys.push(oldest)
+      break
+    }
+  }
 }
 
 function failedPaths(view: PlanView, ids: string[]): PathsView {

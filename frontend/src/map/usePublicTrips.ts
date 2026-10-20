@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 
 import { DataContext } from '../data/hooks'
+import type { Transport } from '../data/store'
 import type { LatLon } from '../geo'
 
 export interface TripLeg {
@@ -8,6 +9,7 @@ export interface TripLeg {
   path: LatLon[]
   estimated?: boolean
   path_source?: string
+  text?: { key: string; params: Record<string, string | number> }
 }
 
 export interface TripAnswer {
@@ -30,6 +32,28 @@ export function publicTripSegments(answer: TripAnswer | undefined, fallback: Lat
     const path = fallback[index]
     return path?.length > 1 ? [{ mode: 'public' as const, path, estimated: estimated[index] ?? true }] : []
   })
+}
+
+const TRIP_CACHE_SIZE = 500
+const tripCache = new Map<string, Promise<TripAnswer>>()
+
+function tripId(points: LatLon[], dayId: string | null, planId: string | null): string {
+  return JSON.stringify([points, dayId, planId])
+}
+
+function cachedTrip(transport: Transport, points: LatLon[], dayId: string | null, planId: string | null): Promise<TripAnswer> {
+  const id = tripId(points, dayId, planId)
+  const found = tripCache.get(id)
+  if (found) {
+    return found
+  }
+  const answer = transport.query<TripAnswer>('travel-transit.trip', { points, ...(dayId === null ? {} : { day_id: dayId, plan_id: planId }) })
+  answer.catch(() => tripCache.delete(id))
+  tripCache.set(id, answer)
+  if (tripCache.size > TRIP_CACHE_SIZE) {
+    tripCache.delete(tripCache.keys().next().value!)
+  }
+  return answer
 }
 
 export function usePublicTrips(routes: Record<string, LatLon[][]>, dayId: string | null, planId: string | null): Record<string, TripAnswer> {
@@ -64,12 +88,12 @@ export function usePublicTrips(routes: Record<string, LatLon[][]>, dayId: string
           let timer = 0
           try {
             const answer = await Promise.race([
-              transport.query<TripAnswer>('travel-transit.trip', {
-                points,
-                ...(dayId === null ? {} : { day_id: dayId, plan_id: planId }),
-              }),
+              cachedTrip(transport, points, dayId, planId),
               new Promise<TripAnswer>((resolve) => {
-                timer = window.setTimeout(() => resolve({ trips: points.slice(1).map(() => []) }), 15_000)
+                timer = window.setTimeout(() => {
+                  tripCache.delete(tripId(points, dayId, planId))
+                  resolve({ trips: points.slice(1).map(() => []) })
+                }, 15_000)
                 timers.add(timer)
               }),
             ])

@@ -187,5 +187,8 @@
   "gps.connect": "Подключить остальных к имитации GPS",
   "gps.state": "Имитация GPS: {count, plural, one {# инженер} few {# инженера} many {# инженеров} other {# инженера}}",
   "gps.disconnect": "Выключить имитацию GPS",
-  "gps.failed": "Имитация GPS не переключилась: {reason}"
+  "gps.failed": "Имитация GPS не переключилась: {reason}",
+  "transit.walk": "Идёт пешком",
+  "transit.wait": "{mode, select, metro {Ждёт поезд, линия {line},} mcd {Ждёт МЦД {line}} bus {Ждёт автобус {line}} tram {Ждёт трамвай {line}} other {Ждёт транспорт {line}}} на «{stop}»",
+  "transit.ride": "{mode, select, metro {Едет на метро, линия {line}} mcd {Едет на МЦД {line}} bus {Едет на автобусе {line}} tram {Едет на трамвае {line}} other {Едет на транспорте {line}}}"
 }

@@ -30,6 +30,7 @@ interface ScheduleProps {
   onSelectOrder: (id: string) => void
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string | null) => void
+  onHoverEngineer?: (id: string | null) => void
   onAssign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
   draggingOrder?: string | null
   onOrderDragEnd?: () => void
@@ -262,6 +263,7 @@ export function Schedule(props: ScheduleProps) {
               unavailable={props.unavailable}
               onSelectOrder={props.onSelectOrder}
               onSelectEngineer={props.onSelectEngineer}
+              onHoverEngineer={props.onHoverEngineer}
               onDropVisit={onDropVisit}
               onCarryVisit={onCarryVisit}
               onOverEngineer={setOver}
@@ -294,6 +296,7 @@ export function Schedule(props: ScheduleProps) {
               onSelectOrder={props.onSelectOrder}
               onGoToOrder={props.onGoToOrder}
               onSelectEngineer={props.onSelectEngineer}
+              onHoverEngineer={props.onHoverEngineer}
             />
           </div>
         </section>

@@ -198,6 +198,7 @@ export function colorResolver(mode: ColorMode, scenario: Scenario): (engineerId:
 
 export const EngineerColorContext = createContext<(engineerId: string) => string>(() => PALETTE[0])
 export const EngineerSelectionContext = createContext<readonly string[]>([])
+export const EngineerHoverContext = createContext<string | null>(null)
 
 export function useEngineerColor(): (engineerId: string) => string {
   const colorOf = useContext(EngineerColorContext)
@@ -224,20 +225,39 @@ function useNeutralColor(): string {
 export interface EngineerFocus {
   active: boolean
   selected: ReadonlySet<string>
+  hovered: string | null
   colorOf: (engineerId: string) => string
   dimmed: (engineerId: string) => boolean
+  opacityOf: (engineerId: string) => number
   cueOf: (engineerId: string) => 'solid' | 'alt'
 }
 
-export function focusState(selected: readonly string[], colorOf: (engineerId: string) => string, neutral: string): EngineerFocus {
+const HOVER_SELECTED_OPACITY = 0.6
+const HOVER_OTHER_OPACITY = 0.35
+
+export function focusState(selected: readonly string[], colorOf: (engineerId: string) => string, neutral: string, hovered: string | null = null): EngineerFocus {
   const ids = new Set(selected)
   const cues = secondaryCue(selected, (id) => colorHue(colorOf(id)))
+  const hover = hovered === null || hovered === '' ? null : hovered
+  const held = (id: string) => ids.has(id) || id === hover
 
   return {
     active: ids.size > 0,
     selected: ids,
-    colorOf: (id) => (isFocusMuted(selected, id) ? neutral : colorOf(id)),
-    dimmed: (id) => isFocusMuted(selected, id),
+    hovered: hover,
+    colorOf: (id) => {
+      if (hover !== null && id !== hover) {
+        return ids.has(id) ? colorOf(id) : neutral
+      }
+      return isFocusMuted(selected, id) && id !== hover ? neutral : colorOf(id)
+    },
+    dimmed: (id) => (hover === null ? isFocusMuted(selected, id) : id !== hover),
+    opacityOf: (id) => {
+      if (hover === null || id === hover) {
+        return 1
+      }
+      return held(id) ? HOVER_SELECTED_OPACITY : HOVER_OTHER_OPACITY
+    },
     cueOf: (id) => (cues.has(id) ? 'alt' : 'solid'),
   }
 }
@@ -246,8 +266,9 @@ export function useEngineerFocus(): EngineerFocus {
   const colorOf = useEngineerColor()
   const neutral = useNeutralColor()
   const selected = useContext(EngineerSelectionContext)
+  const hovered = useContext(EngineerHoverContext)
 
-  return useMemo(() => focusState(selected, colorOf, neutral), [colorOf, neutral, selected])
+  return useMemo(() => focusState(selected, colorOf, neutral, hovered), [colorOf, neutral, selected, hovered])
 }
 
 const MAP_TOKENS = ['ink', 'on-mark', 'warn', 'warn-soft', 'faint', 'muted', 'surface', 'signal'] as const

@@ -30,6 +30,7 @@ interface OrdersTableProps {
   tagIndex?: TagIndex
   draggingOrder?: string | null
   onDragOrder?: (orderId: string | null) => void
+  onHoverEngineer?: (engineerId: string | null) => void
 }
 
 function cancelledAt(order: Order): string | undefined {
@@ -125,7 +126,7 @@ export function OrderQuickFilters({ scenario, plan, filter, required, query, sel
   )
 }
 
-export function OrdersTable({ scenario, plan, filter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX, draggingOrder = null, onDragOrder }: OrdersTableProps) {
+export function OrdersTable({ scenario, plan, filter, query, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired, selectedTags = [], tagIndex = EMPTY_TAG_INDEX, draggingOrder = null, onDragOrder, onHoverEngineer }: OrdersTableProps) {
   const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
   const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
@@ -175,6 +176,7 @@ export function OrdersTable({ scenario, plan, filter, query, selectedOrder, onSe
                 onToggleRequired={() => onToggleRequired(order.id)}
                 dragging={draggingOrder === order.id}
                 onDragOrder={onDragOrder}
+                onHover={onHoverEngineer}
               />
             ))}
           </tbody>
@@ -199,6 +201,7 @@ interface OrderRowProps {
   onToggleRequired: () => void
   dragging: boolean
   onDragOrder?: (orderId: string | null) => void
+  onHover?: (engineerId: string | null) => void
 }
 
 function OrderRow(p: OrderRowProps) {
@@ -224,6 +227,14 @@ function OrderRow(p: OrderRowProps) {
         p.onDragOrder?.(order.id)
       }}
       onDragEnd={() => p.onDragOrder?.(null)}
+      onMouseEnter={() => p.onHover?.(ref_?.engineerId ?? null)}
+      onMouseLeave={() => p.onHover?.(null)}
+      onFocus={() => p.onHover?.(ref_?.engineerId ?? null)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          p.onHover?.(null)
+        }
+      }}
       aria-current={p.selected || undefined}
       aria-label={t('ui.shell.lists.selectOrder', { id: order.id })}
       onClick={p.onSelect}

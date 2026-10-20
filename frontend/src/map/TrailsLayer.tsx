@@ -21,14 +21,16 @@ interface TrailsLayerProps {
   paths: PathsView
   engineers: Record<string, Engineer>
   dimmed: (engineerId: string) => boolean
+  opacityOf?: (engineerId: string) => number
   allLegs?: boolean
   selectedEngineer?: string | null
   onSelectEngineer?: (engineerId: string, point: LatLon) => void
+  onHoverEngineer?: (engineerId: string | null) => void
   segments?: Record<string, TripSegment[]>
   parking?: ReturnType<typeof parkingLayerVisits>
 }
 
-export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selectedEngineer, onSelectEngineer, segments, parking = [] }: TrailsLayerProps) {
+export function TrailsLayer({ paths, engineers, dimmed, opacityOf: givenOpacity, allLegs = false, selectedEngineer, onSelectEngineer, onHoverEngineer, segments, parking = [] }: TrailsLayerProps) {
   const map = useMap()
   const colors = useMapColors()
   const t = useT()
@@ -37,7 +39,7 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selecte
     const projected = map.latLngToContainerPoint(point)
     return [projected.x, projected.y]
   }
-  const opacityOf = (engineerId: string) => (dimmed(engineerId) ? 0.15 : 1)
+  const opacityOf = (engineerId: string) => (givenOpacity ? givenOpacity(engineerId) : dimmed(engineerId) ? 0.15 : 1)
   const markers = trailLayerMarkers({
     paths,
     transportOf: (engineerId) => engineers[engineerId]?.transport ?? 'car',
@@ -143,7 +145,11 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selecte
           keyboard={markers.findIndex((item) => item.engineerId === marker.engineerId) === index}
           title={t(`ui.map.trail.${engineers[marker.engineerId]?.transport ?? 'car'}`)}
           bubblingMouseEvents={false}
-          eventHandlers={{ click: () => onSelectEngineer?.(marker.engineerId, marker.point) }}
+          eventHandlers={{
+            mouseover: () => onHoverEngineer?.(marker.engineerId),
+            mouseout: () => onHoverEngineer?.(null),
+            click: () => onSelectEngineer?.(marker.engineerId, marker.point),
+          }}
         >
           <Tooltip direction="top">{t(`ui.map.trail.${engineers[marker.engineerId]?.transport ?? 'car'}`)}</Tooltip>
         </Marker>

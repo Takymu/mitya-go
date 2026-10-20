@@ -245,6 +245,7 @@ interface MapViewProps {
   pickedPoint: LatLon | null
   onSelectOrder: (orderId: string | null) => void
   onSelectEngineer: (engineerId: string | null) => void
+  onHoverEngineer?: (engineerId: string | null) => void
   colorMode: ColorMode
   onColorMode: (mode: ColorMode) => void
   hoverEngineer: string | null
@@ -326,6 +327,7 @@ function MapViewInner({
   pickedPoint,
   onSelectOrder,
   onSelectEngineer,
+  onHoverEngineer,
   colorMode,
   onColorMode,
   hoverEngineer,
@@ -437,6 +439,8 @@ function MapViewInner({
   const loneOrder = selectedOrder && !preview && !shown[selectedOrder] ? selectedOrder : null
   const fadeState = { affected, hoverEngineer, dimmed, loneOrder: loneOrder !== null, focus, focusedEngineer, group }
   const faded = (id: string) => mapFaded(id, fadeState)
+  const hovered = (id: string) => focus.hovered !== null && (id === focus.hovered || focus.selected.has(id))
+  const trailOpacity = (id: string) => (focus.hovered === null ? (faded(id) ? 0.15 : 1) : focus.hovered === id ? 1 : focus.selected.has(id) ? focus.opacityOf(id) : 0.15)
   const clickEngineer = (id: string, point: L.LatLng) => {
     if (tool?.onEngineerClick) {
       tool.onEngineerClick(id, slotProps)
@@ -608,11 +612,16 @@ function MapViewInner({
                     className: segment.estimated ? 'route-estimated-leg' : segment.mode === 'foot' ? 'route-walk-leg' : segment.mode === 'public' ? 'route-public-leg' : undefined,
                     color,
                     weight: isAffected ? 2.5 : focusedEngineer === id || hoverEngineer === id ? style.weight + 1.5 : style.weight,
-                    opacity: isAffected ? 0.5 : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
+                    opacity: isAffected ? 0.5 : focus.hovered !== null ? focus.opacityOf(id) : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : sim ? 0.7 : 0.8,
                     dashArray: isAffected ? '6 7' : focus.cueOf(id) === 'alt' ? '10 5' : style.dashArray,
                   }}
                   bubblingMouseEvents={false}
-                  eventHandlers={{ click: (event) => clickEngineer(id, event.latlng), contextmenu: (event) => openContext('engineer', event, id) }}
+                  eventHandlers={{
+                    mouseover: () => onHoverEngineer?.(id),
+                    mouseout: () => onHoverEngineer?.(null),
+                    click: (event) => clickEngineer(id, event.latlng),
+                    contextmenu: (event) => openContext('engineer', event, id),
+                  }}
                 >
                   <Tooltip direction="top">{t(segment.estimated ? 'ui.map.trail.estimated' : `ui.map.trail.${segment.mode}`)}</Tooltip>
                 </Polyline>
@@ -620,14 +629,14 @@ function MapViewInner({
             </Fragment>
           )
         })}
-        {routesVisible && visibleTrails && <TrailsLayer paths={visibleTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
-          segments={publicSegments} parking={isolatedEngineer ? parking.filter(({ visit }) => visit.engineer_id === isolatedEngineer) : parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
+        {routesVisible && visibleTrails && <TrailsLayer paths={visibleTrails} engineers={engineersById} dimmed={faded} opacityOf={trailOpacity} allLegs={realTrails !== null}
+          segments={publicSegments} parking={isolatedEngineer ? parking.filter(({ visit }) => visit.engineer_id === isolatedEngineer) : parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} onHoverEngineer={onHoverEngineer} />}
         {routesVisible && preview &&
           Object.entries(preview.routes).filter(([id]) => !isolatedEngineer || isolatedEngineer === id).flatMap(([id, list]) => routeShapeSegments(id, list, straightPath(id, list, scenario, orders), null, roadLegs).map((segment, index) => (
             <Polyline
               key={`p-${id}-${index}`}
               positions={segment.path}
-              pathOptions={{ color: focus.colorOf(id), weight: 5, opacity: focus.dimmed(id) ? FOCUS_OPACITY : 0.95, dashArray: trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: segment.estimated }).dashArray }}
+              pathOptions={{ color: focus.colorOf(id), weight: 5, opacity: focus.hovered !== null ? focus.opacityOf(id) : focus.dimmed(id) ? FOCUS_OPACITY : 0.95, dashArray: trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: segment.estimated }).dashArray }}
             />
           )))}
 
@@ -710,7 +719,7 @@ function MapViewInner({
           if (selected || (preview && preview.orderId === order.id)) {
             mods.push('selected')
           }
-          if ((faded(info.engineerId) || pending.has(order.id)) && !selected) {
+          if (((faded(info.engineerId) && !hovered(info.engineerId)) || pending.has(order.id)) && !selected) {
             mods.push('faint')
           }
           if (sim && simDone.has(order.id)) {
@@ -722,8 +731,14 @@ function MapViewInner({
               position={p}
               icon={visitIcon(info.n, color, mods, engineer ? shortName(engineer.name) : undefined)}
               zIndexOffset={selected ? 1000 : mods.includes('faint') ? -500 : 0}
+              opacity={hovered(info.engineerId) && info.engineerId !== focus.hovered ? focus.opacityOf(info.engineerId) : 1}
               keyboard={false}
-              eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng), contextmenu: (event) => openContext('order', event, order.id) }}
+              eventHandlers={{
+                mouseover: () => onHoverEngineer?.(info.engineerId),
+                mouseout: () => onHoverEngineer?.(null),
+                click: (event) => clickOrder(order.id, event.latlng),
+                contextmenu: (event) => openContext('order', event, order.id),
+              }}
             >
               {tooltip}
             </Marker>
@@ -758,13 +773,19 @@ function MapViewInner({
             <Marker
               key={`em-${state.engineerId}`}
               position={state.position}
-              icon={engineerIcon(shortName(engineer.name), focus.colorOf(engineer.id), state.status, faded(engineer.id))}
+              icon={engineerIcon(shortName(engineer.name), focus.colorOf(engineer.id), state.status, faded(engineer.id) && !hovered(engineer.id))}
               zIndexOffset={faded(engineer.id) ? 1500 : 2000}
+              opacity={hovered(engineer.id) && engineer.id !== focus.hovered ? focus.opacityOf(engineer.id) : 1}
               keyboard={false}
-              eventHandlers={{ click: (event) => clickEngineer(engineer.id, event.latlng), contextmenu: (event) => openContext('engineer', event, engineer.id) }}
+              eventHandlers={{
+                mouseover: () => onHoverEngineer?.(engineer.id),
+                mouseout: () => onHoverEngineer?.(null),
+                click: (event) => clickEngineer(engineer.id, event.latlng),
+                contextmenu: (event) => openContext('engineer', event, engineer.id),
+              }}
             >
               <Tooltip direction="top" offset={[0, -14]}>
-                {t('ui.map.engineer.tip', { name: engineer.name, status: t(`ui.map.status.${state.status}`) })}
+                {t('ui.map.engineer.tip', { name: engineer.name, status: state.activity ?? t(`ui.map.status.${state.status}`) })}
                 {state.orderId && <> · {state.orderId}</>}
               </Tooltip>
             </Marker>

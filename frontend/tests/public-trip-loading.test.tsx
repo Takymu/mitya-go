@@ -29,7 +29,8 @@ it('continues later transit batches after a stalled request reaches its deadline
   const host = document.createElement('div')
   const root = createRoot(host)
   function Probe() {
-    return <span>{JSON.stringify(usePublicTrips({ E1: [line], E2: [line], E3: [line] }, 'day', 'plan'))}</span>
+    const shifted = (by: number): LatLon[] => line.map(([lat, lon]) => [lat + by, lon])
+    return <span>{JSON.stringify(usePublicTrips({ E1: [line], E2: [shifted(0.01)], E3: [shifted(0.02)] }, 'day', 'plan'))}</span>
   }
   try {
     await act(async () => root.render(<DataContext.Provider value={store}><Probe /></DataContext.Provider>))
@@ -43,4 +44,21 @@ it('continues later transit batches after a stalled request reaches its deadline
     await act(async () => root.unmount())
     vi.useRealTimers()
   }
+})
+
+it('asks the server once for the same trip from several maps', async () => {
+  const line: LatLon[] = [[55.6, 37.5], [55.61, 37.51]]
+  const query = vi.fn().mockResolvedValue({ trips: [[{ mode: 'bus', path: line }]] })
+  const store = createDataStore({ ...kernelTransport, query: query as typeof kernelTransport.query })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  function Probe() {
+    usePublicTrips({ E9: [line] }, 'day-shared', 'plan')
+    usePublicTrips({ E9: [line] }, 'day-shared', 'plan')
+    return null
+  }
+  await act(async () => root.render(<DataContext.Provider value={store}><Probe /></DataContext.Provider>))
+  await act(async () => root.unmount())
+
+  expect(query).toHaveBeenCalledTimes(1)
 })

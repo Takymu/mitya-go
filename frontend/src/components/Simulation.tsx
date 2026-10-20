@@ -6,6 +6,7 @@ import { ordersById } from '../derive'
 import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
 import { useT } from '../i18n/I18nProvider'
+import { usePublicTrips } from '../map/usePublicTrips'
 import type { Translator } from '../i18n/i18n'
 import { engineerState, eventKindTitle, marksFromEvents, STATUS_RU, type EngineerState, type SimStatus, type Simulation, type Speed } from '../sim'
 import { hhmm, minutes } from '../time'
@@ -50,6 +51,11 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
     for (const route of plan.routes) result[route.engineer_id] = routeLegs(plan, route.engineer_id, scenario, orders, geometry)
     return result
   }, [active, plan, scenario, orders, geometry])
+  const publicLegs = useMemo(
+    () => Object.fromEntries(Object.entries(legs).filter(([id]) => scenario?.engineers.some((e) => e.id === id && e.transport === 'public'))),
+    [legs, scenario],
+  )
+  const trips = usePublicTrips(publicLegs, null, null)
 
   const states: EngineerState[] = active
     ? scenario.engineers.map((engineer) =>
@@ -61,6 +67,7 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
           scenario,
           orders,
           marks[engineer.id],
+          trips[engineer.id]?.trips,
         ),
       )
     : NO_STATES

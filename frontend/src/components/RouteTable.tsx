@@ -78,6 +78,7 @@ interface RouteTableProps {
   onSelectOrder: (id: string) => void
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string | null) => void
+  onHoverEngineer?: (id: string | null) => void
 }
 
 export function RouteTable({
@@ -89,6 +90,7 @@ export function RouteTable({
   onSelectOrder,
   onGoToOrder,
   onSelectEngineer,
+  onHoverEngineer,
 }: RouteTableProps) {
   const t = useT()
   const focus = useEngineerFocus()
@@ -134,7 +136,7 @@ export function RouteTable({
     )
   }
 
-  const rowProps = { orders, selectedOrder, changed, onSelectOrder, onGoToOrder }
+  const rowProps = { orders, selectedOrder, changed, onSelectOrder, onGoToOrder, onHoverEngineer }
   const columns = grouped ? 10 : 11
 
   return (
@@ -167,6 +169,10 @@ export function RouteTable({
                         data-context-kind="engineer"
                         data-context-id={engineer.id}
                         onClick={() => onSelectEngineer(selectedEngineer === engineer.id ? null : engineer.id)}
+                        onMouseEnter={() => onHoverEngineer?.(engineer.id)}
+                        onMouseLeave={() => onHoverEngineer?.(null)}
+                        onFocus={() => onHoverEngineer?.(engineer.id)}
+                        onBlur={() => onHoverEngineer?.(null)}
                         style={{ borderLeftColor: focus.colorOf(engineer.id) }}
                       >
                         <b>{engineer.name}</b>
@@ -178,12 +184,12 @@ export function RouteTable({
                     </td>
                   </tr>
                   {stops.map(({ stop, index }) => (
-                    <StopRow key={stop.order_id} stop={stop} index={index} engineer={null} {...rowProps} />
+                    <StopRow key={stop.order_id} stop={stop} index={index} engineer={null} engineerId={engineer.id} {...rowProps} />
                   ))}
                 </Fragment>
               ))
             : sortStops(routes, sort!, orders).map(({ engineer, stop, index }) => (
-                <StopRow key={stop.order_id} stop={stop} index={index} engineer={engineer} {...rowProps} />
+                <StopRow key={stop.order_id} stop={stop} index={index} engineer={engineer} engineerId={engineer.id} {...rowProps} />
               ))}
         </tbody>
       </table>
@@ -195,14 +201,16 @@ interface StopRowProps {
   stop: Stop
   index: number
   engineer: Engineer | null
+  engineerId: string
   orders: Record<string, Order>
   selectedOrder: string | null
   changed: Set<string>
   onSelectOrder: (id: string) => void
   onGoToOrder: (id: string) => void
+  onHoverEngineer?: (id: string | null) => void
 }
 
-function StopRow({ stop, index, engineer, orders, selectedOrder, changed, onSelectOrder, onGoToOrder }: StopRowProps) {
+function StopRow({ stop, index, engineer, engineerId, orders, selectedOrder, changed, onSelectOrder, onGoToOrder, onHoverEngineer }: StopRowProps) {
   const t = useT()
   const order = orders[stop.order_id]
   return (
@@ -213,6 +221,10 @@ function StopRow({ stop, index, engineer, orders, selectedOrder, changed, onSele
       tabIndex={0}
       className={cx('clickable', selectedOrder === stop.order_id && 'selected', stop.locked && 'locked')}
       onClick={() => onSelectOrder(stop.order_id)}
+      onMouseEnter={() => onHoverEngineer?.(engineerId)}
+      onMouseLeave={() => onHoverEngineer?.(null)}
+      onFocus={() => onHoverEngineer?.(engineerId)}
+      onBlur={() => onHoverEngineer?.(null)}
     >
       {engineer && <td>{engineer.name}</td>}
       <td className="num mono">{index + 1}</td>
