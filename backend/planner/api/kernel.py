@@ -11,6 +11,10 @@ from functools import lru_cache
 from fastapi import APIRouter
 
 from planner.kernel.runtime import commands, http, loader
+from planner.kernel.changes import Block, Committed, Conflict
+from planner.core.models import Scenario
+from planner.kernel.records import Day
+from planner.kernel.runtime.day import ensure_baseline
 from planner.kernel.runtime.loader import Registry
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime
@@ -22,6 +26,7 @@ LOG = logging.getLogger(__name__)
 MOSCOW = timezone(timedelta(hours=3), "MSK")
 REGISTRIES = 16
 TICK_S = 10
+ACTIVE: Runtime | None = None
 
 
 def runtime() -> Runtime:
@@ -46,11 +51,14 @@ def now() -> str:
 
 def router() -> APIRouter:
     """Роутер ядра над runtime() и поток часов дня; ядро не поднялось: пустой роутер и запись в журнал."""
+    global ACTIVE
     try:
         built = runtime()
+        bootstrap(built)
     except Exception:
         LOG.exception("kernel runtime did not start, kernel routes are off")
         return APIRouter()
+    ACTIVE = built
     runner = commands.operations(built)
     stopped = threading.Event()
     clock = threading.Thread(target=day_clock, args=(built, runner, stopped), name="kernel-day-clock", daemon=True)
@@ -64,6 +72,31 @@ def router() -> APIRouter:
 
     routes.add_event_handler("shutdown", close)
     return routes
+
+
+def bootstrap(built: Runtime) -> None:
+    """Сохранённые сценарии становятся днями с одним базовым планом; существующие дни сохраняют свои данные."""
+    from planner.plugins.data_beeline.scenario import ScenarioIn
+
+    for path in sorted((DATA_DIR / "scenarios").glob("*.json")):
+        scenario = ScenarioIn.model_validate_json(path.read_bytes())
+        if built.store.records(scenario.id).get(Day, scenario.id) is None:
+            imported = commands.import_day(built, scenario.id, path.stem, path.read_bytes())
+            if not isinstance(imported, Committed):
+                raise RuntimeError(imported)
+    for today in built.store.days():
+        baseline = ensure_baseline(built, today.id)
+        if isinstance(baseline, (Block, Conflict)):
+            raise RuntimeError(baseline)
+
+
+def import_scenario(scenario: Scenario) -> None:
+    """Сценарий старого API сразу появляется в работающем ядре с базовым черновиком."""
+    if ACTIVE is None:
+        return
+    imported = commands.import_day(ACTIVE, scenario.id, f"{scenario.id}.json", scenario.model_dump_json().encode())
+    if not isinstance(imported, Committed):
+        raise RuntimeError(imported)
 
 
 def day_clock(built: Runtime, runner: commands.Operations, stopped: threading.Event) -> None:

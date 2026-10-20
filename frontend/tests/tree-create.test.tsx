@@ -15,12 +15,11 @@ import type { TreePlan, TreeProject } from '../src/tree/project-tree'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ projects: [] as TreeProject[], refresh: vi.fn(), currentId: 'east', fromKernel: true, baseline: null as TreePlan | null, loaded: { state: 'loading', data: null as PlanView | null } }))
+const mocks = vi.hoisted(() => ({ projects: [] as TreeProject[], refresh: vi.fn(), currentId: 'east', fromKernel: true, loaded: { state: 'loading', data: null as PlanView | null } }))
 vi.mock('../src/data/hooks', async (original) => ({ ...await original<typeof import('../src/data/hooks')>(), useKernelPlan: () => mocks.loaded }))
 vi.mock('../src/tree/useProjects', () => ({
   useProjects: () => ({ projects: mocks.projects, currentId: mocks.currentId, currentPlanId: null, today: '2026-10-20', fromKernel: mocks.fromKernel, refreshSaved: mocks.refresh, hover: vi.fn() }),
   useCurrentFolderId: () => 'zone:east',
-  useBaselinePlan: (_id: string | null, enabled: boolean) => enabled ? mocks.baseline : null,
   isComparable: () => false,
 }))
 
@@ -32,7 +31,6 @@ beforeEach(() => {
   localStorage.clear()
   mocks.currentId = 'east'
   mocks.fromKernel = true
-  mocks.baseline = null
   mocks.loaded = { state: 'loading', data: null }
   mocks.projects = [
     { id: 'east', title: 'Восточный день', date: '2026-10-20', zone: 'east', zoneTitle: 'Восток', plans: [] },
@@ -48,10 +46,9 @@ beforeEach(() => {
   root = createRoot(host)
 })
 
-it('finds the legacy baseline by name without adding it to unrelated results', async () => {
-  mocks.fromKernel = false
-  mocks.baseline = { id: 'base', name: 'Базовый план', status: 'draft', baseline: true, running: false, summary: null, engine: null, kind: 'plan' }
-  mocks.projects[0].plans = [{ ...mocks.baseline, id: 'ordinary', name: 'Обычный маршрут', baseline: false }]
+it('finds the persisted baseline by name without adding it to unrelated results', async () => {
+  const baseline: TreePlan = { id: 'base', name: 'Базовый план', status: 'draft', baseline: true, running: false, summary: null, engine: 'engine-baseline@1.0.0', kind: 'plan' }
+  mocks.projects[0].plans = [baseline, { ...baseline, id: 'ordinary', name: 'Обычный маршрут', baseline: false }]
   const draw = (query: string) => act(() => root.render(<EditorContext.Provider value={editor}><ProjectTree renaming={null} onRenamed={() => undefined} query={query} /></EditorContext.Provider>))
   draw('Базовый')
   expect([...host.querySelectorAll('.tr-plan-name')].map((item) => item.textContent)).toEqual(['Базовый план'])

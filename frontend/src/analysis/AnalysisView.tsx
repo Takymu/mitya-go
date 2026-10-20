@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import { VariantSchedule } from '../components/VariantSchedule'
 import { useKernelPlan } from '../data/hooks'
 import { comparePair } from '../derive'
 import { useT } from '../i18n/I18nProvider'
@@ -9,8 +8,11 @@ import type { SimEvent } from '../sim'
 import { Slot, SlotContextProvider, useSlotContext } from '../slots/Slot'
 import type { Plan } from '../types'
 import { BASELINE } from '../useComparedPlans'
+import { AnalysisFullscreen } from './AnalysisFullscreen'
 import { CompareFlow } from './compare/CompareFlow'
 import { sideOf, sourceOf, type Side } from './compare/sides'
+import { EngineerChanges } from './EngineerChanges'
+import { useAnalysisT } from './i18n'
 import { planOptions, PlanPicker, shownPair, type PlanOption } from './PlanPicker'
 import { trayLevel, unservedEmergencies } from './tray'
 import { verdictText } from './verdict'
@@ -19,7 +21,7 @@ import './analysis.css'
 export function AnalysisView() {
   const { plan, variants, mine, review, sim, analysisPair, compared, map, kernelDay } = useEditor()
   const slot = useSlotContext()
-  const t = useT()
+  const t = useAnalysisT()
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const currentId = plan?.id ?? null
   const proposal: Side | null = review ? { plan: review.record.after, scenario: review.scenario } : null
@@ -53,22 +55,36 @@ export function AnalysisView() {
   return (
     <div className="an-view">
       <header className="an-head">
-        <PlanPicker pair={pair} options={options} />
+        <div className="an-toolbar">
+          <PlanPicker pair={pair} options={options} />
+          <AnalysisFullscreen />
+        </div>
         {a && b && <PlanAlert metrics={b.plan.metrics} events={pair.b === currentId ? sim.events : []} />}
         {a && b && <h2 className="an-verdict">{verdictText(t, comparePair(a.plan.metrics, b.plan.metrics))}</h2>}
+        {a && b && <div className="an-view-controls" role="group" aria-label={t('ui.analysis.view.label')}>
+          <span>{t('ui.analysis.view.label')}</span>
+          <button type="button" aria-pressed={!scheduleOpen} onClick={() => setScheduleOpen(false)}>{t('ui.analysis.view.flow')}</button>
+          <button type="button" aria-pressed={scheduleOpen} onClick={() => setScheduleOpen(true)}>{t('ui.analysis.schedule.open')}</button>
+        </div>}
       </header>
       {a && b ? (
         <>
-          <CompareFlow
-            before={a.plan}
-            after={b.plan}
-            scenario={a.scenario}
-            beforeLabel={titleOf(options, pair.a)}
-            afterLabel={titleOf(options, pair.b)}
-            selectedOrder={map.selectedOrder}
-            onSelectOrder={map.selectOrder}
-            onSelectEngineers={map.selectEngineers}
-          />
+          {scheduleOpen ? (
+            <EngineerChanges before={a.plan} after={b.plan} scenario={a.scenario} onClose={() => setScheduleOpen(false)} />
+          ) : (
+            <>
+              <CompareFlow
+                before={a.plan}
+                after={b.plan}
+                scenario={a.scenario}
+                beforeLabel={titleOf(options, pair.a)}
+                afterLabel={titleOf(options, pair.b)}
+                selectedOrder={map.selectedOrder}
+                onSelectOrder={map.selectOrder}
+                onSelectEngineers={map.selectEngineers}
+              />
+            </>
+          )}
           <SlotContextProvider value={slotProps} kernel={slot.kernel} plugins={analysisPlugins}>
             <div className="an-slot an-kpi-cards">
               <Slot name="kpi-card" />
@@ -78,25 +94,6 @@ export function AnalysisView() {
             </div>
           </SlotContextProvider>
 
-          {scheduleOpen ? (
-            <section className="an-schedule">
-              <VariantSchedule
-                scenario={a.scenario}
-                before={a.plan}
-                after={b.plan}
-                title={t('ui.analysis.schedule.title')}
-                selectedOrder={map.selectedOrder}
-                selectedEngineer={map.selectedEngineer}
-                onSelectOrder={map.selectOrder}
-                onSelectEngineer={map.selectEngineer}
-                onClose={() => setScheduleOpen(false)}
-              />
-            </section>
-          ) : (
-            <button type="button" className="an-reopen" onClick={() => setScheduleOpen(true)}>
-              {t('ui.analysis.schedule.open')}
-            </button>
-          )}
           <section className="an-chain" />
         </>
       ) : baselineMissing ? (

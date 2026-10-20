@@ -7,7 +7,7 @@ import { api } from '../src/api'
 import { DataContext } from '../src/data/hooks'
 import { fixture, fixtureTransport } from '../src/data/fixture-transport'
 import { createDataStore, type DataStore, type Transport } from '../src/data/store'
-import type { PlanView } from '../src/kernel/types'
+import type { PlanTree, PlanView } from '../src/kernel/types'
 import { useComparedPlans } from '../src/useComparedPlans'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -34,6 +34,19 @@ async function flush() {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }
+}
+
+function baselineTree(): PlanTree {
+  const tree = fixture('kernel.tree')
+  const day = tree.folders[0].days[0]
+  const base = structuredClone(day.plans[0])
+  base.plan = { ...base.plan, id: 'p-base', parent_id: 'p-0101', engine: 'engine-baseline@1.0.0', name: 'Базовый', status: 'draft' }
+  day.plans.push(base)
+  return tree
+}
+
+function baselineTransport() {
+  return fixtureTransport({ query: async (name, args) => name === 'kernel.tree' ? baselineTree() as never : fixtureTransport({}, { plans: ['p-base'] }).query(name, args) })
 }
 
 function planViewFor(planId: string, version: number, assigned: number): PlanView {
@@ -79,11 +92,11 @@ afterEach(() => {
 
 describe('kernel plan comparison', () => {
   it('loads a kernel plan through kernel.plan and kernel.paths instead of the legacy plan api', async () => {
-    const base = fixtureTransport()
+    const base = baselineTransport()
     const transport: Partial<Transport> = {
       query: async (name, args) => {
         if (name === 'kernel.plan') {
-          return ((args as { plan_id?: string }).plan_id === 'p-0101' ? planViewFor('p-0101', 1, 9) : planViewFor('p-0102', 2, 10)) as never
+          return ((args as { plan_id?: string }).plan_id === 'p-base' ? planViewFor('p-base', 1, 9) : planViewFor('p-0102', 2, 10)) as never
         }
         return base.query(name)
       },
@@ -92,58 +105,71 @@ describe('kernel plan comparison', () => {
     const legacy = vi.spyOn(api, 'getPlan')
     const box = await mount(createDataStore(transport), { dayId: 'demo', kernelDay: true, targetId: 'p-0102' })
 
-    expect(box.textContent).toBe('p-0102 demo 10 p-0101')
+    expect(box.textContent).toBe('p-0102 demo 10 p-base')
     expect(query.mock.calls.map(([name]) => name)).toEqual(expect.arrayContaining(['kernel.plan', 'kernel.paths']))
     expect(legacy).not.toHaveBeenCalled()
   })
 
-  it('loads the parent plan as the real baseline', async () => {
-    const base = fixtureTransport()
+  it('selects the baseline engine even when an ordinary root and parent come first', async () => {
+    const base = baselineTransport()
     const transport: Partial<Transport> = {
       query: async (name, args) => {
         if (name !== 'kernel.plan') {
           return base.query(name)
         }
-        return ((args as { plan_id?: string }).plan_id === 'p-0101' ? planViewFor('p-0101', 1, 9) : planViewFor('p-0102', 2, 10)) as never
+        return ((args as { plan_id?: string }).plan_id === 'p-base' ? planViewFor('p-base', 1, 9) : planViewFor('p-0102', 2, 10)) as never
       },
     }
 
     const box = await mount(createDataStore(transport), { dayId: 'demo', kernelDay: true, targetId: 'p-0102' })
 
-    expect(box.textContent).toBe('p-0102 demo 10 p-0101')
+    expect(box.textContent).toBe('p-0102 demo 10 p-base')
   })
 
-  it('has no baseline for the day base plan instead of comparing it with itself', async () => {
-    const base = fixtureTransport()
+  it('has no baseline for the baseline engine plan instead of comparing it with itself', async () => {
+    const base = baselineTransport()
     const transport: Partial<Transport> = {
       query: async (name, args) => {
         if (name !== 'kernel.plan') {
           return base.query(name)
         }
-        return ((args as { plan_id?: string }).plan_id === 'p-0102' ? planViewFor('p-0102', 2, 10) : planViewFor('p-0101', 1, 9)) as never
+        return ((args as { plan_id?: string }).plan_id === 'p-0102' ? planViewFor('p-0102', 2, 10) : planViewFor('p-base', 1, 9)) as never
       },
     }
 
-    const box = await mount(createDataStore(transport), { dayId: 'demo', kernelDay: true, targetId: 'p-0101' })
+    const box = await mount(createDataStore(transport), { dayId: 'demo', kernelDay: true, targetId: 'p-base' })
 
-    expect(box.textContent).toBe('p-0101 demo 9 none')
+    expect(box.textContent).toBe('p-base demo 9 none')
+  })
+
+  it('does not use ordinary parents or a baseline from another day', async () => {
+    const tree = baselineTree()
+    const otherDay = tree.folders[0].days[1]
+    const base = fixtureTransport({ query: async (name, args) => name === 'kernel.tree' ? tree as never : fixtureTransport().query(name, args) })
+    const transport: Partial<Transport> = {
+      query: async (name, args) => name === 'kernel.plan' ? planViewFor('p-0202', 1, 9) as never : base.query(name, args),
+    }
+
+    const box = await mount(createDataStore(transport), { dayId: otherDay.day.id, kernelDay: true, targetId: 'p-0202' })
+
+    expect(box.textContent).toBe('p-0202 demo 9 none')
   })
 
   it('reloads a cached kernel plan after the shared store is invalidated by an undo', async () => {
     let version = 2
     let assigned = 10
-    const base = fixtureTransport()
+    const base = baselineTransport()
     const query = vi.fn(async (name: string, args?: object) => {
       if (name !== 'kernel.plan') {
         return base.query(name)
       }
-      return ((args as { plan_id?: string } | undefined)?.plan_id === 'p-0101' ? planViewFor('p-0101', 1, 9) : planViewFor('p-0102', version, assigned)) as never
+      return ((args as { plan_id?: string } | undefined)?.plan_id === 'p-base' ? planViewFor('p-base', 1, 9) : planViewFor('p-0102', version, assigned)) as never
     })
     const transport: Partial<Transport> = { query }
     const store = createDataStore(transport)
     const box = await mount(store, { dayId: 'demo', kernelDay: true, targetId: 'p-0102' })
 
-    expect(box.textContent).toBe('p-0102 demo 10 p-0101')
+    expect(box.textContent).toBe('p-0102 demo 10 p-base')
 
     version = 3
     assigned = 11
@@ -152,7 +178,7 @@ describe('kernel plan comparison', () => {
     })
     await flush()
 
-    expect(box.textContent).toBe('p-0102 demo 11 p-0101')
+    expect(box.textContent).toBe('p-0102 demo 11 p-base')
     expect(query.mock.calls.filter(([name]) => name === 'kernel.plan')).toHaveLength(4)
   })
 })

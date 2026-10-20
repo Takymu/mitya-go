@@ -14,6 +14,7 @@ import { DayOrderCard } from './DayOrderCard'
 import { closeTab, inspectedItem, rememberTab, sameItem, tabKey, type InspectorItem } from './inspector-tabs'
 import { JobPanel } from '../components/JobPanel'
 import { CustomerConfirmation } from './CustomerConfirmation'
+import { KernelExplanations } from './KernelExplanations'
 import { useKernelPlan } from '../data/hooks'
 import { hhmm } from '../time'
 import { useParking } from '../map/useParking'
@@ -174,6 +175,7 @@ function OrderCard({ orderId, comparison }: { orderId: string; comparison: Compa
       detailsPlan={shown?.plan ?? plan ?? view.workspacePlan}
       officialWindow={shown === null ? officialWindow : undefined}
       parking={parking && shown === null ? t('ui.inspector.parking', { search: parking.search_minutes, walk: parking.walk_minutes }) : null}
+      explanations={kernelDayId !== null ? <KernelExplanations dayId={kernelDayId} planId={(shown?.plan ?? view.workspacePlan).id} orderId={orderId} /> : null}
       confirmation={kernelDayId !== null && kernel.enabled('customer-confirmation') && !planLabel ? (
         <CustomerConfirmation key={`${kernelDayId}:${view.workspacePlan.id}:${orderId}`} dayId={kernelDayId} planId={view.workspacePlan.id} orderId={orderId} busy={busy} at={now} />
       ) : null}

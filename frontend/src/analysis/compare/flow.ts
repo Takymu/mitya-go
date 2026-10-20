@@ -4,7 +4,7 @@ import type { Order, Plan, Scenario, Stop } from '../../types'
 
 export const UNPLACED = ''
 export const SHIFT_MIN = 15
-export const ROW_MIN = 24
+export const ROW_MIN = 30
 export const ROW_GAP = 6
 export const UNIT_MAX = 12
 
@@ -106,6 +106,31 @@ export interface FlowLayout {
   height: number
   nodes: NodeBox[]
   ribbons: Ribbon[]
+}
+
+export interface EngineerSelection {
+  from: string | null
+  to: string | null
+}
+
+export function visibleFlow(model: FlowModel, selection: EngineerSelection): FlowModel {
+  if (selection.from === null && selection.to === null) {
+    return model
+  }
+  const bands = model.bands.filter((band) =>
+    (selection.from === null || band.from === selection.from) &&
+    (selection.to === null || band.to === selection.to),
+  )
+  const ids = new Set(bands.flatMap((band) => [band.from, band.to]))
+  if (selection.from !== null) ids.add(selection.from)
+  if (selection.to !== null) ids.add(selection.to)
+  const sourceCount: Record<string, number> = {}
+  const targetCount: Record<string, number> = {}
+  for (const band of bands) {
+    sourceCount[band.from] = (sourceCount[band.from] ?? 0) + band.orders.length
+    targetCount[band.to] = (targetCount[band.to] ?? 0) + band.orders.length
+  }
+  return { ...model, bands, rows: model.rows.filter((id) => ids.has(id)), nodes: model.nodes.filter((node) => ids.has(node.id)), sourceCount, targetCount }
 }
 
 export function visitsOf(plan: Plan): Map<string, OrderVisit> {
@@ -464,18 +489,26 @@ export function layoutFlow(model: FlowModel, unit: number, rowMin = ROW_MIN, row
   const nodeTop = new Map(nodes.map((node) => [node.id, node.top]))
   const y0 = new Map<FlowBand, number>()
   const y1 = new Map<FlowBand, number>()
+  const outgoing = new Map<string, FlowBand[]>()
+  const incoming = new Map<string, FlowBand[]>()
+  for (const band of model.bands) {
+    if (!outgoing.has(band.from)) outgoing.set(band.from, [])
+    if (!incoming.has(band.to)) incoming.set(band.to, [])
+    outgoing.get(band.from)!.push(band)
+    incoming.get(band.to)!.push(band)
+  }
   const stack = (bands: FlowBand[], own: (band: FlowBand) => string, other: (band: FlowBand) => string) => {
     const kept = (band: FlowBand) => (own(band) === other(band) ? 0 : 1)
     return [...bands].sort((x, y) => kept(x) - kept(y) || rank.get(other(x))! - rank.get(other(y))!)
   }
   for (const id of model.rows) {
     let cursor = nodeTop.get(id)!
-    for (const band of stack(model.bands.filter((item) => item.from === id), (item) => item.from, (item) => item.to)) {
+    for (const band of stack(outgoing.get(id) ?? [], (item) => item.from, (item) => item.to)) {
       y0.set(band, cursor)
       cursor += band.orders.length * unit
     }
     cursor = nodeTop.get(id)!
-    for (const band of stack(model.bands.filter((item) => item.to === id), (item) => item.to, (item) => item.from)) {
+    for (const band of stack(incoming.get(id) ?? [], (item) => item.to, (item) => item.from)) {
       y1.set(band, cursor)
       cursor += band.orders.length * unit
     }

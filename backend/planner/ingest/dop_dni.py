@@ -68,6 +68,12 @@ def group_by_region_and_date(rows: list[dict[str, str]]) -> dict[tuple[str, str]
     return groups
 
 
+def iso_date(date: str) -> str:
+    """Дата ДД.ММ.ГГГГ из выгрузки в формате ГГГГ-ММ-ДД, как у основных сценариев."""
+    day, month, year = date.split(".")
+    return f"{year}-{month}-{day}"
+
+
 def scenario_id(region_id: str, date: str) -> str:
     day, month, year = date.split(".")
     return f"{region_id}-{year}{month}{day}"
@@ -139,7 +145,7 @@ def convert_set(
     scenario = Scenario(
         id=scenario_id(region_id, date),
         name=f"{base.name} {date}",
-        date=date,
+        date=iso_date(date),
         office=Point(address=base.office.address, lat=base.office.lat, lon=base.office.lon),
         orders=[_to_order(row, region_id) for row in planned],
         meta=ScenarioMeta(source="dop-dni", notes=f"доп. день {date}, отмены исключены"),

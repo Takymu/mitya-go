@@ -1,11 +1,12 @@
 import sys
 import time
 from functools import cache
+from dataclasses import replace
 
 import pytest
 from planner.kernel.changes import Actor, CommandCall, Committed
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Event, Order
+from planner.kernel.records import Engineer, Event, Order, Plan
 from planner.kernel.runtime import commands, day, loader
 from planner.kernel.runtime.commands import Rejected
 from planner.kernel.runtime.day import CLOCK_FIELD
@@ -26,7 +27,7 @@ ROADS = module(
     lambda api: [api.add("travel-time", StraightLine(), key=mode) for mode in MODES],
     provides=tuple(f"travel-time:{mode}" for mode in MODES),
 )
-PLUGINS = ("data-beeline", "toy-start", "toy-roads", "toy-duration", "toy-coverage", "toy-engine")
+PLUGINS = ("data-beeline", "toy-start", "toy-roads", "toy-duration", "toy-coverage", "toy-engine", "engine-baseline")
 
 
 @pytest.fixture
@@ -128,6 +129,38 @@ def test_imported_day_starts_at_zero(runtime, importer, files):
     assert done.state == "done", done.message
     [today] = runtime.store.days()
     assert today.fields[CLOCK_FIELD] == 0
+    [baseline] = runtime.store.records(today.id).all(Plan)
+    assert (baseline.name, baseline.engine, baseline.status, baseline.origin) == (
+        "Базовый", "engine-baseline@1.0.0", "draft", "baseline"
+    )
+    assert runtime.store.cached(baseline.id, baseline.version).violations == ()
+
+
+def test_the_baseline_is_not_duplicated_after_reopening_the_store(runtime, tmp_path):
+    runner = commands.operations(runtime)
+    done = finished(runner, runner.start_import("data-beeline.scenario-json", {"demo": b""}, DISPATCHER, None).id)
+    assert done.state == "done", done.message
+    [today] = runtime.store.days()
+    [before] = runtime.store.records(today.id).all(Plan)
+    runtime.store.close()
+    reopened = open_store(tmp_path / "store", runtime.registry(PLUGINS).record_types())
+    after = replace(runtime, store=reopened)
+    try:
+        assert day.ensure_baseline(after, today.id) == before
+        assert day.ensure_baseline(after, today.id) == before
+        assert reopened.records(today.id).all(Plan) == (before,)
+    finally:
+        reopened.close()
+
+
+def test_restarting_a_day_creates_one_unselected_baseline(runtime):
+    before, after = restarted(runtime, "demo")
+
+    [baseline] = runtime.store.records(after).all(Plan)
+    assert baseline.status == "draft"
+    assert baseline.name == "Базовый"
+    assert baseline.engine == "engine-baseline@1.0.0"
+    assert baseline.routes == runtime.store.records(before).all(Plan)[0].routes
 
 
 def call(runtime, name, args, day_id):

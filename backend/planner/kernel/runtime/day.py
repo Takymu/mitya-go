@@ -446,6 +446,42 @@ def compute(
     return _calculate(runtime, request, base, drafted, basis, cancel, report)
 
 
+def ensure_baseline(runtime: Runtime, day_id: str) -> Plan | Block | Conflict | None:
+    """Один сохранённый базовый черновик дня, построенный первой допустимой вставкой через общий валидатор."""
+    with QUEUE, runtime.store.transaction():
+        records = runtime.store.records(day_id)
+        existing = next((plan for plan in records.all(Plan) if plan.engine.startswith("engine-baseline@")), None)
+        if existing is not None:
+            return existing
+        params = params_for(runtime, ())
+        if isinstance(params, Block):
+            return params
+        registry = runtime.registry(params.plugins)
+        engine = registry.named("engine", "engine-baseline")
+        if engine is None:
+            return None
+        settings = {**params.settings.get(KERNEL, {}), "engine": "engine-baseline", "from_scratch": True, "time_limit_s": 600}
+        params = params.model_copy(update={"settings": {**params.settings, KERNEL: settings}})
+        view = open_view(runtime, KERNEL_ACTOR, state_at(runtime, day_id, 0), params)
+        assembled = assembly.assemble(view.registry, view, view.scoped)
+        if isinstance(assembled, Message):
+            return Block(assembled)
+        solution = engine.value.solve(assembled.instance, lambda solution: None, view.scoped("engine-baseline"))
+        routes = validator.admit(solution, assembled.instance)
+        if isinstance(routes, Message):
+            return Block(routes)
+        solved = Solved(assembled, solution, "engine-baseline", assembled.notes)
+        outcome = Outcome(
+            plan=_draft(view, solved, routes),
+            instance=assembled.instance,
+            solution=solution,
+            evaluation=view.evaluate(routes),
+        )
+        name = plan_text(runtime, params, message("engine-baseline", "name"))
+        request = PlanRequest(day_id=day_id, actor=KERNEL_ACTOR, params=params, origin="baseline", name=name)
+        return commit(runtime, request, outcome)
+
+
 def _base(runtime: Runtime, request: PlanRequest) -> Plan | Block | None:
     if request.base_id is None:
         return None
@@ -734,6 +770,9 @@ def _restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     fields = {key: value for key, value in old.fields.items() if key != CLOCK_FIELD}
     run = replace(old, id=uuid.uuid4().hex, run_of=day_id, fields=fields)
     runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", (Put(run), *map(Put, inputs)), runtime.clock())
+    baseline = ensure_baseline(runtime, run.id)
+    if isinstance(baseline, (Block, Conflict)):
+        return baseline if isinstance(baseline, Block) else Block(baseline.reason)
     runtime.store.save()
     return run
 

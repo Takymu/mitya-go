@@ -6,7 +6,10 @@ import type { LatLon } from '../geo'
 import { useT } from '../i18n/I18nProvider'
 import { goToPoint } from '../map-focus'
 import { scaleBar } from '../map-scale'
+import { ZONE_TOOL } from '../plugins/reachability/reachability'
 import type { Workspace } from '../shell/editor-context'
+import { useSlotContext } from '../slots/Slot'
+import { SELECT_TOOL, setActiveTool, useActiveTool, useTools } from '../tools/registry'
 import { PLACE_GLYPH } from './mapIcons'
 import '../map-controls.css'
 
@@ -138,6 +141,9 @@ interface LayerMenuProps {
 
 function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible, children }: LayerMenuProps) {
   const t = useT()
+  const { props } = useSlotContext()
+  const zoneTool = useTools(props.workspace).find((tool) => tool.id === ZONE_TOOL)
+  const activeTool = useActiveTool()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, box, () => setOpen(false))
@@ -153,6 +159,12 @@ function LayerMenu({ mode, onMode, routesVisible, onRoutesVisible, children }: L
             <input type="checkbox" checked={routesVisible} onChange={(event) => onRoutesVisible(event.target.checked)} />
             {t('ui.map.trail.title')}
           </label>
+          {zoneTool && (
+            <label className="mp-layer-toggle">
+              <input type="checkbox" checked={activeTool?.id === ZONE_TOOL} onChange={(event) => setActiveTool(event.target.checked ? ZONE_TOOL : SELECT_TOOL)} />
+              {zoneTool.title}
+            </label>
+          )}
           <span className="mp-menu-title">{t('ui.map.colorMode')}</span>
           <div className="seg" role="group" aria-label={t('ui.map.colorMode')}>
             {COLOR_MODES.map((option) => (

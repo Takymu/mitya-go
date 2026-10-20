@@ -13,6 +13,7 @@ import { hhmm } from '../time'
 import { markAge, realEngineerState } from '../day/real-day'
 import { useRealDay } from '../day/use-real-day'
 import { TagEditor } from './TagEditor'
+import { KernelExplanations } from './KernelExplanations'
 import type { Engineer } from '../types'
 
 export interface FieldMarkView {
@@ -69,7 +70,7 @@ export function FieldMark({ mark }: { mark: FieldMarkView }) {
 }
 
 export function EngineerCard({ engineerId, planLabel }: { engineerId: string; planLabel: string | null }) {
-  const { view, map, cursor, changes, now, actions } = useEditor()
+  const { view, map, cursor, changes, now, actions, kernelDayId } = useEditor()
   const real = useRealDay()
   const colorOf = useEngineerColor()
   const t = useT()
@@ -97,6 +98,7 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
       <div className="panel-scroll">
         <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} mark={mark} />
         <TagEditor kind="engineer" id={engineer.id} />
+        {kernelDayId !== null && <KernelExplanations dayId={kernelDayId} planId={plan.id} engineerId={engineer.id} />}
         <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
           <MiniSchedule engineer={engineer} route={route} range={dayRange(scenario, plan.routes)} color={color} />
         </div>

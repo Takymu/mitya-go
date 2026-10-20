@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { comparePair } from '../../derive'
 import { formatKm, formatNumber } from '../../i18n/format'
-import { useT } from '../../i18n/I18nProvider'
+import { useAnalysisT as useT } from '../i18n'
 import type { Plan, Scenario } from '../../types'
 import { changesBetween, planChanges } from '../../variant-diff'
 import { EngineerPair } from './EngineerPair'
-import { EngineerDiff } from './EngineerDiff'
-import { UNPLACED, bandOfOrder, buildFlowModel, type EngineerSelection } from './flow'
+import { FlowAlluvial } from './FlowAlluvial'
+import { UNPLACED, bandOfOrder, buildFlowModel, mostChanged, type EngineerSelection } from './flow'
 import './compare.css'
 
 interface CompareFlowProps {
@@ -26,12 +26,11 @@ export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, 
   const model = useMemo(() => buildFlowModel(before, after, scenario), [before, after, scenario])
   const [pair, setPair] = useState<EngineerSelection>({ from: null, to: null })
   const [focusOrder, setFocusOrder] = useState<string | null>(null)
-  const [showAll, setShowAll] = useState(false)
+  const detailPair = pair.from !== null && pair.to !== null ? pair : mostChanged(model) ?? pair
 
   useEffect(() => {
     setPair({ from: null, to: null })
     setFocusOrder(null)
-    setShowAll(false)
   }, [model])
 
   useEffect(() => {
@@ -68,41 +67,37 @@ export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, 
           <Summary before={before} after={after} />
           <ChangeSummary before={before} after={after} />
         </div>
-        <div className="cf-filters">
-          <span>{t('ui.compare.flow.subtitle')}</span>
-          <label className="cf-show-all">
-            <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
-            {t('ui.compare.diff.showAll')}
-          </label>
-          {(pair.from !== null || pair.to !== null) && (
-            <button type="button" onClick={() => pickPair({ from: null, to: null })}>{t('ui.compare.diff.clear')}</button>
-          )}
-        </div>
       </header>
-      <EngineerDiff
-        key={`${before.id}:${after.id}:${showAll}`}
-        model={model}
-        engineers={scenario.engineers}
-        pair={pair}
-        showAll={showAll}
-        beforeLabel={beforeLabel}
-        afterLabel={afterLabel}
-        onPair={pickPair}
-      />
-      {pair.from !== null && pair.to !== null && (
-        <section className="cf-pair-detail" aria-label={t('ui.compare.pair.panel')}>
-          <EngineerPair
-            model={model}
-            engineers={scenario.engineers}
-            from={pair.from}
-            to={pair.to}
-            focusOrder={focusOrder}
-            beforeLabel={t('ui.compare.diff.before', { title: beforeLabel })}
-            afterLabel={t('ui.compare.diff.after', { title: afterLabel })}
-            onPickOrder={pickOrder}
-          />
+      <div className="cf-grid">
+        <section className="cf-col cf-flow-col">
+          <div className="cf-col-head">
+            <h3>{t('ui.compare.flow.title')}</h3>
+            <span className="cf-col-sub">{t('ui.compare.flow.subtitle')}</span>
+            {(pair.from !== null || pair.to !== null) && (
+              <span className="cf-filters" role="group" aria-label={t('ui.analysis.filter.label')}>
+                <span>{t('ui.analysis.filter.label')}</span>
+                <button className="cf-flow-reset" type="button" onClick={() => pickPair({ from: null, to: null })}>{t('ui.compare.diff.clear')}</button>
+              </span>
+            )}
+          </div>
+          <FlowAlluvial model={model} engineers={scenario.engineers} pair={pair} focusOrder={focusOrder} beforeLabel={beforeLabel} afterLabel={afterLabel} onPair={pickPair} />
         </section>
-      )}
+        <section className="cf-col cf-pair-col">
+          <div className="cf-col-head"><h3>{t('ui.compare.pair.panel')}</h3></div>
+          <div className="cf-pair-scroll">
+            <EngineerPair
+              model={model}
+              engineers={scenario.engineers}
+              from={detailPair.from}
+              to={detailPair.to}
+              focusOrder={focusOrder}
+              beforeLabel={beforeLabel}
+              afterLabel={afterLabel}
+              onPickOrder={pickOrder}
+            />
+          </div>
+        </section>
+      </div>
     </section>
   )
 }
@@ -147,17 +142,19 @@ function Summary({ before, after }: { before: Plan; after: Plan }) {
 
   return (
     <dl className="cf-summary" aria-label={t('ui.compare.summary')}>
-      {comparison.rows.map((row) => (
-        <div key={row.key} className={`cf-summary-row ${row.better === false ? 'better' : row.better === true ? 'worse' : 'even'}`}>
+      {comparison.rows.map((row) => {
+        const higherIsBetter = row.key === 'emergencies' || row.key === 'orders'
+        const better = row.a === row.b ? null : higherIsBetter ? row.b > row.a : row.b < row.a
+        return <div key={row.key} className={`cf-summary-row ${better === true ? 'better' : better === false ? 'worse' : 'even'}`}>
           <dt>{t(`ui.compare.metric.${row.key}`)}</dt>
           <dd>
             <b>{shown(row.key, row.a)}</b>
             <span className="cf-summary-sep">→</span>
             <span>{shown(row.key, row.b)}</span>
-            <span className="cf-summary-delta">{delta(row.a, row.b, row.key)}</span>
+            <span className="cf-summary-delta">{better !== null && <span className="cf-summary-direction">{t(better ? 'ui.analysis.metric.better' : 'ui.analysis.metric.worse')} </span>}{delta(row.a, row.b, row.key)}</span>
           </dd>
         </div>
-      ))}
+      })}
     </dl>
   )
 }

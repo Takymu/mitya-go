@@ -37,7 +37,7 @@ export function PlanActions({ plan, data, baseline, accepted = null, children }:
       return
     }
     void comparisonPlanId()
-      .then((id) => editor.actions.compare(id, baseline.id))
+      .then((id) => editor.actions.compare(baseline.id, id))
       .catch(() => setMessage(t('ui.tree.plan.action-failed')))
   }
   const perform = async (kind: Edit, name: string) => {

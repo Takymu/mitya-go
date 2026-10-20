@@ -35,6 +35,7 @@ import { pathsFromPlan } from '../map/trailPaths'
 import { trailStyle } from '../map/trailStyle'
 import { parkingLayerVisits } from '../map/trailLayer'
 import { useParking } from '../map/useParking'
+import { MapZoom } from '../map/MapZoom'
 import { useCursorStates } from '../map/useCursorStates'
 import { publicTripSegments, usePublicTrips, type TripSegment } from '../map/usePublicTrips'
 import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day'
@@ -121,21 +122,6 @@ function FlyToFocus({ focus, orders }: FlyToFocusProps) {
       goToPoint(map, point)
     }
   }, [focus, map])
-  return null
-}
-
-function NoWheelZoomWhileDragging() {
-  const map = useMap()
-  useEffect(() => {
-    const pause = () => map.scrollWheelZoom.disable()
-    const resume = () => map.scrollWheelZoom.enable()
-    map.on('dragstart', pause)
-    map.on('dragend', resume)
-    return () => {
-      map.off('dragstart', pause)
-      map.off('dragend', resume)
-    }
-  }, [map])
   return null
 }
 
@@ -350,6 +336,7 @@ function MapViewInner({
   const tokens = useMapColors()
   const colorOf = useEngineerColor()
   const focus = useEngineerFocus()
+  const svgRenderer = useMemo(() => L.svg(), [])
   const orders = useMemo(() => ordersById(scenario), [scenario])
   const pathsView = usePaths(plan?.id ?? null).data
   const trails = useMemo(
@@ -488,7 +475,11 @@ function MapViewInner({
         ref={setMap}
         center={center}
         zoom={11}
-        zoomSnap={1}
+        zoomSnap={0.1}
+        zoomDelta={1}
+        wheelPxPerZoomLevel={240}
+        wheelDebounceTime={16}
+        renderer={svgRenderer}
         zoomControl={false}
         className="leaflet-container"
         attributionControl={false}
@@ -500,7 +491,6 @@ function MapViewInner({
         />
         <KeepFramed scenario={scenario} keep={selectedOrder ? orderPoint(orders[selectedOrder]) : null} />
         <FlyToFocus focus={mapFocus} orders={orders} />
-        <NoWheelZoomWhileDragging />
         <FitSelectedRoute frame={focus.active ? [...focus.selected].join(',') : selectedEngineer} points={selectedRoutePoints} keepView={selectedOrder !== null} />
         <PickMapPoint onPick={pickPoint ?? clickMap} />
         <ClearOnEmptyClick onClear={pickPoint || clickMap ? null : clearSelection} />
@@ -690,6 +680,7 @@ function MapViewInner({
         })}
 
         {pickedPoint && <Marker position={pickedPoint} icon={pinIcon} zIndexOffset={3000} />}
+        <MapZoom />
       </MapContainer>
     </div>
   )

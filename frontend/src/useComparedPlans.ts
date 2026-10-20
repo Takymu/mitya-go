@@ -97,7 +97,7 @@ async function loadMatched(store: DataStore, id: string, dayId: string, kernelDa
   }
 
   const target = await loadDisplay(store, dayId, id)
-  const baselineId = await baselineIdOf(store, dayId, target.display.plan.parent_plan_id, target.display.plan.id)
+  const baselineId = await baselineIdOf(store, dayId, target.display.plan.id)
   const baseline = baselineId === null ? null : await loadPlan(store, dayId, baselineId)
   const matched: Matched = {
     optimized: target.display.plan,
@@ -109,17 +109,13 @@ async function loadMatched(store: DataStore, id: string, dayId: string, kernelDa
   return { version: target.version, matched }
 }
 
-async function baselineIdOf(store: DataStore, dayId: string, parentId: string | null, currentId: string): Promise<string | null> {
-  if (parentId !== null) {
-    return parentId === currentId ? null : parentId
-  }
-
+async function baselineIdOf(store: DataStore, dayId: string, currentId: string): Promise<string | null> {
   const tree = await store.load('kernel.tree', {})
   if (tree.state !== 'ready' || tree.data === null) {
     return null
   }
   const node = tree.data.folders.flatMap((folder) => folder.days).find((day) => day.day.id === dayId)
-  const base = node?.plans.map((row) => row.plan).find((plan) => plan.parent_id === null)
+  const base = node?.plans.map((row) => row.plan).find((plan) => plan.engine.startsWith('engine-baseline@'))
   return base === undefined || base.id === currentId ? null : base.id
 }
 

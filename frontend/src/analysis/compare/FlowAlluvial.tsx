@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 
 import { useEngineerFocus, type EngineerFocus } from '../../colors'
-import { useT } from '../../i18n/I18nProvider'
+import { useAnalysisT as useT } from '../i18n'
 import type { Translator } from '../../i18n/i18n'
 import type { Engineer } from '../../types'
-import { ROW_GAP, ROW_MIN, UNPLACED, layoutFlow, unitFor, type FlowModel, type Ribbon } from './flow'
+import { ROW_GAP, ROW_MIN, UNPLACED, layoutFlow, unitFor, visibleFlow, type FlowModel, type Ribbon } from './flow'
 
 const NODE_WIDTH = 8
 const HEAD_HEIGHT = 32
 const FALLBACK_WIDTH = 720
 const FALLBACK_HEIGHT = 480
-const LABEL_MIN = 88
+const LABEL_MIN = 132
 const LABEL_MAX = 210
 
 export interface FlowPair {
@@ -26,10 +26,6 @@ interface FlowAlluvialProps {
   beforeLabel: string
   afterLabel: string
   onPair: (pair: FlowPair) => void
-}
-
-function nameOf(engineers: Engineer[], id: string): string {
-  return engineers.find((engineer) => engineer.id === id)?.name ?? id
 }
 
 function useSize(ref: RefObject<HTMLDivElement>) {
@@ -88,7 +84,7 @@ function ribbonState(ribbon: Ribbon, pair: FlowPair, focusOrder: string | null, 
   return ''
 }
 
-const rowLabel = (t: Translator, id: string, engineers: Engineer[]) => (id === UNPLACED ? t('ui.compare.flow.unplaced') : nameOf(engineers, id))
+const rowLabel = (t: Translator, id: string, names: Map<string, string>) => (id === UNPLACED ? t('ui.compare.flow.unplaced') : names.get(id) ?? id)
 
 function ribbonIdentity(focus: EngineerFocus, ribbon: Ribbon): string | null {
   if (!focus.active) {
@@ -101,19 +97,21 @@ function ribbonIdentity(focus: EngineerFocus, ribbon: Ribbon): string | null {
 export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, afterLabel, onPair }: FlowAlluvialProps) {
   const t = useT()
   const focus = useEngineerFocus()
+  const names = useMemo(() => new Map(engineers.map((engineer) => [engineer.id, engineer.name])), [engineers])
   const ref = useRef<HTMLDivElement>(null)
   const size = useSize(ref)
-  const width = size.width || FALLBACK_WIDTH
+  const width = Math.max(360, size.width || FALLBACK_WIDTH)
   const height = size.height || FALLBACK_HEIGHT
   const compact = size.height > 0 && size.height < 420
   const rowMin = ROW_MIN
   const rowGap = compact ? 1 : ROW_GAP
   const target = Math.max(160, height - HEAD_HEIGHT)
-  const layout = layoutFlow(model, unitFor(model, target, rowGap, rowMin), rowMin, rowGap)
-  const label = Math.min(LABEL_MAX, Math.max(LABEL_MIN, width * 0.26))
+  const shown = useMemo(() => visibleFlow(model, pair), [model, pair.from, pair.to])
+  const layout = useMemo(() => layoutFlow(shown, unitFor(shown, target, rowGap, rowMin), rowMin, rowGap), [shown, target, rowGap, rowMin])
+  const label = Math.min(LABEL_MAX, Math.max(LABEL_MIN, width * 0.32))
   const x0 = label + NODE_WIDTH
   const x1 = Math.max(x0 + 40, width - label - NODE_WIDTH)
-  const text = (id: string) => rowLabel(t, id, engineers)
+  const text = (id: string) => rowLabel(t, id, names)
 
   const selectBand = (ribbon: Ribbon) => {
     onPair({ from: ribbon.band.from, to: ribbon.band.to })
@@ -166,7 +164,7 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
         </svg>
         {layout.nodes.map((node) => (
           <div key={node.id} className="cf-flow-labels" style={{ top: node.top }}>
-            <NodeLabel
+            {(pair.from === null && pair.to === null || node.before > 0 || pair.from === node.id) && <NodeLabel
               side="source"
               id={node.id}
               label={label}
@@ -177,8 +175,8 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
               color={node.id === UNPLACED ? 'var(--bad)' : focus.colorOf(node.id)}
               title={t('ui.compare.flow.node', { name: text(node.id), before: node.before, after: node.after })}
               onSelect={() => pickEngineer('source', node.id)}
-            />
-            <NodeLabel
+            />}
+            {(pair.from === null && pair.to === null || node.after > 0 || pair.to === node.id) && <NodeLabel
               side="target"
               id={node.id}
               label={label}
@@ -189,7 +187,7 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
               color={node.id === UNPLACED ? 'var(--bad)' : focus.colorOf(node.id)}
               title={t('ui.compare.flow.node', { name: text(node.id), before: node.before, after: node.after })}
               onSelect={() => pickEngineer('target', node.id)}
-            />
+            />}
           </div>
         ))}
       </div>

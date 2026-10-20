@@ -1,0 +1,1883 @@
+{
+  "id": "vostok-20260929",
+  "name": "Восток 29.09.2026",
+  "date": "2026-09-29",
+  "office": {
+    "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+    "lat": 55.700588,
+    "lon": 37.762264
+  },
+  "orders": [
+    {
+      "id": "vostok-20260929-307713418",
+      "external_id": "307713418",
+      "address": "Город Москва, ул.Вострухина, д. 6 к 1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7196352,
+      "lon": 37.7987817,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307748957",
+      "external_id": "307748957",
+      "address": "Город Москва, пр-кт.Рязанский, д. 62",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7149707,
+      "lon": 37.8024306,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307785367",
+      "external_id": "307785367",
+      "address": "Город Москва, пер.Ташкентский, д. 9 к 2",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7062644,
+      "lon": 37.8249962,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "vostok-20260929-307838478",
+      "external_id": "307838478",
+      "address": "Город Москва, ул.Хлобыстова, д. 14 к 1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7186384,
+      "lon": 37.8062309,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307914463",
+      "external_id": "307914463",
+      "address": "Город Москва, ул.Ферганская, д. 15 к 4",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.706422,
+      "lon": 37.8156752,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307762777",
+      "external_id": "307762777",
+      "address": "Город Москва, пер.Ковров, д. 4 к 1",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7398883,
+      "lon": 37.6805252,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307433788",
+      "external_id": "307433788",
+      "address": "Город Москва, ул.Талалихина, д. 31А/2",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7321561,
+      "lon": 37.6800932,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307853712",
+      "external_id": "307853712",
+      "address": "Город Москва, ул.Чугунные Ворота, д. 21 к 3",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.6937567,
+      "lon": 37.8056007,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307873349",
+      "external_id": "307873349",
+      "address": "Город Москва, ул.Ферганская, д. 9 к 1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7103115,
+      "lon": 37.8056771,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307786972",
+      "external_id": "307786972",
+      "address": "Город Москва, ул.Волочаевская, д. 2",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7582285,
+      "lon": 37.6843625,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "vostok-20260929-307792234",
+      "external_id": "307792234",
+      "address": "Город Москва, ул.Волочаевская, д. 20 к 1",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.75452,
+      "lon": 37.6775447,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307795846",
+      "external_id": "307795846",
+      "address": "Город Москва, ул.Сторожевая, д. 31",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.764847,
+      "lon": 37.716846,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307841264",
+      "external_id": "307841264",
+      "address": "Город Москва, ш.Энтузиастов, д. 11А к 3",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7619455,
+      "lon": 37.770999,
+      "geocode_quality": "street",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307872274",
+      "external_id": "307872274",
+      "address": "Город Москва, ш.Энтузиастов, д. 11А к 4",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7619455,
+      "lon": 37.770999,
+      "geocode_quality": "street",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307593787",
+      "external_id": "307593787",
+      "address": "Город Москва, ул.Яснополянская, д. 3 к 1",
+      "address_normalized": "",
+      "district": "Рязанский",
+      "lat": 55.7220581,
+      "lon": 37.7875831,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307788465",
+      "external_id": "307788465",
+      "address": "Город Москва, ул.Зеленодольская, д. 21 к 1",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7103346,
+      "lon": 37.7717493,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307794001",
+      "external_id": "307794001",
+      "address": "Город Москва, ул.Зеленодольская, д. 36 к 1",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.709415,
+      "lon": 37.7678073,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307712479",
+      "external_id": "307712479",
+      "address": "Город Москва, ул.2-я Карачаровская, д. 10",
+      "address_normalized": "",
+      "district": "Нижегородский",
+      "lat": 55.7332373,
+      "lon": 37.7521109,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307869611",
+      "external_id": "307869611",
+      "address": "Город Москва, ул.1-я Дубровская, д. 16",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7233828,
+      "lon": 37.6715859,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "vostok-20260929-307762365",
+      "external_id": "307762365",
+      "address": "Город Москва, ул.Рогожский Вал, д. 13 к 8",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7414116,
+      "lon": 37.6759674,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307683389",
+      "external_id": "307683389",
+      "address": "Город Москва, наб.Гончарная, д. 3 стр. 5",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7396691,
+      "lon": 37.6478702,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307846596",
+      "external_id": "307846596",
+      "address": "Город Москва, б-р.Самаркандский, д. 6 к 3",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7069582,
+      "lon": 37.8272584,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307864307",
+      "external_id": "307864307",
+      "address": "Город Москва, ул.8-я Текстильщиков, д. 14",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.711061412819426,
+      "lon": 37.732098070583795,
+      "geocode_quality": "district",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307777125",
+      "external_id": "307777125",
+      "address": "Город Москва, ул.Окская, д. 36 к 1",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7156109,
+      "lon": 37.7714634,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307863801",
+      "external_id": "307863801",
+      "address": "Город Москва, ул.Бронницкая, д. 4",
+      "address_normalized": "",
+      "district": "Нижегородский",
+      "lat": 55.7306952,
+      "lon": 37.7547605,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307874076",
+      "external_id": "307874076",
+      "address": "Город Москва, ул.Жигулёвская, д. 6 к 1",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7111559,
+      "lon": 37.7610626,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307440847",
+      "external_id": "307440847",
+      "address": "Город Москва, ул.Сайкина, д. 7",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7078274,
+      "lon": 37.669095,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307847244",
+      "external_id": "307847244",
+      "address": "Город Москва, пр-кт.Волгоградский, д. 138 к 4",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.700237,
+      "lon": 37.7860701,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Выполнена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307852484",
+      "external_id": "307852484",
+      "address": "Город Москва, ул.Юных Ленинцев, д. 73 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7005016,
+      "lon": 37.7691155,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Выполнена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307812211",
+      "external_id": "307812211",
+      "address": "Город Москва, ул.Юных Ленинцев, д. 77 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7012878,
+      "lon": 37.7706712,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Выполнена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "vostok-20260929-307870641",
+      "external_id": "307870641",
+      "address": "Город Москва, ул.Грайвороновская, д. 16 к 3",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.717754,
+      "lon": 37.7341053,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Выполнена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307869932",
+      "external_id": "307869932",
+      "address": "Город Москва, пр-кт.Рязанский, д. 83/2 к 2",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7173565,
+      "lon": 37.7982718,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Выполнена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307684238",
+      "external_id": "307684238",
+      "address": "Город Москва, ш.Энтузиастов, д. 26",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7535467,
+      "lon": 37.7271074,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": true,
+        "source_status": "Ожидает подтверждения",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307378782",
+      "external_id": "307378782",
+      "address": "Город Москва, ул.Новорогожская, д. 30",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7392148,
+      "lon": 37.6891008,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "duration_min": 20,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Дозаказ оборудования",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307857163",
+      "external_id": "307857163",
+      "address": "Город Москва, ул.11-я Текстильщиков, д. 9",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.71122630070411,
+      "lon": 37.73097381165757,
+      "geocode_quality": "district",
+      "skill": "connection",
+      "work_type": "Дозаказ",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "duration_min": 20,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Дозаказ оборудования",
+        "gigabit": true,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "vostok-20260929-307866201",
+      "external_id": "307866201",
+      "address": "Город Москва, ул.Хлобыстова, д. 14 к 1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7186384,
+      "lon": 37.8062309,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307752501",
+      "external_id": "307752501",
+      "address": "Город Москва, ул.Новорогожская, д. 42",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7381408,
+      "lon": 37.6934851,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Разрывы",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307914712",
+      "external_id": "307914712",
+      "address": "Город Москва, ул.Талалихина, д. 31А/2",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7321561,
+      "lon": 37.6800932,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307847839",
+      "external_id": "307847839",
+      "address": "Город Москва, пр-кт.Волгоградский, д. 103 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7077121,
+      "lon": 37.7560515,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307865909",
+      "external_id": "307865909",
+      "address": "Город Москва, ул.Чистова, д. 22",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.6965775,
+      "lon": 37.7472295,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307868151",
+      "external_id": "307868151",
+      "address": "Город Москва, пр-кт.Волгоградский, д. 96 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7029041,
+      "lon": 37.7718978,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307870056",
+      "external_id": "307870056",
+      "address": "Город Москва, ул.Юных Ленинцев, д. 57 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7018957,
+      "lon": 37.7614247,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307874325",
+      "external_id": "307874325",
+      "address": "Город Москва, пр-кт.Волгоградский, д. 52 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.7061697,
+      "lon": 37.7515674,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Разрывы",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307869919",
+      "external_id": "307869919",
+      "address": "Город Москва, проезд.Таможенный, д. 8 к 2",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7511625,
+      "lon": 37.6805001,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307872527",
+      "external_id": "307872527",
+      "address": "Город Москва, ул.Волочаевская, д. 12",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7564371,
+      "lon": 37.681628,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307811108",
+      "external_id": "307811108",
+      "address": "Город Москва, ул.Волочаевская, д. 18",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7547369,
+      "lon": 37.6800133,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "ТВ. Рассыпание/замирание картинки",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307893324",
+      "external_id": "307893324",
+      "address": "Город Москва, ул.Юных Ленинцев, д. 121 к 2",
+      "address_normalized": "",
+      "district": "Кузьминки",
+      "lat": 55.6982505,
+      "lon": 37.7889535,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307857165",
+      "external_id": "307857165",
+      "address": "Город Москва, ул.11-я Текстильщиков, д. 9",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.71122630070411,
+      "lon": 37.73097381165757,
+      "geocode_quality": "district",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307871985",
+      "external_id": "307871985",
+      "address": "Город Москва, ул.Люблинская, д. 35 к 1",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.6974239,
+      "lon": 37.7344916,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307873711",
+      "external_id": "307873711",
+      "address": "Город Москва, проезд.2-й Саратовский, д. 6 к 1",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.7130587,
+      "lon": 37.7387812,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307696027",
+      "external_id": "307696027",
+      "address": "Город Москва, ул.6-я Кожуховская, д. 21",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7072456,
+      "lon": 37.6763738,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307870452",
+      "external_id": "307870452",
+      "address": "Город Москва, ул.1-я Машиностроения, д. 4 к 2",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7156934,
+      "lon": 37.6774757,
+      "geocode_quality": "street",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307871374",
+      "external_id": "307871374",
+      "address": "Город Москва, ул.Трофимова, д. 32 к 2",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7021684,
+      "lon": 37.6857649,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307865235",
+      "external_id": "307865235",
+      "address": "Город Москва, ул.Лонгиновская, д. 4 к 2",
+      "address_normalized": "",
+      "district": "Лефортово",
+      "lat": 55.7667544,
+      "lon": 37.7114207,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "В пути"
+      }
+    },
+    {
+      "id": "vostok-20260929-307834780",
+      "external_id": "307834780",
+      "address": "Город Москва, ул.7-я Текстильщиков, д. 16",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.707406052818115,
+      "lon": 37.729493043358445,
+      "geocode_quality": "district",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307855255",
+      "external_id": "307855255",
+      "address": "Город Москва, ул.8-я Текстильщиков, д. 2 к 1",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.70973236693609,
+      "lon": 37.73046672133832,
+      "geocode_quality": "district",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307865711",
+      "external_id": "307865711",
+      "address": "Город Москва, ул.Малышева, д. 30",
+      "address_normalized": "",
+      "district": "Текстильщики",
+      "lat": 55.6939137,
+      "lon": 37.7436965,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307595452",
+      "external_id": "307595452",
+      "address": "Город Москва, ул.Симоновский Вал, д. 7 к 2",
+      "address_normalized": "",
+      "district": "Южнопортовый",
+      "lat": 55.7276613,
+      "lon": 37.6660717,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "vostok-20260929-302390330",
+      "external_id": "302390330",
+      "address": "Москва Ташкентская ул. д. 19",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7020748,
+      "lon": 37.814361,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "18:30",
+      "window_end": "23:59",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Не отправлена",
+        "reported_at": "18:30",
+        "incident_window": "сутки от поступления"
+      }
+    },
+    {
+      "id": "vostok-20260929-307874616",
+      "external_id": "307874616",
+      "address": "г.Город Москва, ул.Земляной Вал, д. 24/32",
+      "address_normalized": "",
+      "district": "Басманный",
+      "lat": 55.7578288,
+      "lon": 37.6561217,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Не отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307821350",
+      "external_id": "307821350",
+      "address": "г.Город Москва, пер.Ташкентский, д. 9к2",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7062644,
+      "lon": 37.8249962,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307855254",
+      "external_id": "307855254",
+      "address": "г.Город Москва, ул.Стройковская, д. 8",
+      "address_normalized": "",
+      "district": "Таганский",
+      "lat": 55.7347571,
+      "lon": 37.6737801,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307821560",
+      "external_id": "307821560",
+      "address": "г.Город Москва, пр-кт.Рязанский, д. 91к1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.7158547,
+      "lon": 37.8044033,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307874334",
+      "external_id": "307874334",
+      "address": "г.Город Москва, ул.Земляной Вал, д. 24/32",
+      "address_normalized": "",
+      "district": "Басманный",
+      "lat": 55.7578288,
+      "lon": 37.6561217,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "vostok-20260929-307874485",
+      "external_id": "307874485",
+      "address": "г.Город Москва, проезд.Ферганский, д. 3к1",
+      "address_normalized": "",
+      "district": "Выхино",
+      "lat": 55.6975391,
+      "lon": 37.8253042,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    }
+  ],
+  "engineers": [
+    {
+      "id": "E01",
+      "name": "Инженер 01",
+      "skills": [
+        "local"
+      ],
+      "transport": "public",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E02",
+      "name": "Инженер 02",
+      "skills": [
+        "local"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E03",
+      "name": "Инженер 03",
+      "skills": [
+        "connection",
+        "emergency"
+      ],
+      "transport": "public",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E04",
+      "name": "Инженер 04",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E05",
+      "name": "Инженер 05",
+      "skills": [
+        "emergency"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E06",
+      "name": "Инженер 06",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "foot",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E07",
+      "name": "Инженер 07",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "public",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E08",
+      "name": "Инженер 08",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "foot",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E09",
+      "name": "Инженер 09",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "public",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E10",
+      "name": "Инженер 10",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E11",
+      "name": "Инженер 11",
+      "skills": [
+        "connection"
+      ],
+      "transport": "foot",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    },
+    {
+      "id": "E12",
+      "name": "Инженер 12",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "bike",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Юных Ленинцев, д 83с 4",
+        "lat": 55.700588,
+        "lon": 37.762264
+      }
+    }
+  ],
+  "events": [],
+  "meta": {
+    "source": "dop-dni",
+    "generator_seed": 43,
+    "geocoder": "",
+    "notes": "доп. день 29.09.2026, отмены исключены"
+  }
+}

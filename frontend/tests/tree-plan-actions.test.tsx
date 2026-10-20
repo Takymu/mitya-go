@@ -61,7 +61,7 @@ it('opens plan actions from the keyboard and compares the target with the baseli
   await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'F10', shiftKey: true })))
   expect(document.querySelector('[role="menu"]')).not.toBeNull()
   await act(async () => menuItem('Сравнить с базовым').click())
-  expect(editor.actions.compare).toHaveBeenCalledWith(plan.id, baseline.id)
+  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, plan.id)
   expect(document.querySelector('[role="menu"]')).toBeNull()
 })
 
@@ -131,7 +131,7 @@ it('compares a saved snapshot with the current and baseline plans without select
   expect(editor.actions.compare).toHaveBeenCalledWith(data.currentPlanId, 'preview-plan')
   await context()
   await act(async () => menuItem('Сравнить с базовым').click())
-  expect(editor.actions.compare).toHaveBeenCalledWith('preview-plan', baseline.id)
+  expect(editor.actions.compare).toHaveBeenCalledWith(baseline.id, 'preview-plan')
   expect(load).not.toHaveBeenCalled()
   expect(editor.actions.openPlan).not.toHaveBeenCalled()
 })

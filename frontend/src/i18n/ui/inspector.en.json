@@ -1,5 +1,8 @@
 {
   "empty": "Select an order or engineer",
+  "explanations.title": "Why this plan",
+  "explanations.loading": "Loading explanations...",
+  "explanations.retry": "Retry loading",
   "address": "Address",
   "window": "Customer window",
   "skill": "Skill",

@@ -47,6 +47,7 @@ describe('engineer link section', () => {
     setLang('ru')
     vi.spyOn(client, 'query').mockResolvedValue([])
     vi.spyOn(client, 'command').mockResolvedValue(committed())
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true } })
     host = document.createElement('div')
     document.body.append(host)
   })
@@ -122,6 +123,80 @@ describe('engineer link section', () => {
     await clickIssue()
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
     expect(host.querySelector('.el-qr')).toBeNull()
+  })
+
+  async function openRevoke() {
+    await act(async () => host.querySelector<HTMLButtonElement>('.el-body button')!.click())
+  }
+
+  async function confirmRevoke() {
+    await act(async () => host.querySelector<HTMLButtonElement>('dialog .danger')!.click())
+  }
+
+  it('confirms device revocation and returns to link issuance', async () => {
+    await mount()
+    await clickIssue()
+    await openRevoke()
+    expect(document.activeElement?.textContent).toBe('Отмена')
+    expect(client.command).toHaveBeenCalledTimes(1)
+    await confirmRevoke()
+    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.revoke', day_id: 'demo', args: { engineer_id: 'E09' } })
+    expect(host.querySelector('a')).toBeNull()
+    expect(host.querySelector('.el-qr')).toBeNull()
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('button'))
+    await clickIssue()
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+  })
+
+  it('keeps the issued link when revocation is cancelled by button or Escape', async () => {
+    await mount()
+    await clickIssue()
+    await openRevoke()
+    await act(async () => host.querySelector<HTMLButtonElement>('dialog button')!.click())
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('.el-body button'))
+    await openRevoke()
+    await act(async () => host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true })))
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(client.command).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains the link and offers retry when revocation fails', async () => {
+    await mount()
+    await clickIssue()
+    vi.mocked(client.command).mockRejectedValueOnce(new Error('network failure'))
+    await openRevoke()
+    await confirmRevoke()
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Не удалось отвязать устройство. Попробуйте ещё раз.')
+    expect(document.activeElement).toBe(host.querySelector('.el-body button'))
+    await openRevoke()
+    await confirmRevoke()
+    expect(host.querySelector('a')).toBeNull()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('blocks duplicate revocation and leaves the next engineer link untouched', async () => {
+    await mount()
+    await clickIssue()
+    let finish!: (result: Committed) => void
+    vi.mocked(client.command).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    await openRevoke()
+    await act(async () => {
+      const button = host.querySelector<HTMLButtonElement>('dialog .danger')!
+      button.click()
+      button.click()
+    })
+    expect(client.command).toHaveBeenCalledTimes(2)
+    expect(host.querySelector<HTMLButtonElement>('dialog .danger')!.disabled).toBe(true)
+    await mount({ ...props, selection: { orders: [], engineers: ['E10'] } })
+    await clickIssue()
+    await act(async () => finish(committed()))
+    expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10' } })
   })
 
   it('draws nothing without a day or selected engineer', () => {

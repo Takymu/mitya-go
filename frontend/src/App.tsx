@@ -161,6 +161,8 @@ export default function App() {
     kernelReady,
     kernelAvailable,
     kernelUndo,
+    kernelRedoAvailable: kernelPlanView.data?.redo != null,
+    kernelRedo: () => edit.run({ name: 'kernel.redo' }),
   })
   const server = useServerDictionaries(kernel.state, activePlanId)
   const settings = useSettingsView()

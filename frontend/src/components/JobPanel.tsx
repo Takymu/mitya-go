@@ -46,6 +46,7 @@ interface JobPanelProps {
   planLabel?: string | null
   detailsPlan?: Plan
   confirmation?: ReactNode
+  explanations?: ReactNode
   officialWindow?: [string, string]
   parking?: string | null
   onGoToOrder: (id: string) => void
@@ -71,7 +72,7 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
   return nearest
 }
 
-export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, reviewDisabled = false, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, officialWindow, parking, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
+export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, reviewDisabled = false, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, explanations, officialWindow, parking, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
   const [transferOpen, setTransferOpen] = useState(false)
   const colorOf = useEngineerColor()
@@ -215,6 +216,8 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
         {!ref && !unassigned && (
           <p className="pad muted">{order.attributes?.cancelled_at ? t('ui.planning.order.cancelledAt', { time: String(order.attributes.cancelled_at) }) : t('ui.planning.order.outside')}</p>
         )}
+
+        {explanations}
 
         {result && (
           <div className={`note ${result.ok ? 'good' : 'bad'}`} role="status">

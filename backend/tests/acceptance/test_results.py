@@ -509,13 +509,13 @@ def test_reserve_growth_past_100_points_keeps_one_travel_model_in_comparisons(cl
         return matrix
 
     monkeypatch.setattr(Roads, "request", road_response)
-    monkeypatch.setattr(Roads, "matrix", recorded_matrix)
     content = day(
         "toy-capacity-growth",
         [engineer(f"CG-E{number}", ["local"], shift=("10:00", "15:00")) for number in range(1, 4)],
         [order(f"CG-{number}", LOCAL, 40, ("12:00", "14:00"), north=number / 100) for number in range(1, 97)],
     )
     day_id = client.load("toy-capacity-growth.json", content)
+    monkeypatch.setattr(Roads, "matrix", recorded_matrix)
     settings = {
         "kernel": {**SETTINGS["kernel"], "time_limit_s": 20, "no_improve_s": 1},
     }

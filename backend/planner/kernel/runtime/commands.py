@@ -52,6 +52,7 @@ from planner.kernel.runtime.day import (
     PlanRequest,
     Report,
     commit_variants,
+    ensure_baseline,
     params_for,
     plan_text,
     pull_facts,
@@ -331,6 +332,10 @@ def _apply(
     if reverts is None:
         after = replace(view, plan=plan, day=replace(view.day, basis=entry.seq))
         _journal_groups(runtime, day_id, _late(call, after, step), entry.seq)
+        if step == "import":
+            baseline = ensure_baseline(runtime, day_id)
+            if isinstance(baseline, (Block, Conflict)):
+                raise RuntimeError(baseline)
         store.save()
     return committed
 
@@ -848,6 +853,24 @@ class Operations(Protocol):
 def operations(runtime: Runtime) -> Operations:
     """Исполнитель длинных операций в фоновых потоках, отмена через threading.Event."""
     return _Runner(runtime)
+
+
+def import_day(runtime: Runtime, day_id: str, filename: str, content: bytes) -> Committed | Conflict | Rejected:
+    """Синхронный импорт сценария в день с устойчивым id по тем же правилам, что фоновый импорт."""
+    with _QUEUE, runtime.store.transaction():
+        today = runtime.store.records(day_id).get(Day, day_id)
+        if today is None:
+            today = Day(id=day_id, date=datetime.fromisoformat(runtime.clock()).date().isoformat())
+            runtime.store.apply(day_id, KERNEL_ACTOR, "kernel.day", (Put(today),), runtime.clock())
+        call = CommandCall(name="data-beeline.scenario-json", day_id=day_id, request_id=f"import:{uuid.uuid4().hex}")
+
+        def produce(view: RuntimeView) -> tuple[str, Answer]:
+            importer = view.registry.named("importers", call.name)
+            if importer is None:
+                return KERNEL, Block(message(KERNEL, "operation.unknown", name=call.name))
+            return importer.plugin_id, importer.value({filename: content}, view.scoped(importer.plugin_id))
+
+        return _commit(runtime, call, KERNEL_ACTOR, produce, "import")
 
 
 @dataclass(frozen=True)

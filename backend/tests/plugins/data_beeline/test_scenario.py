@@ -239,7 +239,10 @@ def test_a_number_used_twice_in_the_file_is_refused(path, value):
 def test_the_builtin_list_names_every_scenario_with_the_demo_first_and_the_rest_by_title():
     days = builtin_days(DATA, {}, VIEW)
 
-    assert [day["id"] for day in days] == ["demo", "vostok", "stage2-demo", "yugo-vostok", "yugocentr"]
+    assert [day["id"] for day in days] == [
+        "demo", "vostok", "vostok-20260928", "vostok-20260929", "stage2-demo",
+        "yugo-vostok", "yugo-vostok-20260928", "yugo-vostok-20260929", "yugocentr", "yugocentr-20260928",
+    ]
     assert days[0] == {
         "id": "demo",
         "title": "Демонстрационный день",

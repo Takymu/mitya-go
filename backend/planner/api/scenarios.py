@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, UploadFile
 
-from planner.api import lookup
+from planner.api import kernel, lookup
 from planner.api.jobs import jobs
 from planner.api.schemas import ScenarioBrief
 from planner.core import cancel, travel
@@ -164,3 +164,4 @@ def _save_upload(scenario: Scenario) -> None:
         if scenario.name in scenario_store.names():
             scenario.name = f"{scenario.name} ({free.rsplit('-', 1)[1]})"
     scenario_store.save(scenario)
+    kernel.import_scenario(scenario)

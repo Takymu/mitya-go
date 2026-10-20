@@ -18,6 +18,7 @@ MANIFEST = Manifest(
     optional=("rating",),
     settings=Settings.model_json_schema(),
     i18n=PLUGIN,
+    frontend=True,
     queries={key: query_spec(args, answer) for key, (_, args, answer) in ANSWERS.items()},
 )
 

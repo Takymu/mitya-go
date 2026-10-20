@@ -1,5 +1,8 @@
 {
   "empty": "Выберите заявку или инженера",
+  "explanations.title": "Почему так",
+  "explanations.loading": "Загружаем объяснения...",
+  "explanations.retry": "Повторить загрузку",
   "address": "Адрес",
   "window": "Окно клиента",
   "skill": "Навык",

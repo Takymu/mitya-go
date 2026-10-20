@@ -13,7 +13,6 @@ import type { Projects } from '../src/tree/useProjects'
 
 const editor = vi.hoisted(() => ({ busy: false, review: null, sim: { playing: false }, actions: { compare: vi.fn(), selectForExecution: vi.fn(), openPlan: vi.fn() } }))
 vi.mock('../src/shell/editor-context', () => ({ useEditor: () => editor }))
-vi.mock('../src/tree/useProjects', async (original) => ({ ...await original<typeof import('../src/tree/useProjects')>(), useBaselinePlan: () => null }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root

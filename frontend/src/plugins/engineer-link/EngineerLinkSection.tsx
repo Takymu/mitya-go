@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useT } from '../../i18n/I18nProvider'
 import { command, KernelError } from '../../kernel/client'
@@ -36,6 +36,51 @@ function IssuedLink({ dayId, engineerId }: { dayId: string; engineerId: string }
   const [pending, setPending] = useState(false)
   const issuing = useRef(false)
   const [error, setError] = useState<Message | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const revokeButton = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  const issueButton = useRef<HTMLButtonElement>(null)
+  const focusIssue = useRef(false)
+
+  useEffect(() => {
+    if (url === null && focusIssue.current) {
+      issueButton.current?.focus()
+      focusIssue.current = false
+    }
+  }, [url])
+
+  useEffect(() => {
+    if (confirming) {
+      dialog.current?.showModal()
+      cancelButton.current?.focus()
+    }
+  }, [confirming])
+
+  function closeConfirmation() {
+    setConfirming(false)
+    revokeButton.current?.focus()
+  }
+
+  async function revoke() {
+    if (issuing.current) {
+      return
+    }
+    issuing.current = true
+    setPending(true)
+    setError(null)
+    try {
+      await command({ name: 'engineer-link.revoke', day_id: dayId, args: { engineer_id: engineerId } })
+      focusIssue.current = true
+      setUrl(null)
+    } catch (failure) {
+      setError(failure instanceof KernelError && failure.reasons[0] ? failure.reasons[0] : { key: 'ui.day.link.revoke.failed', params: {} })
+    } finally {
+      issuing.current = false
+      setPending(false)
+      closeConfirmation()
+    }
+  }
 
   async function issue() {
     if (issuing.current) {
@@ -66,11 +111,23 @@ function IssuedLink({ dayId, engineerId }: { dayId: string; engineerId: string }
           <a className="el-url" href={url} target="_blank" rel="noreferrer">
             {t('ui.day.link.open')}
           </a>
+          <button ref={revokeButton} type="button" className="danger small" disabled={pending} onClick={() => setConfirming(true)}>
+            {t('ui.day.link.revoke')}
+          </button>
         </div>
       ) : (
-        <button type="button" className="small" disabled={pending} onClick={issue}>
+        <button ref={issueButton} type="button" className="small" disabled={pending} onClick={issue}>
           {t(pending ? 'ui.day.link.issuing' : 'ui.day.link.issue')}
         </button>
+      )}
+      {confirming && (
+        <dialog ref={dialog} className="el-confirm" aria-label={t('ui.day.link.revoke.confirm')} onCancel={(event) => { event.preventDefault(); if (!pending) { closeConfirmation() } }}>
+          <p>{t('ui.day.link.revoke.confirm')}</p>
+          <div className="el-confirm-actions">
+            <button ref={cancelButton} type="button" disabled={pending} onClick={closeConfirmation}>{t('ui.common.cancel')}</button>
+            <button type="button" className="danger" disabled={pending} onClick={() => void revoke()}>{t(pending ? 'ui.day.link.revoking' : 'ui.day.link.revoke')}</button>
+          </div>
+        </dialog>
       )}
       {error && <p className="el-error" role="alert">{t(error) === error.key ? t('ui.day.link.failed') : t(error)}</p>}
     </div>

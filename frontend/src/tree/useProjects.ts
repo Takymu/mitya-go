@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { api } from '../api'
 import { usePlanTree } from '../data/hooks'
 import { useLastCompute } from '../data/last-compute'
 import type { Translator } from '../i18n/i18n'
@@ -120,31 +119,6 @@ export function useCurrentFolderId(): string {
 
 export function isComparable(plan: TreePlan): boolean {
   return plan.kind === 'plan' && !plan.running
-}
-
-export function useBaselinePlan(planId: string | null, enabled: boolean): TreePlan | null {
-  const t = useT()
-  const [baseline, setBaseline] = useState<{ planId: string; id: string; name: string | null; metrics: Metrics } | null>(null)
-
-  useEffect(() => {
-    if (!enabled || planId === null) {
-      return
-    }
-    let cancelled = false
-    api
-      .materializeBaseline(planId)
-      .then((response) => !cancelled && setBaseline({ planId, id: response.optimized.id, name: response.optimized.name || null, metrics: response.optimized.metrics }))
-      .catch(() => !cancelled && setBaseline(null))
-    return () => {
-      cancelled = true
-    }
-  }, [planId, enabled])
-
-  if (!enabled || baseline === null || baseline.planId !== planId) {
-    return null
-  }
-
-  return { ...planRow(baseline.id, baseline.name ?? t('ui.tree.plan.baseline-name'), 'draft', summaryOf(baseline.metrics)), baseline: true }
 }
 
 function stageOneProjects(editor: EditorContextValue, saved: SavedPlan[], t: Translator): TreeProject[] {

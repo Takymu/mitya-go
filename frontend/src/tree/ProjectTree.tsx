@@ -17,7 +17,7 @@ import { useContextTarget } from './useContextTarget'
 import { PlanRow } from './PlanRow'
 import { filterProjects, groupProjects, knownZoneFilter, type ProjectGroup, type TreePlan, type TreeProject } from './project-tree'
 import { isFiltered, useTreeSettings, type TreeSettings } from './tree-settings'
-import { isComparable, useBaselinePlan, useProjects, type Projects } from './useProjects'
+import { isComparable, useProjects, type Projects } from './useProjects'
 
 interface FolderView {
   folder: TreeFolder
@@ -41,11 +41,9 @@ export function ProjectTree({ renaming, onRenamed, query = '' }: { renaming: str
   const [settings] = useTreeSettings()
   const upload = useFolderUpload(data.projects)
   const search = query.trim().toLocaleLowerCase()
-  const baseline = useBaselinePlan(data.currentPlanId, !data.fromKernel && search !== '')
 
   const filter = knownZoneFilter(settings.filter, data.projects)
-  const searchable = baseline === null ? data.projects : data.projects.map((project) => project.id === data.currentId ? { ...project, plans: [baseline, ...project.plans] } : project)
-  const visible = filterProjects(searchable, filter, data.today)
+  const visible = filterProjects(data.projects, filter, data.today)
   const folders = foldersFor(folderState, data.projects)
   const tree: TreeData = { data, settings, folderState, folders, query: search }
   const views: FolderView[] = folders
@@ -274,21 +272,19 @@ function ProjectItem({ project, projects, tree, folderLabel }: { project: TreePr
       }
       pending={<PendingPlan plans={project.plans.filter((plan) => plan.running)} />}
     >
-      <PlanList plans={project.plans.filter((plan) => !plan.running)} data={data} label={t('ui.tree.project.plans', { name: project.title })} showBaseline={tree.query === ''} />
+      <PlanList plans={project.plans.filter((plan) => !plan.running)} data={data} label={t('ui.tree.project.plans', { name: project.title })} />
     </DayItem>
   )
 }
 
-export function PlanList({ plans, data, label, showBaseline = true }: { plans: TreePlan[]; data: Projects; label: string; showBaseline?: boolean }) {
+export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Projects; label: string }) {
   const t = useT()
   const { actions, sim, busy, review } = useEditor()
   const [accepting, setAccepting] = useState<TreePlan | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
-  const baseline = useBaselinePlan(data.currentPlanId, !data.fromKernel && showBaseline)
-  const listed = baseline === null ? plans : [baseline, ...plans]
   const dayPlans = data.projects.find((project) => project.id === data.currentId)?.plans ?? plans
   const accepted = dayPlans.find((plan) => plan.status === 'selected' || plan.status === 'executing') ?? null
-  const alternatives = listed.filter((plan) => plan.id !== accepted?.id)
+  const alternatives = plans.filter((plan) => plan.id !== accepted?.id)
   const openId = data.currentPlanId
   const openTotal = plans.find((plan) => plan.id === openId)?.summary?.total ?? null
 
@@ -310,7 +306,7 @@ export function PlanList({ plans, data, label, showBaseline = true }: { plans: T
   }
 
   const row = (plan: TreePlan) => (
-    <PlanActions key={plan.id} plan={plan} data={data} accepted={accepted} baseline={listed.find((item) => item.baseline) ?? null}>
+    <PlanActions key={plan.id} plan={plan} data={data} accepted={accepted} baseline={plans.find((item) => item.baseline) ?? null}>
       <PlanRow
         plan={plan}
         current={plan.id === openId}

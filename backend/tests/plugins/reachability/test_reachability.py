@@ -101,6 +101,10 @@ def dumped(found):
     return found.model_dump(mode="json")
 
 
+def test_reachability_exposes_its_frontend(runtime):
+    assert runtime.registry(PLUGINS).statuses["reachability"].manifest.frontend is True
+
+
 def test_each_engineer_gets_the_cheapest_insertion_and_the_donor_saving(runtime):
     moved, own, blocked = ask(runtime, "candidates", order_id="o1")
 

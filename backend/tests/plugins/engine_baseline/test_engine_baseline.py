@@ -31,6 +31,15 @@ def test_a_plan_layer_with_only_the_baseline_engine_gives_the_stage_one_baseline
     assert len(outcome.evaluation.unassigned) == len(SCENARIO.orders) - sum(map(len, stage_one().values()))
 
 
+def test_the_persisted_baseline_is_first_feasible_and_is_created_only_once(runtime):
+    plan = day.ensure_baseline(runtime, DAY.id)
+
+    assert placed(plan.routes) == stage_one()
+    assert (plan.name, plan.engine, plan.status, plan.origin) == ("Базовый", "engine-baseline@1.0.0", "draft", "baseline")
+    assert runtime.store.cached(plan.id, plan.version).violations == ()
+    assert day.ensure_baseline(runtime, DAY.id) == plan
+
+
 def test_orders_and_engineers_are_taken_in_the_order_they_reached_the_day_as_in_stage_one(tmp_path, monkeypatch):
     arrived = SCENARIO.model_copy(update={"orders": SCENARIO.orders[::-1], "engineers": SCENARIO.engineers[::-1]})
     runtime = make_runtime(tmp_path, monkeypatch, BASELINE, arrived)

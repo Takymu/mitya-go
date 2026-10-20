@@ -14,3 +14,8 @@
 .el-seen { color: var(--faint); }
 .el-issue { display: grid; justify-items: start; gap: var(--space-3); }
 .el-error { margin: 0; color: var(--bad); font-size: var(--font-s); overflow-wrap: anywhere; }
+.el-confirm { max-width: var(--panel-right-max); padding: var(--space-5); border: var(--line-1) solid var(--line); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.el-confirm::backdrop { background: var(--overlay); }
+.el-issue button { min-height: var(--control-m); }
+.el-confirm p { margin: 0 0 var(--space-5); }
+.el-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }

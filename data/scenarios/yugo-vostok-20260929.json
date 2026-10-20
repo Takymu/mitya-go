@@ -1,0 +1,2010 @@
+{
+  "id": "yugo-vostok-20260929",
+  "name": "Юго-Восток 29.09.2026",
+  "date": "2026-09-29",
+  "office": {
+    "address": "г. Москва, ул Бирюлёвская, д 1с1",
+    "lat": 55.590704,
+    "lon": 37.664141
+  },
+  "orders": [
+    {
+      "id": "yugo-vostok-20260929-307914957",
+      "external_id": "307914957",
+      "address": "Домодедово, ул.Королева, д. 7 к 1",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4186548,
+      "lon": 37.8340187,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Не отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307759613",
+      "external_id": "307759613",
+      "address": "Город Москва, ш.Каширское, д. 84 к 1",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6227758,
+      "lon": 37.7098332,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307784800",
+      "external_id": "307784800",
+      "address": "Домодедово, пр-кт.Туполева, д. 6А",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4162086,
+      "lon": 37.8308258,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307870168",
+      "external_id": "307870168",
+      "address": "Город Москва, ул.Бирюлёвская, д. 24 к 2",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5958524,
+      "lon": 37.6616509,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307872563",
+      "external_id": "307872563",
+      "address": "Город Москва, ул.Бирюлёвская, д. 26",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5941373,
+      "lon": 37.6622661,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307816697",
+      "external_id": "307816697",
+      "address": "Домодедово, проезд.Советский 1-й, д. 5",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4434696,
+      "lon": 37.7693792,
+      "geocode_quality": "street",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307865693",
+      "external_id": "307865693",
+      "address": "Домодедово, проезд.Кутузовский, д. 15",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4359577,
+      "lon": 37.763482,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307868602",
+      "external_id": "307868602",
+      "address": "Город Москва, ул.Бирюлёвская, д. 13 к 3",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5970773,
+      "lon": 37.6686175,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307913656",
+      "external_id": "307913656",
+      "address": "Город Москва, ул.Бирюлёвская, д. 49 к 4",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5834917,
+      "lon": 37.6749594,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307404385",
+      "external_id": "307404385",
+      "address": "Город Москва, ул.Севанская, д. 11",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6218648,
+      "lon": 37.6589462,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307820137",
+      "external_id": "307820137",
+      "address": "Город Москва, ул.6-я Радиальная, д. 7/6 к 3",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.6037401,
+      "lon": 37.6556238,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307863431",
+      "external_id": "307863431",
+      "address": "Город Москва, ул.Бирюлёвская, д. 56",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5828866,
+      "lon": 37.6686929,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307312075",
+      "external_id": "307312075",
+      "address": "Кашира, ул.Вахрушева, д. 16 к 3",
+      "address_normalized": "",
+      "district": "Кашира",
+      "lat": 54.8390345,
+      "lon": 38.2422874,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307838915",
+      "external_id": "307838915",
+      "address": "Ступино, пер.Приокский, д. 9",
+      "address_normalized": "",
+      "district": "Ступино",
+      "lat": 54.8809752,
+      "lon": 38.0539981,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307869120",
+      "external_id": "307869120",
+      "address": "Кашира, ул.Центральная, д. 2",
+      "address_normalized": "",
+      "district": "Кашира",
+      "lat": 54.8430671,
+      "lon": 38.2448407,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307638874",
+      "external_id": "307638874",
+      "address": "Город Москва, проезд.Борисовский, д. 11 к 1",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6266822,
+      "lon": 37.7213003,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307687318",
+      "external_id": "307687318",
+      "address": "Город Москва, проезд.Борисовский, д. 26",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6226964,
+      "lon": 37.7266853,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307739455",
+      "external_id": "307739455",
+      "address": "Город Москва, проезд.Борисовский, д. 44 к 3",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.614516,
+      "lon": 37.724005,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": "car",
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        },
+        "required_transport_synthetic": true
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-306197299",
+      "external_id": "306197299",
+      "address": "Город Москва, ул.Медиков, д. 6",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6331783,
+      "lon": 37.673727,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-306824223",
+      "external_id": "306824223",
+      "address": "Город Москва, б-р.Кавказский, д. 15",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6298905,
+      "lon": 37.6422633,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307843599",
+      "external_id": "307843599",
+      "address": "Город Москва, б-р.Кавказский, д. 29 к 3",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6271892,
+      "lon": 37.6670748,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307728489",
+      "external_id": "307728489",
+      "address": "Город Москва, ул.Братеевская, д. 23 к 1",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6334049,
+      "lon": 37.7552626,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307786310",
+      "external_id": "307786310",
+      "address": "Город Москва, ул.Борисовские Пруды, д. 20 к 2",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6373622,
+      "lon": 37.7534387,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заказ подключения/Дозаказ оборудования",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307498843",
+      "external_id": "307498843",
+      "address": "Город Москва, ул.Кустанайская, д. 5 к 2",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.6189801,
+      "lon": 37.7557113,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307754665",
+      "external_id": "307754665",
+      "address": "Город Москва, ул.Генерала Белова, д. 7 к 1",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6228108,
+      "lon": 37.7174365,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307779279",
+      "external_id": "307779279",
+      "address": "Город Москва, ул.Кустанайская, д. 8 к 1",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.618883,
+      "lon": 37.751601,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307871218",
+      "external_id": "307871218",
+      "address": "Город Москва, ул.Шипиловская, д. 48 к 1",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.6213208,
+      "lon": 37.7358554,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-306972575",
+      "external_id": "306972575",
+      "address": "Город Москва, ул.Медынская, д. 4 к 1",
+      "address_normalized": "",
+      "district": "Бирюлево Западное",
+      "lat": 55.5925093,
+      "lon": 37.645746,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307873560",
+      "external_id": "307873560",
+      "address": "Город Москва, проезд.Харьковский, д. 1 к 1",
+      "address_normalized": "",
+      "district": "Бирюлево Западное",
+      "lat": 55.5969822,
+      "lon": 37.6489827,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307909578",
+      "external_id": "307909578",
+      "address": "Город Москва, ул.Булатниковская, д. 7 к 2",
+      "address_normalized": "",
+      "district": "Бирюлево Западное",
+      "lat": 55.579772,
+      "lon": 37.651764,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307852580",
+      "external_id": "307852580",
+      "address": "Домодедово, ул.1-я Коммунистическая, д. 39",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.454586,
+      "lon": 37.744504,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307854460",
+      "external_id": "307854460",
+      "address": "Город Москва, ул.Паромная, д. 11/31",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6357294,
+      "lon": 37.7639586,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "В пути",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307866494",
+      "external_id": "307866494",
+      "address": "Город Москва, проезд.Гурьевский, д. 15 к 2",
+      "address_normalized": "",
+      "district": "Орехово Борисово Южное",
+      "lat": 55.6063226,
+      "lon": 37.7463355,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Конвергенция абонента",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "В работе",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307839751",
+      "external_id": "307839751",
+      "address": "Город Москва, ул.Медиков, д. 10",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6330563,
+      "lon": 37.6753376,
+      "geocode_quality": "exact",
+      "skill": "connection",
+      "work_type": "Подключение",
+      "description": "Заявка на подключение",
+      "duration_min": 70,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 2,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Подключение клиентов Базовая",
+        "gigabit": false,
+        "source_status": "В работе",
+        "equipment": {
+          "router": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307727327",
+      "external_id": "307727327",
+      "address": "Домодедово, пр-кт.Туполева, д. 3/1",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4146793,
+      "lon": 37.834614,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307728233",
+      "external_id": "307728233",
+      "address": "Домодедово, ул.Ильюшина, д. 10 к 1",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4152614,
+      "lon": 37.8407678,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307848863",
+      "external_id": "307848863",
+      "address": "Домодедово, ул.Королева, д. 6",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4183142,
+      "lon": 37.8322697,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307868245",
+      "external_id": "307868245",
+      "address": "Город Москва, ул.Касимовская, д. 17",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.596476,
+      "lon": 37.6562384,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Разрывы",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307869280",
+      "external_id": "307869280",
+      "address": "Город Москва, ул.Липецкая, д. 12 к 2",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5979189,
+      "lon": 37.6675525,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307839317",
+      "external_id": "307839317",
+      "address": "Домодедово, проезд.Кутузовский, д. 11",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4360258,
+      "lon": 37.7651082,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307914295",
+      "external_id": "307914295",
+      "address": "Город Москва, ул.6-я Радиальная, д. 7/6 к 3",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.6037401,
+      "lon": 37.6556238,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307841600",
+      "external_id": "307841600",
+      "address": "Город Москва, ул.Луганская, д. 1",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.628418,
+      "lon": 37.663881,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Работа с кабелем",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307863672",
+      "external_id": "307863672",
+      "address": "Город Москва, ул.6-я Радиальная, д. 7/1 к 1",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.6049841,
+      "lon": 37.6524006,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307870537",
+      "external_id": "307870537",
+      "address": "Город Москва, ул.Кантемировская, д. 39",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.6373908,
+      "lon": 37.6613392,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Рост ошибок на порту",
+      "duration_min": 30,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307870573",
+      "external_id": "307870573",
+      "address": "Город Москва, ул.Кантемировская, д. 16 к 1А",
+      "address_normalized": "",
+      "district": "Москворечье - Сабурово",
+      "lat": 55.638508,
+      "lon": 37.6649743,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307852489",
+      "external_id": "307852489",
+      "address": "Ступино, ул.Бахарева, д. 4",
+      "address_normalized": "",
+      "district": "Ступино",
+      "lat": 54.8821827,
+      "lon": 38.0613,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307867338",
+      "external_id": "307867338",
+      "address": "Кашира, ул.Гвардейская, д. 4/2",
+      "address_normalized": "",
+      "district": "Кашира",
+      "lat": 54.8407926,
+      "lon": 38.2536896,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307871554",
+      "external_id": "307871554",
+      "address": "Кашира, ул.Гвардейская, д. 4/2",
+      "address_normalized": "",
+      "district": "Кашира",
+      "lat": 54.8407926,
+      "lon": 38.2536896,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307869639",
+      "external_id": "307869639",
+      "address": "Город Москва, проезд.Борисовский, д. 46 к 1",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6145185,
+      "lon": 37.7285289,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "IP-адрес 169...",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307863315",
+      "external_id": "307863315",
+      "address": "Город Москва, ул.Медиков, д. 1/1 к 1",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.635043,
+      "lon": 37.6742537,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "ТВ. Замена приставки техником",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "stb": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307866030",
+      "external_id": "307866030",
+      "address": "Город Москва, пр-кт.Пролетарский, д. 14А",
+      "address_normalized": "",
+      "district": "Царицыно",
+      "lat": 55.63938,
+      "lon": 37.654324,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "TVE/ENT. Проблема с качеством изображения/звука",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307869196",
+      "external_id": "307869196",
+      "address": "Город Москва, ул.Кантемировская, д. 14 к 2",
+      "address_normalized": "",
+      "district": "Москворечье - Сабурово",
+      "lat": 55.6388759,
+      "lon": 37.668839,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "TVE/ENT/Яндекс.ТВ. Замена приставки техником",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "equipment": {
+          "stb": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307813955",
+      "external_id": "307813955",
+      "address": "Город Москва, ул.Борисовские Пруды, д. 8 к 3",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6332021,
+      "lon": 37.738232,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307823773",
+      "external_id": "307823773",
+      "address": "Город Москва, ул.Борисовские Пруды, д. 46 к 2",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6417227,
+      "lon": 37.7731089,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307854934",
+      "external_id": "307854934",
+      "address": "Город Москва, ул.Борисовские Пруды, д. 10 к 4",
+      "address_normalized": "",
+      "district": "Братеево",
+      "lat": 55.6337221,
+      "lon": 37.7392102,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307845170",
+      "external_id": "307845170",
+      "address": "Город Москва, ул.Мусы Джалиля, д. 42 к 1",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.6156024,
+      "lon": 37.7419967,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Переключение на Гбит/с",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307029107",
+      "external_id": "307029107",
+      "address": "Город Москва, ул.Липецкая, д. 7 к 1",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.5825093,
+      "lon": 37.6827721,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307793973",
+      "external_id": "307793973",
+      "address": "Город Москва, ул.Харьковская, д. 3 к 3",
+      "address_normalized": "",
+      "district": "Бирюлево Западное",
+      "lat": 55.5850856,
+      "lon": 37.6490801,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307823530",
+      "external_id": "307823530",
+      "address": "Город Москва, ул.6-я Радиальная, д. 7/1 к 2",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.603747,
+      "lon": 37.653182,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307857273",
+      "external_id": "307857273",
+      "address": "Город Москва, б-р.Ореховый, д. 21 к 1",
+      "address_normalized": "",
+      "district": "Орехово Борисово Северное",
+      "lat": 55.6124936,
+      "lon": 37.7243318,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Низкая скорость",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "В пути"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307871171",
+      "external_id": "307871171",
+      "address": "Город Москва, ул.Булатниковская, д. 5 к 1",
+      "address_normalized": "",
+      "district": "Бирюлево Западное",
+      "lat": 55.5793371,
+      "lon": 37.6540886,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "ТВ. Замена приставки техником",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "В пути",
+        "equipment": {
+          "stb": 1
+        }
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307789555",
+      "external_id": "307789555",
+      "address": "Город Москва, проезд.Шипиловский, д. 59 к 2",
+      "address_normalized": "",
+      "district": "Орехово Борисово Южное",
+      "lat": 55.605999,
+      "lon": 37.706685,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "10:00",
+      "window_end": "12:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307845900",
+      "external_id": "307845900",
+      "address": "Домодедово, ул.Гагарина, д. 60/14",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.4493789,
+      "lon": 37.7361499,
+      "geocode_quality": "exact",
+      "skill": "local",
+      "work_type": "Локальная заявка",
+      "description": "Нет линка",
+      "duration_min": 30,
+      "window_start": "16:00",
+      "window_end": "18:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Локальная заявка/ремонт у клиента",
+        "gigabit": false,
+        "source_status": "Выполнена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307865379",
+      "external_id": "307865379",
+      "address": "г.Город Москва, проезд.Шипиловский, д. 59к2",
+      "address_normalized": "",
+      "district": "Орехово Борисово Южное",
+      "lat": 55.6060564,
+      "lon": 37.7067109,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "12:00",
+      "window_end": "14:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307865518",
+      "external_id": "307865518",
+      "address": "г.Город Москва, ул.Генерала Белова, д. 49к2",
+      "address_normalized": "",
+      "district": "Орехово Борисово Южное",
+      "lat": 55.6061958,
+      "lon": 37.728357,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "14:00",
+      "window_end": "16:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307871298",
+      "external_id": "307871298",
+      "address": "обл.Московская область, г.Домодедово, мкр..Западный, ул.Талалихина, д. 10",
+      "address_normalized": "",
+      "district": "Домодедово",
+      "lat": 55.44000687398279,
+      "lon": 37.773009522665824,
+      "geocode_quality": "district",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "20:00",
+      "window_end": "22:00",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307910627",
+      "external_id": "307910627",
+      "address": "Москва Радиальная 6-я ул. д. 5к2",
+      "address_normalized": "",
+      "district": "Бирюлево Восточное",
+      "lat": 55.6075943,
+      "lon": 37.6573447,
+      "geocode_quality": "street",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "09:35",
+      "window_end": "23:59",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "Отправлена",
+        "reported_at": "09:35",
+        "incident_window": "сутки от поступления"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-306855794",
+      "external_id": "306855794",
+      "address": "г.Город Москва, проезд.Ореховый, д. 45к1",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.6150152,
+      "lon": 37.7316513,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-306561481",
+      "external_id": "306561481",
+      "address": "г.Город Москва, б-р.Ореховый, д. 67к1",
+      "address_normalized": "",
+      "district": "Зябликово",
+      "lat": 55.6184413,
+      "lon": 37.76058,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Информация",
+      "duration_min": 30,
+      "window_start": "18:00",
+      "window_end": "20:00",
+      "priority": "normal",
+      "priority_tier": 3,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Глобальная проблема (информация)",
+        "gigabit": false,
+        "source_status": "Отправлена"
+      }
+    },
+    {
+      "id": "yugo-vostok-20260929-307866801",
+      "external_id": "307866801",
+      "address": "МО, г. Кашира Ленина ул. д. 9",
+      "address_normalized": "",
+      "district": "Кашира",
+      "lat": 54.7915237,
+      "lon": 38.2579769,
+      "geocode_quality": "exact",
+      "skill": "emergency",
+      "work_type": "Глобальная проблема",
+      "description": "Авария",
+      "duration_min": 80,
+      "window_start": "12:30",
+      "window_end": "23:59",
+      "priority": "urgent",
+      "priority_tier": 1,
+      "required_transport": null,
+      "attributes": {
+        "normative": "Аварий на ТКД",
+        "gigabit": false,
+        "source_status": "В работе",
+        "reported_at": "12:30",
+        "incident_window": "сутки от поступления"
+      }
+    }
+  ],
+  "engineers": [
+    {
+      "id": "E01",
+      "name": "Инженер 01",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "foot",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E02",
+      "name": "Инженер 02 (Домодедово)",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "выездная база: Домодедово",
+        "lat": 55.43114028854389,
+        "lon": 37.793102620242344
+      }
+    },
+    {
+      "id": "E03",
+      "name": "Инженер 03 (Кашира)",
+      "skills": [
+        "emergency"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "выездная база: Кашира, Ступино",
+        "lat": 54.8454812,
+        "lon": 38.19539747142857
+      }
+    },
+    {
+      "id": "E04",
+      "name": "Инженер 04",
+      "skills": [
+        "connection",
+        "emergency"
+      ],
+      "transport": "public",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E05",
+      "name": "Инженер 05",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "public",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E06",
+      "name": "Инженер 06 (Кашира)",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "car",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "start": {
+        "address": "выездная база: Кашира, Ступино",
+        "lat": 54.8454812,
+        "lon": 38.19539747142857
+      }
+    },
+    {
+      "id": "E07",
+      "name": "Инженер 07",
+      "skills": [
+        "local",
+        "connection",
+        "emergency"
+      ],
+      "transport": "foot",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E08",
+      "name": "Инженер 08",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E09",
+      "name": "Инженер 09",
+      "skills": [
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E10",
+      "name": "Инженер 10",
+      "skills": [
+        "connection"
+      ],
+      "transport": "bike",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E11",
+      "name": "Инженер 11",
+      "skills": [
+        "local",
+        "connection"
+      ],
+      "transport": "car",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    },
+    {
+      "id": "E12",
+      "name": "Инженер 12",
+      "skills": [
+        "local"
+      ],
+      "transport": "public",
+      "shift_start": "14:00",
+      "shift_end": "23:00",
+      "start": {
+        "address": "г. Москва, ул Бирюлёвская, д 1с1",
+        "lat": 55.590704,
+        "lon": 37.664141
+      }
+    }
+  ],
+  "events": [],
+  "meta": {
+    "source": "dop-dni",
+    "generator_seed": 42,
+    "geocoder": "",
+    "notes": "доп. день 29.09.2026, отмены исключены"
+  }
+}
