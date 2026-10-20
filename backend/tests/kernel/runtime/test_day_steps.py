@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from planner.kernel.changes import Block, Put
 from planner.kernel.messages import message
-from planner.kernel.records import PositionFact, StatusFact
+from planner.kernel.records import Day, Plan, PositionFact, StatusFact
 from planner.kernel.runtime import commands, day, http
 from planner.kernel.settings import Layer
 from tests.kernel.runtime import test_end_to_end as end_to_end
@@ -112,17 +112,26 @@ def test_a_before_command_guard_blocks_select(runtime, client, monkeypatch):
     assert stored(runtime, plan.id).status == "draft"
 
 
-def test_restart_through_the_command_route_opens_a_new_run_without_plans(runtime, client):
-    day.select(runtime, DISPATCHER, draft(runtime).id)
+def test_restart_through_the_command_route_opens_a_new_run_with_the_accepted_plan_selected(runtime, client):
+    accepted = draft(runtime)
+    day.select(runtime, DISPATCHER, accepted.id)
 
     response = client.post("/api/commands", json={"name": "kernel.restart", "day_id": DAY.id, "request_id": "r1"})
 
     run_id = response.json()["day_id"]
-    tree = client.post("/api/queries/kernel.tree", json={}).json()
-    nodes = {node["day"]["id"]: node for folder in tree["folders"] for node in folder["days"]}
+    carried = [plan for plan in runtime.store.records(run_id).all(Plan) if plan.status == "selected"]
     assert response.status_code == 200 and run_id != DAY.id
-    assert nodes[run_id]["day"]["run_of"] == DAY.id and nodes[run_id]["plans"] == []
-    assert len(nodes[DAY.id]["plans"]) == 1
+    assert runtime.store.records(run_id).get(Day, run_id).run_of == DAY.id
+    assert len(carried) == 1 and carried[0].routes == accepted.routes and carried[0].id != accepted.id
+    assert stored(runtime, accepted.id).status == "selected"
+
+
+def test_restart_of_a_day_without_an_accepted_plan_opens_a_run_without_a_selected_plan(runtime, client):
+    response = client.post("/api/commands", json={"name": "kernel.restart", "day_id": DAY.id, "request_id": "r1"})
+
+    run_id = response.json()["day_id"]
+    assert response.status_code == 200
+    assert [plan for plan in runtime.store.records(run_id).all(Plan) if plan.status == "selected"] == []
 
 
 def test_a_repeated_restart_opens_no_second_run(runtime, client):

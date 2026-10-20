@@ -459,7 +459,8 @@ def test_a_new_run_of_the_day_keeps_the_inputs_and_reviews_but_not_the_past(runt
 
     assert run.id != DAY.id and (run.date, run.run_of) == (DAY.date, DAY.id)
     assert {order.id for order in fresh.all(Order)} == {order.id for order in ORDERS} and len(fresh.all(Engineer)) == 2
-    assert (fresh.all(Plan), fresh.all(StatusFact)) == ((), ())
+    assert [(plan.status, plan.routes) for plan in fresh.all(Plan)] == [("selected", selected.routes)]
+    assert fresh.all(StatusFact) == ()
     assert fresh.get(Review, "e1") == Review("e1", 5)
     assert runtime.store.records(DAY.id).all(StatusFact) != ()
     assert outcome.evaluation.unassigned == () and all(len(orders) == 2 for orders in outcome.plan.routes.values())

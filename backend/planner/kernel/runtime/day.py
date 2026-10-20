@@ -901,12 +901,26 @@ def _restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     inputs = (item for kind in kinds for item in records.all(kind) if not (kind is Order and item.id in brought))
     fields = {key: value for key, value in old.fields.items() if key not in (CLOCK_FIELD, CLOCK_STARTED)}
     run = replace(old, id=uuid.uuid4().hex, run_of=day_id, fields=fields)
-    runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", (Put(run), *map(Put, inputs)), runtime.clock())
+    carried = _carried(records, run.id)
+    changes = (Put(run), *map(Put, inputs), *((Put(carried),) if carried else ()))
+    runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", changes, runtime.clock())
     baseline = ensure_baseline(runtime, run.id)
     if isinstance(baseline, (Block, Conflict)):
         return baseline if isinstance(baseline, Block) else Block(baseline.reason)
     runtime.store.save()
     return run
+
+
+def _carried(records: Records, run_id: str) -> Plan | None:
+    """Последний принятый план без событий из линии выбранного, выбранный в новом запуске; нет такого: None."""
+    selected = _selected(records)
+    if selected is None:
+        return None
+    lineage = (records.get(Plan, plan_id) for plan_id in reversed(_lineage(records, selected)))
+    accepted = next((plan for plan in lineage if plan is not None and not plan.events), None)
+    if accepted is None:
+        return None
+    return replace(accepted, id=uuid.uuid4().hex, day_id=run_id, version=1, basis=1, parent_id=None, group_id=None, status=SELECTED)
 
 
 def _brought(runtime: Runtime, day_id: str, records: Records) -> set[str]:
