@@ -269,11 +269,11 @@ def _hook_problem(
 
 
 def solve(view: RuntimeView, progress: Progress | None = None) -> Solved | Block:
-    """По engine_order: assemble, solve, admit; заметки engine.fallback, failed; Block engine.features, none."""
+    """По engine_order: assemble, solve, admit; заметки engine.unavailable, fallback, failed; Block engine.features, none."""
     order = assembly.engine_order(view.registry, view.kernel)
     if not order:
         return Block(_unfit(view.registry))
-    notes: tuple[Message, ...] = ()
+    notes = _fallback_notes(view.registry, view.kernel, order)
     reasons: list[Message] = []
     for index, engine_id in enumerate(order):
         if view.cancel.is_set():
@@ -290,6 +290,13 @@ def solve(view: RuntimeView, progress: Progress | None = None) -> Solved | Block
     if reasons and all(reason.key == OVERFLOW for reason in reasons):
         return Block(reasons[0])
     return Block(message(KERNEL, "engine.none"))
+
+
+def _fallback_notes(registry: loader.Registry, kernel: KernelSettings, order: tuple[str, ...]) -> tuple[Message, ...]:
+    """Заметка engine.unavailable, когда выбранный движок выключен или не в order: расчёт идёт на первом в order."""
+    if kernel.engine not in registry.statuses or kernel.engine in order or not order:
+        return ()
+    return (message(KERNEL, "engine.unavailable", engine=kernel.engine, next=order[0]),)
 
 
 def _unfit(registry: loader.Registry) -> Message:

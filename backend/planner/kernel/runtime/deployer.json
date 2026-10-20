@@ -1,6 +1,7 @@
 {
   "plugins": [
     "manual-edit",
+    "tags",
     "coverage-tiers",
     "skills-equipment",
     "time-windows",
@@ -35,8 +36,12 @@
   "required": ["engineer-link", "field-http"],
   "settings": {
     "kernel": {
+      "engine": "engine-external",
       "tiers": ["emergency", "pinned", "coverage", "rating", "engineers", "km"],
       "tier_merges": {"rating": "bounded", "pinned": "weighted"}
+    },
+    "engine-external": {
+      "threads": 1
     },
     "duration-variable": {
       "synthesize": false

@@ -6,9 +6,11 @@ from functools import cache
 
 import pytest
 
+from planner.kernel import KERNEL
 from planner.kernel.api import StartPoint
 from planner.kernel.changes import Actor, Put
 from planner.kernel.manifest import Manifest
+from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point
 from planner.kernel.runtime import day, loader
 from planner.kernel.runtime.store import open_store
@@ -93,8 +95,9 @@ def plan_day(tmp_path, monkeypatch):
     for plugin in MODULES:
         monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
 
-    def plan(plugins, mode):
-        settings = {"kernel": {"time_limit_s": 3, "no_improve_s": 1}, "engine-external": {"command": fake(mode)}}
+    def plan(plugins, mode, engine=None):
+        kernel = {"time_limit_s": 3, "no_improve_s": 1, "engine": engine}
+        settings = {"kernel": kernel, "engine-external": {"command": fake(mode)}}
         deployer = Layer(name="deployer", plugins=plugins, settings=settings)
         registry = cache(lambda ids: loader.load(ids, deployer, tmp_path / "data", tmp_path / "cache"))
         store = open_store(tmp_path / plugins[-1] / mode, registry(plugins).record_types())
@@ -126,3 +129,10 @@ def test_a_rule_the_external_solver_lacks_keeps_it_out_of_the_run(plan_day):
     plan, _ = plan_day((*TOYS, "toy-minutes", "engine-external", "toy-engine"), "greedy")
 
     assert plan.engine == "toy-engine@1.0.0"
+
+
+def test_a_chosen_engine_that_lacks_a_rule_is_noted_as_unavailable(plan_day):
+    plan, _ = plan_day((*TOYS, "toy-minutes", "engine-external", "toy-engine"), "greedy", "engine-external")
+
+    assert plan.engine == "toy-engine@1.0.0"
+    assert message(KERNEL, "engine.unavailable", engine="engine-external", next="toy-engine") in plan.notes

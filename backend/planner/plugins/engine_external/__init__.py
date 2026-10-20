@@ -12,7 +12,7 @@ from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.vocabulary import Limits, Supports
 
-from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings, found, run
+from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings, found, run, solver_command
 
 SUPPORTS_TIMEOUT_S = 10
 SUPPORTS_BYTES = 1 << 16
@@ -66,11 +66,12 @@ def register(api: PluginApi) -> None:
     if settings.url:
         api.add("engine", HttpEngine())
         return
-    if not found(settings.command):
-        log.warning("внешний движок: команда %s не найдена", settings.command)
+    command = solver_command(settings.command)
+    if not found(command):
+        log.warning("внешний движок: команда %s не найдена", command)
         raise ValueError(message(KERNEL, "plugin.missing", plugin=PLUGIN))
     api.add("engine", ProcessEngine())
-    reported = reported_supports(settings.command)
+    reported = reported_supports(command)
     if reported is not None:
         api.set_supports(reported)
 

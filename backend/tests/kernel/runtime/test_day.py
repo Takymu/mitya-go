@@ -324,6 +324,20 @@ def test_solve_falls_back_to_the_next_engine_and_assembles_again(assembly_fakes)
     assert good.calls[0][1].plugin_id == "good"
 
 
+def test_solve_notes_the_engine_that_runs_when_the_chosen_engine_is_off(assembly_fakes):
+    good = StubEngine()
+    off = engine_status("off", "1.0.0").model_copy(
+        update={"enabled": False, "reasons": (message("kernel", "plugin.missing", plugin="off"),)}
+    )
+    reg = replace(registry(points=engines(good=good)), statuses={"off": off})
+    view = stub_view(reg=reg, kernel=KernelSettings(engine="off"))
+
+    solved = day.solve(view)
+
+    assert solved.engine_id == "good"
+    assert solved.notes[0] == message("kernel", "engine.unavailable", engine="off", next="good")
+
+
 def test_solve_rejects_a_wrong_answer_and_blocks_when_no_engine_fits(assembly_fakes):
     wrong = StubEngine(routes={"ghost": ("o1",)})
     failing = StubEngine(failure=RuntimeError(message("engine-x", "binary.missing")))

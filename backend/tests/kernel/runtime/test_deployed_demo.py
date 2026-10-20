@@ -1,6 +1,7 @@
 import functools
 import json
 import operator
+import os
 import time
 
 import pytest
@@ -14,7 +15,9 @@ from planner.core.validate import evaluate as core_evaluate
 from planner.ingest.store import load
 from planner.kernel.runtime.day import KERNEL_ACTOR
 from planner.kernel.runtime.read.plan import open_plan
+from planner.plugins.engine_external.engine import found, solver_command
 
+BINARY = os.environ.get("PLANNER_VRP_BIN", "")
 MORNING_S = 8 * 3600
 SEARCH = {"kernel": {"time_limit_s": 3, "no_improve_s": 1}}
 WAIT_S = 60
@@ -50,6 +53,23 @@ def query(client, name, **args):
     return client.post(f"/api/queries/{name}", json=args)
 
 
+def plan_of(session, settings=SEARCH):
+    """Встроенный день demo, часы дня 08:00 и план расчёта ядра с настройками settings."""
+    client = TestClient(app, headers={"X-Session": session})
+    imported = client.post("/api/imports/data-beeline.scenario-json", files=[("files", ("demo", b""))])
+    imported = finished(client, imported.json())
+    day_id = json.loads(imported["result"])["day_id"]
+    command(client, "kernel.clock", f"clock-{day_id}", day_id=day_id, args={"at_s": MORNING_S})
+    call = {"name": "kernel.compute", "request_id": f"compute-{day_id}", "day_id": day_id, "args": {"settings": settings}}
+    started = client.post("/api/operations/kernel.compute", json=call)
+    computed = finished(client, started.json())
+    assert computed["state"] == "done", computed["message"]
+    plan_id = json.loads(computed["result"] or "{}").get("plan_id")
+    planned = query(client, "kernel.plan", day_id=day_id, plan_id=plan_id)
+    assert planned.status_code == 200
+    return planned.json()
+
+
 @pytest.fixture(scope="module")
 def demo():
     """Встроенный день demo через импорт data-beeline, часы дня 08:00 и расчёт ядра с коротким поиском."""
@@ -80,7 +100,8 @@ def test_the_demo_day_goes_from_import_to_the_selected_plan_through_the_kernel_a
 
     assert imported["state"] == "done" and clock.status_code == 200
     assert computed["state"] == "done", computed["message"]
-    assert planned.status_code == 200 and plan["engine"].startswith("engine-ortools@")
+    expected = "engine-external@" if found(solver_command("vrp")) else "engine-ortools@"
+    assert planned.status_code == 200 and plan["engine"].startswith(expected)
     assert plan["tiers"] == ["emergency", "pinned", "coverage", "rating", "engineers", "km"]
     assert card.status_code == 200 and card.json()["explanations"]
     days = (day for folder in tree["folders"] for day in folder["days"])
@@ -88,6 +109,39 @@ def test_the_demo_day_goes_from_import_to_the_selected_plan_through_the_kernel_a
     assert selected.status_code == 200, selected.text
     assert today.status_code == 200 and today.json()["clock_s"] == MORNING_S
     assert today.json()["plan"]["id"] == plan_id
+
+
+@pytest.mark.skipif(found(solver_command("vrp")), reason="на PATH есть решатель vrp или задан PLANNER_VRP_BIN")
+def test_the_default_deployer_falls_back_to_ortools_when_the_solver_is_missing():
+    body = plan_of("default-fallback")
+
+    plan = body["plan"]
+    fallback = {"key": "kernel.engine.unavailable", "params": {"engine": "engine-external", "next": "engine-ortools"}}
+
+    assert plan["engine"].startswith("engine-ortools@")
+    assert fallback in plan["notes"]
+    assert body["unassigned"] == [] and body["violations"] == []
+
+
+def test_a_plan_layer_engine_ortools_runs_ortools_without_the_fallback_note():
+    settings = {"kernel": {"engine": "engine-ortools", "time_limit_s": 3, "no_improve_s": 1}}
+    body = plan_of("plan-ortools", settings)
+
+    plan = body["plan"]
+
+    assert plan["engine"].startswith("engine-ortools@")
+    switches = ("kernel.engine.fallback", "kernel.engine.unavailable")
+    assert [note for note in plan["notes"] if note["key"] in switches] == []
+    assert body["unassigned"] == [] and body["violations"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not os.path.isfile(BINARY), reason="решатель vrp не собран: путь к нему в PLANNER_VRP_BIN")
+def test_the_default_deployer_runs_the_real_external_engine():
+    body = plan_of("real-engine")
+
+    assert body["plan"]["engine"].startswith("engine-external@")
+    assert body["unassigned"] == [] and body["violations"] == []
 
 
 def km_like_core(visits):

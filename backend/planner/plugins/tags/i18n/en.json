@@ -1,0 +1,13 @@
+{
+  "title": "Tags",
+  "description": "The dispatcher puts custom tags on the orders of a day and the engineers of a workforce and filters lists by tags",
+  "add": "Undo the tag addition",
+  "remove": "Undo the tag removal",
+  "args": "The tag could not be read: it needs a target kind, its id and a tag",
+  "order.unknown": "Order {order} is not in this day",
+  "engineer.unknown": "Engineer {engineer} is not in this day",
+  "tag.empty": "A tag cannot be empty",
+  "tag.long": "The tag is longer than {max} characters",
+  "tag.control": "The tag contains control characters",
+  "limit": "A target cannot have more than {max} tags"
+}

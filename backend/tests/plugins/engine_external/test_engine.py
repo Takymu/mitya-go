@@ -272,6 +272,16 @@ def test_without_the_solver_the_plugin_is_off_with_a_kernel_reason(tmp_path):
     ]
 
 
+def test_a_solver_path_with_a_space_from_the_environment_is_found(tmp_path, monkeypatch):
+    solver = tmp_path / "my solvers" / "vrp"
+    solver.parent.mkdir()
+    solver.write_text("#!/bin/sh\n")
+    solver.chmod(0o755)
+    monkeypatch.setenv("PLANNER_VRP_BIN", str(solver))
+
+    assert engine.found(engine.solver_command("vrp"))
+
+
 def test_a_solver_gone_after_the_load_gives_the_kernel_a_reason():
     with pytest.raises(ValueError) as error:
         ProcessEngine().solve(toy(), lambda _: None, view("no-such-vrp --fast"))

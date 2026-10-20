@@ -81,6 +81,7 @@
   "compute.budget": "The variants together take longer than {max_s} s: shorten the search time or use fewer variants",
   "engine.fallback": "Engine {engine} could not finish, the calculation moved to engine {next}",
   "engine.failed": "Engine {engine} failed",
+  "engine.unavailable": "Engine {engine} is unavailable, the calculation ran on engine {next}",
   "engine.none": "No engine built a plan; a manual plan is still possible",
   "budget.spent": "The calculation time is used up",
   "search.limited": "The search stopped at the time limit of {seconds} s",

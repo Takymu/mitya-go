@@ -73,15 +73,16 @@ class ProcessEngine:
         settings = Settings.model_validate(view.settings)
         if not instance.orders or not instance.routes:
             return Solution(instance_id=instance.id, routes={})
-        if not found(settings.command):
-            raise ValueError(message(PLUGIN, "not-found", command=settings.command))
+        command = solver_command(settings.command)
+        if not found(command):
+            raise ValueError(message(PLUGIN, "not-found", command=command))
         budgeted = capped(instance, settings, view.replanning)
         with TemporaryDirectory(prefix="planner-vrp-") as name:
             folder = Path(name)
             source, answer = folder / "instance.json", folder / "answer.json"
             source.write_text(write_instance(budgeted), "utf-8")
             argv = [
-                *shlex.split(settings.command), "solve", "--instance", str(source), "--out", str(answer),
+                *shlex.split(command), "solve", "--instance", str(source), "--out", str(answer),
                 "--threads", str(min(settings.threads, cpu_limit())), "--progress",
             ]
             budget_s = budgeted.search.time_limit_s
@@ -113,6 +114,11 @@ class HttpEngine:
         if not latest:
             raise ValueError(message(PLUGIN, "no-answer"))
         return checked(latest[0])
+
+
+def solver_command(command: str) -> str:
+    """Команда решателя: PLANNER_VRP_BIN заменяет умолчание vrp, явная команда деплойера важнее переменной."""
+    return shlex.quote(os.environ.get("PLANNER_VRP_BIN") or command) if command == "vrp" else command
 
 
 def found(command: str) -> bool:
