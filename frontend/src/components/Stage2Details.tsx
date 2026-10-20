@@ -57,6 +57,7 @@ const WIRINGS: ObjectFactors['wiring'][] = ['ready', 'normal', 'complex']
 const STARS = [1, 2, 3, 4, 5]
 
 const atTimeOf = (now: number | null) => (now === null ? null : hhmm(now))
+const commandMinute = (now: number | null) => (now === null ? null : Math.floor(now))
 
 export const ratingScore = (score: number) => (Math.floor(score * 100 + 1e-9) / 100).toFixed(2)
 
@@ -201,7 +202,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
       if (completion) {
         done = { completion, feedback: result?.feedback ?? null }
       } else if (kernel) {
-        await command({ name: 'execution-facts.complete', day_id: plan.scenario_id, at: now, args: { order_id: order.id } })
+        await command({ name: 'execution-facts.complete', day_id: plan.scenario_id, at: commandMinute(now), args: { order_id: order.id } })
         done = await completionState(plan, order.id, engineers)
       } else {
         done = await api.complete(plan.id, order.id, hhmm(now ?? 0))
@@ -212,7 +213,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisa
       }
       setResult(done)
       if (kernel) {
-        await command({ name: 'execution-facts.feedback', day_id: plan.scenario_id, at: now, args: { order_id: order.id, stars, comment } })
+        await command({ name: 'execution-facts.feedback', day_id: plan.scenario_id, at: commandMinute(now), args: { order_id: order.id, stars, comment } })
         setResult(await completionState(plan, order.id, engineers))
         store.invalidate()
       } else {

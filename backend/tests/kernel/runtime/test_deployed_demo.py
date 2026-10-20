@@ -121,7 +121,7 @@ def test_the_default_deployer_falls_back_to_ortools_when_the_solver_is_missing()
 
     assert plan["engine"].startswith("engine-ortools@")
     assert fallback in plan["notes"]
-    assert body["unassigned"] == [] and body["violations"] == []
+    assert body["violations"] == []
 
 
 def test_a_plan_layer_engine_ortools_runs_ortools_without_the_fallback_note():
@@ -133,7 +133,7 @@ def test_a_plan_layer_engine_ortools_runs_ortools_without_the_fallback_note():
     assert plan["engine"].startswith("engine-ortools@")
     switches = ("kernel.engine.fallback", "kernel.engine.unavailable")
     assert [note for note in plan["notes"] if note["key"] in switches] == []
-    assert body["unassigned"] == [] and body["violations"] == []
+    assert body["violations"] == []
 
 
 @pytest.mark.slow

@@ -87,7 +87,7 @@ it('confirms an unfinished kernel order before saving its review', async () => {
   document.body.append(host)
   root = createRoot(host)
 
-  await act(async () => root.render(<OrderDetails order={order} plan={plan} stop={stop} nearest={null} now={720} busy={false} />))
+  await act(async () => root.render(<OrderDetails order={order} plan={plan} stop={stop} nearest={null} now={720.6} busy={false} />))
   await act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Подтвердить выполнение и сохранить отзыв')!.click())
 
   expect(commands.map((call) => call.name)).toEqual(['execution-facts.complete', 'execution-facts.feedback'])
