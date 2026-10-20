@@ -125,7 +125,7 @@ function fake({ visits = [], parentUnassigned = [], nearest = TODAY, dayEvents =
   const queries: Array<{ name: string; args: Record<string, unknown> }> = []
   const failures = new Map<string, number>()
   const waiting = new Map<string, Promise<void>>()
-  const state = { rejection: 0 }
+  const state = { rejection: 0, rejectionName: '' }
   let previous: { current: PlanView; day: DayView } | null = null
   const transport: Transport = fixtureTransport({
     query: (async <T,>(name: string, args: Record<string, unknown>) => {
@@ -156,7 +156,7 @@ function fake({ visits = [], parentUnassigned = [], nearest = TODAY, dayEvents =
     command: async (call) => {
       if (call.day_id !== DAY || call.plan_id !== 'p-0102') throw new Error('unknown command context')
       commands.push(call)
-      if (state.rejection) {
+      if (state.rejection && (state.rejectionName === '' || state.rejectionName === call.name)) {
         current.plan!.version += 1
         const status = state.rejection
         state.rejection = 0
@@ -183,7 +183,7 @@ function fake({ visits = [], parentUnassigned = [], nearest = TODAY, dayEvents =
           }
           place(current, engineer, visit(id, 960))
           current.unassigned = current.unassigned.filter((item) => item.order_id !== id)
-        } else throw new Error(`unknown command ${call.name}`)
+        } else if (call.name !== 'customer-confirmation.confirm') throw new Error(`unknown command ${call.name}`)
       }
       current.plan!.version += 1
       current.undo = previous ? { seq: commands.length, action: call.name, reverts: null, at: '2026-08-17T11:00:00Z', actor: { kind: 'session', id: 'test', subject: null } } : null
@@ -329,7 +329,7 @@ describe('recovery panel', () => {
     await click(apply)
     await flush()
 
-    expect(commands).toHaveLength(1)
+    expect(commands).toHaveLength(2)
     expect(row(box, 'V-002').querySelector('input[type=checkbox]')).toBeNull()
     expect(commands[0]).toMatchObject({
       name: 'recommendations.today',
@@ -338,6 +338,29 @@ describe('recovery panel', () => {
       expected_version: 2,
       args: { order_id: 'V-002', window: [960, 1080], agreed: true },
     })
+    expect(commands[1]).toMatchObject({
+      name: 'customer-confirmation.confirm',
+      day_id: DAY,
+      plan_id: 'p-0102',
+      expected_version: 3,
+      args: { order_id: 'V-002', at_min: 964 },
+    })
+  })
+
+  it.each(['recommendations.today', 'customer-confirmation.confirm'])('shows a refusal from %s during an agreed move today', async (name) => {
+    const { store, commands, state } = fake({ visits: [change('V-002', 'dropped', 780, null)] })
+    const box = mount(store)
+    await flush()
+    await click(button(row(box, 'V-002'), 'Варианты'))
+    await flush()
+    await click(row(box, 'V-002').querySelector<HTMLInputElement>('input[type=checkbox]')!)
+    state.rejection = 422
+    state.rejectionName = name
+    await click(button(row(box, 'V-002'), 'Применить'))
+    await flush()
+
+    expect(commands.map((call) => call.name)).toEqual(name === 'recommendations.today' ? [name] : ['recommendations.today', name])
+    expect(box.querySelector('[role=alert]')?.textContent).toContain('Не удалось подобрать')
   })
 
   it('moves an order to tomorrow with the next date when no window is free', async () => {

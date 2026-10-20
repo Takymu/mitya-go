@@ -377,8 +377,9 @@ def test_presence_tells_who_of_the_linked_engineers_is_online_by_the_last_fact(c
 
 
 @pytest.mark.parametrize("settings", [{"secret": SECRET[::-1]}, {}], ids=["rotated", "removed"])
-def test_after_the_secret_changes_or_is_removed_no_issued_token_is_let_in(tmp_path, monkeypatch, client, settings):
+def test_after_the_secret_changes_or_is_removed_no_issued_token_is_let_in(tmp_path, monkeypatch, runtime, client, settings):
     token = token_of(issued(client, "e1"))
+    runtime.store.close()
     changed = serve(make_runtime(tmp_path, monkeypatch, settings))
 
     assert query(changed, "engineer-link.me", token).status_code == 401
@@ -422,8 +423,10 @@ def generated(tmp_path):
 
 
 def test_without_a_deployer_secret_links_work_and_survive_a_restart(tmp_path, monkeypatch):
-    first = serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE}))
+    runtime = make_runtime(tmp_path, monkeypatch, {"link_base": BASE})
+    first = serve(runtime)
     token = token_of(issued(first, "e1"))
+    runtime.store.close()
     restarted = serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE}))
 
     assert query(restarted, "engineer-link.me", token).json() == {"engineer_id": "e1"}
@@ -490,7 +493,9 @@ def test_each_installation_generates_its_own_secret(tmp_path, monkeypatch):
 
 
 def test_a_configured_deployer_secret_wins_over_the_generated_one(tmp_path, monkeypatch):
-    token = token_of(issued(serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE})), "e1"))
+    runtime = make_runtime(tmp_path, monkeypatch, {"link_base": BASE})
+    token = token_of(issued(serve(runtime), "e1"))
+    runtime.store.close()
     configured = serve(make_runtime(tmp_path, monkeypatch, {"secret": SECRET, "link_base": BASE}))
     new = token_of(issued(configured, "e1"))
 

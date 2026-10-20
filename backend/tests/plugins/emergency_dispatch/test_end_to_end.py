@@ -502,6 +502,7 @@ def test_nobody_can_take_the_emergency(tmp_path, monkeypatch):
     assert "TE-U1" in outcome.evaluation.unassigned
     assert [visit.order_id for visit in visits_after(outcome, "TE-E", 570) if not visit.frozen] == []
     assert lines[nobody + 1] == message("emergency-dispatch", "no-engineer")
+    runtime.store.close()
     reopened = open_store(tmp_path / "store", runtime.registry(plan.params.plugins).record_types())
     assert reopened.records(DAY.id).all(Unserved) == runtime.store.records(DAY.id).all(Unserved) != ()
 

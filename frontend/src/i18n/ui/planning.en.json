@@ -168,5 +168,9 @@
   "drag.summary": "arrives {arrival} · {km} km",
   "drag.refused": "cannot take it: {reason}",
   "drag.assigned": "Order assigned",
-  "drag.added": "{minutes} min"
+  "drag.added": "{minutes} min",
+  "confirmation.label": "Customer confirmed the time",
+  "confirmation.confirm": "Confirm",
+  "confirmation.cancel": "Cancel",
+  "confirmation.saving": "Saving confirmation"
 }

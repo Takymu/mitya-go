@@ -1,7 +1,7 @@
 import json
-from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import date
 
 import pytest
 from planner.kernel.changes import UNDO, Actor, Committed, Delete, Put
@@ -176,6 +176,7 @@ def test_saved_store_reopens_with_records_journal_layers_and_replies(tmp_path):
     store.remember("r1", Committed(seq=2, result={"ok": True}), actor=DISPATCHER)
     store.save()
 
+    store.close()
     reopened = open_store(tmp_path, (BINDING,))
 
     assert reopened.days() == store.days()
@@ -192,14 +193,81 @@ def test_old_record_is_migrated_on_load_and_a_kind_without_type_survives_a_save(
     store.save()
     upper = {1: lambda data: data | {"engineer_id": data["engineer_id"].upper()}}
 
+    store.close()
     without_notes = open_store(tmp_path, (RecordType("device-link.binding", Binding, 2, upper, "global"),))
     without_notes.apply("d1", DISPATCHER, "import", (Put(Order("o1", None)),), AT)
     without_notes.save()
 
     assert without_notes.records("d1").get(Binding, "phone") == Binding("phone", "E1")
-    assert open_store(tmp_path, (BINDING, NOTE)).records("d1").get(Note, "o1") == Note("o1", "gate code 12")
+    without_notes.close()
+    reopened = open_store(tmp_path, (BINDING, NOTE))
+    assert reopened.records("d1").get(Note, "o1") == Note("o1", "gate code 12")
+    assert reopened.records("d1").get(Order, "o1") == Order("o1", None)
     day_file = json.loads((tmp_path / "days" / "d1.json").read_text())
-    assert {item["kind"] for item in day_file["records"]} == {"notes.note", "order"}
+    assert {item["kind"] for item in day_file["records"]} == {"notes.note"}
+    log = (tmp_path / "days" / "d1.journal.jsonl").read_text().splitlines()
+    assert [json.loads(line)["action"] for line in log] == ["import"]
+
+
+def test_marks_appended_after_the_day_snapshot_are_read_back(tmp_path):
+    store = open_store(tmp_path, ())
+    store.apply("d1", DISPATCHER, "import", (Put(Day(id="d1", date="2026-10-19")),), AT)
+    store.save()
+    mark = PositionFact("e1", 36000, Point(55.7, 37.6))
+    store.apply("d1", DISPATCHER, "fact", (Put(mark),), AT)
+    store.save()
+
+    store.close()
+    reopened = open_store(tmp_path, ())
+
+    assert reopened.journal("d1") == store.journal("d1")
+    assert reopened.records("d1").get(PositionFact, mark.id) == mark
+    assert (tmp_path / "days" / "d1.journal.jsonl").exists()
+
+
+@pytest.mark.parametrize("tail", [b'{"seq":', b'{"seq": "\xc3'])
+def test_damaged_jsonl_tails_are_repaired_before_new_writes(tmp_path, tail):
+    store = open_store(tmp_path, ())
+    store.apply("d1", DISPATCHER, "import", (Put(Day("d1", "2026-10-19")),), AT)
+    store.save()
+    first = PositionFact("e1", 36000, A)
+    store.apply("d1", DISPATCHER, "fact", (Put(first),), AT)
+    store.remember("r1", Committed(seq=2, day_id="d1"), DISPATCHER)
+    store.save()
+    for path in (tmp_path / "days" / "d1.journal.jsonl", tmp_path / "replies.jsonl"):
+        with path.open("ab") as file:
+            file.write(tail)
+
+    store.close()
+    repaired = open_store(tmp_path, ())
+    second = PositionFact("e1", 36100, B)
+    repaired.apply("d1", DISPATCHER, "fact", (Put(second),), AT)
+    repaired.remember("r2", Committed(seq=3, day_id="d1"), DISPATCHER)
+    repaired.save()
+
+    repaired.close()
+    reopened = open_store(tmp_path, ())
+    assert reopened.records("d1").all(PositionFact) == (first, second)
+    assert [entry.seq for entry in reopened.journal("d1")] == [1, 2, 3]
+    assert reopened.reply("r1", DISPATCHER) == Committed(seq=2, day_id="d1")
+    assert reopened.reply("r2", DISPATCHER) == Committed(seq=3, day_id="d1")
+
+
+def test_legacy_day_snapshot_can_be_read_written_and_read_again(tmp_path):
+    store = open_store(tmp_path, ())
+    store.apply("d1", DISPATCHER, "import", (Put(Day("d1", "2026-10-19")),), AT)
+    store.save()
+
+    store.close()
+    legacy = open_store(tmp_path, ())
+    mark = PositionFact("e1", 36000, A)
+    legacy.apply("d1", DISPATCHER, "fact", (Put(mark),), AT)
+    legacy.save()
+
+    legacy.close()
+    reopened = open_store(tmp_path, ())
+    assert reopened.records("d1").get(PositionFact, mark.id) == mark
+    assert [entry.seq for entry in reopened.journal("d1")] == [1, 2]
 
 
 def test_store_written_by_a_newer_base_is_refused(tmp_path):
@@ -219,7 +287,7 @@ def test_day_id_that_is_not_a_safe_file_name_is_refused(tmp_path, day_id):
         store.apply(day_id, DISPATCHER, "import", (Put(Day(day_id, "2026-10-19")),), AT)
 
     assert refused.value.args[0].key == "kernel.store.day"
-    assert list(tmp_path.iterdir()) == []
+    assert not (tmp_path / "store" / "days").exists()
 
 
 def _day_with(tmp_path, *facts):
@@ -262,6 +330,26 @@ def test_actual_route_is_built_from_status_and_position_facts_up_to_the_second(t
             wait_min=5,
         )
     }
+
+
+def test_indexed_routes_match_rebuilt_routes_after_backdated_position_changes(tmp_path):
+    store = open_store(tmp_path, ())
+    statuses = (
+        _status("e1", "o1", "departed", 9, 0),
+        _status("e1", "o1", "arrived", 9, 20),
+        _status("e1", "o1", "finished", 9, 30),
+    )
+    first = PositionFact("e1", 9 * 3600, A)
+    middle = PositionFact("e1", 9 * 3600 + 600, B)
+    last = PositionFact("e1", 9 * 3600 + 1200, C)
+    store.apply("d1", DISPATCHER, "facts", tuple(Put(fact) for fact in (*statuses, first, last)), AT)
+
+    for changes in ((Put(middle),), (Put(PositionFact("e1", middle.at_s, A)),), (Delete(PositionFact, middle.id),)):
+        store.apply("d1", DISPATCHER, "fact", changes, AT)
+        for at_s in (first.at_s - 1, first.at_s, middle.at_s, last.at_s, last.at_s + 1):
+            indexed = actual_routes(store.records("d1"), at_s)
+            rebuilt = actual_routes(store.records("d1", basis=store.last_seq("d1")), at_s)
+            assert indexed == rebuilt
 
 
 def test_interrupted_attempt_is_a_visit_of_its_own_and_is_not_frozen(tmp_path):
@@ -416,8 +504,13 @@ def test_position_is_the_last_mark_only_when_it_is_later_than_the_last_frozen_wo
 def test_entries_applied_from_many_threads_get_distinct_numbers(tmp_path):
     store = open_store(tmp_path, ())
 
+    def write(n):
+        with store.transaction():
+            store.apply("d1", DISPATCHER, "edit", (Put(Order(f"o{n}", None)),), AT)
+            store.save()
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda n: store.apply("d1", DISPATCHER, "edit", (Put(Order(f"o{n}", None)),), AT), range(400)))
+        list(pool.map(write, range(400)))
 
     assert [entry.seq for entry in store.journal("d1")] == list(range(1, 401))
     assert len(store.records("d1").all(Order)) == 400
@@ -429,6 +522,7 @@ def test_a_reply_with_a_non_json_result_is_saved_in_its_json_form(tmp_path):
 
     store.save()
 
+    store.close()
     assert open_store(tmp_path, ()).reply("r1", actor=DISPATCHER).result == {"when": "2026-10-19"}
 
 

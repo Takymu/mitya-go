@@ -30,6 +30,7 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PlanView | Rejected:
     entries = runtime.store.journal(view.day.day_id) if plan else ()
     plan_id = plan.id if plan else ""
     edits = tuple(_edit(entry) for entry in entries if _is_edit(entry, plan_id))
+    facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
     return PlanView(
         day=view.get(Day, view.day.day_id),
         plan=plan,
@@ -41,7 +42,7 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PlanView | Rejected:
         metrics=evaluation.metrics,
         instance_hash=plan.instance_id if plan else "",
         edits=edits,
-        undo=_edit_at(edits, move_target(entries, actor, plan_id)),
+        undo=_edit_at(edits, move_target(entries, actor, plan_id, facts)),
         redo=_edit_at(edits, redo_target(entries, actor)),
     )
 

@@ -77,10 +77,11 @@ def choose_executor(moment: Moment, view: View) -> Sequence[Change] | None:
 def dispatched(view: View, event: Event, order: Order, settled: tuple[Change, ...]) -> tuple[Change, ...]:
     """Авария кандидату с самым ранним допустимым началом за его ждущими авариями, затем ближнему; иначе отказ."""
     marked = (Put(reported(order, event)),)
+    synthetic = set(view.query("synthetic-engineers", "ids", {}) or ())
     detours = {
         engineer_id: detour(view, state, event.at)
         for engineer_id, state in view.day.engineers.items()
-        if not state.closed
+        if not state.closed and engineer_id not in synthetic
     }
     queued = {engineer_id: [other.id for other in waiting(view, engineer_id, settled)] for engineer_id in detours}
     routes = {

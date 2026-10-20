@@ -47,7 +47,7 @@ def test_every_plugin_of_the_deployer_file_loads_together_with_the_guards(tmp_pa
 
     solver = solver_command(deployer.settings.get("engine-external", {}).get("command", "vrp"))
     missing = {"engine-external": (message(KERNEL, "plugin.missing", plugin="engine-external"),)}
-    assert {"engine-ortools", "data-beeline", "engineer-link", "field-http"} <= set(registry.plugins)
+    assert {"engine-ortools", "data-beeline", "engineer-link", "field-http", "customer-confirmation"} <= set(registry.plugins)
     assert {"engineer-link", "field-http"} <= set(deployer.required)
     assert deployer.plugins.index("engine-external") == deployer.plugins.index("engine-ortools") + 1
     assert {plugin_id: status.reasons for plugin_id, status in registry.statuses.items() if not status.enabled} == ({} if found(solver) else missing)

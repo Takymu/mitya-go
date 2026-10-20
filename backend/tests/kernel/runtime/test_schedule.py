@@ -74,4 +74,5 @@ def test_a_cached_schedule_is_never_replaced_by_another(tmp_path):
     store.save()
 
     assert store.cached("p1", 1) == first
+    store.close()
     assert open_store(tmp_path, ()).cached("p1", 1) == first

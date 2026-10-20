@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import bisect
 import copy
+import fcntl
 import itertools
 import json
 import math
 import os
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import asdict, dataclass, field, fields, replace
 from functools import cache, wraps
 from pathlib import Path
@@ -52,6 +54,9 @@ BASE_MIGRATIONS: Mapping[str, Mapping[int, Migration]] = MappingProxyType({})
 EARTH_RADIUS_M = 6_371_000
 STAGES = (DEPARTED, ARRIVED, STARTED, FINISHED)
 COMMIT_MARK = "commit.json"
+JOURNAL_SUFFIX = ".journal.jsonl"
+REPLIES_LOG = "replies.jsonl"
+FACT_PREFIX = "fact."
 
 
 class Records(Protocol):
@@ -75,6 +80,9 @@ class Store(Protocol):
 
     def journal(self, day_id: str, since: int = 0) -> tuple[Entry, ...]:
         """Записи журнала дня с seq больше since по возрастанию."""
+
+    def last_seq(self, day_id: str) -> int:
+        """Номер последней записи журнала дня, без дня ноль."""
 
     def apply(
         self,
@@ -111,6 +119,12 @@ class Store(Protocol):
     def save(self) -> None:
         """Записать изменённые дни на диск с SCHEMA_VERSION и версиями видов."""
 
+    def transaction(self) -> AbstractContextManager[None]:
+        """В одном потоке держать блокировку от чтения и изменений до save, включая откат при его ошибке."""
+
+    def close(self) -> None:
+        """Освободить папку для другого хранилища; несохранённые изменения не записываются, новые запрещены."""
+
     def last_change(self, kind: type, id: str) -> tuple[str, int] | None:
         """День и seq последнего изменения записи global для проверки конфликта отмены; не global: None."""
 
@@ -118,7 +132,11 @@ class Store(Protocol):
 def open_store(root: Path, record_types: Sequence[RecordType]) -> Store:
     """Хранилище из папки root с migrate; файл новее базы kernel.store.version, вид без типа хранится сырым."""
     store = _FileStore(root, tuple(record_types))
-    store.load()
+    try:
+        store.load()
+    except BaseException:
+        store.close()
+        raise
     return store
 
 
@@ -200,12 +218,42 @@ def _temporary(path: Path) -> Path:
     return path.with_name(f".{path.name}.tmp")
 
 
+def _sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _make_directory(path: Path) -> None:
+    if path.exists():
+        return
+    _make_directory(path.parent)
+    path.mkdir(exist_ok=True)
+    _sync_directory(path.parent)
+
+
 def _write_json(path: Path, data: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    _make_directory(path.parent)
     with path.open("w", encoding="utf-8") as file:
         json.dump({"schema": SCHEMA_VERSION, **data}, file, ensure_ascii=False)
         file.flush()
         os.fsync(file.fileno())
+    _sync_directory(path.parent)
+
+
+def _append_jsonl(path: Path, items: Sequence[Mapping[str, Any]]) -> None:
+    _make_directory(path.parent)
+    created = not path.exists()
+    with path.open("a", encoding="utf-8") as file:
+        for item in items:
+            file.write(json.dumps(item, ensure_ascii=False))
+            file.write("\n")
+        file.flush()
+        os.fsync(file.fileno())
+    if created:
+        _sync_directory(path.parent)
 
 
 def _restorer(mapping: dict[Any, Any], key: Any) -> Callable[[], None]:
@@ -241,19 +289,182 @@ def _locked(method: Callable[Concatenate[_FileStore, P], R]) -> Callable[Concate
     return run
 
 
+def _writable(method: Callable[Concatenate[_FileStore, P], R]) -> Callable[Concatenate[_FileStore, P], R]:
+    @wraps(method)
+    def run(store: _FileStore, *args: P.args, **kwargs: P.kwargs) -> R:
+        with store.transaction():
+            return method(store, *args, **kwargs)
+
+    return run
+
+
+class _Merged:
+    """Записи global и дня без копирования: ключ дня важнее, виды у них не пересекаются."""
+
+    def __init__(self, global_state: Mapping[Key, Any], day_state: Mapping[Key, Any]) -> None:
+        self._global = global_state
+        self._day = day_state
+
+    def __getitem__(self, key: Key) -> Any:
+        return self._day[key] if key in self._day else self._global[key]
+
+    def __iter__(self):
+        yield from self._global
+        yield from self._day
+
+    def __len__(self) -> int:
+        return len(self._global) + len(self._day)
+
+    def items(self):
+        return itertools.chain(self._global.items(), self._day.items())
+
+    def get(self, key: Key, default: Any = None) -> Any:
+        return self._day.get(key, self._global.get(key, default))
+
+
 class _Records:
     """Снимок записей по ключу (вид, id); классы переводятся в вид по таблице хранилища."""
 
-    def __init__(self, state: Mapping[Key, Any], kinds: Mapping[type, str]) -> None:
+    def __init__(
+        self,
+        state: Mapping[Key, Any],
+        kinds: Mapping[type, str],
+        index: _DayIndex | None = None,
+        catalog: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> None:
         self._state = state
         self._kinds = kinds
+        self.index = index
+        self._catalog = catalog
 
     def get(self, kind: type[R], id: str) -> R | None:
         return self._state.get((self._kinds.get(kind, ""), id))
 
     def all(self, kind: type[R]) -> tuple[R, ...]:
         name = self._kinds.get(kind, "")
+        if self._catalog is not None and not name.startswith(FACT_PREFIX):
+            return tuple(self._catalog.get(name, {}).values())
         return tuple(record for (record_kind, _), record in self._state.items() if record_kind == name)
+
+
+class _DayIndex:
+    """Факты дня по инженерам в порядке at_s и посчитанные по ним маршруты до секунды."""
+
+    def __init__(self) -> None:
+        self.positions: dict[str, list[PositionFact]] = {}
+        self.position_distances: dict[str, list[float]] = {}
+        self.statuses: dict[str, list[StatusFact]] = {}
+        self.revisions: dict[str, int] = {}
+        self.status_revisions: dict[str, int] = {}
+        self.routes: dict[str, tuple[int, int, Route]] = {}
+        self.attempts: dict[str, tuple[int, list[list[StatusFact]]]] = {}
+        self.latest: dict[str, tuple[int, int, int, dict[str, str]]] = {}
+
+    @classmethod
+    def of(cls, state: Mapping[Key, Any]) -> _DayIndex:
+        index = cls()
+        for record in state.values():
+            if isinstance(record, (PositionFact, StatusFact)):
+                index.add(record)
+        return index
+
+    def add(self, record: PositionFact | StatusFact) -> None:
+        items = self.positions if isinstance(record, PositionFact) else self.statuses
+        found = items.setdefault(record.engineer_id, [])
+        place = bisect.bisect_right(found, (record.at_s, record.id), key=lambda fact: (fact.at_s, fact.id))
+        found.insert(place, record)
+        if isinstance(record, PositionFact):
+            self._recount(record.engineer_id, place)
+        self._changed(record.engineer_id, isinstance(record, StatusFact))
+
+    def remove(self, record: PositionFact | StatusFact) -> None:
+        items = self.positions if isinstance(record, PositionFact) else self.statuses
+        found = items.get(record.engineer_id, [])
+        place = bisect.bisect_left(found, (record.at_s, record.id), key=lambda fact: (fact.at_s, fact.id))
+        if place < len(found) and found[place].id == record.id:
+            found.pop(place)
+            if isinstance(record, PositionFact):
+                self._recount(record.engineer_id, place)
+        self._changed(record.engineer_id, isinstance(record, StatusFact))
+
+    def _recount(self, engineer_id: str, start: int) -> None:
+        positions = self.positions[engineer_id]
+        distances = self.position_distances.setdefault(engineer_id, [])
+        del distances[start:]
+        for place in range(start, len(positions)):
+            previous = distances[-1] if distances else 0.0
+            leg = _haversine_m(positions[place - 1].point, positions[place].point) if place else 0.0
+            distances.append(previous + leg)
+
+    def clear(self) -> None:
+        self.routes.clear()
+
+    def _changed(self, engineer_id: str, status: bool) -> None:
+        self.revisions[engineer_id] = self.revisions.get(engineer_id, 0) + 1
+        self.routes.pop(engineer_id, None)
+        if status:
+            self.status_revisions[engineer_id] = self.status_revisions.get(engineer_id, 0) + 1
+            self.attempts.pop(engineer_id, None)
+            self.latest.pop(engineer_id, None)
+
+    def engineers(self) -> tuple[str, ...]:
+        return tuple(sorted(self.positions.keys() | self.statuses.keys()))
+
+    def until(self, facts: Sequence[Any], at_s: int) -> list[Any]:
+        return list(facts[: bisect.bisect_right(facts, at_s, key=lambda fact: fact.at_s)])
+
+    def latest_stages(self, engineer_id: str, at_s: int) -> dict[str, str]:
+        facts = self.statuses.get(engineer_id, ())
+        revision = self.status_revisions.get(engineer_id, 0)
+        cached = self.latest.get(engineer_id)
+        if cached is not None and cached[0] == revision and cached[1] <= at_s:
+            start, stages = cached[2], cached[3].copy()
+        else:
+            start, stages = 0, {}
+        end = bisect.bisect_right(facts, at_s, key=lambda fact: fact.at_s)
+        for fact in facts[start:end]:
+            if fact.status in STAGES:
+                stages[fact.order_id] = fact.status
+        self.latest[engineer_id] = (revision, at_s, end, stages)
+        return stages
+
+    def latest_position(self, engineer_id: str, at_s: int) -> PositionFact | None:
+        facts = self.positions.get(engineer_id, ())
+        end = bisect.bisect_right(facts, at_s, key=lambda fact: fact.at_s)
+        return facts[end - 1] if end else None
+
+    def route(self, engineer_id: str, at_s: int) -> Route:
+        revision = self.revisions.get(engineer_id, 0)
+        cached = self.routes.get(engineer_id)
+        if cached is not None and cached[0] == revision and cached[1] == at_s:
+            return cached[2]
+        positions = self.positions.get(engineer_id, ())
+        end = bisect.bisect_right(positions, at_s, key=lambda fact: fact.at_s)
+        distances = self.position_distances.get(engineer_id, ())
+        def travel(depart: int, arrive: int) -> int:
+            first = bisect.bisect_left(positions, depart, key=lambda fact: fact.at_s)
+            last = bisect.bisect_right(positions, arrive, key=lambda fact: fact.at_s)
+            return round(distances[last - 1] - distances[first]) if last - first > 1 else 0
+        statuses = self.statuses.get(engineer_id, ())
+        status_end = bisect.bisect_right(statuses, at_s, key=lambda fact: fact.at_s)
+        cached_attempts = self.attempts.get(engineer_id)
+        if cached_attempts is not None and cached_attempts[0] == status_end:
+            attempts = cached_attempts[1]
+        else:
+            attempts = _attempts(itertools.islice(statuses, status_end))
+            self.attempts[engineer_id] = (status_end, attempts)
+        visits = tuple(_actual_visit(attempt, travel_m=travel) for attempt in attempts)
+        route = Route(
+            engineer_id=engineer_id,
+            visits=visits,
+            end=visits[-1].finish if visits else 0,
+            distance_m=round(distances[end - 1]) if end else 0,
+            travel_min=sum(visit.travel_min for visit in visits),
+            work_min=sum(visit.finish - visit.start for visit in visits),
+            wait_min=sum(visit.start - visit.arrive for visit in visits),
+        )
+        self.routes[engineer_id] = (revision, at_s, route)
+        return route
 
 
 class _FileStore:
@@ -270,6 +481,8 @@ class _FileStore:
         self._global_kinds = {record_type.kind for record_type in record_types if record_type.scope == "global"}
         self._days: dict[str, dict[Key, Any]] = {}
         self._global: dict[Key, Any] = {}
+        self._catalog: dict[str, dict[str, dict[str, Any]]] = {}
+        self._global_catalog: dict[str, dict[str, Any]] = {}
         self._journals: dict[str, list[Entry]] = {}
         self._last: dict[Key, tuple[str, int]] = {}
         self._layers: dict[str, tuple[Change, ...]] = {}
@@ -277,11 +490,37 @@ class _FileStore:
         self._cache: dict[tuple[str, int], Evaluation] = {}
         self._stored_journals: dict[str, list[dict[str, Any]]] = {}
         self._stored_layers: dict[str, list[dict[str, Any]]] = {}
+        self._journal_written: dict[str, int] = {}
+        self._last_seq: dict[str, int] = {}
+        self._indexes: dict[str, _DayIndex] = {}
+        self._reply_pending: list[dict[str, Any]] = []
         self._pending: list[_Pending] = []
         self.lock = threading.RLock()
+        _make_directory(root)
+        self._lock_file = (root / ".lock").open("a+b")
+        try:
+            fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _sync_directory(root)
+        except BlockingIOError as error:
+            self._lock_file.close()
+            raise ValueError(message(KERNEL, "store.locked", path=str(root))) from error
+        except OSError:
+            self._lock_file.close()
+            raise
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        with self.lock:
+            if self._lock_file.closed:
+                raise ValueError(message(KERNEL, "store.closed", path=str(self._root)))
+            yield
+
+    def close(self) -> None:
+        with self.lock:
+            self._lock_file.close()
 
     def load(self) -> None:
-        """Довести прерванную запись по метке, затем прочитать store.json и days/*.json из root с миграцией записей."""
+        """Довести прерванную запись по метке, затем прочитать store.json и дни из root с миграцией записей."""
         self._finish()
         head = _read_json(self._root / "store.json") or {}
         self._global = self._decode_state(head.get("records", ()))
@@ -292,49 +531,165 @@ class _FileStore:
             (item["plan"], item["version"]): _adapter(Evaluation).validate_python(item["evaluation"])
             for item in head.get("schedules", ())
         }
+        legacy = list(head.get("replies", ()))
         self._replies = {
             (Actor(**item["actor"]) if item["actor"] else None, item["request_id"]): Committed(**item["committed"])
-            for item in head.get("replies", ())
+            for item in legacy
         }
+        self._reply_pending = [dict(item) for item in legacy]
+        self._replies |= self._load_replies()
+        self._global_catalog = _catalog_of(self._global, self._global_kinds)
         for path in sorted((self._root / "days").glob("*.json")):
             data = _read_json(path) or {}
             day_id = _check_day(data["day"])
-            self._days[day_id] = self._decode_state(data["records"])
-            self._stored_journals[day_id] = list(data["journal"])
-            self._journals[day_id] = [self._decode_entry(item) for item in data["journal"]]
+            self._load_day(day_id, data)
 
-    @_locked
+    def _load_replies(self) -> dict[tuple[Actor | None, str], Committed]:
+        found: dict[tuple[Actor | None, str], Committed] = {}
+        for item in self._read_log(self._root / REPLIES_LOG, self._decode_reply):
+            found[(Actor(**item["actor"]) if item["actor"] else None, item["request_id"])] = Committed(
+                **item["committed"]
+            )
+        return found
+
+    def _decode_reply(self, item: Mapping[str, Any]) -> None:
+        Actor(**item["actor"]) if item["actor"] else None
+        Committed(**item["committed"])
+        item["request_id"]
+
+    def _read_log(self, path: Path, validate: Callable[[Mapping[str, Any]], Any]) -> list[dict[str, Any]]:
+        if not path.exists():
+            return []
+        data = path.read_bytes()
+        found: list[dict[str, Any]] = []
+        end = 0
+        for number, line in enumerate(data.split(b"\n")[:-1], start=1):
+            try:
+                item = json.loads(line.decode("utf-8"))
+                if not isinstance(item, dict):
+                    raise TypeError("record must be an object")
+                validate(item)
+            except Exception as error:
+                raise ValueError(message(KERNEL, "store.record", path=str(path), line=number)) from error
+            found.append(item)
+            end += len(line) + 1
+        if end != len(data):
+            with path.open("r+b") as file:
+                file.truncate(end)
+                file.flush()
+                os.fsync(file.fileno())
+        return found
+
+    def _load_day(self, day_id: str, data: Mapping[str, Any]) -> None:
+        """Снимок дня и дописанный журнал: строки с уже известным seq пропускаются, обрыв строки кончает чтение."""
+        state = self._decode_state(data["records"])
+        stored = list(data["journal"])
+        journal = [self._decode_entry(item) for item in stored]
+        seen = {entry.seq for entry in journal}
+        for item in self._read_log(self._journal_path(day_id), self._decode_entry):
+            entry = self._decode_entry(item)
+            if entry.seq in seen:
+                continue
+            for change in entry.changes:
+                key = self._key(change)
+                if key[0] in self._global_kinds:
+                    continue
+                if isinstance(change, Put):
+                    state[key] = change.record
+                else:
+                    state.pop(key, None)
+            seen.add(entry.seq)
+            stored.append(item)
+            journal.append(entry)
+        journal.sort(key=lambda entry: entry.seq)
+        self._days[day_id] = state
+        self._stored_journals[day_id] = stored
+        self._journals[day_id] = journal
+        self._indexes[day_id] = _DayIndex.of(state)
+        self._catalog[day_id] = _catalog_of(state, self._global_kinds, outside=True)
+        self._journal_written[day_id] = len(journal)
+        self._last_seq[day_id] = journal[-1].seq if journal else 0
+
+    def _journal_path(self, day_id: str) -> Path:
+        return self._root / "days" / f"{day_id}{JOURNAL_SUFFIX}"
+
+    @_writable
     def save(self) -> None:
         try:
             self._finish()
             self._commit()
         except OSError:
-            self._roll_back()
+            if not self._lock_file.closed:
+                self._roll_back()
             raise
         self._pending.clear()
         with suppress(OSError):
             self._finish()
 
     def _commit(self) -> None:
-        """Временные файлы изменённых дней и store.json, затем метка с их списком: с меткой запись уже состоялась."""
+        """Подготовить снимки и добавления под одной меткой восстановления."""
         dirty = {name for item in self._pending for name in item.files}
         days = sorted(dirty - {None}, key=str)
-        files = {self._root / "days" / f"{day_id}.json": self._day_file(day_id) for day_id in days}
+        files = {
+            self._root / "days" / f"{day_id}.json": self._day_file(day_id)
+            for day_id in days
+            if not self._day_exists(day_id)
+        }
         if None in dirty:
             files[self._root / "store.json"] = self._head_file()
-        if not files:
+        appends = {self._journal_path(day_id): self._journal_tail(day_id) for day_id in days if self._day_exists(day_id)}
+        appends = {path: items for path, items in appends.items() if items}
+        if self._reply_pending:
+            appends[self._root / REPLIES_LOG] = list(self._reply_pending)
+        if not files and not appends:
             return
+        self._write_snapshots(files, appends)
+        for day_id in days:
+            self._journal_written[day_id] = len(self._stored_journals.get(day_id, ()))
+        self._reply_pending.clear()
+
+    def _write_snapshots(
+        self, files: Mapping[Path, Mapping[str, Any]], appends: Mapping[Path, Sequence[Mapping[str, Any]]]
+    ) -> None:
         mark = self._root / COMMIT_MARK
+        published = False
         try:
             for path, data in files.items():
                 _write_json(_temporary(path), data)
-            _write_json(_temporary(mark), {"files": [path.relative_to(self._root).as_posix() for path in files]})
+            additions = [
+                {
+                    "path": path.relative_to(self._root).as_posix(),
+                    "size": path.stat().st_size if path.exists() else 0,
+                    "items": items,
+                }
+                for path, items in appends.items()
+            ]
+            _write_json(
+                _temporary(mark),
+                {"files": [path.relative_to(self._root).as_posix() for path in files], "appends": additions},
+            )
             os.replace(_temporary(mark), mark)
+            published = True
+            _sync_directory(mark.parent)
         except OSError:
+            if published:
+                try:
+                    mark.unlink()
+                    _sync_directory(mark.parent)
+                except OSError:
+                    self.close()
+                    raise
             for path in (*files, mark):
                 with suppress(OSError):
                     _temporary(path).unlink(missing_ok=True)
             raise
+
+    def _day_exists(self, day_id: str) -> bool:
+        return (self._root / "days" / f"{day_id}.json").exists()
+
+    def _journal_tail(self, day_id: str) -> list[dict[str, Any]]:
+        written = self._journal_written.get(day_id, 0)
+        return self._stored_journals.get(day_id, [])[written:]
 
     def _finish(self) -> None:
         """Временные файлы из метки на свои места, затем метку удалить; уже заменённые пропускаются."""
@@ -342,10 +697,23 @@ class _FileStore:
         data = _read_json(mark)
         if data is None:
             return
+        for addition in data.get("appends", ()):
+            path = self._root / addition["path"]
+            if path.exists():
+                with path.open("r+b") as file:
+                    file.truncate(addition["size"])
+                    file.flush()
+                    os.fsync(file.fileno())
+            _append_jsonl(path, addition["items"])
         for name in data["files"]:
             if _temporary(self._root / name).exists():
                 os.replace(_temporary(self._root / name), self._root / name)
+        directories = {(self._root / name).parent for name in data["files"]}
+        directories.update((self._root / item["path"]).parent for item in data.get("appends", ()))
+        for directory in sorted(directories):
+            _sync_directory(directory)
         mark.unlink()
+        _sync_directory(mark.parent)
 
     def _roll_back(self) -> None:
         """Отмена несохранённых изменений этого потока, кроме следствий записи с диска; чужие ждут своего save."""
@@ -358,7 +726,16 @@ class _FileStore:
         for item in reversed(own):
             for step in reversed(item.undo):
                 step()
+        for day_id in {item.entry[0] for item in own if item.entry is not None}:
+            journal = self._journals.get(day_id, ())
+            self._last_seq[day_id] = journal[-1].seq if journal else 0
         self._pending = [item for item in self._pending if item not in own]
+        self._reply_pending = [
+            item
+            for item in self._reply_pending
+            if self._replies.get((Actor(**item["actor"]) if item["actor"] else None, item["request_id"]))
+            == Committed(**item["committed"])
+        ]
 
     def _track(
         self,
@@ -374,21 +751,13 @@ class _FileStore:
         return {"day": day_id, "records": records, "journal": self._stored_journals.get(day_id, [])}
 
     def _head_file(self) -> dict[str, Any]:
-        replies = [
-            {
-                "actor": asdict(actor) if actor else None,
-                "request_id": request_id,
-                "committed": committed.model_dump(mode="json"),
-            }
-            for (actor, request_id), committed in self._replies.items()
-        ]
         last = [{"kind": kind, "id": key, "day": day, "seq": seq} for (kind, key), (day, seq) in self._last.items()]
         records = self._encode_state(self._global)
         schedules = [
             {"plan": plan_id, "version": version, "evaluation": _schedule_json(item)}
             for (plan_id, version), item in self._cache.items()
         ]
-        head = {"records": records, "last": last, "layers": self._stored_layers, "replies": replies}
+        head = {"records": records, "last": last, "layers": self._stored_layers}
         return head | {"schedules": schedules}
 
     def _encode(self, record: Any) -> dict[str, Any]:
@@ -450,15 +819,16 @@ class _FileStore:
 
     @_locked
     def days(self) -> tuple[Day, ...]:
-        found = [record for day in self._days.values() for (kind, _), record in day.items() if kind == "day"]
+        found = [record for catalog in self._catalog.values() for record in catalog.get("day", {}).values()]
         return tuple(sorted(found, key=lambda day: (day.date, day.id)))
 
     @_locked
     def records(
         self, day_id: str, plan_id: str | None = None, basis: int | None = None, changes: Sequence[Change] = ()
     ) -> Records:
-        state = self._global | self._days.get(day_id, {})
-        later = [entry for entry in reversed(self._journals.get(day_id, ())) if basis is not None and entry.seq > basis]
+        current = plan_id is None and basis is None and not changes
+        state = _Merged(self._global, self._days.get(day_id, {})) if current else self._global | self._days.get(day_id, {})
+        later = [entry for entry in reversed(self._journals.get(day_id, ())) if entry.seq > basis] if basis is not None else []
         drafts = [change for plan in self._lineage(state, plan_id) for change in self._layers.get(plan, ())]
         for change in [undo for entry in later for undo in entry.undo] + drafts + list(changes):
             key = self._key(change)
@@ -466,7 +836,9 @@ class _FileStore:
                 state[key] = change.record
             else:
                 state.pop(key, None)
-        return _Records(state, self._kinds)
+        index = self._indexes.get(day_id) if current else None
+        catalog = {**self._global_catalog, **self._catalog.get(day_id, {})} if current else None
+        return _Records(state, self._kinds, index, catalog)
 
     def _lineage(self, state: Mapping[Key, Any], plan_id: str | None) -> list[str]:
         chain: list[str] = []
@@ -479,16 +851,23 @@ class _FileStore:
     def reply(self, request_id: str, actor: Actor | None = None) -> Committed | None:
         return self._replies.get((actor, request_id))
 
-    @_locked
+    @_writable
     def remember(self, request_id: str, committed: Committed, actor: Actor | None = None) -> None:
         cause = None if committed.day_id is None else (committed.day_id, committed.seq)
-        self._track({None}, _restorer(self._replies, (actor, request_id)), cause=cause)
+        self._track(set(), _restorer(self._replies, (actor, request_id)), cause=cause)
         self._replies[(actor, request_id)] = committed
+        self._reply_pending.append(
+            {
+                "actor": asdict(actor) if actor else None,
+                "request_id": request_id,
+                "committed": committed.model_dump(mode="json"),
+            }
+        )
 
     def cached(self, plan_id: str, version: int) -> Evaluation | None:
         return self._cache.get((plan_id, version))
 
-    @_locked
+    @_writable
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
         if (plan_id, version) in self._cache:
             return
@@ -498,7 +877,7 @@ class _FileStore:
     def layer(self, plan_id: str) -> tuple[Change, ...]:
         return self._layers.get(plan_id, ())
 
-    @_locked
+    @_writable
     def set_layer(self, plan_id: str, changes: Sequence[Change]) -> None:
         self._track({None}, _restorer(self._stored_layers, plan_id), _restorer(self._layers, plan_id))
         self._stored_layers[plan_id] = self._encode_changes(changes)
@@ -509,6 +888,10 @@ class _FileStore:
         return tuple(entry for entry in self._journals.get(day_id, ()) if entry.seq > since)
 
     @_locked
+    def last_seq(self, day_id: str) -> int:
+        return self._last_seq.get(day_id, 0)
+
+    @_writable
     def apply(
         self,
         day_id: str,
@@ -542,6 +925,7 @@ class _FileStore:
             undo += self._write(day_id, entry.seq, key, change)
         stored, encoded = self._stored_journals.setdefault(day_id, []), self._encode_entry(entry)
         journal.append(entry)
+        self._last_seq[day_id] = entry.seq
         stored.append(encoded)
         undo += [lambda: journal.remove(entry), lambda: stored.remove(encoded)]
         files = {day_id, *(None for kind, _ in keys if kind in self._global_kinds)}
@@ -563,27 +947,78 @@ class _FileStore:
             state = self._global
             undo.append(_restorer(self._last, key))
             self._last[key] = (day_id, seq)
+        before = state.get(key)
         undo.append(_restorer(state, key))
+        index = self._indexes.setdefault(day_id, _DayIndex())
+        after = change.record if isinstance(change, Put) else None
+        undo.append(self._cataloged(day_id, key[0], key[1], before, after))
         if isinstance(change, Put):
             state[key] = change.record
+            undo.append(self._indexed(index, before, put=False))
+            undo.append(self._indexed(index, change.record, put=True))
         else:
             state.pop(key, None)
+            undo.append(self._indexed(index, before, put=False))
         return undo
+
+    def _cataloged(self, day_id: str, kind: str, id: str, before: Any, after: Any) -> Callable[[], None]:
+        if kind.startswith(FACT_PREFIX):
+            return lambda: None
+        catalog = self._global_catalog if kind in self._global_kinds else self._catalog.setdefault(day_id, {})
+        seen = catalog.get(kind, {})
+        changed = {key: value for key, value in seen.items() if key != id}
+        if after is not None:
+            changed[id] = after
+        catalog[kind] = changed
+        return lambda: catalog.__setitem__(kind, seen)
+
+    def _indexed(self, index: _DayIndex, record: Any, put: bool) -> Callable[[], None]:
+        if isinstance(record, (PositionFact, StatusFact)):
+            if put:
+                index.add(record)
+                return lambda: index.remove(record)
+            index.remove(record)
+            return lambda: index.add(record)
+        if isinstance(record, (Order, Engineer)):
+            index.clear()
+        return lambda: None
 
 
 def actual_routes(records: Records, until_s: int) -> Mapping[str, Route]:
     """Фактическое расписание из StatusFact и PositionFact дня до секунды until_s, той же формы, что плановое."""
+    index = getattr(records, "index", None)
+    if index is not None:
+        return MappingProxyType({
+            engineer_id: index.route(engineer_id, until_s)
+            for engineer_id in index.engineers()
+            if any(facts and facts[0].at_s <= until_s for facts in (
+                index.positions.get(engineer_id), index.statuses.get(engineer_id)
+            ))
+        })
     statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= until_s), key=lambda fact: fact.at_s)
     positions = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= until_s), key=lambda fact: fact.at_s)
-    engineers = sorted({fact.engineer_id for fact in statuses} | {fact.engineer_id for fact in positions})
+    by_status = _group(statuses)
+    by_position = _group(positions)
     return MappingProxyType({
-        engineer_id: _actual_route(
-            engineer_id,
-            [fact for fact in statuses if fact.engineer_id == engineer_id],
-            [fact for fact in positions if fact.engineer_id == engineer_id],
-        )
-        for engineer_id in engineers
+        engineer_id: _actual_route(engineer_id, by_status.get(engineer_id, ()), by_position.get(engineer_id, ()))
+        for engineer_id in sorted(by_status.keys() | by_position.keys())
     })
+
+
+def _catalog_of(state: Mapping[Key, Any], globals_: set[str], outside: bool = False) -> dict[str, dict[str, Any]]:
+    found: dict[str, dict[str, Any]] = {}
+    for (kind, id), record in state.items():
+        if kind.startswith(FACT_PREFIX) or (outside and kind in globals_):
+            continue
+        found.setdefault(kind, {})[id] = record
+    return found
+
+
+def _group(facts: Iterable[StatusFact | PositionFact]) -> dict[str, list[Any]]:
+    grouped: dict[str, list[Any]] = {}
+    for fact in facts:
+        grouped.setdefault(fact.engineer_id, []).append(fact)
+    return grouped
 
 
 def _actual_route(engineer_id: str, statuses: list[StatusFact], positions: list[PositionFact]) -> Route:
@@ -599,7 +1034,7 @@ def _actual_route(engineer_id: str, statuses: list[StatusFact], positions: list[
     )
 
 
-def _attempts(statuses: list[StatusFact]) -> list[list[StatusFact]]:
+def _attempts(statuses: Iterable[StatusFact]) -> list[list[StatusFact]]:
     running: dict[str, list[StatusFact]] = {}
     closed: list[list[StatusFact]] = []
     for fact in statuses:
@@ -609,7 +1044,9 @@ def _attempts(statuses: list[StatusFact]) -> list[list[StatusFact]]:
     return sorted(closed + list(running.values()), key=lambda attempt: attempt[0].at_s)
 
 
-def _actual_visit(attempt: list[StatusFact], positions: list[PositionFact]) -> Visit:
+def _actual_visit(
+    attempt: list[StatusFact], positions: Sequence[PositionFact] = (), travel_m: Callable[[int, int], int] | None = None
+) -> Visit:
     depart, arrive, start, finish = _stage_seconds(attempt)
     return Visit(
         order_id=attempt[0].order_id,
@@ -618,7 +1055,9 @@ def _actual_visit(attempt: list[StatusFact], positions: list[PositionFact]) -> V
         start=start // 60,
         finish=finish // 60,
         travel_min=arrive // 60 - depart // 60,
-        travel_m=_distance_m([fact.point for fact in positions if depart <= fact.at_s <= arrive]),
+        travel_m=travel_m(depart, arrive) if travel_m is not None else _distance_m(
+            [fact.point for fact in positions if depart <= fact.at_s <= arrive]
+        ),
         frozen=attempt[-1].status != INTERRUPTED,
     )
 
@@ -652,16 +1091,30 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
     """Состояние в at_s: визиты по фактам, иначе planned; заморозка, перерыв, место, нагрузка с прерванной дорогой."""
     actual = actual_routes(records, at_s)
     orders = {order.id: order for order in records.all(Order)}
-    statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
-    latest = {(fact.engineer_id, fact.order_id): fact.status for fact in statuses if fact.status in STAGES}
-    marks = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
+    index = getattr(records, "index", None)
+    if index is not None:
+        latest = {
+            (engineer_id, order_id): status
+            for engineer_id in index.engineers()
+            for order_id, status in index.latest_stages(engineer_id, at_s).items()
+        }
+        latest_mark = {
+            engineer_id: mark
+            for engineer_id in index.positions
+            if (mark := index.latest_position(engineer_id, at_s)) is not None
+        }
+    else:
+        statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
+        latest = {(fact.engineer_id, fact.order_id): fact.status for fact in statuses if fact.status in STAGES}
+        marks = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
+        latest_mark = {fact.engineer_id: fact for fact in marks}
     engineers: dict[str, EngineerState] = {}
     for engineer in records.all(Engineer):
         own = actual.get(engineer.id, Route(engineer.id))
         plan = planned.get(engineer.id, Route(engineer.id))
         reached = {order: STAGES.index(status) for (whose, order), status in latest.items() if whose == engineer.id}
         done = _frozen_visits(own, plan, reached, at_s)
-        mark = next((fact for fact in reversed(marks) if fact.engineer_id == engineer.id), None)
+        mark = latest_mark.get(engineer.id)
         cut = [visit for visit in own.visits if not visit.frozen]
         engineers[engineer.id] = EngineerState(
             engineer_id=engineer.id,

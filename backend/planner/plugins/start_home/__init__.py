@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import asdict, replace
 
 from pydantic import BaseModel
 
@@ -85,7 +86,14 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
 def remember_homes(moment: Moment, view: View) -> Sequence[Change]:
     """Записи домов после импорта, чтобы дом не сдвигался, когда событие добавит заявку."""
     missing = (engineer for engineer in view.all(Engineer) if view.get(Home, engineer.id) is None)
-    return [Put(home) for engineer in missing if (home := home_in(engineer, view))]
+    changes = []
+    for engineer in missing:
+        home = home_in(engineer, view)
+        if home is None:
+            continue
+        fields = {**engineer.fields, "home": asdict(home.point)}
+        changes.extend((Put(replace(engineer, fields=fields)), Put(home)))
+    return changes
 
 
 def chosen(engineer: Engineer, settings: Settings) -> bool:

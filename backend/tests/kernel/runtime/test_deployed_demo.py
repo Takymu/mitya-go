@@ -2,6 +2,7 @@ import functools
 import json
 import operator
 import os
+import shutil
 import time
 
 import pytest
@@ -13,7 +14,7 @@ from planner.core.models import Priority
 from planner.core.validate import Geo
 from planner.core.validate import evaluate as core_evaluate
 from planner.ingest.store import load
-from planner.kernel.runtime.day import KERNEL_ACTOR
+from planner.kernel.runtime.day import KERNEL_ACTOR, QUEUE
 from planner.kernel.runtime.read.plan import open_plan
 from planner.plugins.engine_external.engine import found, solver_command
 
@@ -168,10 +169,18 @@ def core_numbers(routes):
 
 
 @pytest.mark.parametrize("routes", [ENGINE_PLAN, HALF_WAY_ROUTE], ids=["engine-plan", "half-way-km"])
-def test_the_kernel_validator_counts_the_demo_plan_like_core_validate(demo, routes):
+def test_the_kernel_validator_counts_the_demo_plan_like_core_validate(demo, routes, tmp_path, monkeypatch):
     _, _, _, _, day_id, plan_id = demo
 
-    evaluation = open_plan(kernel.runtime(), KERNEL_ACTOR, day_id, plan_id).evaluate(routes)
+    copied = tmp_path / "kernel"
+    with QUEUE:
+        shutil.copytree(kernel.KERNEL_DIR, copied)
+    monkeypatch.setattr(kernel, "KERNEL_DIR", copied)
+    built = kernel.runtime()
+    try:
+        evaluation = open_plan(built, KERNEL_ACTOR, day_id, plan_id).evaluate(routes)
+    finally:
+        built.store.close()
     legs = sum(visit.travel_m for route in evaluation.routes.values() for visit in route.visits)
 
     assert kernel_numbers(evaluation) == core_numbers(routes)

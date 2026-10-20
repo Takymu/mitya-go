@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -105,11 +105,15 @@ def undo_target(entries: Sequence[Entry], actor: Actor) -> int | None:
     return next((seq for seq in reversed(plain) if seq not in undone), None)
 
 
-def move_target(entries: Sequence[Entry], actor: Actor, plan_id: str) -> int | None:
+def move_target(
+    entries: Sequence[Entry], actor: Actor, plan_id: str, plan_facts: Collection[type] = ()
+) -> int | None:
     """Ctrl+Z редактора: последний неотменённый перенос плана plan_id этим actor после факта, события или ветки."""
     start = max((entry.seq for entry in entries if _crosses(entry, plan_id)), default=0)
     later = (entry for entry in entries if entry.seq > start)
-    return undo_target([entry for entry in later if entry.action in (UNDO, REDO) or _moves(entry, plan_id)], actor)
+    return undo_target(
+        [entry for entry in later if entry.action in (UNDO, REDO) or _moves(entry, plan_id, plan_facts)], actor
+    )
 
 
 def _crosses(entry: Entry, plan_id: str) -> bool:
@@ -117,11 +121,14 @@ def _crosses(entry: Entry, plan_id: str) -> bool:
     return any(_kind(change) in (Event, StatusFact) or _other_plan(change, plan_id) for change in entry.changes)
 
 
-def _moves(entry: Entry, plan_id: str) -> bool:
-    """Запись команды меняет только план plan_id: это ручная правка порядка; расчёт и выбор базы не правка."""
+def _moves(entry: Entry, plan_id: str, plan_facts: Collection[type]) -> bool:
+    """Ручная правка плана plan_id и объявленных плагином фактов; расчёт и выбор базы не правка."""
     if entry.action.startswith(f"{KERNEL}.") or not entry.changes:
         return False
-    return all(_kind(change) is Plan and _id(change) == plan_id for change in entry.changes)
+    touches_plan = any(_kind(change) is Plan and _id(change) == plan_id for change in entry.changes)
+    return touches_plan and all(
+        (_kind(change) is Plan and _id(change) == plan_id) or _kind(change) in plan_facts for change in entry.changes
+    )
 
 
 def _other_plan(change: Change, plan_id: str) -> bool:

@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from planner.kernel import KERNEL
+from planner.kernel.changes import Change, Entry, Put
 from planner.kernel.messages import Message, message
-from planner.kernel.records import Plan, StatusFact, Visit
+from planner.kernel.records import Plan, PositionFact, StatusFact, Visit
 from planner.kernel.runtime import day
 from planner.kernel.runtime.store import STAGES, Records
 from planner.kernel.runtime.view import Runtime
@@ -71,9 +72,74 @@ def pending(runtime: Runtime, day_id: str, base_id: str) -> Plan | None:
         and plan.status == "draft"
         and plan.parent_id == base_id
         and reason(plan)
-        and day.stale(runtime, day_id, plan.basis, plan.id) is None
+        and valid(runtime, day_id, plan)
     ]
     return found[-1] if found else None
+
+
+def valid(runtime: Runtime, day_id: str, plan: Plan) -> bool:
+    """Черновик ещё годен, если факты после basis не меняют то, для чего он посчитан."""
+    if reason(plan) is None:
+        return False
+    records = runtime.store.records(day_id)
+    parent = records.get(Plan, plan.parent_id) if plan.parent_id else None
+    moved = _moved(plan, parent)
+    threshold = settings(runtime).drift_min
+    for entry in _foreign(runtime, day_id, plan):
+        for change in entry.changes:
+            if _routine(change):
+                continue
+            if not isinstance(change, Put) or not isinstance(change.record, StatusFact):
+                return False
+            if change.record.order_id in moved:
+                return False
+            if not _status_keeps(runtime, day_id, plan, change.record, threshold):
+                return False
+    return True
+
+
+def _foreign(runtime: Runtime, day_id: str, plan: Plan) -> tuple[Entry, ...]:
+    later = runtime.store.journal(day_id, plan.basis)
+    own = {entry.seq for entry in later if any(_own_plan(change, plan.id) for change in entry.changes)}
+    return tuple(entry for entry in later if own.isdisjoint({entry.seq, entry.cause}))
+
+
+def _routine(change: Change) -> bool:
+    if isinstance(change, Put):
+        return isinstance(change.record, (Plan, PositionFact))
+    return change.kind is Plan
+
+
+def _own_plan(change: Change, plan_id: str) -> bool:
+    return isinstance(change, Put) and isinstance(change.record, Plan) and change.record.id == plan_id
+
+
+def _moved(plan: Plan, parent: Plan | None) -> set[str]:
+    """Заявки, которые черновик поставил другому инженеру, чем план-основа."""
+    before = {order: engineer for engineer, orders in (parent.routes if parent else {}).items() for order in orders}
+    after = {order: engineer for engineer, orders in plan.routes.items() for order in orders}
+    return {order for order in before.keys() | after.keys() if before.get(order) != after.get(order)}
+
+
+def _status_keeps(runtime: Runtime, day_id: str, plan: Plan, fact: StatusFact, threshold_min: int) -> bool:
+    """Факт не расходится с расписанием черновика больше порога."""
+    planned = day.schedule(runtime, runtime.store.records(day_id), plan).routes.get(fact.engineer_id)
+    if planned is None or fact.status not in STAGES:
+        return False
+    visit = next((visit for visit in planned.visits if visit.order_id == fact.order_id), None)
+    if visit is None:
+        return False
+    return abs(fact.at_s // 60 - getattr(visit, FIELDS[STAGES.index(fact.status)])) <= threshold_min
+
+
+def measure(runtime: Runtime, day_id: str, plan: Plan, engineer_id: str, at_s: int, threshold_min: int) -> int:
+    """Подписанный дрейф инженера в секунду at_s: отставание плюс, спешка минус."""
+    records = runtime.store.records(day_id)
+    planned = day.schedule(runtime, records, plan).routes
+    visits = planned.get(engineer_id)
+    if visits is None:
+        return 0
+    return _minutes(visits.visits, _latest(records, at_s).get(engineer_id), at_s // 60, threshold_min)
 
 
 def reason(plan: Plan) -> Message | None:

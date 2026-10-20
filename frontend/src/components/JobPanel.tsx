@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { api } from '../api'
 import { cx } from '../classes'
@@ -45,6 +45,8 @@ interface JobPanelProps {
   onChange?: ChangePlan
   planLabel?: string | null
   detailsPlan?: Plan
+  confirmation?: ReactNode
+  officialWindow?: [string, string]
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string) => void
   onPreview: (preview: CandidatePreview | null) => void
@@ -68,7 +70,7 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
   return nearest
 }
 
-export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, now = null, onChange, planLabel = null, detailsPlan = plan, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
+export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, officialWindow, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
   const colorOf = useEngineerColor()
   const order = scenario.orders.find((o) => o.id === orderId)
@@ -116,13 +118,14 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           <div className="fact-grid">
             <span className="fact">
               <ClockGlyph />
-              <b>{t('ui.planning.range', { start: order.window_start, end: order.window_end })}</b>
+              <b>{t('ui.planning.range', { start: officialWindow?.[0] ?? order.window_start, end: officialWindow?.[1] ?? order.window_end })}</b>
             </span>
             <span className="fact">
               <ToolGlyph />
               {t('ui.planning.order.work', { skill: SKILL_RU[order.skill].toLowerCase(), duration: order.duration_min })}
             </span>
           </div>
+          {confirmation}
           <div className="fact">
             <PinGlyph />
             <span>

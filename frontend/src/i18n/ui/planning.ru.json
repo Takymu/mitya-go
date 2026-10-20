@@ -168,5 +168,9 @@
   "drag.summary": "прибудет {arrival} · {km} км",
   "drag.refused": "не может взять: {reason}",
   "drag.assigned": "Заявка отдана",
-  "drag.added": "{minutes} мин"
+  "drag.added": "{minutes} мин",
+  "confirmation.label": "Клиент подтвердил время",
+  "confirmation.confirm": "Подтвердить",
+  "confirmation.cancel": "Снять",
+  "confirmation.saving": "Сохраняем подтверждение"
 }

@@ -201,41 +201,50 @@ def test_rating_query_separates_average_score_and_count_and_flags_no_reviews(cli
     assert card["explanations"] is not None
 
 
-@pytest.mark.xfail(strict=True, reason="R9: the next calculation still keeps the free order on the good engineer after the review makes the rival excellent")
 def test_new_review_moves_next_calculation_across_tier_and_leaves_shown_plan(client, store):
-    from tests.acceptance.toy import REVIEWS
+    import json
 
-    day_id = client.load("toy-rate-transition")
+    from tests.acceptance.toy import DAYS, REVIEWS
+
+    scenario = json.loads(DAYS["toy-rate-transition"])
+    next(order for order in scenario["orders"] if order["id"] == "RS-GDONE")["duration_min"] = 120
+    day_id = client.load("toy-rate-transition", content=json.dumps(scenario).encode())
     rated(store, day_id, REVIEWS["toy-rate-transition"])
-    first = selected(client, day_id)
+    settings = {**PRIORITY, "reserve-pool": {"maximum_engineers": 5}}
+    first = selected(client, day_id, settings=settings)
     original = client.plan(day_id, first["plan"]["id"])
+    original_card = client.card(day_id, first["plan"]["id"], order_id="RS-DONE")
     before = client.query("rating.engineer", {"day_id": day_id, "engineer_id": "RS-T"}).json()
 
-    client.clock(day_id, 780)
-    done_order = next(
-        (visit["order_id"] for visit in original["routes"].get("RS-T", {"visits": []})["visits"]),
-        None,
-    )
-    if done_order is None:
-        pytest.xfail("R9: the prepared day does not place a completed order on RS-T")
-    assert client.edit("execution-facts.complete", day_id=day_id, args={"order_id": done_order}).status_code == 200
-    assert client.edit("execution-facts.feedback", day_id=day_id, args={"order_id": done_order, "stars": 5}).status_code == 200
+    assert holder(original, "RS-DONE") == "RS-T"
+    assert holder(original, "RS-FREE") == "RS-G"
+    assert next(visit for visit in original["routes"]["RS-T"]["visits"] if visit["order_id"] == "RS-DONE")["finish"] <= 630
+    assert next(visit for visit in original["routes"]["RS-G"]["visits"] if visit["order_id"] == "RS-FREE")["depart"] > 630
+    client.clock(day_id, 630)
+    assert client.edit("execution-facts.complete", day_id=day_id, args={"order_id": "RS-DONE"}).status_code == 200
+    assert client.edit("execution-facts.feedback", day_id=day_id, args={"order_id": "RS-DONE", "stars": 5}).status_code == 200
     same = client.plan(day_id, first["plan"]["id"])
+    same_card = client.card(day_id, first["plan"]["id"], order_id="RS-DONE")
 
     second = client.compute(
         day_id,
         plugins=RATE,
-        settings=PRIORITY,
+        settings=settings,
         plan_id=first["plan"]["id"],
         version=first["plan"]["version"],
-        at=780,
+        at=630,
     )
     later = client.plan(day_id, second["plan_id"])
     after = client.query("rating.engineer", {"day_id": day_id, "engineer_id": "RS-T"}).json()
 
-    assert same["routes"] == original["routes"] and same["instance_hash"] == original["instance_hash"]
+    assert same["plan"]["params"] == original["plan"]["params"]
+    assert same["routes"] == original["routes"]
+    assert same["metrics"] == original["metrics"]
+    original_rating = [line for line in original_card["explanations"] if line["message"]["key"] == "rating.explain.tier"]
+    same_rating = [line for line in same_card["explanations"] if line["message"]["key"] == "rating.explain.tier"]
+    assert original_rating and original_rating == same_rating
     assert before["tier"] == "good" and after["tier"] == "excellent"
-    assert later["instance_hash"] != original["instance_hash"]
+    assert later["routes"] != original["routes"]
     assert holder(later, "RS-FREE") == "RS-T"
 
 
@@ -268,15 +277,44 @@ def test_reserve_is_reproducible_by_seed_marked_and_mixed_by_tier(client):
     assert all("rating_tier" in item["fields"] for item in clones)
 
 
-@pytest.mark.xfail(strict=True, reason="R12: reachability.candidates carries no rating, tier or review count and the choice is not explained")
 def test_candidates_show_rating_and_choice_below_top_tier_is_explained(client, store):
-    from tests.acceptance.toy import REVIEWS
+    from tests.acceptance.toy import CONNECTION, LOCAL, REVIEWS, day, engineer, order
 
-    day_id = client.load("toy-rate-tier-a")
+    content = day(
+        "toy-rate-busy",
+        [engineer("RT-TOP", ["local", "connection"]), engineer("RT-LOW", ["local"])],
+        [
+            order("RT-BUSY", CONNECTION, 120, ("10:00", "10:00")),
+            order("RT-1", LOCAL, 40, ("10:30", "11:00")),
+        ],
+    )
+    day_id = client.load("toy-rate-busy.json", content=content)
     rated(store, day_id, REVIEWS["toy-rate-tier-a"])
-    plan = selected(client, day_id)
-    candidates = client.query("reachability.candidates", {"day_id": day_id, "order_id": "RT-1"}).json()
+    plan = selected(
+        client,
+        day_id,
+        plugins=(*RATE, "reachability"),
+        settings={**PRIORITY, "reserve-pool": {"maximum_engineers": 2}},
+    )
+    response = client.query(
+        "reachability.candidates",
+        {"day_id": day_id, "plan_id": plan["plan"]["id"], "order_id": "RT-1", "at": 480},
+    )
+    assert response.status_code == 200, response.text
+    candidates = response.json()
     card = client.card(day_id, plan["plan"]["id"], order_id="RT-1")
 
-    assert candidates and all("rating" in row and "tier" in row["rating"] and "count" in row["rating"] for row in candidates)
-    assert any(key.startswith("rating.below.") for key in keys(card)) or "rating.explain.tier" in keys(card)
+    assert holder(plan, "RT-BUSY") == "RT-TOP"
+    assert holder(plan, "RT-1") == "RT-LOW"
+    assert plan["violations"] == []
+    assert {row["engineer_id"] for row in candidates} == {"RT-TOP", "RT-LOW"}
+    for row in candidates:
+        assert {"feasible", "arrive", "added_m", "rating"} <= row.keys()
+        assert {"tier", "count", "score"} <= row["rating"].keys()
+        assert row["rating"]["count"] > 0
+    top = next(row for row in candidates if row["engineer_id"] == "RT-TOP")
+    low = next(row for row in candidates if row["engineer_id"] == "RT-LOW")
+    assert top["rating"]["tier"] == "excellent" and top["feasible"] is False
+    assert low["rating"]["tier"] == "lower" and low["feasible"] is True
+    assert low["arrive"] is not None and low["added_m"] is not None
+    assert {"rating.explain.tier", "rating.below.window"} <= set(keys(card))

@@ -70,7 +70,6 @@ def test_accident_mid_trip_departs_from_cut_point_and_keeps_spent_road(client):
     assert "emergency-dispatch.from-current-point" in keys(card)
 
 
-@pytest.mark.xfail(strict=True, reason="E2: the second event at 630 precedes emergency work at 635, another engineer can start earlier, and earlier interruptions remain in the same day")
 def test_accident_during_work_waits_for_finish_and_ordinary_events_keep_trip_frozen(client, store):
     day_id = client.load("toy-accident")
     first = client.compute(day_id, plugins=EMG)
@@ -80,21 +79,43 @@ def test_accident_during_work_waits_for_finish_and_ordinary_events_keep_trip_fro
     assert client.edit("data-beeline.fire-preset", day_id=day_id, args={"index": 0}).status_code == 200
     p1 = selected(client, day_id, p0)
     first_emergency = visit_of(p1, "AC-U")
-    client.clock(day_id, 630)
-    assert client.edit("data-beeline.fire-preset", day_id=day_id, args={"index": 1}).status_code == 200
-    p2 = selected(client, day_id, p1, at=630, event="data-beeline.preset-1")
+    executor = engineer_of(p1, "AC-U")
+    at = first_emergency["start"] + 1
+    other = next(item["id"] for item in p1["engineers"] if item["id"] != executor)
+    unavailable = Event(id="off-other", at=at, kind=ENGINEER_UNAVAILABLE, data={"engineer_id": other})
+    store.apply(day_id, ACTOR, "kernel.seed", [Put(unavailable)], "2026-08-18T10:36:00+03:00")
+    client.clock(day_id, at)
+    assert client.day(day_id, at * 60)["engineers"][executor]["status"] == "onsite"
+    event = {
+        "id": "during-work-emergency",
+        "at": at,
+        "kind": "emergency-dispatch.urgent-order",
+        "data": {
+            "order_id": "AC-U2",
+            "lat": 55.718,
+            "lon": 37.795825,
+            "window_start": at,
+            "window_end": 840,
+            "duration_min": 30,
+        },
+    }
+    p2 = selected(client, day_id, p1, at=at, event=event)
 
     during = visit_of(p2, "AC-U")
     second = visit_of(p2, "AC-U2")
+    assert p2["violations"] == []
+    assert during["frozen"] is True
     assert (during["start"], during["finish"]) == (first_emergency["start"], first_emergency["finish"])
+    assert engineer_of(p2, "AC-U2") == executor
     assert second["depart"] == during["finish"]
 
+    interrupted_before = [fact for fact in store.records(day_id).all(StatusFact) if fact.status == "interrupted"]
     ordinary = Event(id="cancel-2", at=610, kind=ORDER_CANCELLED, data={"order_id": "AC-2"})
     store.apply(day_id, ACTOR, "kernel.seed", [Put(ordinary)], "2026-08-18T10:10:00+03:00")
     quiet = client.compute(day_id, plugins=EMG, plan_id=p0["plan"]["id"], version=p0["plan"]["version"], at=610, events=("cancel-2",))
     quiet_plan = client.plan(day_id, quiet["plan_id"])
     assert quiet_plan["violations"] == []
-    assert not [
+    assert interrupted_before == [
         fact
         for fact in store.records(day_id).all(StatusFact)
         if fact.status == "interrupted"
@@ -300,7 +321,6 @@ def test_executor_is_earliest_start_then_rating_and_needs_emergency_skill(client
     assert "emergency-dispatch.chosen" in keys(card)
 
 
-@pytest.mark.xfail(strict=True, reason="E9: route[0] is the completed frozen TE-1 visit, while the requirement concerns the first unfrozen visit")
 def test_emergency_is_first_unfrozen_visit_and_crew_is_not_double_booked(client):
     day_id = client.load("toy-two-emergencies")
     first = client.compute(day_id, plugins=EMG)
@@ -314,13 +334,21 @@ def test_emergency_is_first_unfrozen_visit_and_crew_is_not_double_booked(client)
     first_visit = visit_of(both, "TE-U1")
     second_visit = visit_of(both, "TE-U2")
 
+    assert both["violations"] == []
     assert first_visit is not None and second_visit is not None
     owner = engineer_of(both, "TE-U1")
     if engineer_of(both, "TE-U2") == owner:
         assert second_visit["start"] >= first_visit["finish"]
-    route = both["routes"][owner]["visits"]
-    assert next(visit for visit in route if not visit["frozen"])["order_id"] in {"TE-U1", "TE-U2"}
-    assert route[0]["order_id"] in {"TE-U1", "TE-U2"}
+        assert second_visit["depart"] >= first_visit["finish"]
+        card = client.card(day_id, both["plan"]["id"], order_id="TE-U2")
+        queued = next(line for line in card["explanations"] if line["message"]["key"] == "emergency-dispatch.queued")
+        assert queued["message"]["params"]["order"] == "TE-U1"
+    for engineer in {owner, engineer_of(both, "TE-U2")}:
+        route = both["routes"][engineer]["visits"]
+        frozen = [visit for visit in route if visit["frozen"]]
+        assert frozen == [visit for visit in first_event["routes"][engineer]["visits"] if visit["frozen"]]
+        remaining = [visit["order_id"] for visit in route if not visit["frozen"]]
+        assert remaining[0] in {"TE-U1", "TE-U2"}
 
 
 def test_other_engineers_keep_started_trips(client, store):

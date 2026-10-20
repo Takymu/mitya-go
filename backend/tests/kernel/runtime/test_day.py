@@ -62,6 +62,10 @@ class MemoryStore:
         self.entries = []
         self.layers = {}
         self.evaluations = {}
+        self.lock = threading.RLock()
+
+    def transaction(self):
+        return self.lock
 
     def days(self):
         return MemoryRecords(self.data).all(Day)

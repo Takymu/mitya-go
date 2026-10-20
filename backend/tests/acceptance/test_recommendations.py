@@ -114,6 +114,7 @@ def test_restart_restores_selected_plan_history_reviews_and_facts(client, tmp_pa
     before = client.plan(day_id, plan["plan"]["id"])
     before_day = client.day(day_id)
 
+    runtime.store.close()
     reopened_runtime = Runtime(
         store=open_store(tmp_path / "store", runtime.registry(deployer.plugins).record_types()),
         registry=runtime.registry,

@@ -331,6 +331,7 @@ def test_http_router_serves_commands_queries_plugins_and_dictionaries(runtime, s
 def test_the_reply_of_a_command_survives_a_restart(runtime, selected, tmp_path):
     committed = commands.execute(runtime, move_call(selected), DISPATCHER)
 
+    runtime.store.close()
     reopened = open_store(tmp_path / "store", runtime.registry(PLUGINS).record_types())
 
     assert reopened.reply("r1", DISPATCHER) == committed
@@ -419,6 +420,7 @@ def test_a_plan_records_its_provenance_and_its_schedules_survive_a_restart(runti
     first = runtime.store.cached(selected.id, selected.version)
     second = runtime.store.cached(selected.id, moved.version)
 
+    runtime.store.close()
     reopened = open_store(tmp_path / "store", runtime.registry(PLUGINS).record_types())
     plan = reopened.records(DAY.id).get(Plan, selected.id)
 
@@ -460,7 +462,7 @@ def test_the_first_undo_in_a_new_run_does_not_wipe_the_run(runtime, selected):
 
     refused = commands.execute(runtime, CommandCall(name=UNDO, day_id=run.id, request_id="u1"), DISPATCHER)
 
-    assert refused.reasons == (message(KERNEL, "undo.nothing"),)
+    assert refused.reasons == (message(KERNEL, "undo.no-move"),)
     assert len(runtime.store.records(run.id).all(Order)) == len(ORDERS)
     assert run.id in {item.id for item in runtime.store.days()}
 

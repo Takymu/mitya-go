@@ -40,7 +40,7 @@ from planner.kernel.editor import Notification, Operation
 from planner.kernel.evaluation import Evaluation, Violation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import EVENT_DATA, Day, DayState, Event, Plan, PositionFact, StatusFact
-from planner.kernel.runtime import drift
+from planner.kernel.runtime import drift, saved
 from planner.kernel.runtime.day import (
     CLOCK_FIELD,
     FLEET,
@@ -122,8 +122,8 @@ _QUEUE = QUEUE
 
 def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Conflict | Rejected:
     """reply, conflict, before:command, обработчик, foreign_changes, прошлое и checks, apply, after:command с cause."""
-    if call.name in (SELECT, RESTART):
-        with _QUEUE:
+    if call.name in (SELECT, RESTART, saved.SAVE, saved.LOAD):
+        with _QUEUE, runtime.store.transaction():
             return _day_step(runtime, call, actor)
     if call.name in (UNDO, REDO):
         produce = _reversing(call.name == REDO, call.plan_id)
@@ -131,7 +131,7 @@ def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Co
         produce = partial(_clocked, call.args.get("at_s"))
     else:
         produce = _handled("commands", call.name, call.args)
-    with _QUEUE:
+    with _QUEUE, runtime.store.transaction():
         return _commit(runtime, call, actor, produce)
 
 
@@ -139,10 +139,21 @@ def _reversing(redo: bool, plan_id: str | None) -> Produce:
     """Отмена или повтор от имени базы; с plan_id отмена это Ctrl+Z редактора по move_target."""
 
     def produce(view: RuntimeView) -> tuple[str, Answer]:
+        if not redo and plan_id is None:
+            entries = view.store.journal(view.day.day_id)
+            target = undo_target(entries, view.actor)
+            imported = any(entry.seq == target and view.registry.named("importers", entry.action) for entry in entries)
+            restarted = target is None and any(entry.action == RESTART for entry in entries)
+            if imported or restarted:
+                return KERNEL, Block(message(KERNEL, "undo.no-move"))
         kinds = frozenset(kind.cls for kind in view.registry.record_types() if kind.scope == "global")
         statuses = view.registry.statuses.items()
-        final = {SELECT, CLOCK, *(f"{id}.{key}" for id, status in statuses for key in status.manifest.irreversible)}
-        return KERNEL, reverse(view.store, view.day.day_id, view.actor, redo, kinds, plan_id, final)
+        final = {
+            SELECT, CLOCK, saved.SAVE, saved.LOAD,
+            *(f"{id}.{key}" for id, status in statuses for key in status.manifest.irreversible),
+        }
+        facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
+        return KERNEL, reverse(view.store, view.day.day_id, view.actor, redo, kinds, plan_id, final, facts)
 
     return produce
 
@@ -217,15 +228,21 @@ def _day_step(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | 
     view, before = gated
     if call.name == SELECT:
         done = select(runtime, actor, call.plan_id or "")
+    elif call.name == saved.SAVE:
+        done = saved.save(runtime, view, call.args)
+    elif call.name == saved.LOAD:
+        done = saved.load(runtime, view, call.args)
     else:
         done = restart(runtime, actor, view.day.day_id)
     if isinstance(done, Block):
         return Rejected(reasons=(done.reason,))
     if isinstance(done, Conflict):
         return done
-    day_id = done.day_id if isinstance(done, Entry) else done.id
-    seq = done.seq if isinstance(done, Entry) else runtime.store.journal(day_id)[-1].seq
+    day_id = done.day_id if isinstance(done, (Entry, Committed)) else done.id
+    seq = done.seq if isinstance(done, (Entry, Committed)) else runtime.store.journal(day_id)[-1].seq
     _journal_groups(runtime, day_id, before, seq)
+    if isinstance(done, Committed):
+        return _remember(runtime.store, call, actor, done)
     version = view.plan.version if view.plan else None
     committed = Committed(seq=seq, day_id=day_id, plan_id=call.plan_id, version=version)
     return _remember(runtime.store, call, actor, committed)
@@ -239,6 +256,22 @@ def _run(
     if isinstance(answer, Block):
         return Rejected(reasons=(answer.reason,))
     changes, reply = _outcome(answer)
+    facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
+    if view.plan is None and any(_key(change)[0] in facts for change in changes):
+        restored = next(
+            (
+                change.record
+                for change in changes
+                if call.name in (UNDO, REDO) and isinstance(change, Put) and isinstance(change.record, Plan)
+            ),
+            None,
+        )
+        selected = view.get(Plan, restored.id) if restored is not None else None
+        if selected is None:
+            selected = _selected(runtime.store, view.day.day_id)
+        if selected is not None:
+            day = view.get(Day, view.day.day_id)
+            view = _open(runtime, view.actor, day, selected, view.day.at_s)
     changes = _versioned(changes, view.plan, runtime.store.records(view.day.day_id))
     events = () if call.name in (UNDO, REDO) else _event_hooks(view, call, "before:event", changes)
     if isinstance(events, Block):
@@ -268,7 +301,8 @@ def _apply(
 ) -> Committed:
     """Запись команды с хуками before, расписание новой версии и итог на диск, затем хуки after (не у отмены)."""
     store, day_id = runtime.store, view.day.day_id
-    reverts = _target(store.journal(day_id), view.actor, call.name, call.plan_id)
+    facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
+    reverts = _target(store.journal(day_id), view.actor, call.name, call.plan_id, facts) if call.name in (UNDO, REDO) else None
     entry = store.apply(
         day_id,
         view.actor,
@@ -348,7 +382,7 @@ def _valid_data(event: Event) -> bool:
 
 
 def _refused(view: RuntimeView, plugin_id: str, changes: tuple[Change, ...]) -> Rejected | Evaluation | None:
-    """Факты вне пределов, чужие записи, затем валидатор и checks; у команды с планом без нарушений её оценка."""
+    """Пределы фактов, владение записями, валидатор и checks; объявленные факты сохраняют конфликты маршрута."""
     problems = _event_problems(changes) + fact_problems(changes) + _other_plans(changes, view.plan)
     if plugin_id != KERNEL:
         problems += foreign_changes(view.registry, plugin_id, changes, view.store.records(view.day.day_id))
@@ -357,7 +391,24 @@ def _refused(view: RuntimeView, plugin_id: str, changes: tuple[Change, ...]) -> 
     if view.plan is None or not changes:
         return None
     evaluation = view.evaluate(_new_plan(changes, view.plan).routes, changes)
-    return Rejected(violations=evaluation.violations) if evaluation.violations else evaluation
+    if evaluation.violations and not _plan_facts(view, changes):
+        return Rejected(violations=evaluation.violations)
+    return evaluation
+
+
+def _plan_facts(view: RuntimeView, changes: Sequence[Change]) -> bool:
+    """Только объявленные факты и прежний план с новой версией сохраняются при конфликте с маршрутом."""
+    kinds = {kind.cls for kind in view.registry.record_types() if kind.plan_fact}
+    if not any(_key(change)[0] in kinds for change in changes):
+        return False
+    for change in changes:
+        if _key(change)[0] in kinds:
+            continue
+        if not isinstance(change, Put) or not _is_plan(change.record, view.plan):
+            return False
+        if replace(change.record, version=view.plan.version) != view.plan:
+            return False
+    return True
 
 
 def _other_plans(changes: Sequence[Change], plan: Plan | None) -> tuple[Message, ...]:
@@ -496,10 +547,11 @@ def reverse(
     global_kinds: Collection[type] = (),
     plan_id: str | None = None,
     final: Collection[str] = (),
+    plan_facts: Collection[type] = (),
 ) -> tuple[Change, ...] | Block:
     """undo и redo с хуками цели; undo.nothing, undo.no-move, redo.nothing, undo.changed, undo.final у final."""
     entries = store.journal(day_id)
-    target = _target(entries, actor, REDO if redo else UNDO, plan_id)
+    target = _target(entries, actor, REDO if redo else UNDO, plan_id, plan_facts)
     if target is None:
         return Block(_nothing(redo, plan_id))
     group = [entry for entry in entries if target in (entry.seq, entry.cause)]
@@ -517,10 +569,16 @@ def _nothing(redo: bool, plan_id: str | None) -> Message:
     return message(KERNEL, "undo.no-move") if plan_id else message(KERNEL, "undo.nothing")
 
 
-def _target(entries: Sequence[Entry], actor: Actor, action: str, plan_id: str | None = None) -> int | None:
+def _target(
+    entries: Sequence[Entry],
+    actor: Actor,
+    action: str,
+    plan_id: str | None = None,
+    plan_facts: Collection[type] = (),
+) -> int | None:
     """Запись, которую отменяет или повторяет action; с plan_id отмена ищет перенос плана; у команды её нет."""
     if action == UNDO:
-        return move_target(entries, actor, plan_id) if plan_id else undo_target(entries, actor)
+        return move_target(entries, actor, plan_id, plan_facts) if plan_id else undo_target(entries, actor)
     return redo_target(entries, actor) if action == REDO else None
 
 
@@ -591,7 +649,7 @@ def _query_view(runtime: Runtime, args: Mapping[str, Any], actor: Actor) -> Runt
         return Rejected(reasons=(message(KERNEL, "query.at", at=str(at)),))
     if day_id is None and plan_id is None:
         return open_view(runtime, actor, EMPTY_DAY, merge_layers((runtime.deployer,)))
-    with _QUEUE:
+    with _QUEUE, runtime.store.transaction():
         place = _place(runtime.store, day_id, plan_id)
         if isinstance(place, Rejected):
             return place
@@ -616,7 +674,7 @@ def intake(runtime: Runtime, name: str, body: bytes, headers: Mapping[str, str],
         return Rejected(reasons=(message(KERNEL, "day.missing", day=_date(runtime)),))
     sent = json.dumps([day.id, name, sorted(headers.items())]).encode() + body
     request_id = f"intake:{hashlib.sha256(sent).hexdigest()}"
-    with _QUEUE:
+    with _QUEUE, runtime.store.transaction():
         earlier = runtime.store.reply(request_id, actor)
         if earlier is not None:
             return earlier
@@ -634,7 +692,7 @@ def _records(answer: Answer) -> list[Any]:
 
 def tick(runtime: Runtime, since: Mapping[str, int], runner: Operations | None = None) -> dict[str, int]:
     """Часы дня: факты выбранного плана до часов дня, затем автопересчёт при дрейфе; новые since."""
-    with _QUEUE:
+    with _QUEUE, runtime.store.transaction():
         day = _today(runtime, clocked=True)
         plan = _selected(runtime.store, day.id) if day else None
         if plan is None:
@@ -654,7 +712,7 @@ def _automatic(runtime: Runtime, runner: Operations, day: Day, plan: Plan, at_s:
     """Автоматический пересчёт вне очереди команд при дрейфе или заметке `.stale`; сбой идёт в журнал процесса."""
     try:
         settings = drift.settings(runtime)
-        with _QUEUE:
+        with _QUEUE, runtime.store.transaction():
             found = drift.detect(runtime, day.id, plan, at_s, settings.drift_min)
         if found is not None:
             runner.start_drift(day, plan, found, at_s, settings.drift_cooldown_min)
@@ -792,7 +850,7 @@ class _Runner:
         place = _place(self.runtime.store, call.day_id, call.plan_id)
         if isinstance(place, Rejected):
             return ()
-        with _QUEUE:
+        with _QUEUE, self.runtime.store.transaction():
             before = _before(self.runtime, call, actor, *place, "command")[1]
         return Rejected(reasons=(before.reason,)) if isinstance(before, Block) else before
 
@@ -857,7 +915,7 @@ class _Runner:
 
     def _write(self, day_id: str, action: str, *changes: Change) -> None:
         """Изменения от базы одной записью журнала под очередью команд и сразу на диск."""
-        with _QUEUE:
+        with _QUEUE, self.runtime.store.transaction():
             self.runtime.store.apply(day_id, KERNEL_ACTOR, action, changes, self.runtime.clock())
             self.runtime.store.save()
 
@@ -987,7 +1045,7 @@ class _Runner:
             if isinstance(calculated, Block):
                 return calculated.reason
         calculated = _named(self.runtime, calculated)
-        with _QUEUE:
+        with _QUEUE, self.runtime.store.transaction():
             if cancel.is_set():
                 return message(KERNEL, "cancelled")
             moved = _moved(self.runtime.store, day.id, base, call.expected_version)
@@ -1039,7 +1097,7 @@ class _Runner:
             return operation.model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
         if isinstance(answer[1], Block):
             return operation.model_copy(update={"state": "failed", "message": answer[1].reason})
-        with _QUEUE:
+        with _QUEUE, self.runtime.store.transaction():
             outcome = _commit(self.runtime, call, writer or operation.actor, lambda view: answer, step)
         if not isinstance(outcome, Committed):
             return operation.model_copy(update={"state": "failed", "message": self._failed(call.name)})

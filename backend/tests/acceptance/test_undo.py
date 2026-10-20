@@ -119,7 +119,6 @@ def test_unassign_assign_failed_and_repeated_requests_leave_clean_history(client
     assert restored["undo"] is None or restored["undo"]["action"].startswith("kernel.")
 
 
-@pytest.mark.xfail(strict=True, reason="U3: kernel.undo on a fresh day returns success instead of kernel.undo.no-move")
 def test_undo_boundary_after_event_new_plan_and_other_scenario(client):
     day_id = client.load("toy-two-emergencies")
     before = selected(client, day_id)
@@ -141,6 +140,7 @@ def test_undo_boundary_after_event_new_plan_and_other_scenario(client):
     )
     client.select(day_id, emergency["plan_id"], emergency["version"])
     preview = client.plan(day_id, emergency["plan_id"])
+    day_before = client.day(day_id)
 
     refused = undo(client, day_id, preview)
     after = client.plan(day_id, emergency["plan_id"])
@@ -148,6 +148,51 @@ def test_undo_boundary_after_event_new_plan_and_other_scenario(client):
     assert refused.status_code == 422
     assert refused.json()["detail"]["reasons"][0]["key"] == "kernel.undo.no-move"
     assert same(after, preview)
+    day_after = client.day(day_id)
+    assert day_after["events"] == day_before["events"]
+    assert day_after["actual"] == day_before["actual"]
+
+    frozen_order, frozen_owner = next(
+        (visit["order_id"], engineer_id)
+        for engineer_id, engineer in day_after["engineers"].items()
+        for visit in engineer["state"]["done"]
+    )
+    old = client.plan(day_id, before["plan"]["id"])
+    protected = client.edit(
+        "manual-edit.move",
+        day_id=day_id,
+        plan_id=old["plan"]["id"],
+        version=old["plan"]["version"],
+        at=480,
+        args={"order_id": frozen_order, "engineer_id": frozen_owner, "position": "best"},
+    )
+    assert protected.status_code == 422
+    assert protected.json()["detail"]["reasons"][0]["key"] == "manual-edit.move.frozen"
+    assert same(client.plan(day_id, old["plan"]["id"]), old)
+
+    branch_day = client.load("toy-neighbor-far")
+    original = selected(client, branch_day)
+    branch_order, branch_owner = next(holder(original))
+    branch_target = next(item for item in original["routes"] if item != branch_owner)
+    assert move(client, branch_day, original, branch_order, branch_target).status_code == 200
+    first_branch = client.plan(branch_day, original["plan"]["id"])
+    variant = client.compute(
+        branch_day,
+        plan_id=first_branch["plan"]["id"],
+        version=first_branch["plan"]["version"],
+    )
+    client.select(branch_day, variant["plan_id"], variant["version"])
+    second_branch = client.plan(branch_day, variant["plan_id"])
+    variant_order, variant_owner = next(holder(second_branch))
+    variant_target = next(item for item in second_branch["routes"] if item != variant_owner)
+    assert move(client, branch_day, second_branch, variant_order, variant_target).status_code == 200
+    edited_branch = client.plan(branch_day, variant["plan_id"])
+    first_branch = client.plan(branch_day, original["plan"]["id"])
+    boundary = undo(client, branch_day, first_branch)
+    assert boundary.status_code == 422
+    assert boundary.json()["detail"]["reasons"][0]["key"] == "kernel.undo.no-move"
+    assert same(client.plan(branch_day, first_branch["plan"]["id"]), first_branch)
+    assert same(client.plan(branch_day, edited_branch["plan"]["id"]), edited_branch)
 
     another = client.load("toy-neighbor-far")
     nothing = client.edit(
@@ -156,7 +201,7 @@ def test_undo_boundary_after_event_new_plan_and_other_scenario(client):
         request_id="fresh-undo",
     )
     assert nothing.status_code == 422
-    assert nothing.json()["detail"]["reasons"][0]["key"] in {"kernel.undo.nothing", "kernel.plan.other"}
+    assert nothing.json()["detail"]["reasons"][0]["key"] == "kernel.undo.no-move"
 
 
 def test_four_kinds_of_edit_share_one_undo_stack(client):

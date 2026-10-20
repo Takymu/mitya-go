@@ -108,7 +108,7 @@ def rounds_of(
         if left < min_round_s or not new:
             break
         budget = left if done == max_rounds - 1 else max(min_round_s, left // 2)
-        answer = attempt([Put(record) for pair in (*made, *new) for record in pair], outcome.solution.routes, budget)
+        answer = attempt([Put(record) for pair in (*made, *new) for record in pair], time_limit_s=budget)
         if isinstance(answer, Block):
             if answer.reason == message(KERNEL, "cancelled"):
                 return answer

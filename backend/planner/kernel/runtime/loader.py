@@ -8,6 +8,7 @@ import itertools
 import json
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType, ModuleType
@@ -556,9 +557,14 @@ def _layered(registry: Registry, params: VariantParams, namespace: str) -> dict[
 
 def _locked(registry: Registry, namespace: str) -> frozenset[str]:
     if namespace == KERNEL:
-        return deployer_keys(KernelSettings.model_json_schema())
+        return _kernel_locked()
     status = registry.statuses.get(namespace)
     return deployer_keys(status.manifest.settings) if status else frozenset()
+
+
+@cache
+def _kernel_locked() -> frozenset[str]:
+    return deployer_keys(KernelSettings.model_json_schema())
 
 
 def _manifest(plugin_id: str, module: ModuleType | Message) -> Manifest:

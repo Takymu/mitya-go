@@ -5,6 +5,7 @@
     "coverage-tiers",
     "skills-equipment",
     "time-windows",
+    "customer-confirmation",
     "lunch-break",
     "start-home",
     "start-office",
@@ -16,6 +17,7 @@
     "duration-normative",
     "fleet-size",
     "load-balance",
+    "short-day",
     "zones",
     "stability",
     "execution-facts",
@@ -52,6 +54,9 @@
       "geocoders": ["dadata", "yandex", "nominatim", "photon"]
     },
     "field-sim": {
+      "enabled": false
+    },
+    "short-day": {
       "enabled": false
     }
   }

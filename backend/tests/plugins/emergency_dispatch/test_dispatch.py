@@ -328,6 +328,7 @@ def executor_day(tmp_path, monkeypatch, rated):
     deployer = runtime.deployer.model_copy(update={"plugins": plugins})
     registry = cache(lambda chosen: loader.load(chosen, deployer, DATA_DIR, tmp_path / "cache"))
     runtime.store.save()
+    runtime.store.close()
     store = open_store(tmp_path / "store", registry(plugins).record_types())
     return replace(runtime, store=store, deployer=deployer, registry=registry), presets
 

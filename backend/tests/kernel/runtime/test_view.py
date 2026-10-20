@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -48,6 +49,10 @@ class MemoryStore:
     shared: tuple[Any, ...] = ()
     layers: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)
     evaluations: Mapping[tuple[str, int], Any] = field(default_factory=dict)
+    lock: Any = field(default_factory=threading.RLock, init=False, repr=False, compare=False)
+
+    def transaction(self):
+        return self.lock
 
     def records(self, day_id, plan_id=None, basis=None, changes=()):
         layer = tuple(change.record for change in self.layers.get(plan_id, ()))

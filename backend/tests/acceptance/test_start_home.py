@@ -43,15 +43,20 @@ def test_switching_one_engineer_to_home_changes_start_first_leg_and_matrix(clien
     assert (first_office["travel_m"], first_office["depart"]) != (first_home["travel_m"], first_home["depart"])
 
 
-@pytest.mark.xfail(strict=True, reason="H3: the engineer view has no separate home field, only the chosen start")
 def test_directory_keeps_home_and_chosen_start_is_fixed_in_plan_params(client):
     day_id = client.load("toy-home")
-    plan = selected(client, day_id, HOME_START, HOME)
+    settings = {**HOME, "start-home": {"engineers": ["HM-N"], "ready_at": 600}}
+    plan = selected(client, day_id, HOME_START, settings)
     shown = engineer(plan, "HM-N")
+    not_selected = engineer(plan, "HM-F")
     card = client.card(day_id, plan["plan"]["id"], engineer_id="HM-N")
 
     assert shown["fields"]["home"] is not None
     assert shown["fields"]["start"] != shown["fields"]["home"]
+    assert shown["start"] == shown["fields"]["home"]
+    assert shown["ready_at"] == 600
+    assert not_selected["fields"]["home"] is not None
+    assert not_selected["start"] == not_selected["fields"]["start"]
     assert plan["plan"]["params"]["settings"]["start-home"]["engineers"] == ["HM-N"]
     assert card["explanations"]
 

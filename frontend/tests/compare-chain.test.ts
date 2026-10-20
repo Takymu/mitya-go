@@ -7,6 +7,7 @@ import { CompareFlow } from '../src/analysis/compare/CompareFlow'
 import { UNPLACED, buildFlowModel, mostChanged, pairView } from '../src/analysis/compare/flow'
 import { Inspector } from '../src/inspector/Inspector'
 import type { Selection as EditorSelection } from '../src/kernel/types'
+import { KERNEL_OFF } from '../src/kernel/useKernel'
 import { EditorContext, type EditorContextValue } from '../src/shell/editor-context'
 import type { Plan, Scenario } from '../src/types'
 import { BASELINE } from '../src/useComparedPlans'
@@ -230,6 +231,8 @@ function CompareHarness() {
     view: { workspacePlan: shown, workspaceScenario: scenario },
     plan: shown,
     dayId: scenario.date,
+    kernel: KERNEL_OFF,
+    kernelDayId: null,
     selection,
     selectOrder,
     selectEngineer,

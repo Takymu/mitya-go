@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -55,6 +56,10 @@ class MemoryStore:
     changed: dict[tuple[type, str], tuple[str, int]] = field(default_factory=dict)
     schedules: dict[tuple[str, int], Evaluation] = field(default_factory=dict)
     saved: int = 0
+    lock: Any = field(default_factory=threading.RLock, init=False, repr=False, compare=False)
+
+    def transaction(self):
+        return self.lock
 
     def put(self, day_id: str, *records: Any) -> None:
         for record in records:
@@ -68,6 +73,9 @@ class MemoryStore:
 
     def journal(self, day_id: str, since: int = 0) -> tuple[Entry, ...]:
         return tuple(entry for entry in self.entries.get(day_id, []) if entry.seq > since)
+
+    def last_seq(self, day_id: str) -> int:
+        return len(self.entries.get(day_id, []))
 
     def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None, digest=None, reverts=None):
         added = tuple(change.record for change in changes if isinstance(change, Put) and isinstance(change.record, Day))

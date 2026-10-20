@@ -131,7 +131,7 @@ function change(input: HTMLInputElement, value: string) {
   })
 }
 
-function panel(store: ReturnType<typeof createDataStore>, orderId: string) {
+function panel(store: ReturnType<typeof createDataStore>, orderId: string, officialWindow?: [string, string]) {
   return (
     <DataContext.Provider value={store}>
       <EditorContext.Provider value={editor}>
@@ -141,6 +141,7 @@ function panel(store: ReturnType<typeof createDataStore>, orderId: string) {
           orderId={orderId}
           change={null}
           busy={false}
+          officialWindow={officialWindow}
           onGoToOrder={() => undefined}
           onSelectEngineer={() => undefined}
           onPreview={() => undefined}
@@ -166,6 +167,16 @@ afterEach(() => {
 })
 
 describe('factors operation state', () => {
+  it('keeps the official customer window in the header when the effective window is narrower', async () => {
+    const store = createDataStore(transport())
+    const box = mount(panel(store, 'V-001', ['09:00', '18:00']))
+    await flush()
+
+    expect(box.querySelector('.fact b')?.textContent).toBe('09:00-18:00')
+    expect(scenario.orders[0].window_start).toBe('10:00')
+    expect(scenario.orders[0].window_end).toBe('12:00')
+  })
+
   it('drops the finished draft notice when another order is opened', async () => {
     const store = createDataStore(transport())
     mount(panel(store, 'V-001'))

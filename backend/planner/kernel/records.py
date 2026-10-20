@@ -251,13 +251,14 @@ class DayState:
 
 @dataclass(frozen=True)
 class RecordType:
-    """Тип записи плагина: вид `<plugin-id>.<имя>`, класс, версия схемы, миграции; global живёт вне дней."""
+    """Тип записи плагина; global живёт вне дней, plan_fact сохраняет конфликты маршрута и участвует в отмене плана."""
 
     kind: str
     cls: type
     version: int = 1
     migrations: Mapping[int, Migration] = field(default_factory=dict)
     scope: Literal["day", "global"] = "day"
+    plan_fact: bool = False
 
 
 EVENT_DATA: Mapping[str, type[BaseModel]] = MappingProxyType({

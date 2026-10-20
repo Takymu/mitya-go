@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -53,15 +52,24 @@ def router() -> APIRouter:
         LOG.exception("kernel runtime did not start, kernel routes are off")
         return APIRouter()
     runner = commands.operations(built)
-    threading.Thread(target=day_clock, args=(built, runner), name="kernel-day-clock", daemon=True).start()
-    return http.router(built, runner)
+    stopped = threading.Event()
+    clock = threading.Thread(target=day_clock, args=(built, runner, stopped), name="kernel-day-clock", daemon=True)
+    clock.start()
+    routes = http.router(built, runner)
+
+    def close() -> None:
+        stopped.set()
+        clock.join()
+        built.store.close()
+
+    routes.add_event_handler("shutdown", close)
+    return routes
 
 
-def day_clock(built: Runtime, runner: commands.Operations) -> None:
+def day_clock(built: Runtime, runner: commands.Operations, stopped: threading.Event) -> None:
     """Каждые TICK_S секунд commands.tick: факты и автопересчёт; сбой идёт в журнал, часы идут дальше."""
     since: dict[str, int] = {}
-    while True:
-        time.sleep(TICK_S)
+    while not stopped.wait(TICK_S):
         try:
             since = commands.tick(built, since, runner)
         except Exception:

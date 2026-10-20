@@ -12,6 +12,9 @@ import type { Plan, Scenario } from '../types'
 import { EngineerCard } from './EngineerCard'
 import { closeTab, inspectedItem, rememberTab, sameItem, tabKey, type InspectorItem } from './inspector-tabs'
 import { JobPanel } from '../components/JobPanel'
+import { CustomerConfirmation } from './CustomerConfirmation'
+import { useKernelPlan } from '../data/hooks'
+import { hhmm } from '../time'
 import './inspector.css'
 
 export function Inspector() {
@@ -134,8 +137,9 @@ function ItemTab({ item, scenario, active, onOpen, onClose }: ItemTabProps) {
 }
 
 function OrderCard({ orderId, comparison }: { orderId: string; comparison: ComparedSides | null }) {
-  const { view, plan, map, changes, busy, now, actions } = useEditor()
+  const { view, plan, map, changes, busy, now, actions, kernel, kernelDayId } = useEditor()
   const t = useT()
+  const kernelPlan = useKernelPlan(kernelDayId, view.workspacePlan?.id ?? null)
   if (!view.workspacePlan || !view.workspaceScenario) {
     return null
   }
@@ -145,6 +149,10 @@ function OrderCard({ orderId, comparison }: { orderId: string; comparison: Compa
   const planLabel = shown ? t(beforeOnly ? 'ui.compare.inspector.before' : 'ui.compare.inspector.after') : previewLabel(view.workspacePlan, plan, t)
   const change = compared?.before && compared?.after ? ({ orderId, before: compared.before, after: compared.after, kinds: compared.kinds, shiftMin: compared.shiftMin ?? 0 } as VisitChange) : null
   const changeText = compared && shown ? comparedText(t, shown.scenario.engineers, compared) : null
+  const fields = kernelPlan.data?.orders.find((order) => order.id === orderId)?.fields
+  const officialWindow: [string, string] | undefined = typeof fields?.window_start === 'number' && typeof fields.window_end === 'number'
+    ? [hhmm(fields.window_start), hhmm(fields.window_end)]
+    : undefined
 
   return (
     <JobPanel
@@ -157,6 +165,10 @@ function OrderCard({ orderId, comparison }: { orderId: string; comparison: Compa
       now={now}
       planLabel={planLabel}
       detailsPlan={shown?.plan ?? plan ?? view.workspacePlan}
+      officialWindow={shown === null ? officialWindow : undefined}
+      confirmation={kernelDayId !== null && kernel.enabled('customer-confirmation') && !planLabel ? (
+        <CustomerConfirmation key={`${kernelDayId}:${view.workspacePlan.id}:${orderId}`} dayId={kernelDayId} planId={view.workspacePlan.id} orderId={orderId} busy={busy} at={now} />
+      ) : null}
       onChange={actions.changeSettings}
       onGoToOrder={map.focusOrder}
       onSelectEngineer={map.selectEngineer}

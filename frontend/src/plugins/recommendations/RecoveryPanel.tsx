@@ -89,6 +89,13 @@ export function RecoveryPanel({ dayId, planId, at }: SlotProps) {
   )
   const failure = edit.state !== 'idle'
 
+  const rescheduleToday = async (orderId: string, option: NearestOption) => {
+    const committed = await edit.run({ name: 'recommendations.today', args: { order_id: orderId, window: option.window, agreed: true }, at })
+    if (committed !== null) {
+      await edit.run({ name: 'customer-confirmation.confirm', args: { order_id: orderId, at_min: option.start }, at })
+    }
+  }
+
   const reads: Array<[string, Loaded<unknown>]> = [['plan', plan], ['parent', parent], ['day', day]]
   if (rootId !== null && rootId !== planId) {
     reads.push(['comparison', compare])
@@ -143,7 +150,7 @@ export function RecoveryPanel({ dayId, planId, at }: SlotProps) {
               eligible={!assigned.has(order.orderId) && Boolean(day.data?.pool.includes(order.orderId))}
               busy={edit.state === 'sending'}
               onMove={(engineerId) => void edit.run({ name: 'manual-edit.move', args: { order_id: order.orderId, engineer_id: engineerId, position: 'best' }, at })}
-              onToday={(window) => void edit.run({ name: 'recommendations.today', args: { order_id: order.orderId, window, agreed: true }, at })}
+              onToday={(option) => void rescheduleToday(order.orderId, option)}
               onTomorrow={() => void edit.run({ name: 'recommendations.tomorrow', args: { order_id: order.orderId, agreed: true }, at })}
             />
           ))}
@@ -167,7 +174,7 @@ interface RecoveryOrderProps {
   eligible: boolean
   busy: boolean
   onMove: (engineerId: string) => void
-  onToday: (window: [number, number]) => void
+  onToday: (option: NearestOption) => void
   onTomorrow: () => void
 }
 
@@ -217,7 +224,7 @@ interface RecoveryOptionsProps {
   eligible: boolean
   busy: boolean
   onMove: (engineerId: string) => void
-  onToday: (window: [number, number]) => void
+  onToday: (option: NearestOption) => void
   onTomorrow: () => void
 }
 
@@ -293,7 +300,7 @@ function RecoveryOptions({ order, dayId, planId, at, date, engineers, holder, el
         {t('ui.recovery.agreed')}
       </label>
       <div className="rc-actions">
-        <button type="button" className="primary small" disabled={busy || !agreed || !canReschedule || option === null} onClick={() => option && onToday(option.window)}>
+        <button type="button" className="primary small" disabled={busy || !agreed || !canReschedule || option === null} onClick={() => option && onToday(option)}>
           {t('ui.recovery.today.apply')}
         </button>
         <button type="button" className="small" disabled={busy || !agreed || !canReschedule || tomorrow === ''} onClick={onTomorrow}>

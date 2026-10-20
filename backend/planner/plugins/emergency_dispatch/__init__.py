@@ -29,7 +29,7 @@ MANIFEST = Manifest(
     contract="1.1",
     provides=(ID,),
     requires=("start-point", "engine"),
-    optional=("rating",),
+    optional=("rating", "synthetic-engineers"),
     uses=("first-visit", "allowed"),
     fields={
         "order": {

@@ -106,7 +106,8 @@ def state_at(
 
 
 def _head(runtime: Runtime, day_id: str) -> int:
-    return max((entry.seq for entry in runtime.store.journal(day_id)), default=0)
+    last = getattr(runtime.store, "last_seq", None)
+    return last(day_id) if last is not None else max((entry.seq for entry in runtime.store.journal(day_id)), default=0)
 
 
 def _selected(records: Records) -> Plan | None:
@@ -118,7 +119,7 @@ def schedule(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
     cached = runtime.store.cached(plan.id, plan.version)
     if cached is not None:
         return cached
-    with QUEUE:
+    with QUEUE, runtime.store.transaction():
         cached = runtime.store.cached(plan.id, plan.version)
         if cached is not None:
             return cached
@@ -468,15 +469,15 @@ def _prepared(
         return base
     if not request.events:
         return base, ((),) * len(requests), _head(runtime, request.day_id)
-    with QUEUE:
+    with QUEUE, runtime.store.transaction():
         state = state_at(runtime, request.day_id, _at_s(request), plan_id=request.base_id)
         views = tuple(_drafting(runtime, item, state, base) for item in requests)
         answer = _take_events(views, request.events)
-    if isinstance(answer, Block):
-        return answer
-    if taken is not None:
-        taken(answer[0])
-    return base, answer[1], answer[0].seq
+        if isinstance(answer, Block):
+            return answer
+        if taken is not None:
+            taken(answer[0])
+        return base, answer[1], answer[0].seq
 
 
 def _drafting(runtime: Runtime, request: PlanRequest, state: DayState, base: Plan | None) -> RuntimeView:
@@ -526,7 +527,7 @@ def _disabled(registry: loader.Registry) -> tuple[Message, ...]:
 
 def commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | Block | Conflict:
     """Шаг commit под QUEUE: stale, before:commit, новый план, слой, расписание и запись на диск."""
-    with QUEUE:
+    with QUEUE, runtime.store.transaction():
         return _commit(runtime, request, outcome)
 
 
@@ -606,7 +607,7 @@ def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: Run
 
 def select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Conflict:
     """Шаг select под QUEUE: stale, before:select, статус selected, слой плана в день одной записью; plan.missing."""
-    with QUEUE:
+    with QUEUE, runtime.store.transaction():
         return _select(runtime, actor, plan_id)
 
 
@@ -614,7 +615,7 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
     plan = _find(runtime, plan_id)
     if plan is None:
         return Block(message(KERNEL, "plan.missing", plan=plan_id))
-    clash = None if plan.status == SELECTED else stale(runtime, plan.day_id, plan.basis, plan.id)
+    clash = None if plan.status == SELECTED else stale(runtime, plan.day_id, plan.basis, plan.id, selecting=True)
     if clash is not None:
         return clash
     records = runtime.store.records(plan.day_id)
@@ -634,16 +635,28 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
     return entry
 
 
-def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str) -> Conflict | None:
+def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bool = False) -> Conflict | None:
     """kernel.basis.stale: после basis чужая запись меняла не только планы и точки (статус, событие, плагин)."""
     later = runtime.store.journal(day_id, basis)
     own = {entry.seq for entry in later if any(_puts_plan(change, plan_id) for change in entry.changes)}
-    foreign = (entry for entry in later if own.isdisjoint({entry.seq, entry.cause}))
-    changed = next((entry for entry in foreign if not all(map(_routine, entry.changes))), None)
+    foreign = (entry for entry in later if entry.action != "kernel.save" and own.isdisjoint({entry.seq, entry.cause}))
+    plan = runtime.store.records(day_id).get(Plan, plan_id) if plan_id else None
+    changed = next((entry for entry in foreign if not _kept(runtime, day_id, plan, entry, selecting)), None)
     if changed is None:
         return None
     reason = message(KERNEL, "basis.stale", basis=basis, seq=changed.seq)
     return Conflict(plan_id=plan_id, expected=basis, actual=changed.seq, reason=reason)
+
+
+def _kept(runtime: Runtime, day_id: str, plan: Plan | None, entry: Entry, selecting: bool) -> bool:
+    """Обычная запись не старит основу; факты могут сохранить только выбираемый черновик дрейфа."""
+    if all(map(_routine, entry.changes)):
+        return True
+    if plan is None or not selecting:
+        return False
+    from planner.kernel.runtime import drift
+
+    return plan.origin == drift.ORIGIN and drift.valid(runtime, day_id, plan)
 
 
 def _routine(change: Change) -> bool:
@@ -669,6 +682,11 @@ def _lineage(records: Records, plan: Plan) -> tuple[str, ...]:
 
 def restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     """Новый запуск: Day.id с run_of без часов симуляции, входы без планов, событий, фактов и заявок из событий."""
+    with QUEUE, runtime.store.transaction():
+        return _restart(runtime, actor, day_id)
+
+
+def _restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     records = runtime.store.records(day_id)
     old = records.get(Day, day_id)
     if old is None:
@@ -759,7 +777,7 @@ def commit_variants(
     runtime: Runtime, calculated: Sequence[tuple[PlanRequest, Outcome]]
 ) -> tuple[Plan, ...] | Block | Conflict:
     """commit вариантов под одной QUEUE: stale и before:commit всех до записи, при отказе любого не пишется ни один."""
-    with QUEUE:
+    with QUEUE, runtime.store.transaction():
         admitted: list[tuple[PlanRequest, Outcome, tuple[RuntimeView, HookChanges]]] = []
         for request, outcome in calculated:
             built = _built(runtime, request, outcome)

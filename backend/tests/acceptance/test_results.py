@@ -57,7 +57,6 @@ def test_same_short_code_in_two_scenarios_keeps_reviews_apart(client, store):
     assert next(item["id"] for item in view["engineers"] if item["id"] == "E01") == "E01"
 
 
-@pytest.mark.xfail(strict=True, reason="G2: a recalculated plan reschedules a completed visit instead of keeping its actual start and finish")
 def test_completed_work_keeps_actual_executor_after_replan(client):
     day_id = client.load("toy-rate-tier-a")
     plan = selected(client, day_id, plugins=RATE)
@@ -67,17 +66,20 @@ def test_completed_work_keeps_actual_executor_after_replan(client):
     completion = client.query("execution-facts.completion", {"day_id": day_id, "order_id": order_id}).json()
     executor = completion["completion"]["engineer_id"]
     finish = completion["completion"]["at_s"]
+    actual = next(visit for visit in client.day(day_id)["actual"][executor]["visits"] if visit["order_id"] == order_id)
     replanned = client.compute(day_id, plugins=RATE, plan_id=plan["plan"]["id"], version=plan["plan"]["version"], at=780)
+    client.select(day_id, replanned["plan_id"], replanned["version"])
     later = client.plan(day_id, replanned["plan_id"])
     same = client.query("execution-facts.completion", {"day_id": day_id, "order_id": order_id}).json()
     today = client.day(day_id, 780 * 60)
 
     assert same["completion"]["engineer_id"] == executor
     assert same["completion"]["at_s"] == finish
-    assert any(visit["order_id"] == order_id for visit in today["actual"][executor]["visits"])
-    if order_id in visits(later):
-        visit = visits(later)[order_id]
-        assert visit["start"] >= completion["completion"]["at_s"] // 60
+    assert same["completion"] == completion["completion"]
+    assert same["completion"]["source"] == "execution-facts"
+    assert next(visit for visit in today["actual"][executor]["visits"] if visit["order_id"] == order_id) == actual
+    preserved = next(visit for visit in later["routes"][executor]["visits"] if visit["order_id"] == order_id)
+    assert (preserved["start"], preserved["finish"]) == (actual["start"], actual["finish"])
 
 
 def test_repeated_request_applies_once_and_stale_version_conflicts(client):
@@ -128,25 +130,50 @@ def test_repeated_request_applies_once_and_stale_version_conflicts(client):
     assert moved["plan"]["version"] == plan["plan"]["version"] + 1
 
 
-@pytest.mark.xfail(strict=True, reason="G4: PlanView routes keep frozen=false while DayView already reports the same visits as done")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "G4: DayView freezes new visits departing at T while PlanView retains input-frozen snapshots (U7); "
+        "DayView.basis is the journal head, Plan.basis is the calculation input revision"
+    ),
+)
 def test_map_schedule_and_validator_read_one_day_state(client):
     day_id = client.load("toy-past")
     plan = selected(client, day_id, plugins=EMG)
     client.clock(day_id, 751)
+    fired = client.edit("data-beeline.fire-preset", day_id=day_id, args={"index": 0})
+    assert fired.status_code == 200, fired.text
+    computed = client.compute(
+        day_id,
+        plugins=EMG,
+        plan_id=plan["plan"]["id"],
+        version=plan["plan"]["version"],
+        at=751,
+        events=("data-beeline.preset-0",),
+    )
+    client.select(day_id, computed["plan_id"], computed["version"])
     shown = client.day(day_id, 751 * 60)
     later = client.day(day_id, 700 * 60)
-    paths = client.paths(day_id, plan["plan"]["id"])
-    current = client.plan(day_id, plan["plan"]["id"])
-    frozen = {visit["order_id"] for visit in visits(current).values() if visit["frozen"]}
-    done = {visit["order_id"] for engineer in shown["engineers"].values() for visit in engineer["state"]["done"]}
+    paths = client.paths(day_id, computed["plan_id"])
+    current = client.plan(day_id, computed["plan_id"])
 
-    assert done == frozen
-    assert shown["basis"] == current["plan"]["basis"]
+    assert client.plan(day_id, plan["plan"]["id"])["routes"] == plan["routes"]
+    assert shown["plan"] == paths["plan"] == {"id": current["plan"]["id"], "version": current["plan"]["version"]}
     assert shown["at_s"] != later["at_s"] and shown["clock_s"] == later["clock_s"] == 751 * 60
-    for order_id, visit in visits(plan).items():
-        if order_id not in frozen:
-            assert visit["start"] >= 751
+    assert current["violations"] == []
     assert paths["legs"]
+    for engineer_id, engineer in shown["engineers"].items():
+        route = current["routes"].get(engineer_id, {"visits": []})
+        assert engineer["state"]["done"] == [visit for visit in route["visits"] if visit["frozen"]]
+        if route["visits"]:
+            position = engineer["state"]["position"]
+            assert [position["lat"], position["lon"]] in [point for leg in paths["legs"][engineer_id] for point in leg]
+            card = client.card(day_id, computed["plan_id"], engineer_id=engineer_id, order_id=route["visits"][0]["order_id"])
+            assert "explanations" in card
+    for visit in visits(current).values():
+        if not visit["frozen"]:
+            assert visit["start"] >= 751
+    assert shown["basis"] == current["plan"]["basis"]
 
 
 def test_displacement_is_explained_and_hard_rules_hold(client):
@@ -291,9 +318,130 @@ def test_failed_disk_write_fails_the_command_and_keeps_old_state(client, monkeyp
     assert not list((tmp_path / "store").glob("*.tmp"))
 
 
-@pytest.mark.xfail(strict=True, reason="C2: the kernel path has no named save and load under new ids")
-def test_load_saved_plan_under_new_ids_remaps_parents_and_history(client):
-    assert False
+def test_load_saved_plan_under_new_ids_remaps_parents_and_history(client, runtime, tmp_path):
+    from copy import deepcopy
+    from dataclasses import replace
+
+    from planner.kernel.changes import Delete
+    from planner.kernel.records import Day, Plan
+    from planner.kernel.runtime import saved
+    from planner.kernel.runtime.store import open_store
+    from tests.acceptance.conftest import serve
+
+    day_id = client.load("toy-neighbor-far")
+    parent = selected(client, day_id, plugins=RATE)
+    seed_reviews(runtime.store, day_id, "NF-N", [1])
+    parent_id = parent["plan"]["id"]
+    computed = client.compute(day_id, plugins=RATE, plan_id=parent_id, version=parent["plan"]["version"])
+    plan_id = computed["plan_id"]
+    plan = client.plan(day_id, plan_id)
+    order_id = next(iter(visits(plan)))
+    owner = next(
+        engineer for engineer, route in plan["routes"].items() if order_id in (v["order_id"] for v in route["visits"])
+    )
+    target = next(engineer for engineer in plan["routes"] if engineer != owner)
+    moved = client.edit(
+        "manual-edit.move",
+        day_id=day_id,
+        plan_id=plan_id,
+        version=plan["plan"]["version"],
+        args={"order_id": order_id, "engineer_id": target, "position": "best"},
+    )
+    assert moved.status_code == 200, moved.text
+    undone = client.edit("kernel.undo", day_id=day_id, plan_id=plan_id, version=moved.json()["version"])
+    assert undone.status_code == 200, undone.text
+    before = client.plan(day_id, plan_id)
+    assert before["redo"] is not None
+    invalid = client.command(
+        "kernel.save", day_id=day_id, plan_id=plan_id, version=before["plan"]["version"], args={"name": " "}
+    )
+    assert invalid.status_code == 422
+    missing = client.command("kernel.load", day_id=day_id, args={"saved_id": "missing"})
+    assert missing.status_code == 422
+    response = client.command(
+        "kernel.save",
+        day_id=day_id,
+        plan_id=plan_id,
+        version=before["plan"]["version"],
+        args={"name": "Before dispatch"},
+        request_id="save-c2",
+    )
+    assert response.status_code == 200, response.text
+    saved_id = response.json()["result"]["saved_id"]
+    assert response.json()["result"]["name"] == "Before dispatch"
+    assert client.plan(day_id, plan_id)["plan"] == before["plan"]
+    assert client.plan(day_id, plan_id)["redo"] == before["redo"]
+    changed = client.command("kernel.redo", day_id=day_id, plan_id=plan_id, version=before["plan"]["version"])
+    assert changed.status_code == 200, changed.text
+    assert client.select(day_id, plan_id, changed.json()["version"])["plan_id"] == plan_id
+    seed_reviews(runtime.store, day_id, "NF-N", [1, 5])
+    runtime.store.save()
+    source = client.plan(day_id, plan_id)
+    assert source["plan"]["routes"] != before["plan"]["routes"]
+
+    runtime.store.close()
+    types = runtime.registry(runtime.deployer.plugins).record_types()
+    restarted = replace(runtime, store=open_store(tmp_path / "store", types))
+    client = serve(restarted)
+    loaded = client.command("kernel.load", day_id=day_id, args={"saved_id": saved_id}, request_id="load-c2")
+    assert loaded.status_code == 200, loaded.text
+    new_day, new_plan = loaded.json()["day_id"], loaded.json()["plan_id"]
+    restored = client.plan(new_day, new_plan)
+    assert new_day != day_id and new_plan != plan_id
+    assert restored["plan"]["routes"] == before["plan"]["routes"]
+    assert restored["plan"]["params"] == before["plan"]["params"]
+    assert restored["metrics"] == before["metrics"]
+    assert restored["edits"] == before["edits"]
+    assert restored["redo"] == before["redo"]
+    assert restored["plan"]["parent_id"] not in (None, parent_id)
+    assert client.plan(new_day)["plan"]["id"] == restored["plan"]["parent_id"]
+    old_ids = {plan.id for plan in runtime.store.records(day_id).all(Plan)}
+    new_ids = {plan.id for plan in restarted.store.records(new_day).all(Plan)}
+    assert old_ids.isdisjoint(new_ids)
+    for entry in restarted.store.journal(new_day):
+        for change in (*entry.changes, *entry.undo):
+            if isinstance(change, Put) and isinstance(change.record, Plan):
+                assert change.record.id in new_ids
+                assert change.record.day_id == new_day
+                assert change.record.parent_id is None or change.record.parent_id in new_ids
+                assert change.record.group_id not in {
+                    plan.group_id for plan in runtime.store.records(day_id).all(Plan) if plan.group_id
+                }
+            if isinstance(change, Delete) and change.kind is Plan:
+                assert change.id in new_ids
+    replay = client.command("kernel.load", day_id=day_id, args={"saved_id": saved_id}, request_id="load-c2")
+    assert replay.json() == loaded.json()
+    repeated = client.command("kernel.load", day_id=day_id, args={"saved_id": saved_id})
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["day_id"] not in (day_id, new_day)
+    assert repeated.json()["plan_id"] not in old_ids | new_ids
+    redone = client.command("kernel.redo", day_id=new_day, plan_id=new_plan, version=restored["plan"]["version"])
+    assert redone.status_code == 200, redone.text
+    assert client.plan(new_day, new_plan)["plan"]["routes"] == source["plan"]["routes"]
+    assert client.plan(day_id, plan_id)["plan"] == source["plan"]
+    reviews = client.query("rating.engineer", {"day_id": new_day, "engineer_id": "NF-N"})
+    assert reviews.status_code == 200, reviews.text
+    assert reviews.json()["count"] == 2
+    assert reviews.json()["average"] == 3
+
+    day = restarted.store.records(day_id).get(Day, day_id)
+    fields = deepcopy(dict(day.fields))
+    legacy = fields[saved.SAVES][saved_id]
+    for entry in legacy["journal"]:
+        for change in entry["changes"]:
+            if change["kind"] == "plan" and "data" in change:
+                for key in ("notes", "tiers", "engine", "instance_id", "seed", "time_limit_s"):
+                    change["data"].pop(key, None)
+            if change["kind"] == "day" and "data" in change:
+                assert saved.SAVES not in change["data"]["fields"]
+    restarted.store.apply(day_id, ACTOR, "kernel.legacy-saved", (Put(replace(day, fields=fields)),), restarted.clock())
+    restarted.store.save()
+    older = client.command("kernel.load", day_id=day_id, args={"saved_id": saved_id})
+    assert older.status_code == 200, older.text
+    old_plan = client.plan(older.json()["day_id"], older.json()["plan_id"])["plan"]
+    assert old_plan["notes"] == [] and old_plan["tiers"] == ["main"]
+    assert old_plan["engine"] == old_plan["instance_id"] == ""
+    assert old_plan["seed"] is None and old_plan["time_limit_s"] is None
 
 
 def test_reviews_survive_day_restart_and_plan_cleanup(client):
@@ -389,7 +537,6 @@ def test_reserve_growth_past_100_points_keeps_one_travel_model_in_comparisons(cl
         assert deltas[key]["b"] == metric(grown, key)
 
 
-@pytest.mark.xfail(strict=True, reason="C7: docs/assumptions.md has no paragraph about equipment issued in advance for a home start")
 def test_assumptions_cover_required_topics(client):
     text = (Path(__file__).parents[3] / "docs" / "assumptions.md").read_text(encoding="utf-8")
     assert "оборудование" in text
