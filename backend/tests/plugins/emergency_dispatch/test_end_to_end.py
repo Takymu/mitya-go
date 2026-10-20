@@ -159,6 +159,7 @@ def test_the_engine_gets_the_pinned_first_visit_and_a_seed_that_starts_with_it(r
     routes = {spec.id: spec for spec in outcome.instance.routes}
 
     assert (routes["e1"].first_visit, routes["e2"].first_visit) == ("SOS", None)
+    assert next(order for order in outcome.instance.orders if order.id == SOS.id).allowed == ("e1",)
     assert outcome.instance.initial["e1"] == ("SOS", "o3", "o5", "o7")
 
 

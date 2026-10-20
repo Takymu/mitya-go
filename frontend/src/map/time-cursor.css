@@ -1,7 +1,7 @@
 .tc-bar { align-items: center; container-type: inline-size; }
 .tc-clock { flex: none; font-variant-numeric: tabular-nums; }
 .tc-clock.is-now { color: var(--muted); }
-.tc-track { flex: 1; position: relative; min-width: 120px; padding-bottom: var(--space-4); }
+.tc-track { flex: 1; position: relative; min-width: var(--time-track-min); padding-bottom: var(--space-4); }
 .tc-track input { display: block; width: 100%; height: var(--space-5); margin: 0; accent-color: var(--signal); }
 .tc-hours { position: absolute; left: var(--space-3); right: var(--space-3); bottom: 0; height: var(--space-4); }
 .tc-hour {

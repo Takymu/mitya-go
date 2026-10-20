@@ -90,11 +90,11 @@ def base_metrics(routes: Mapping[str, Route], instance: Instance, state: DayStat
         Metric("kernel.placed", placed, message(KERNEL, "metric.placed"), "higher", "count"),
         Metric("kernel.engineers", len(used), message(KERNEL, "metric.engineers"), "lower", "count"),
         Metric("kernel.distance", distance, message(KERNEL, "metric.distance"), "lower", "m"),
-        Metric("kernel.distance-spent", spent_m, message(KERNEL, "metric.distance-spent"), None, "m"),
-        Metric("kernel.distance-remaining", left_m, message(KERNEL, "metric.distance-remaining"), "lower", "m"),
+        Metric("kernel.distance.spent", spent_m, message(KERNEL, "metric.distance-spent"), None, "m"),
+        Metric("kernel.distance.left", left_m, message(KERNEL, "metric.distance-remaining"), "lower", "m"),
         Metric("kernel.time", travel, message(KERNEL, "metric.time"), "lower", "min"),
-        Metric("kernel.time-spent", spent_min, message(KERNEL, "metric.time-spent"), None, "min"),
-        Metric("kernel.time-remaining", left_min, message(KERNEL, "metric.time-remaining"), "lower", "min"),
+        Metric("kernel.time.spent", spent_min, message(KERNEL, "metric.time-spent"), None, "min"),
+        Metric("kernel.time.left", left_min, message(KERNEL, "metric.time-remaining"), "lower", "min"),
     )
 
 

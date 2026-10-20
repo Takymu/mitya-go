@@ -124,6 +124,7 @@ def request_actor(runtime: Runtime, request: Request) -> Actor:
 async def post_command(runtime: Runtime, request: Request) -> Committed:
     """POST /api/commands: тело CommandCall не больше 1 МБ в commands.execute."""
     call = _call(await _body(request))
+    runtime = replace(runtime, base_url=str(request.base_url))
     return _answer(await _on_disk(commands.execute, runtime, call, request_actor(runtime, request)))
 
 

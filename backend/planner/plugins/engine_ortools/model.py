@@ -61,7 +61,6 @@ def build(instance: Instance) -> Model | None:
     by_route = [transits[spec.mode] for spec in routes]
     routing.AddDimensionWithVehicleTransits(by_route, HORIZON, HORIZON, False, "time")
     _add_costs(model, instance, nodes)
-    _add_pairs(model, instance)
     _add_orders(model)
     _add_times(model)
     _add_breaks(model)
@@ -79,32 +78,23 @@ def _padded(matrix: Matrix, nodes: Sequence[int]) -> np.ndarray:
 
 def _add_costs(model: Model, instance: Instance, nodes: Sequence[int]) -> None:
     routing = model.routing
-    registered: dict[str, int] = {}
+    column = {spec.id: node for node, spec in enumerate(model.orders)}
+    price = {route.id: [0] * (len(nodes) + 1) for route in model.routes}
+    for pair in instance.pairs:
+        if pair.route in price and pair.order in column:
+            price[pair.route][column[pair.order]] += sum(pair.price.values())
+    registered: dict[tuple[str, tuple[int, ...]], int] = {}
     for vehicle, spec in enumerate(model.routes):
-        if spec.mode not in registered:
+        key = (spec.mode, tuple(price[spec.id]))
+        if key not in registered:
             cost = sum(instance.per_m.values()) * _padded(instance.travel[spec.mode].distance_m, nodes)
             for leg in instance.legs:
                 if leg.mode in (None, spec.mode):
                     cost += _padded(leg.matrix, nodes)
-            registered[spec.mode] = routing.RegisterTransitMatrix(cost.tolist())
-        routing.SetArcCostEvaluatorOfVehicle(registered[spec.mode], vehicle)
+            cost += np.array(price[spec.id])[None, :]
+            registered[key] = routing.RegisterTransitMatrix(cost.tolist())
+        routing.SetArcCostEvaluatorOfVehicle(registered[key], vehicle)
         routing.SetFixedCostOfVehicle(sum(spec.fixed.values()), vehicle)
-
-
-def _add_pairs(model: Model, instance: Instance) -> None:
-    column = {spec.id: node for node, spec in enumerate(model.orders)}
-    price = {route.id: [0] * (len(model.orders) + len(model.routes) + 1) for route in model.routes}
-    for pair in instance.pairs:
-        if pair.route in price and pair.order in column:
-            price[pair.route][column[pair.order]] += sum(pair.price.values())
-    if not any(any(prices) for prices in price.values()):
-        return
-    routing = model.routing
-    transits = [routing.RegisterUnaryTransitVector(price[route.id]) for route in model.routes]
-    routing.AddDimensionWithVehicleTransits(transits, 0, max(sum(prices) for prices in price.values()), True, "pair")
-    pairs = routing.GetDimensionOrDie("pair")
-    for vehicle in range(len(model.routes)):
-        pairs.SetSpanCostCoefficientForVehicle(1, vehicle)
 
 
 def _add_orders(model: Model) -> None:

@@ -63,7 +63,7 @@ export function OrderItem({ order, engineers, selected, onPick }: OrderItemProps
               : t('ui.compare.orders.moved', { from, to })
 
   return (
-    <button type="button" className={cx('cf-order', selected && 'on')} aria-pressed={selected} aria-label={t('ui.compare.orders.open', { id: order.id })} onClick={() => onPick(order.id)}>
+    <button type="button" className={cx('cf-order', selected && 'on')} aria-pressed={selected} title={t('ui.compare.orders.open', { id: order.id })} onClick={() => onPick(order.id)}>
       <span className="cf-order-top">
         <span className="cf-order-id">{order.id}</span>
         {order.emergency && <span className="tag urgent">{t('ui.compare.orders.emergency')}</span>}

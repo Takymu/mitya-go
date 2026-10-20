@@ -1,6 +1,6 @@
-.mini { position: relative; display: block; height: 10px; }
+.mini { position: relative; display: block; height: var(--mini-height); }
 .mini i { position: absolute; top: 0; height: 100%; }
 .mini .mini-shift { background: color-mix(in srgb, var(--line-soft) 70%, var(--surface)); border-radius: var(--radius-2xs); }
-.mini .mini-travel { top: 4px; height: 2px; background: var(--faint); }
-.mini .mini-work { border-radius: var(--radius-2xs); min-width: 2px; }
-.mini .mini-lunch { background: repeating-linear-gradient(45deg, var(--amber) 0 2px, color-mix(in srgb, var(--amber) 40%, var(--on-mark)) 2px 4px); border-radius: var(--radius-2xs); }
+.mini .mini-travel { top: var(--offset-2); height: var(--line-2); background: var(--faint); }
+.mini .mini-work { border-radius: var(--radius-2xs); min-width: var(--line-2); }
+.mini .mini-lunch { background: repeating-linear-gradient(45deg, var(--amber) 0 var(--line-2), color-mix(in srgb, var(--amber) 40%, var(--on-mark)) var(--line-2) var(--line-4)); border-radius: var(--radius-2xs); }

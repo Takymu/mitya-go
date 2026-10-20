@@ -25,6 +25,7 @@
   "road": "Travel",
   "emergency": "Emergency",
   "new": "New",
+  "route": "Today's route",
   "list": "Today's orders",
   "row-now": "Now",
   "row-done": "Done {at, time, short}",

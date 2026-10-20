@@ -110,7 +110,11 @@ MANIFEST = Manifest(
     optional=("reviews",),
     settings=Settings.model_json_schema(),
     fields={"order": {"priority": {"type": "string"}}},
-    queries={"engineer": query_spec(EngineerArgs, Rating), "tiers": query_spec(NoArgs, dict[str, Tier])},
+    queries={
+        "engineer": query_spec(EngineerArgs, Rating),
+        "tiers": query_spec(NoArgs, dict[str, Tier]),
+        "priority": query_spec(NoArgs, bool),
+    },
     i18n=PLUGIN,
 )
 
@@ -124,6 +128,7 @@ def register(api: PluginApi) -> None:
     api.add("explanations", explain)
     api.add("queries", Query(engineer_rating, EngineerArgs, Rating), key="engineer")
     api.add("queries", Query(tiers, NoArgs, dict[str, Tier]), key="tiers")
+    api.add("queries", Query(priority, NoArgs, bool), key="priority")
 
 
 def remember(moment: Moment, view: View) -> list[Put] | None:
@@ -251,6 +256,11 @@ def engineer_rating(args: Mapping[str, Any], view: View) -> Rating:
 def tiers(args: Mapping[str, Any], view: View) -> dict[str, str]:
     """Класс каждого инженера дня для резерва и аварий; без отзывов пусто."""
     return {engineer_id: rated.tier for engineer_id, rated in ratings(view).items()}
+
+
+def priority(args: Mapping[str, Any], view: View) -> bool:
+    """Приоритет рейтинга включён в доступном ярусе цели."""
+    return prioritised(view) and RATING in view.kernel.tiers
 
 
 def prioritised(view: View) -> bool:

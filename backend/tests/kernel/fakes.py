@@ -39,6 +39,7 @@ class FakeView:
     replanning: bool = False
     supports: Supports | None = None
     now: str = "2026-10-19T08:00:00+03:00"
+    base_url: str = ""
     cancel: Cancel = field(default_factory=threading.Event)
     services: Mapping[str, Callable[..., Any]] = EMPTY
 

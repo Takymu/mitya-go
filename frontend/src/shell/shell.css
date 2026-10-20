@@ -23,6 +23,7 @@
   z-index: 1100;
 }
 .sh-top-left, .sh-top-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.sh-top-left > :not(.sh-chip-box) { flex-shrink: 0; }
 .sh-top-right { justify-content: flex-end; }
 
 .sh-icon {
@@ -70,7 +71,7 @@
   color: var(--warn);
 }
 
-.sh-chip-box { position: relative; min-width: 0; margin-left: var(--space-3); }
+.sh-chip-box { position: relative; min-width: 0; margin-left: var(--space-3); flex-shrink: 1; }
 .sh-chip {
   display: flex;
   align-items: baseline;
@@ -86,7 +87,7 @@
 }
 .sh-chip:hover:not(:disabled), .sh-chip[aria-expanded='true'] { background: var(--surface-2); }
 .sh-chip-area { font-weight: 600; font-size: var(--font-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-chip-date { font-size: var(--font-s); color: var(--muted); white-space: nowrap; }
+.sh-chip-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-s); color: var(--muted); white-space: nowrap; }
 .sh-chevron { align-self: center; color: var(--faint); }
 
 .sh-pop {
@@ -239,7 +240,7 @@
 .sh-run-stop .glyph { width: var(--space-4); height: var(--space-4); }
 
 @media (max-width: 1366px) {
-  .sh-ws { min-width: calc(var(--space-7) * 3); padding: 0 var(--space-4); }
+  .sh-ws { min-width: calc(var(--space-7) * 3); padding: 0 var(--space-4); flex-shrink: 0; }
 }
 
 @media (max-height: 700px) {

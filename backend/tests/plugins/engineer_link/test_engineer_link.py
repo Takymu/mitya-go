@@ -192,7 +192,7 @@ def test_no_link_is_issued_with_a_too_short_deployer_secret(tmp_path, monkeypatc
     assert reasons(command(client, "engineer-link.issue", engineer_id="e1")) == ["engineer-link.secret.missing"]
 
 
-@pytest.mark.parametrize("base", [None, "/", "planner.example"], ids=["no-base", "root", "no-scheme"])
+@pytest.mark.parametrize("base", ["/", "planner.example"], ids=["root", "no-scheme"])
 def test_no_link_is_issued_without_a_full_server_address(tmp_path, monkeypatch, base):
     settings = {"secret": SECRET} | ({"link_base": base} if base else {})
     client = serve(make_runtime(tmp_path, monkeypatch, settings))
@@ -200,15 +200,30 @@ def test_no_link_is_issued_without_a_full_server_address(tmp_path, monkeypatch, 
     assert reasons(command(client, "engineer-link.issue", engineer_id="e1")) == ["engineer-link.link-base.missing"]
 
 
-def test_the_shipped_deployer_alone_refuses_links_instead_of_pointing_them_at_localhost(tmp_path, monkeypatch):
+@pytest.mark.parametrize("base", [None, "", "https://mobile.example/field/"], ids=["missing", "empty", "override"])
+def test_the_link_uses_the_request_base_unless_the_deployer_overrides_it(tmp_path, monkeypatch, base):
+    settings = {"secret": SECRET} | ({"link_base": base} if base is not None else {})
+    client = serve(make_runtime(tmp_path, monkeypatch, settings))
+    client.base_url = "https://dispatcher.example:8443"
+
+    link = issued(client, "e1")
+
+    expected = (base or str(client.base_url)).rstrip("/")
+    assert link["url"].startswith(f"{expected}/?page=engineer-app.day&engineers=e1#token=")
+    assert query(client, "engineer-link.me", token_of(link)).json() == {"engineer_id": "e1"}
+
+
+def test_the_shipped_deployer_issues_links_for_the_request_server(tmp_path, monkeypatch):
     tracked = tmp_path / "shipped" / "deployer.json"
     tracked.parent.mkdir()
     tracked.write_bytes(loader.DEPLOYER_FILE.read_bytes())
     shipped = loader.deployer_layer(tracked).settings.get("engineer-link", {})
     client = serve(make_runtime(tmp_path, monkeypatch, shipped))
 
-    assert reasons(command(client, "engineer-link.issue", engineer_id="e1")) == ["engineer-link.link-base.missing"]
-    assert query(client, "engineer-link.presence", day_id=DAY.id).json()[0]["linked"] is False
+    link = issued(client, "e1")
+
+    assert link["url"].startswith("http://testserver/?page=engineer-app.day&engineers=e1#token=")
+    assert query(client, "engineer-link.presence", day_id=DAY.id).json()[0]["linked"] is True
 
 
 def test_no_link_is_issued_for_an_engineer_who_is_not_in_the_day(client):

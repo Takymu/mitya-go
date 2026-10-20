@@ -59,7 +59,12 @@ class Roads:
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
         """Минуты по профилю машины и метры по дорогам OSRM, без него по прямой с поправкой на извилистость."""
         places = [(point.lat, point.lon) for point in points]
-        km = self.road_km(places, view) if self.osrm_url and len(places) > 1 else None
+        unique = tuple(dict.fromkeys(places))
+        positions = {place: index for index, place in enumerate(unique)}
+        indices = [positions[place] for place in places]
+        km = self.road_km(unique, view) if self.osrm_url and len(unique) > 1 else None
+        if km is not None:
+            km = km[np.ix_(indices, indices)]
         if km is None:
             km = straight_road_km(places)
         overhead = 0.0 if view.provided(f"arrival:{CAR}") else CAR_OVERHEAD_MIN

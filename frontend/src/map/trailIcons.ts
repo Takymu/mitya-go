@@ -6,7 +6,7 @@ import type { TrailMarkerKind } from './trailStyle'
 type ShownMarker = Exclude<TrailMarkerKind, 'none'>
 
 const FOOTPRINT =
-  '<path d="M4.2 1.2c1.2 0 2 1 2 2.2 0 .8-.3 1.4-.6 2.1-.3.8-.2 1.6-.2 2.2 0 .7-.4 1.2-1 1.2s-1-.5-1-1.2c0-.7-.4-1.4-.7-2.1-.3-.7-.5-1.3-.5-2.1 0-1.2.8-2.3 2-2.3z"/><path d="M8.8 3.6c1.1 0 1.8.9 1.8 2 0 .7-.3 1.3-.5 1.9-.3.7-.2 1.4-.2 2 0 .6-.4 1.1-.9 1.1s-.9-.5-.9-1.1c0-.6-.3-1.3-.6-2-.3-.6-.5-1.2-.5-1.9 0-1.1.7-2 1.8-2z"/>'
+  '<path d="M4.2 1.2c1.2 0 2 1 2 2.2 0 .8-.3 1.4-.6 2.1-.3.8-.2 1.6-.2 2.2 0 .7-.4 1.2-1 1.2s-1-.5-1-1.2c0-.7-.4-1.4-.7-2.1-.3-.7-.5-1.3-.5-2.1 0-1.2.8-2.3 2-2.3z"/><path d="M8.8 3.6c1.1 0 1.8.9 1.8 2 0 .7-.3 1.3-.5 1.9-.3.7-.2 1.4-.2 2 0 .6-.4 1.1-.9 1.1s-.9-.5-.9-1.1c0-.6-.3-1.3-.6-2-.3-.6-.5-1.2-.5-1.9 0-1.1.7-2 1.8-2z"/>' // ds-allow-hardcode: SVG path coordinates followed by smooth-curve commands, not CSS durations.
 
 const VEHICLE: Record<Exclude<ShownMarker, 'footprint'>, string> = {
   bike: TRANSPORT_PATHS.bike,

@@ -39,7 +39,7 @@
 .ls-tabs button.on { border-color: var(--signal); background: var(--signal-soft); color: var(--signal-ink); font-weight: 600; }
 .ls-tabs .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .ls-tabs button.on .n { color: var(--signal-ink); }
-.ls-search { flex: 1; min-width: 0; max-width: 320px; margin-left: auto; }
+.ls-search { flex: 1; min-width: 0; max-width: var(--col-4xl); margin-left: auto; }
 .ls-search input {
   width: 100%;
   min-width: 0;
@@ -101,11 +101,11 @@
 }
 .ls-tags-title { flex: none; color: var(--faint); font-size: var(--font-xs); }
 .ls-tags-list { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); min-width: 0; }
-.ls-tag-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.ls-tag-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); row-gap: var(--space-2); min-width: 0; }
 .ls-tag-group-title { color: var(--faint); font-size: var(--font-2xs); }
 .ls-tags-clear { flex: none; margin-left: auto; padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--font-xs); cursor: pointer; }
 .ls-tags-clear:hover:not(:disabled) { border-color: var(--signal); color: var(--signal-ink); }
-.tag-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.tag-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); row-gap: var(--space-2); min-width: 0; }
 .tag-chip {
   display: inline-flex;
   align-items: center;
@@ -118,12 +118,12 @@
   color: var(--muted);
   font: inherit;
   font-size: var(--font-2xs);
-  line-height: 16px;
+  line-height: var(--text-line-compact);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tag-chip.toggle, .tag-chip.removable { cursor: pointer; }
+.tag-chip.toggle, .tag-chip.removable { min-width: var(--row-l); min-height: var(--row-l); cursor: pointer; }
 .tag-chip.toggle:hover:not(:disabled), .tag-chip.removable:hover:not(:disabled), .ls-tags .tag-chip:hover:not(:disabled) { border-color: var(--signal); color: var(--signal-ink); }
 .tag-chip.on { border-color: var(--signal); background: var(--signal-soft); color: var(--signal-ink); font-weight: 600; }
 .tag-chip.removable .tag-chip-x { color: var(--faint); font-size: var(--font-s); line-height: 1; }

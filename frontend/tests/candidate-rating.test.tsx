@@ -33,7 +33,7 @@ beforeAll(() => {
 describe('candidate rating', () => {
   it('shows the tier, the score and the number of reviews', () => {
     expect(text(renderToString(<CandidateRating rating={{ tier: 'good', score: 4.4, count: 20 }} />))).toBe(
-      '★ 4.40 · 20 отзывов · хороший',
+      'Оценка 4.40 · 20 отзывов · хороший',
     )
   })
 

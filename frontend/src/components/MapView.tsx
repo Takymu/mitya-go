@@ -659,7 +659,7 @@ function MapViewInner({
 
         {places.map((place) =>
           place.point ? (
-            <Marker key={`place-${place.key}`} position={place.point} icon={place.kind === 'office' ? officeIcon : place.kind === 'home' ? homeIcon : baseIcon}>
+            <Marker key={`place-${place.key}`} position={place.point} title={PLACE_TITLE[place.kind]} icon={place.kind === 'office' ? officeIcon : place.kind === 'home' ? homeIcon : baseIcon}>
               <Tooltip direction="top" offset={[0, -10]}>
                 {t('ui.map.place.tip', { place: PLACE_TITLE[place.kind], address: displayAddress(place.address) })}
               </Tooltip>

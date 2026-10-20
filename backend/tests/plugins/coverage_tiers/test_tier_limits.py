@@ -167,7 +167,10 @@ def assert_ordered(folded, k):
     pin = min(repair) - coverage_unit
     emergency_unit = min(emergency) - pin
     engineer_price = [sum(spec.fixed.values()) for spec in folded.routes]
-    rating = sum(sum(pair.price.values()) for pair in folded.pairs)
+    rating_by_order = {}
+    for pair in folded.pairs:
+        rating_by_order[pair.order] = max(rating_by_order.get(pair.order, 0), sum(pair.price.values()))
+    rating = sum(rating_by_order.values())
     assert emergency_unit > total - len(emergency) * emergency_unit
     assert coverage_unit > total - sum(emergency) - sum(connection) - sum(repair)
     assert 0 < rating <= min(engineer_price)

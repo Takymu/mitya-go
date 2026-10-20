@@ -20,6 +20,7 @@
     "stability",
     "execution-facts",
     "rating",
+    "reserve-pool",
     "reachability",
     "recommendations",
     "data-beeline",
@@ -34,7 +35,7 @@
     "field-sim",
     "engine-baseline"
   ],
-  "required": ["engineer-link", "field-http"],
+  "required": ["engineer-link", "field-http", "reserve-pool"],
   "settings": {
     "kernel": {
       "engine": "engine-external",

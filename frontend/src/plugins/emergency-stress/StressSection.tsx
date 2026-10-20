@@ -128,7 +128,7 @@ export function StressSection({ dayId, planId, planVersion }: SlotProps) {
     setExpanded(true)
     setFailure(null)
     setPollFailure(false)
-    startOperation(RUN, { day_id: dayId, plan_id: planId }).then(
+    startOperation(RUN, { day_id: dayId, plan_id: planId, expected_version: planVersion }).then(
       (next) => {
         if (scope.current !== currentScope) {
           if (next.state === 'running') {

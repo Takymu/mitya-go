@@ -94,13 +94,18 @@ def register(api: PluginApi) -> None:
 def complete(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
     """Недостающие факты статуса визита по его расписанию в дне, не раньше фактов с поля; повтор ничего не меняет."""
     order_id = str(args.get("order_id", ""))
-    if finished(order_id, view):
+    done = finished(order_id, view)
+    if done:
+        if "engineer_id" in args and args["engineer_id"] != done.engineer_id:
+            return Block(message(ID, "other-engineer"))
         return []
     if any(event.kind == ORDER_CANCELLED and event.data.get("order_id") == order_id for event in view.all(Event)):
         return Block(message(ID, "cancelled"))
     engineer_id, visit = _visit(order_id, view)
     if visit is None:
         return Block(message(ID, "not-started" if _assigned(order_id, view) else "not-assigned"))
+    if "engineer_id" in args and args["engineer_id"] != engineer_id:
+        return Block(message(ID, "other-engineer"))
     finish = _finish(order_id, visit, view)
     if view.day.at < finish:
         return Block(message(ID, "not-finished", finish=finish))
@@ -124,6 +129,8 @@ def feedback(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
     done = finished(order_id, view)
     if done is None:
         return Block(message(ID, "not-completed"))
+    if "engineer_id" in args and args["engineer_id"] != done.engineer_id:
+        return Block(message(ID, "other-engineer"))
     run = view.day.day_id
     person = _person(done.engineer_id, view)
     return [
@@ -144,7 +151,9 @@ def reviews_of(args: Mapping[str, Any], view: View) -> list[Review]:
     engineer_id = args["engineer_id"]
     person = _person(engineer_id, view)
     given = sorted((item for item in view.all(Feedback) if item.person == person), key=lambda item: item.at)
-    history = [Review(stars=stars) for stars in synthetic(engineer_id, _workforce(engineer_id, view))]
+    engineer = view.get(Engineer, engineer_id)
+    workforce = "reserve-pool" if engineer and engineer.fields.get("rating_tier") else _workforce(engineer_id, view)
+    history = [Review(stars=stars) for stars in synthetic(engineer_id, workforce)]
     return history + [
         Review(stars=item.stars, comment=item.comment, order_id=item.order_id, run=item.run, at=item.at)
         for item in given

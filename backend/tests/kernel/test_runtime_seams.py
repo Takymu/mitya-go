@@ -19,7 +19,10 @@ def test_fake_view_serves_the_view_protocol():
     data = {name for name, member in vars(View).items() if isinstance(member, property)}
     services = {name for name, member in vars(View).items() if callable(member) and not name.startswith("_")}
 
-    assert data == {"actor", "day", "plan", "events", "replanning", "settings", "kernel", "supports", "now", "cancel"}
+    assert data == {
+        "actor", "day", "plan", "events", "replanning", "settings", "kernel", "supports", "now", "base_url", "cancel"
+    }
+    assert view.base_url == ""
     assert all(callable(getattr(view, name)) for name in services)
     assert isinstance(view.actor, Actor) and isinstance(view.day, DayState) and isinstance(view.kernel, KernelSettings)
     assert not view.cancel.is_set()

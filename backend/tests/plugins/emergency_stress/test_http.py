@@ -1,15 +1,27 @@
 """Стресс-проверка через HTTP на встроенном дне demo: операция, отчёт и словарь плагина."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from planner.api.app import app
+from planner.kernel.changes import CommandCall
+from planner.plugins.emergency_stress.stress import Settings
 from tests.kernel.runtime.test_deployed_demo import MORNING_S, SEARCH, command, finished, query
 
 SESSION = {"X-Session": "emergency-stress-http"}
 CALL = {"addresses": 2, "moments": [630, 750], "budget_s": 1}
+
+
+def test_the_exact_ui_request_passes_the_backend_contract():
+    fixture = Path(__file__).resolve().parents[4] / "frontend/tests/fixtures/emergency-stress-request.json"
+    body = json.loads(fixture.read_text())
+    call = CommandCall.model_validate(body)
+
+    assert call.model_dump(exclude_unset=True) == body
+    Settings.model_validate(call.args)
 
 
 @pytest.fixture(scope="module")

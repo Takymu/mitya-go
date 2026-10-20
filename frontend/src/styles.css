@@ -4,7 +4,7 @@
   --left-col: clamp(236px, 20vw, 300px);
   --right-col: clamp(300px, 27vw, 400px);
 
-  font-family: 'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-family-ui);
   font-size: var(--font-base);
   line-height: 1.4;
   color: var(--ink);
@@ -17,13 +17,13 @@ body {
   margin: 0;
   background: var(--ground);
   overflow: hidden;
-  min-width: 1000px;
+  min-width: var(--page-min);
 }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 p { margin: 0 0 var(--space-3); }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible { outline: var(--line-2) solid var(--focus); outline-offset: var(--offset-1); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition: none !important; }

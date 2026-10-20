@@ -17,6 +17,7 @@ import type { useVariantPreviews } from './useVariantPreviews'
 interface PlanLoadingInput {
   state: PlanState
   enabled: boolean
+  restoreCurrent: boolean
   catalog: ReturnType<typeof useScenarioCatalog>
   params: PlanParamsUi
   setParams: Dispatch<SetStateAction<PlanParamsUi>>
@@ -33,6 +34,7 @@ interface PlanLoadingInput {
 export function usePlanLoading({
   state,
   enabled,
+  restoreCurrent,
   catalog,
   params,
   setParams,
@@ -116,7 +118,7 @@ export function usePlanLoading({
   )
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !restoreCurrent) {
       return
     }
     let cancelled = false
@@ -128,7 +130,7 @@ export function usePlanLoading({
       }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [enabled, scenarioId, catalog.scenarioVersion, accept])
+  }, [enabled, restoreCurrent, scenarioId, catalog.scenarioVersion, accept])
 
   const stoppedRef = useRef(false)
   useEffect(() => {

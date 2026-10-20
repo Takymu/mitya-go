@@ -13,7 +13,7 @@ from planner.kernel.changes import Actor, Put
 from planner.kernel.records import ORDER_CANCELLED, Event, Plan
 from planner.kernel.runtime import commands, day, http, loader
 from planner.kernel.runtime.store import open_store
-from planner.kernel.runtime.view import Runtime
+from planner.kernel.runtime.view import Runtime, RuntimeView
 from planner.kernel.vocabulary import FEATURES, Supports
 from planner.plugins.emergency_stress.report import Report
 
@@ -99,7 +99,15 @@ def stored(runtime, kind, id):
     return runtime.store.records(DAY.id).get(kind, id)
 
 
-def test_reactions_come_from_the_evaluation_and_done_or_cancelled_orders_are_not_lost(runtime, selected, client):
+def test_reactions_come_from_the_evaluation_and_done_or_cancelled_orders_are_not_lost(runtime, selected, client, monkeypatch):
+    budgets = []
+    replan = RuntimeView.replan
+
+    def recorded_replan(self, *args, **kwargs):
+        budgets.append(kwargs["time_limit_s"])
+        return replan(self, *args, **kwargs)
+
+    monkeypatch.setattr(RuntimeView, "replan", recorded_replan)
     cancel = Event(id="cancel-o8", at=590, kind=ORDER_CANCELLED, data={"order_id": "o8"})
     runtime.store.apply(DAY.id, DISPATCHER, "toy.event", [Put(cancel)], CLOCK)
     LIMITS.clear()
@@ -111,7 +119,8 @@ def test_reactions_come_from_the_evaluation_and_done_or_cancelled_orders_are_not
     assert {(cell.moment, cell.lost, cell.failure) for cell in report.cells} == {(600, 0, None), (700, 0, None)}
     assert all(cell.reaction is not None and cell.reaction >= 0 for cell in report.cells)
     assert all(not order_id.startswith("SOS") for route in selected.routes.values() for order_id in route)
-    assert LIMITS and set(LIMITS) == {2}
+    assert budgets and set(budgets) == {2}
+    assert LIMITS and set(LIMITS) == {1}
 
 
 def test_the_run_keeps_the_plan_version_and_undo_still_reverts_the_manual_edit(runtime, selected, client):

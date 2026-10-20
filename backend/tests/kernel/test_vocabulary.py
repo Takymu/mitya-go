@@ -24,6 +24,7 @@ from planner.kernel.vocabulary import (
     incompatibility,
     merge_soft_bounds,
     read_solution,
+    tier_costs,
     write_instance,
 )
 
@@ -395,3 +396,24 @@ def test_answer_up_to_the_instance_vocabulary_version_is_read(version):
     raw = json.dumps({"version": version, "instance_id": "demo-1", "routes": {"e0": ["o0"]}})
 
     assert read_solution(raw, newer).routes == {"e0": ("o0",)}
+
+
+@pytest.mark.parametrize(("sync_gap_min", "main", "emergency"), [(None, 17, 3), (0, 27, 5)])
+def test_pair_bound_counts_only_the_required_crews_and_preserves_raw_prices(sync_gap_min, main, emergency):
+    pairs = (
+        PairSpec(route="e0", order="o0", price={"main": 1, "emergency": 1}),
+        PairSpec(route="e0", order="o0", price={"main": 12, "emergency": 1}),
+        PairSpec(route="e1", order="o0", price={"main": 10, "emergency": 2}),
+        PairSpec(route="e2", order="o0", price={"main": 8, "emergency": 3}),
+        PairSpec(route="e2", order="o1", price={"main": 4}),
+    )
+    instance = make_instance(routes=3, pairs=pairs)
+    instance = instance.model_copy(update={"orders": (
+        instance.orders[0].model_copy(update={"sync_gap_min": sync_gap_min}), instance.orders[1],
+    )})
+    supports = Supports(features=frozenset(), limits=Limits(price=12))
+
+    assert cost_bound(instance, "main") == main
+    assert cost_bound(instance, "emergency") == emergency
+    assert tier_costs(instance)[1] == {"emergency": 1, "main": 1}
+    assert exceeded_limit("engine-external", instance, supports) is None

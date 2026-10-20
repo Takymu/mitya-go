@@ -171,6 +171,26 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
     }
   }
 
+  const withdrawFeedback = async () => {
+    if (!completion) {
+      return
+    }
+    setPending(true)
+    setError('')
+    try {
+      await api.withdrawFeedback(completion.id)
+      setResult({ completion, feedback: null })
+      setStars(5)
+      setComment('')
+      setNotice(t('ui.planning.feedback.withdrawn'))
+      await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.withdrawn'))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
     <div className="stage2-details">
       {!stop && !order.attributes.cancelled_at && (
@@ -253,7 +273,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
         <div className="rating-stars" role="group" aria-label={t('ui.planning.feedback.stars')}>
           {STARS.map((value) => (
             <button key={value} type="button" aria-label={t('ui.planning.feedback.star', { value })} aria-pressed={stars === value} disabled={pending || !canRate} onClick={() => setStars(value)}>
-              {t(value <= stars ? 'ui.planning.feedback.starOn' : 'ui.planning.feedback.starOff')}
+              {t('ui.planning.feedback.value', { value })}
             </button>
           ))}
         </div>
@@ -261,6 +281,11 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
         <button type="button" disabled={busy || pending || !canRate} onClick={() => void saveFeedback()}>
           {t(result?.feedback ? 'ui.planning.feedback.update' : 'ui.planning.feedback.save')}
         </button>
+        {result?.feedback && (
+          <button type="button" className="danger" disabled={busy || pending} onClick={() => void withdrawFeedback()}>
+            {t('ui.planning.feedback.withdraw')}
+          </button>
+        )}
       </details>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}

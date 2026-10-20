@@ -256,18 +256,33 @@ def exceeded_limit(engine_id: str, instance: Instance, supports: Supports) -> Me
 
 def cost_bound(instance: Instance, tier: str | None = None) -> int:
     """Верхняя оценка цены любого ответа в ярусе tier или во всех ярусах; по ней Б4 считает множители ярусов."""
-    return sum(value * count for _, item_tier, value, count in _terms(instance) if tier is None or item_tier == tier)
+    bounds, _ = tier_costs(instance)
+    return sum(value for item_tier, value in bounds.items() if tier is None or item_tier == tier)
 
 
 def tier_costs(instance: Instance) -> tuple[dict[str, int], dict[str, int]]:
     """cost_bound и единица каждого яруса за один проход; единица это самая малая штучная цена, без неё 1."""
     bounds = dict.fromkeys(instance.tiers, 0)
     units: dict[str, int] = {}
-    for _, tier, value, count in _terms(instance):
-        bounds[tier] = bounds.get(tier, 0) + value * count
+    for feature, tier, value, count in _terms(instance):
+        if feature != "pair-price":
+            bounds[tier] = bounds.get(tier, 0) + value * count
         if count == 1 and value:
             units[tier] = min(units.get(tier, value), value)
+    for tier, amount in _pair_bounds(instance):
+        bounds[tier] = bounds.get(tier, 0) + amount
     return bounds, {tier: units.get(tier, 1) for tier in bounds}
+
+
+def _pair_bounds(instance: Instance) -> Iterator[tuple[str, int]]:
+    prices: dict[tuple[str, str], dict[str, int]] = {}
+    for pair in instance.pairs:
+        for tier, amount in pair.price.items():
+            routes = prices.setdefault((pair.order, tier), {})
+            routes[pair.route] = routes.get(pair.route, 0) + amount
+    crews = {spec.id: 1 if spec.sync_gap_min is None else 2 for spec in instance.orders}
+    for (order_id, tier), routes in prices.items():
+        yield tier, sum(sorted(routes.values(), reverse=True)[:crews.get(order_id, 1)])
 
 
 def merge_soft_bounds(

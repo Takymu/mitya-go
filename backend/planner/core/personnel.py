@@ -142,3 +142,12 @@ def leave_feedback(identity: str, stars: int, comment: str = "") -> dict:
 
 def feedback_for(identity: str) -> dict | None:
     return _read()["feedback"].get(identity)
+
+
+def withdraw_feedback(identity: str) -> None:
+    with _lock:
+        data = _read()
+        if identity not in data["completions"]:
+            raise ValueError("Работа не найдена.")
+        data["feedback"].pop(identity, None)
+        write_json(PERSONNEL_PATH, data)

@@ -329,7 +329,7 @@ function scheduleRows(open: boolean, view: ScheduleView, share: number): string 
   if (!open || view !== 'both') {
     return 'minmax(0, 1fr)'
   }
-  return `fit-content(${share * 100}%) 10px minmax(0, 1fr)`
+  return `fit-content(${share * 100}%) var(--split-track) minmax(0, 1fr)`
 }
 
 interface ExpandControlsProps {

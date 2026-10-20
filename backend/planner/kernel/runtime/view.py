@@ -40,6 +40,7 @@ class Runtime:
     registry: Callable[[tuple[str, ...]], Registry]
     deployer: Layer
     clock: Callable[[], str]
+    base_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class RuntimeView:
     settings: Mapping[str, Any]
     kernel: KernelSettings
     now: str
+    base_url: str = ""
     plan: Plan | None = None
     events: tuple[Event, ...] = ()
     replanning: bool = False
@@ -400,6 +402,7 @@ def open_view(
         settings=copy.deepcopy(dict(loader.plugin_settings(registry, params, KERNEL))),
         kernel=loader.kernel_settings(registry, params),
         now=runtime.clock(),
+        base_url=runtime.base_url,
         plan=plan,
         replanning=replanning(plan.events if plan else (), day),
     )

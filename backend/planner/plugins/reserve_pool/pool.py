@@ -39,6 +39,7 @@ class Run:
     rounds: int
     clones: int
     limit_reached: bool
+    maximum: int | None = None
 
 
 @dataclass(frozen=True)
@@ -79,34 +80,47 @@ def _shift(view: View, spec: RouteSpec) -> tuple[int, int]:
 def rounds_of(
     attempt: Attempt, view: View, profiles: Sequence[Profile], maximum: int, max_rounds: int, min_round_s: int
 ) -> Outcome | Block:
-    """Раунды: половина остатка времени, последний раунд берёт всё; стоп без роста, у предела и без времени."""
+    """Сначала штат; клоны остаются только при улучшении ярусов до числа инженеров, в общем бюджете времени."""
     started = time.monotonic()
-    rated = view.query("rating", "tiers", {}) or {}
+    priority = view.query("rating", "priority", {}) is True
+    rated = (view.query("rating", "tiers", {}) or {}) if priority else {}
     known = tuple(view.all(Clone))
     room = maximum - sum(1 for _ in view.all(Engineer))
-    wanted: Mapping[str, int] = {profile.prototype.id: 1 for profile in profiles}
     made: Made = ()
-    outcome: Outcome | None = None
-    done, limited = 0, False
+    min_round_s = min(min_round_s, max(1, view.kernel.time_limit_s // 2))
+    budget = view.kernel.time_limit_s
+    if max_rounds > 1:
+        budget = max(min_round_s, math.ceil(budget / 2))
+    outcome = attempt(time_limit_s=budget)
+    if isinstance(outcome, Block):
+        return outcome
+    wanted = _wanted(profiles, known, outcome, rated)
+    done, limited = 1, False
+    tiers = view.kernel.tiers
+    if "engineers" in tiers:
+        tiers = tiers[:tiers.index("engineers")]
     while done < max_rounds:
-        left = view.kernel.time_limit_s - (time.monotonic() - started)
-        new, short = _clones(profiles, wanted, (*known, *(clone for clone, _ in made)), done, room - len(made))
-        limited = limited or short
-        if outcome is not None and (left < min_round_s or not new):
-            break
-        made += new
-        budget = math.ceil(left) if done == max_rounds - 1 else max(min_round_s, math.ceil(left) // 2)
-        initial = outcome.solution.routes if outcome else None
-        answer = attempt([Put(record) for pair in made for record in pair], initial, budget)
-        if isinstance(answer, Block):
-            if outcome is None or answer.reason == message(KERNEL, "cancelled"):
-                return answer
-            break
-        outcome, done = answer, done + 1
-        wanted = _wanted(profiles, (*known, *(clone for clone, _ in made)), outcome, rated)
         if not wanted:
             break
-    return _finish(outcome, made, done, limited, view)
+        left = math.ceil(view.kernel.time_limit_s - (time.monotonic() - started))
+        new, short = _clones(profiles, wanted, (*known, *(clone for clone, _ in made)), done, room - len(made))
+        limited = limited or short
+        if left < min_round_s or not new:
+            break
+        budget = left if done == max_rounds - 1 else max(min_round_s, left // 2)
+        answer = attempt([Put(record) for pair in (*made, *new) for record in pair], outcome.solution.routes, budget)
+        if isinstance(answer, Block):
+            if answer.reason == message(KERNEL, "cancelled"):
+                return answer
+            break
+        done += 1
+        before = tuple(outcome.evaluation.cost.get(tier, 0) for tier in tiers)
+        after = tuple(answer.evaluation.cost.get(tier, 0) for tier in tiers)
+        if after >= before:
+            break
+        outcome, made = answer, (*made, *new)
+        wanted = _wanted(profiles, (*known, *(clone for clone, _ in made)), outcome, rated)
+    return _finish(outcome, made, done, limited, maximum, view)
 
 
 def grown(evaluation: Evaluation, view: View) -> tuple[Clone, ...]:
@@ -140,7 +154,7 @@ def _clone(profile: Profile, index: int, round_number: int) -> tuple[Clone, Engi
         id=f"R-{prototype.id}-{tier}{index:03}",
         name=f"{prototype.name} · {tier}{index}",
         mode=profile.mode,
-        fields=dict(prototype.fields),
+        fields={**prototype.fields, "rating_tier": RATED[tier]},
     )
     return Clone(engineer.id, prototype.id, tier, round_number), engineer
 
@@ -169,13 +183,17 @@ def _below_excellent(
     return sum(1 for engineer_id, tier in tiers.items() if routes.get(engineer_id) and tier != "excellent")
 
 
-def _finish(outcome: Outcome, made: Made, rounds: int, limited: bool, view: View) -> Outcome:
+def _finish(outcome: Outcome, made: Made, rounds: int, limited: bool, maximum: int, view: View) -> Outcome:
     routes = outcome.plan.routes
     kept = tuple((clone, engineer) for clone, engineer in made if routes.get(clone.id))
     idle = {clone.id for clone, _ in made} - {clone.id for clone, _ in kept}
-    plan = replace(outcome.plan, routes={key: value for key, value in routes.items() if key not in idle})
+    plan = replace(
+        outcome.plan,
+        routes={key: value for key, value in routes.items() if key not in idle},
+        time_limit_s=view.kernel.time_limit_s,
+    )
     timed = {key: value for key, value in outcome.evaluation.routes.items() if key not in idle}
     evaluation = replace(outcome.evaluation, routes=MappingProxyType(timed))
-    run = Run(view.day.day_id, rounds, len(kept), limited and bool(outcome.evaluation.unassigned))
+    run = Run(view.day.day_id, rounds, len(kept), limited and bool(outcome.evaluation.unassigned), maximum)
     changes = (*(Put(engineer) for _, engineer in kept), *(Put(clone) for clone, _ in kept), Put(run))
     return replace(outcome, plan=plan, evaluation=evaluation, changes=changes)

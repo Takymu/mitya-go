@@ -14,17 +14,22 @@ DATA = Path(__file__).parents[3] / "data"
 VIEW = FakeView(records=(Day(id="d1", date="2026-08-18"),), day=empty_day("d1"))
 COUNTS = {
     "toy-tier-conflict": (3, 1, 1),
+    "toy-rec": (5, 1, 0),
     "toy-rate-tier-a": (2, 2, 0),
     "toy-rate-tier-b": (2, 2, 0),
     "toy-rate-tier-c": (2, 2, 0),
     "toy-rate-transition": (3, 5, 0),
     "toy-neighbor-far": (3, 2, 0),
+    "toy-accident": (2, 2, 2),
     "toy-capacity": (30, 3, 0),
     "toy-duration-boundary": (2, 1, 0),
     "toy-old-json": (3, 1, 0),
-    "toy-factors": (11, 1, 0),
+    "toy-factors": (9, 1, 0),
+    "toy-home": (4, 2, 0),
     "toy-house": (2, 1, 0),
     "toy-executor": (0, 4, 1),
+    "toy-duration-day": (4, 2, 0),
+    "toy-past": (14, 3, 1),
     "toy-two-emergencies": (2, 2, 2),
 }
 

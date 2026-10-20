@@ -9,7 +9,7 @@ from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Engineer, RecordType, Visit
-from planner.kernel.terms import FirstVisit
+from planner.kernel.terms import Allowed, FirstVisit
 from planner.plugins.emergency_dispatch.dispatch import (
     Dispatch,
     Unserved,
@@ -30,7 +30,7 @@ MANIFEST = Manifest(
     provides=(ID,),
     requires=("start-point", "engine"),
     optional=("rating",),
-    uses=("first-visit",),
+    uses=("first-visit", "allowed"),
     fields={
         "order": {
             **{name: TEXT for name in ("address", "district", "skill", "work_type", "hd_type", "priority", "event_id")},
@@ -50,6 +50,7 @@ def register(api: PluginApi) -> None:
     api.on("before:event", check_event)
     api.on("after:event", choose_executor)
     api.add("constraints", first_visit)
+    api.add("constraints", assignments)
     api.add("initial", seed)
     api.add("explanations", explain)
 
@@ -65,6 +66,15 @@ def queues(view: View, nodes: Nodes) -> dict[str, tuple[str, ...]]:
 def first_visit(view: View, nodes: Nodes) -> Iterator[FirstVisit]:
     """Самая ранняя ждущая авария это первый незамороженный визит своего исполнителя."""
     return (FirstVisit(engineer_id, orders[0]) for engineer_id, orders in queues(view, nodes).items())
+
+
+def assignments(view: View, nodes: Nodes) -> Iterator[Allowed]:
+    """Ждущие аварии нового назначения остаются у выбранного исполнителя."""
+    return (
+        Allowed(order_id, frozenset((engineer_id,)))
+        for engineer_id, orders in queues(view, nodes).items()
+        for order_id in orders
+    )
 
 
 def seed(view: View, nodes: Nodes) -> Mapping[str, tuple[str, ...]] | None:

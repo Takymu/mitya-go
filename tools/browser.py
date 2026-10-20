@@ -27,12 +27,18 @@ CHROME_CANDIDATES = [
 
 
 def find_chrome() -> str:
+    configured = os.environ.get("CHROME_PATH")
+    if configured and Path(configured).is_file():
+        return configured
     for candidate in CHROME_CANDIDATES:
         if Path(candidate).is_file():
             return candidate
     found = shutil.which("chrome") or shutil.which("chromium") or shutil.which("msedge")
     if found:
         return found
+    for candidate in sorted((Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux*/chrome"), reverse=True):
+        if candidate.is_file():
+            return str(candidate)
     raise RuntimeError("не найден Chrome или Edge, укажите путь в CHROME_CANDIDATES")
 
 
@@ -97,6 +103,7 @@ class Browser:
         self.send("Page.enable")
         self.send("Runtime.enable")
         self.send("Log.enable")
+        self.send("Emulation.setDeviceMetricsOverride", width=self.width, height=self.height, deviceScaleFactor=1, mobile=False)
         return self
 
     def __exit__(self, *exc) -> None:

@@ -43,6 +43,58 @@ def test_feedback_is_one_persistent_review_of_actual_performer(tmp_path, monkeyp
         personnel.complete(scenario, "A", other, "12:00", "p2")
 
 
+def test_withdraw_feedback_recalculates_rating_without_removing_completion(tmp_path, monkeypatch):
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    scenario = make_scenario([make_order("A", 0), make_order("B", 0)], [make_engineer("E")])
+    engineer = scenario.engineers[0]
+    engineer.workforce_id = "toy"
+    first = personnel.complete(scenario, "A", engineer, "11:00", "p1")
+    second = personnel.complete(scenario, "B", engineer, "12:00", "p1")
+    personnel.leave_feedback(first["id"], 1, "withdrawn")
+    personnel.leave_feedback(second["id"], 5, "kept")
+
+    personnel.withdraw_feedback(first["id"])
+
+    assert personnel.feedback_for(first["id"]) is None
+    assert personnel.completion(scenario, "A") == first
+    summary = personnel.rating(engineer)
+    assert summary["count"] == summary["feedback_count"] == 1
+    assert summary["average"] == 5
+    assert summary["score"] == pytest.approx(25 / 6, abs=1e-6)
+    assert [review["completion_id"] for review in summary["reviews"]] == [second["id"]]
+    personnel.withdraw_feedback(first["id"])
+    personnel.withdraw_feedback(second["id"])
+    assert personnel.rating(engineer)["count"] == 0
+    assert personnel.rating(engineer)["score"] == 4
+    personnel.leave_feedback(first["id"], 3)
+    assert personnel.rating(engineer)["count"] == 1
+
+
+def test_withdraw_feedback_api_preserves_completion(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    from planner.api.app import app
+
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    scenario = make_scenario([make_order("A", 0)], [make_engineer("E")])
+    work = personnel.complete(scenario, "A", scenario.engineers[0], "11:00", "p1")
+    personnel.leave_feedback(work["id"], 1)
+
+    async def withdraw():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.delete(f"/api/completions/{work['id']}/feedback")
+            assert response.status_code == 200
+            assert response.json() == {"feedback": None}
+            repeated = await client.delete(f"/api/completions/{work['id']}/feedback")
+            assert repeated.status_code == 200
+            missing = await client.delete("/api/completions/missing/feedback")
+            assert missing.status_code == 409
+
+    asyncio.run(withdraw())
+    assert personnel.feedback_for(work["id"]) is None
+    assert personnel.completion(scenario, "A") == work
+
+
 @pytest.mark.parametrize("onsite", [False, True])
 def test_emergency_first_visit_keeps_actual_work_and_spent_travel(onsite, monkeypatch):
     from planner.core import geometry

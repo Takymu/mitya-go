@@ -423,6 +423,9 @@ def _draft(view: RuntimeView, solved: Solved, routes: Mapping[str, tuple[str, ..
 
 def run_strategy(view: RuntimeView, attempt: Attempt) -> Outcome | Block:
     """Точка strategy: первый ответ не None по порядку конфига; без стратегий одна попытка со всем бюджетом."""
+    order = assembly.engine_order(view.registry, view.kernel)
+    if order:
+        view = replace(view, supports=view.registry.supports.get(order[0]))
     answer = loader.first(view.registry, "strategy", view.scoped, lambda strategy, scoped: strategy(attempt, scoped))
     return attempt() if answer is None else answer
 

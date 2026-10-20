@@ -87,7 +87,11 @@ def nearest_window(args: Mapping[str, Any], view: View) -> dict[str, Any]:
     order_id = str(args.get("order_id", ""))
     found = offers(order_id, windows, view.day.at, view, _limit(args))
     if isinstance(found, Message):
-        return {"available": False, "message": found.model_dump()}
+        answer = {"available": False, "message": found.model_dump()}
+        if "limit" in args and displaced(order_id, view) is None:
+            answer["options"] = []
+            answer["alternatives"] = _alternatives(order_id, found, view)
+        return answer
     (start, end), name = found[0].window, view.get(Engineer, found[0].engineer_id).name
     answer = {
         "available": True,
@@ -99,6 +103,7 @@ def nearest_window(args: Mapping[str, Any], view: View) -> dict[str, Any]:
     }
     if "limit" in args:
         answer["options"] = [_option(order_id, option, view) for option in found]
+        answer["alternatives"] = _alternatives(order_id, found, view)
     return answer
 
 
@@ -108,13 +113,54 @@ def _limit(args: Mapping[str, Any]) -> int:
 
 
 def _option(order_id: str, found: Found, view: View) -> dict[str, Any]:
+    order = view.get(Order, order_id)
     return {
         "window": list(found.window),
         "engineer_id": found.engineer_id,
         "start": found.start,
         "added_m": found.added_m,
         "metrics": metric_changes(order_id, found, view),
+        "needs_agreement": found.window != (order.fields.get("window_start"), order.fields.get("window_end")),
     }
+
+
+def _alternatives(order_id: str, today: list[Found] | Message, view: View) -> list[dict[str, Any]]:
+    order = view.get(Order, order_id)
+    start, end = order.fields.get("window_start"), order.fields.get("window_end")
+    windows = [(start, end)] if start is not None and end is not None else []
+    original = offers(order_id, windows, view.day.at, view, 1, original=True)
+    alternatives = []
+    for kind, found in (("original", original), ("today", today)):
+        variant = {"kind": kind, "available": not isinstance(found, Message), "needs_agreement": kind == "today"}
+        if isinstance(found, Message):
+            no_original = kind == "original" and found.key in {f"{ID}.today.none", f"{ID}.no-engineer"}
+            reason = message(ID, "original.none") if no_original else found
+            variant["reason"] = reason.model_dump()
+            variant["options"] = []
+        else:
+            variant["options"] = [_option(order_id, option, view) for option in found]
+            if kind == "original":
+                variant["command"] = "manual-edit.move"
+                variant["args"] = {
+                    "order_id": order_id,
+                    "engineer_id": found[0].engineer_id,
+                    "position": found[0].routes[found[0].engineer_id].index(order_id),
+                }
+            else:
+                variant["command"] = f"{ID}.today"
+        alternatives.append(variant)
+    unavailable = isinstance(original, Message) and isinstance(today, Message)
+    reason = today if unavailable else message(ID, "today.available")
+    alternatives.append({
+        "kind": "tomorrow",
+        "available": unavailable and today.key in {f"{ID}.today.none", f"{ID}.no-engineer"},
+        "needs_agreement": True,
+        "date": _next_day(view),
+        "reason": reason.model_dump(),
+        "command": f"{ID}.tomorrow",
+        "args": {"order_id": order_id},
+    })
+    return alternatives
 
 
 def today(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:

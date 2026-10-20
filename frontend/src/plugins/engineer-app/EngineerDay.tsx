@@ -63,7 +63,7 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied }: Engi
 
   return (
     <>
-      <div className="ea-scroll" role="region" aria-label={t('ui.engineer-app.list')} tabIndex={0}>
+      <div className="ea-scroll" role="region" aria-label={t('ui.engineer-app.route')} tabIndex={0}>
         <DayHeader engineer={engineer} date={view.day.date} shift={shift} done={done} total={rows.length} />
         {row === null ? (
           <p className="ea-empty">{t(rows.length === 0 ? 'ui.engineer-app.no-orders' : 'ui.engineer-app.all-done')}</p>

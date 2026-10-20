@@ -118,6 +118,15 @@ def save_feedback(completion_id: str, request: FeedbackRequest) -> dict:
         raise HTTPException(409, str(exc)) from None
 
 
+@router.delete("/api/completions/{completion_id}/feedback")
+def withdraw_feedback(completion_id: str) -> dict:
+    try:
+        personnel.withdraw_feedback(completion_id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return {"feedback": None}
+
+
 def _changed(record: PlanRecord, working, key: str, at_time: str | None = None, assignment=None, params=None) -> PlanResponse:
     params = params or record.plan.params
     geo = Geo(working)

@@ -277,3 +277,25 @@ def test_an_urgent_order_keeps_the_initial_solution_as_the_start():
     solve(instance, progress=seen.append)
 
     assert seen[0].routes == initial
+
+
+@pytest.mark.slow
+def test_positive_pair_prices_on_every_route_keep_partial_coverage_and_exact_cost():
+    view = FakeView(kernel=KernelSettings(time_limit_s=1, no_improve_s=1))
+    orders = [order(f"o{node}", node) for node in range(1, 4)]
+    routes = [
+        route("e1", window=Window(start=0, end=15), fixed={"main": 100}),
+        route("e2", window=Window(start=0, end=15), fixed={"main": 200}),
+    ]
+    pairs = tuple(
+        PairSpec(route=engineer, order=order_id, price={"main": price})
+        for engineer, prices in (("e1", (7, 70, 700)), ("e2", (70, 7, 700)))
+        for order_id, price in zip(("o1", "o2", "o3"), prices)
+    )
+    instance = toy([0, 1, 2, 3], orders, routes, pairs=pairs, per_m={"main": 1})
+
+    solution = OrToolsEngine().solve(instance, lambda _: None, view)
+
+    assert solution_problem(solution, instance) is None
+    assert solution.routes == {"e1": ("o1",), "e2": ("o2",)}
+    assert solution.cost == 1_000_000 + 3_000 + 100 + 200 + 7 + 7

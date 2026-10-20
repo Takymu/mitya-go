@@ -155,8 +155,8 @@ input[type='checkbox'] { accent-color: var(--signal); margin: 0; }
 .checks { margin: var(--space-1) 0 var(--space-2); font-size: var(--font-s); }
 .checks li { padding-left: var(--space-5); position: relative; margin: var(--space-1) 0; }
 .checks li::before { position: absolute; left: var(--offset-1); font-weight: 600; }
-.checks li.ok::before { content: '✓'; color: var(--good); }
-.checks li.bad::before { content: '✕'; color: var(--bad); }
+.checks li.ok::before { content: '+'; color: var(--good); }
+.checks li.bad::before { content: 'x'; color: var(--bad); }
 .seg button:focus-visible { outline-offset: calc(var(--space-1) * -1 - 1px); border-radius: var(--radius-s); }
 
 .tab-alert {

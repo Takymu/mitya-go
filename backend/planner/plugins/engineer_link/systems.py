@@ -96,7 +96,7 @@ def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
         return Block(message(PLUGIN, "secret.missing", length=MIN_SECRET))
     if secret is None:
         return Block(message(PLUGIN, "secret.unavailable"))
-    base = settings.link_base.rstrip("/")
+    base = (settings.link_base or view.base_url).rstrip("/")
     if not base.startswith(("http://", "https://")):
         return Block(message(PLUGIN, "link-base.missing"))
     device_id = secrets.token_hex(8)

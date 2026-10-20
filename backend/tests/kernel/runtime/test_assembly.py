@@ -307,7 +307,7 @@ def test_a_fold_that_overflows_after_every_merge_is_refused_as_before():
 
 
 def adjacent():
-    """Ярусы a, b, c: четыре пары по 500 в a, две заявки по 1 в b, два маршрута по 1 в c; строго сумма 18 008."""
+    """Ярусы a, b, c: у заявки одна пара по 500 в a, две заявки по 1 в b, два маршрута по 1 в c."""
     return instance(
         tiers=("a", "b", "c"),
         orders=tuple(OrderSpec(id=id, node=1, service_min=30, drop={"b": 1}) for id in ("o1", "o2")),
@@ -319,8 +319,8 @@ def adjacent():
 
 
 def test_a_bounded_tier_raises_the_tier_below_until_the_whole_tier_weighs_one_unit_of_it():
-    assert tier_weights(adjacent(), 6002, {"a": "bounded"}) == (
-        {"c": 1, "b": 2000, "a": 1},
+    assert tier_weights(adjacent(), 3002, {"a": "bounded"}) == (
+        {"c": 1, "b": 1000, "a": 1},
         (Message(key="kernel.tier.bounded", params={"tier": "a", "into": "b"}),),
     )
 
@@ -329,13 +329,13 @@ def test_a_bounded_tier_merged_into_a_merged_tier_still_weighs_at_most_one_unit_
     chained = {"a": "bounded", "b": "bounded"}
     weighted = {"a": "bounded", "b": "weighted"}
 
-    assert tier_weights(adjacent(), 6001, chained)[0] == {"c": 4000, "b": 2000, "a": 1}
-    assert tier_weights(adjacent(), 6001, weighted)[0] == {"c": 1000, "b": 2000, "a": 1}
-    assert fold_tiers(adjacent(), "rust", capped(6001), chained) == Message(
-        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 14_000, "max": 6001}
+    assert tier_weights(adjacent(), 3001, chained)[0] == {"c": 2000, "b": 1000, "a": 1}
+    assert tier_weights(adjacent(), 3001, weighted)[0] == {"c": 500, "b": 1000, "a": 1}
+    assert fold_tiers(adjacent(), "rust", capped(3001), chained) == Message(
+        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 7000, "max": 3001}
     )
-    assert fold_tiers(adjacent(), "rust", capped(6001), weighted) == Message(
-        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 8000, "max": 6001}
+    assert fold_tiers(adjacent(), "rust", capped(3001), weighted) == Message(
+        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 4000, "max": 3001}
     )
 
 

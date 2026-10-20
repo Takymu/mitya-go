@@ -10,6 +10,7 @@ KM_LON = KM_LAT / math.cos(math.radians(OFFICE[0]))
 DEFAULT_SHIFT = ("09:00", "14:00")
 CONNECTION = {"skill": "connection", "work_type": "Подключение", "priority_tier": 2}
 LOCAL = {"skill": "local", "work_type": "Локальная заявка", "priority_tier": 3}
+HOUSE = frozenset({"floor", "elevator", "entrances", "apartments", "wiring", "gigabit"})
 
 
 def spot(label, north=0.0, east=0.0):
@@ -38,7 +39,8 @@ def engineer(name, skills, north=0.0, east=0.0, shift=DEFAULT_SHIFT):
 def order(name, kind, duration, window, north=0.0, east=0.0, **extra):
     """Заявка вида kind (LOCAL, CONNECTION или своё) в точке относительно офиса."""
     start, end = window
-    return {
+    house = {key: value for key, value in extra.items() if key in HOUSE}
+    record = {
         "id": name,
         "address": f"{name} address",
         "duration_min": duration,
@@ -46,8 +48,11 @@ def order(name, kind, duration, window, north=0.0, east=0.0, **extra):
         "window_end": end,
         **spot(f"{name} address", north, east),
         **kind,
-        **extra,
+        **{key: value for key, value in extra.items() if key not in HOUSE},
     }
+    if house:
+        record["attributes"] = house
+    return record
 
 
 def emergency(name, duration, window, north=0.0, east=0.0, **extra):
@@ -100,8 +105,6 @@ FACTOR_ORDERS = {
     "FX-READY": {"floor": 3, "elevator": True, "wiring": "ready"},
     "FX-COMPLEX": {"floor": 3, "elevator": True, "wiring": "complex"},
     "FX-NETWORK": {"floor": 3, "elevator": True, "entrances": 5, "apartments": 120},
-    "FX-FLOOR-NEGATIVE": {"floor": -3},
-    "FX-APARTMENTS-HUGE": {"apartments": 100000},
     "FX-SUM-ABOVE-2": {
         "floor": 20,
         "elevator": False,
@@ -129,6 +132,7 @@ def factor_day():
             GLOBAL if name == "FX-NETWORK" else CONNECTION,
             80 if name == "FX-NETWORK" else 70,
             DEFAULT_SHIFT,
+            **FACTOR_ORDERS.get(name, {}),
         )
         for name in [*FACTOR_ORDERS, "FX-NO-DATA"]
     ]
@@ -146,6 +150,19 @@ DAYS = {
         repairs("TC-R", 3, ("10:30", "12:00")),
         [appear("10:00", emergency("TC-U", 150, ("10:00", "12:00")))],
     ),
+
+    "toy-rec": day(
+        "toy-rec",
+        [engineer("RC-ONE", ["local", "connection"], shift=("09:00", "17:00"))],
+        [
+            order("RC-1", CONNECTION, 70, ("09:00", "09:15")),
+            order("RC-2", LOCAL, 40, ("12:00", "13:00")),
+            order("RC-3", LOCAL, 40, ("14:00", "15:00")),
+            order("RC-4", CONNECTION, 70, ("09:00", "09:15")),
+            order("RC-5", CONNECTION, 70, ("09:00", "09:10")),
+        ],
+    ),
+
     "toy-rate-tier-a": rate_tier("toy-rate-tier-a", ["local"]),
     "toy-rate-tier-b": rate_tier("toy-rate-tier-b", ["connection"]),
     "toy-rate-tier-c": rate_tier("toy-rate-tier-c", ["local"], ("14:00", "18:00")),
@@ -169,6 +186,23 @@ DAYS = {
         [engineer("NF-N", ["local"], north=1), engineer("NF-F", ["local"], north=12)],
         repairs("NF-", 3, ("10:00", "13:00")),
     ),
+
+    "toy-accident": day(
+        "toy-accident",
+        [
+            engineer("AC-A", ["local", "emergency"], shift=("10:00", "15:00")),
+            engineer("AC-B", ["local", "emergency"], shift=("10:00", "15:00")),
+        ],
+        [
+            order("AC-1", LOCAL, 40, ("10:00", "11:00"), north=6),
+            order("AC-2", LOCAL, 40, ("10:00", "11:00"), north=-6, east=3),
+        ],
+        [
+            appear("10:10", emergency("AC-U", 60, ("10:10", "14:00"), north=-6, east=-2)),
+            appear("10:30", emergency("AC-U2", 30, ("10:30", "14:00"), north=2, east=6)),
+        ],
+    ),
+
     "toy-capacity": day(
         "toy-capacity",
         [
@@ -195,6 +229,21 @@ DAYS = {
         ],
     ),
     "toy-factors": factor_day(),
+
+    "toy-home": day(
+        "toy-home",
+        [
+            engineer("HM-N", ["connection", "local"], shift=("09:00", "17:00")),
+            engineer("HM-F", ["connection", "local"], north=5, shift=("09:00", "17:00")),
+        ],
+        [
+            order("HM-1", CONNECTION, 70, ("10:00", "14:00"), north=3, east=2),
+            order("HM-2", CONNECTION, 70, ("10:00", "14:00"), north=3, east=-2),
+            order("HM-3", CONNECTION, 70, ("10:00", "14:00"), north=4, east=1),
+            order("HM-4", CONNECTION, 70, ("10:00", "14:00"), north=4, east=-1),
+        ],
+    ),
+
     "toy-house": day(
         "toy-house",
         [engineer("HS-ONE", ["connection"])],
@@ -210,6 +259,37 @@ DAYS = {
             for name in ("HS-1", "HS-2")
         ],
     ),
+
+
+    "toy-duration-day": day(
+        "toy-duration-day",
+        [
+            engineer("DD-A", ["connection", "local"], shift=("09:00", "17:00")),
+            engineer("DD-B", ["connection", "local"], shift=("09:00", "17:00")),
+        ],
+        [
+            order("DD-EARLY1", CONNECTION, 70, ("09:00", "10:00")),
+            order("DD-EARLY2", CONNECTION, 70, ("09:00", "10:00")),
+            order("DD-LATE1", CONNECTION, 70, ("13:00", "15:00")),
+            order("DD-LATE2", CONNECTION, 70, ("13:00", "15:00")),
+        ],
+    ),
+
+    "toy-past": day(
+        "toy-past",
+        [
+            engineer("PS-A", ["local", "emergency"], shift=("09:00", "17:00")),
+            engineer("PS-B", ["local"], shift=("09:00", "17:00")),
+            engineer("PS-C", ["local"], shift=("09:00", "17:00")),
+        ],
+        [
+            *[order(f"PS-{number}", LOCAL, 40, ("09:00", "15:00")) for number in range(1, 9)],
+            *[order(f"PS-{number}", LOCAL, 40, ("13:00", "15:00")) for number in range(9, 12)],
+            *[order(f"PS-{number}", LOCAL, 40, ("14:00", "15:00")) for number in range(12, 15)],
+        ],
+        [appear("12:30", emergency("PS-U", 60, ("12:30", "15:00")))],
+    ),
+
     "toy-executor": day(
         "toy-executor",
         [

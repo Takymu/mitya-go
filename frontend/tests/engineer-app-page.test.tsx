@@ -69,9 +69,18 @@ describe('engineer phone access', () => {
     await page()
     const route = host!.querySelector<HTMLElement>('.ea-scroll')!
     expect(route.tabIndex).toBe(0)
-    expect(route.getAttribute('aria-label')).toBe('Заявки на сегодня')
+    expect(route.getAttribute('aria-label')).toBe('Маршрут на сегодня')
     route.focus()
     expect(document.activeElement).toBe(route)
+  })
+
+  it('gives the route and order list distinct landmark names', async () => {
+    await page()
+    const route = host!.querySelector('.ea-scroll[role="region"]')!
+    const list = host!.querySelector('.ea-list')!
+
+    expect(route.getAttribute('aria-label')).toBe('Маршрут на сегодня')
+    expect(list.getAttribute('aria-label')).toBe('Заявки на сегодня')
   })
 
   it('refuses a malformed token before reading the route', async () => {

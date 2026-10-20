@@ -61,7 +61,7 @@
       "verdict": "worse"
     },
     {
-      "key": "kernel.distance-spent",
+      "key": "kernel.distance.spent",
       "label": {
         "key": "kernel.metric.distance-spent",
         "params": {}
@@ -74,7 +74,7 @@
       "verdict": null
     },
     {
-      "key": "kernel.distance-remaining",
+      "key": "kernel.distance.left",
       "label": {
         "key": "kernel.metric.distance-remaining",
         "params": {}
@@ -100,7 +100,7 @@
       "verdict": "worse"
     },
     {
-      "key": "kernel.time-spent",
+      "key": "kernel.time.spent",
       "label": {
         "key": "kernel.metric.time-spent",
         "params": {}
@@ -113,7 +113,7 @@
       "verdict": null
     },
     {
-      "key": "kernel.time-remaining",
+      "key": "kernel.time.left",
       "label": {
         "key": "kernel.metric.time-remaining",
         "params": {}

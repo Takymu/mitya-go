@@ -50,7 +50,9 @@ def nearest(order_id: str, windows: Sequence[Window], now: int, view: View) -> F
     return found if isinstance(found, Message) else found[0]
 
 
-def offers(order_id: str, windows: Sequence[Window], now: int, view: View, limit: int) -> list[Found] | Message:
+def offers(
+    order_id: str, windows: Sequence[Window], now: int, view: View, limit: int, original: bool = False
+) -> list[Found] | Message:
     """До limit окон в порядке others(), в каждом лучшая по цели плана вставка, иначе причина."""
     problem = displaced(order_id, view)
     if problem is not None:
@@ -60,12 +62,16 @@ def offers(order_id: str, windows: Sequence[Window], now: int, view: View, limit
     order, instance = view.get(Order, order_id), view.instance()
     spec = next((item for item in instance.orders if item.id == order_id), None)
     engineers = [route.id for route in instance.routes if spec and (spec.allowed is None or route.id in spec.allowed)]
+    if original and view.plan.parent_id:
+        parent = view.get(Plan, view.plan.parent_id)
+        engineers = [engineer for engineer in engineers if not parent or order_id not in parent.routes.get(engineer, ())]
     if not engineers:
         return message(ID, "no-engineer")
     if view.evaluate(view.plan.routes).violations:
         return message(ID, "plan-violations")
     bases = {engineer_id: view.evaluate(view.plan.routes, only={engineer_id}) for engineer_id in engineers}
-    cheapest = (_cheapest(order, window, engineers, bases, view) for window in others(order, windows, now))
+    candidates = windows if original else others(order, windows, now)
+    cheapest = (_cheapest(order, window, engineers, bases, view) for window in candidates)
     return list(islice(filter(None, cheapest), limit)) or message(ID, "today.none")
 
 
@@ -116,6 +122,8 @@ def _insertions(
         routes = {**view.plan.routes, engineer_id: (*route[:position], order_id, *route[position:])}
         evaluation = view.evaluate(routes, (draft,), only={engineer_id})
         if all(violation in base.violations for violation in evaluation.violations):
+            if view.evaluate(routes, (draft,)).violations:
+                continue
             after = evaluation.routes[engineer_id]
             start = next(visit.start for visit in after.visits if visit.order_id == order_id)
             cost = (evaluation.cost.get(tier, 0) - base.cost.get(tier, 0) for tier in view.kernel.tiers)

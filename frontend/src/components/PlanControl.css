@@ -1,4 +1,4 @@
-.badge-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.badge-dot { position: absolute; top: var(--badge-inset); right: var(--badge-inset); width: var(--badge-size); height: var(--badge-size); border-radius: 50%; background: var(--amber); }
 .plan-control { position: relative; flex: none; }
 .plan-split { display: flex; }
 .plan-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1); padding: var(--space-3) var(--space-5); font-size: var(--font-l); text-align: left; border-radius: var(--radius-s) 0 0 var(--radius-s); }
@@ -6,7 +6,7 @@
 .plan-btn-sub { font-size: var(--font-s); font-weight: 400; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .plan-arrow { position: relative; padding: var(--space-3) var(--space-4); border-radius: 0 var(--radius-s) var(--radius-s) 0; }
 .plan-split .plan-arrow { border-left-color: color-mix(in srgb, var(--on-fill) 22%, transparent); }
-.plan-arrow .glyph { width: 16px; height: 16px; }
+.plan-arrow .glyph { width: var(--icon-m); height: var(--icon-m); }
 
 .pc-fields { display: flex; flex-direction: column; gap: var(--space-4); }
 .pc-note { margin: calc(-1 * var(--space-2)) 0 0; font-size: var(--font-s); color: var(--muted); }

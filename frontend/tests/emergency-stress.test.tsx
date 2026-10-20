@@ -18,6 +18,7 @@ import { EditorContext, type EditorContextValue } from '../src/shell/editor-cont
 import { SlotContextProvider } from '../src/slots/Slot'
 import type { SlotProps } from '../src/slots/types'
 import fixture from './fixtures/emergency-stress-report.json'
+import requestFixture from './fixtures/emergency-stress-request.json'
 
 vi.mock('../src/analysis/compare/CompareFlow', () => ({ CompareFlow: () => <div /> }))
 
@@ -150,7 +151,8 @@ describe('emergency stress section', () => {
     expect(box.querySelector('.es-address')?.getAttribute('title')).toBe(SCENARIO.orders[0].address)
   })
 
-  it('rejects legacy IDs in the transport and sends the actual kernel plan ID when running', async () => {
+  it('rejects legacy IDs and sends the exact request validated by the backend contract', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes.fill(0) })
     mount(section({ ...PROPS, planId: 'legacy-p1' }))
     await flush()
     expect(calls('/queries/emergency-stress.report')).toHaveLength(1)
@@ -159,7 +161,7 @@ describe('emergency stress section', () => {
     await flush()
     click('.es-head > button')
     await flush()
-    expect(JSON.parse(String(calls('/operations/emergency-stress.run')[0].body))).toMatchObject({ day_id: DAY_ID, plan_id: PLAN_ID })
+    expect(JSON.parse(String(calls('/operations/emergency-stress.run')[0].body))).toEqual(requestFixture)
     expect(host!.querySelector('.es-progress')).not.toBeNull()
   })
 
@@ -300,7 +302,7 @@ describe('emergency stress section', () => {
     expect(box.querySelector('.es-worst')?.textContent).toContain('Худший момент 12:30')
     click('.es-head > button')
     await flush()
-    expect(JSON.parse(String(calls('/operations/emergency-stress.run')[0].body))).toMatchObject({ day_id: DAY_ID, plan_id: OTHER_PLAN_ID })
+    expect(JSON.parse(String(calls('/operations/emergency-stress.run')[0].body))).toMatchObject({ day_id: DAY_ID, plan_id: OTHER_PLAN_ID, expected_version: 5 })
     expect(box.querySelector('.es-progress')).not.toBeNull()
     act(() => root!.render(renderAnalysis({ ...compareEditor, kernelDay: false })))
     expect(box.querySelector('.es-section')).toBeNull()

@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from planner.kernel.changes import Put
-from planner.kernel.evaluation import Explanation, Metric, Recommendation
+from planner.kernel.evaluation import Explanation, Metric, Recommendation, Violation
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order, Point
 from planner.kernel.runtime import day, http, loader
@@ -327,6 +327,72 @@ def test_nearest_with_a_limit_offers_several_windows_each_with_a_checked_inserti
         assert option["window"][0] <= option["start"] <= option["window"][1]
         assert option["metrics"]["kernel.placed"] == 1
         assert option["metrics"]["kernel.distance"] == option["added_m"] > 0
+        assert option["needs_agreement"] is True
+    original, today, tomorrow = answer["alternatives"]
+    assert original["kind"] == "original" and not original["available"]
+    assert original["reason"]["key"] == "recommendations.original.none"
+    assert original["needs_agreement"] is False
+    assert today["kind"] == "today" and today["available"] and today["needs_agreement"]
+    assert today["options"] == options
+    assert tomorrow["kind"] == "tomorrow" and not tomorrow["available"]
+    assert tomorrow["reason"]["key"] == "recommendations.today.available"
+
+
+def test_original_window_is_offered_on_another_engineer_without_agreement(tmp_path, monkeypatch):
+    waiting = replace(ORDERS[3], fields={"window_start": 600, "window_end": 720})
+    runtime = make_runtime(tmp_path, monkeypatch, orders=(*ORDERS[:3], waiting))
+    previous = replace(plan(runtime), id="p0", status="draft", routes={"e2": ("o4",)})
+    current = replace(plan(runtime), parent_id=previous.id)
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.seed", [Put(previous), Put(current)], CLOCK)
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "limit": 3})
+    original = answer["alternatives"][0]
+    option = original["options"][0]
+
+    assert original["available"] and not original["needs_agreement"]
+    assert option["window"] == [600, 720] and option["engineer_id"] == "e1"
+    assert not option["needs_agreement"] and option["metrics"]["kernel.placed"] == 1
+    assert original["command"] == "manual-edit.move"
+    routes = {**current.routes, "e1": ("o1", "o2", "o4")}
+    assert original["args"] == {"order_id": "o4", "engineer_id": "e1", "position": 2}
+    assert view_at(runtime, 480).evaluate(routes).violations == ()
+    assert runtime.store.records(DAY.id).get(Order, "o4") == waiting
+
+
+@pytest.mark.parametrize("nobody", [False, True])
+def test_no_solution_today_offers_next_day_with_a_reason_and_without_a_slot(tmp_path, monkeypatch, nobody):
+    runtime = make_runtime(
+        tmp_path,
+        monkeypatch,
+        settings={"recommendations": {"windows": [[500, 520]]}},
+        toys=(NOBODY,) if nobody else (),
+    )
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "limit": 3})
+    original, today, tomorrow = answer["alternatives"]
+
+    assert not answer["available"] and answer["options"] == []
+    assert not original["available"] and not today["available"]
+    assert tomorrow["available"] and tomorrow["needs_agreement"]
+    assert tomorrow["date"] == "2026-10-20"
+    assert tomorrow["reason"]["key"] == f"recommendations.{'no-engineer' if nobody else 'today.none'}"
+    assert tomorrow["command"] == "recommendations.tomorrow" and tomorrow["args"] == {"order_id": "o4"}
+    assert not {"window", "start", "engineer_id"}.intersection(tomorrow)
+
+
+def test_recommendations_check_the_complete_plan_before_offering_an_insertion(tmp_path, monkeypatch):
+    def check(evaluation, view):
+        placed = {visit.order_id for route in evaluation.routes.values() for visit in route.visits}
+        return [Violation(message("toy-conflict", "conflict"))] if {"o1", "o4"} <= placed else []
+
+    conflict = module("toy-conflict", lambda api: api.add("checks", check))
+    runtime = make_runtime(tmp_path, monkeypatch, toys=(conflict,))
+
+    answer = ask(runtime, "recommendations.nearest", {"order_id": "o4", "limit": 3})
+
+    assert not answer["available"]
+    assert answer["message"]["key"] == "recommendations.today.none"
+    assert answer["options"] == []
 
 
 def test_today_applies_any_offered_window_after_rechecking_it(tmp_path, monkeypatch):

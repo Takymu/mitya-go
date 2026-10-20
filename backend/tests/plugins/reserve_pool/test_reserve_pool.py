@@ -10,8 +10,10 @@ from planner.kernel.changes import Block
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order, Point
 from planner.kernel.runtime import day
+from planner.kernel.vocabulary import Limits
 from planner.plugins import reserve_pool
 from planner.plugins.reserve_pool import rounds
+from planner.plugins.reserve_pool.pool import Clone, _below_excellent, _clones, profiles_of
 from pydantic import BaseModel
 
 from tests.plugins.emergency_reserve.kernel import (
@@ -75,7 +77,7 @@ def test_a_clone_copies_the_data_of_its_prototype(tmp_path, monkeypatch):
     outcome = compute(runtime_with(tmp_path, monkeypatch, orders(8)))
 
     clone = next(change.record for change in outcome.changes if isinstance(change.record, Engineer))
-    assert (clone.mode, clone.fields) == ("car", STAFF[0].fields)
+    assert (clone.mode, clone.fields) == ("car", {**STAFF[0].fields, "rating_tier": "good"})
 
 
 def test_each_profile_grows_for_the_orders_only_it_can_take(tmp_path, monkeypatch):
@@ -159,9 +161,9 @@ def test_the_first_round_gets_half_of_the_budget_and_the_last_round_the_rest(tmp
     view = view_of(runtime_with(tmp_path, monkeypatch, orders(20)), pool(max_rounds=2))
     attempt, given = recorded(view)
 
-    def two_seconds(*args):
+    def two_seconds(*args, **kwargs):
         clock[0] += 2
-        return attempt(*args)
+        return attempt(*args, **kwargs)
 
     rounds(two_seconds, view.scoped("reserve-pool"))
 
@@ -182,7 +184,8 @@ def test_a_failed_later_round_keeps_the_plan_of_the_round_before(tmp_path, monke
 
     answer = rounds(attempt, view.scoped("reserve-pool"))
 
-    assert isinstance(answer, Outcome) and len(answer.evaluation.unassigned) == 2
+    assert isinstance(answer, Outcome) and len(answer.evaluation.unassigned) == 14
+    assert clones_in(answer) == []
 
 
 @pytest.mark.slow
@@ -198,13 +201,13 @@ def test_with_ortools_short_shifts_get_synthetic_engineers_until_every_order_is_
 
 
 def test_a_block_is_one_excellent_two_good_and_one_lower_clone_named_as_in_the_first_stage(tmp_path, monkeypatch):
-    view = view_of(runtime_with(tmp_path, monkeypatch, orders(5)))
+    view = view_of(runtime_with(tmp_path, monkeypatch, orders(8)))
     offered = []
     attempt, _ = recorded(view, offered=offered)
 
     rounds(attempt, view.scoped("reserve-pool"))
 
-    assert offered == [["R-e1-X001", "R-e1-G002", "R-e1-G003", "R-e1-L004"]]
+    assert offered == [[], ["R-e1-X001", "R-e1-G002", "R-e1-G003", "R-e1-L004"]]
 
 
 def selected(runtime, settings=None):
@@ -218,13 +221,12 @@ def selected(runtime, settings=None):
 def test_a_new_calculation_numbers_clones_after_the_ones_the_day_keeps(tmp_path, monkeypatch):
     runtime = runtime_with(tmp_path, monkeypatch, orders(8))
     assert [route for route in selected(runtime).routes if route.startswith("R-")] == ["R-e1-G002"]
-    view = view_of(runtime)
-    offered = []
-    attempt, _ = recorded(view, offered=offered)
+    view = view_of(runtime).scoped("reserve-pool")
 
-    rounds(attempt, view.scoped("reserve-pool"))
+    made, limited = _clones(profiles_of(view), {"e1": 1}, tuple(view.all(Clone)), 1, 4)
 
-    assert [clone for clone in offered[0] if clone.startswith("R-e1-")] == [
+    assert limited is False
+    assert [clone.id for clone, _ in made] == [
         "R-e1-G003",
         "R-e1-L004",
         "R-e1-X005",
@@ -238,12 +240,10 @@ def test_engineers_busy_until_different_minutes_still_share_one_profile(tmp_path
     selected(runtime)
     view = view_of(runtime)
     assert [view.day.engineers[engineer].free_at for engineer in ("e1", "e2", "e3")] == [61, 62, 0]
-    offered = []
-    attempt, _ = recorded(view, offered=offered)
+    profiles = profiles_of(view.scoped("reserve-pool"))
 
-    rounds(attempt, view.scoped("reserve-pool"))
-
-    assert offered[0] == ["R-e1-X001", "R-e1-G002", "R-e1-G003", "R-e1-L004"]
+    assert len(profiles) == 1
+    assert profiles[0].members == ("e1", "e2", "e3")
 
 
 def tiers(args, view):
@@ -254,33 +254,48 @@ class NoArgs(BaseModel):
     model_config = FROZEN
 
 
+class RatingSettings(BaseModel):
+    model_config = FROZEN
+
+    priority: bool = False
+
+
 RATING = module(
     "toy-rating",
-    lambda api: api.add("queries", Query(tiers, NoArgs, dict[str, str]), key="tiers"),
+    lambda api: (
+        api.add("queries", Query(tiers, NoArgs, dict[str, str]), key="tiers"),
+        api.add("queries", Query(lambda args, view: view.settings.get("priority", False), NoArgs, bool), key="priority"),
+    ),
     provides=("rating",),
-    queries={"tiers": query_spec(NoArgs, dict[str, str])},
+    queries={"tiers": query_spec(NoArgs, dict[str, str]), "priority": query_spec(NoArgs, bool)},
+    settings=RatingSettings.model_json_schema(),
 )
+RATING.Settings = RatingSettings
 
 
 def test_with_ratings_a_busy_excellent_clone_grows_the_pool_by_the_busy_engineers_below_excellent(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setitem(sys.modules, RATING.__name__, RATING)
-    runtime = make_runtime(tmp_path, monkeypatch, ("reserve-pool", "toy-rating"), STAFF, orders(20))
-    offered = []
-    attempt, _ = recorded(view_of(runtime), offered=offered)
+    view = view_of(runtime_with(tmp_path, monkeypatch, orders(20))).scoped("reserve-pool")
+    profile = profiles_of(view)[0]
+    own = tuple(
+        Clone(f"R-e1-{tier}{index:03}", "e1", tier, 1)
+        for index, tier in enumerate(("X", "G", "G", "L"), 1)
+    )
+    routes = {engineer: ("o01",) for engineer in (*profile.members, *(clone.id for clone in own))}
+    rated = {"e1": "lower", "e2": "good"}
 
-    rounds(attempt, view_of(runtime).scoped("reserve-pool"))
+    assert _below_excellent(profile, own, routes, rated) == 5
+    assert _below_excellent(profile, own, {**routes, own[0].id: ()}, rated) == 0
 
-    assert [len(ids) for ids in offered] == [4, 4 + 4 * 5]
 
-
-def test_a_synthetic_engineer_costs_one_more_engineer_than_a_staff_one(tmp_path, monkeypatch):
-    outcome = compute(runtime_with(tmp_path, monkeypatch, orders(8)))
+def test_a_synthetic_engineer_costs_more_than_the_whole_staff(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, ("reserve-pool", "fleet-size"), STAFF, orders(8))
+    outcome = compute(runtime)
 
     fixed = {spec.id: sum(spec.fixed.values()) for spec in outcome.instance.routes}
-    assert fixed["e1"] == fixed["e2"] == 0
-    assert all(fixed[route] > 0 for route in fixed if route.startswith("R-"))
+    assert fixed["e1"] == fixed["e2"] == 1
+    assert all(fixed[route] > fixed["e1"] + fixed["e2"] for route in fixed if route.startswith("R-"))
 
 
 @pytest.mark.slow
@@ -290,3 +305,42 @@ def test_with_ortools_a_staff_that_covers_the_day_keeps_every_clone_out(tmp_path
     outcome = compute(runtime)
 
     assert outcome.evaluation.unassigned == () and clones_in(outcome) == []
+
+
+@pytest.mark.parametrize("priority", [False, True])
+def test_full_staff_coverage_grows_for_ratings_only_when_priority_is_active(tmp_path, monkeypatch, priority):
+    monkeypatch.setitem(sys.modules, RATING.__name__, RATING)
+    runtime = make_runtime(tmp_path, monkeypatch, ("reserve-pool", "toy-rating"), STAFF, orders(5))
+    view = view_of(runtime, {"toy-rating": {"priority": priority}})
+    offered = []
+    attempt, _ = recorded(view, offered=offered)
+
+    outcome = rounds(attempt, view.scoped("reserve-pool"))
+
+    assert [len(ids) for ids in offered] == ([0, 8] if priority else [0])
+    assert busy(outcome) == {"e1": 3, "e2": 2}
+    assert clones_in(outcome) == []
+
+
+def test_the_pool_respects_the_engine_route_limit_before_adding_clones(tmp_path, monkeypatch):
+    runtime = runtime_with(tmp_path, monkeypatch, orders(20))
+    engine = sys.modules["planner.plugins.toy_engine"]
+    supports = engine.MANIFEST.supports.model_copy(update={"limits": Limits(routes=4)})
+    monkeypatch.setattr(engine, "MANIFEST", engine.MANIFEST.model_copy(update={"supports": supports}))
+    runtime.registry.cache_clear()
+
+    outcome = compute(runtime)
+
+    assert len(outcome.instance.routes) == 4
+    assert len(clones_in(outcome)) == 2
+    assert len(outcome.evaluation.unassigned) == 8
+
+
+def test_a_two_second_budget_still_runs_the_staff_then_the_needed_reserve(tmp_path, monkeypatch):
+    view = view_of(runtime_with(tmp_path, monkeypatch, orders(8)), {"kernel": {"time_limit_s": 2}})
+    attempt, given = recorded(view)
+
+    outcome = rounds(attempt, view.scoped("reserve-pool"))
+
+    assert given == [1, 1]
+    assert outcome.evaluation.unassigned == () and clones_in(outcome)

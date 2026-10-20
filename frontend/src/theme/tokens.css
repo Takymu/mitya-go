@@ -202,6 +202,19 @@
   --radius-m: 2px;
   --radius-pill: 2px;
 
+  --split-grip: 44px;
+  --split-grip-active: 72px;
+  --split-track: 10px;
+  --textarea-min: 48px;
+  --mini-height: 10px;
+  --popover-gap: 10px;
+  --badge-inset: 3px;
+  --badge-size: 7px;
+  --toast-top: 60px;
+  --toast-max: 720px;
+  --text-line-compact: 16px;
+  --time-track-min: 120px;
+
   --gap: var(--space-4);
 }
 

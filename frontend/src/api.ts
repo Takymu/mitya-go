@@ -171,6 +171,7 @@ export const api = {
   completion: (planId: string, orderId: string) => request<any>(`/plans/${planId}/orders/${orderId}/completion`),
   complete: (planId: string, orderId: string, atTime: string) => request<any>(`/plans/${planId}/orders/${orderId}/complete`, { method: 'POST', body: JSON.stringify({ at_time: atTime }) }),
   feedback: (completionId: string, stars: number, comment: string) => request<any>(`/completions/${completionId}/feedback`, { method: 'PUT', body: JSON.stringify({ stars, comment }) }),
+  withdrawFeedback: (completionId: string) => request<{ feedback: null }>(`/completions/${completionId}/feedback`, { method: 'DELETE' }),
   factors: (planId: string, orderId: string, factors: ObjectFactors, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/factors`, { method: 'POST', body: JSON.stringify({ factors, at_time: atTime }) }),
   start: (planId: string, engineerId: string, mode: string, atTime: string | null) => request<PlanResponse>(`/plans/${planId}/engineers/${engineerId}/start`, { method: 'POST', body: JSON.stringify({ mode, at_time: atTime }) }),
   recovery: (planId: string, orderId: string, action: 'today' | 'tomorrow', atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/recovery`, { method: 'POST', body: JSON.stringify({ action, agreed: true, operation_id: operationId(), at_time: atTime }) }),

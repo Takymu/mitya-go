@@ -665,7 +665,7 @@
       "unit": "m"
     },
     {
-      "key": "kernel.distance-spent",
+      "key": "kernel.distance.spent",
       "value": 41479.0,
       "label": {
         "key": "kernel.metric.distance-spent",
@@ -675,7 +675,7 @@
       "unit": "m"
     },
     {
-      "key": "kernel.distance-remaining",
+      "key": "kernel.distance.left",
       "value": 28131.0,
       "label": {
         "key": "kernel.metric.distance-remaining",
@@ -695,7 +695,7 @@
       "unit": "min"
     },
     {
-      "key": "kernel.time-spent",
+      "key": "kernel.time.spent",
       "value": 83.0,
       "label": {
         "key": "kernel.metric.time-spent",
@@ -705,7 +705,7 @@
       "unit": "min"
     },
     {
-      "key": "kernel.time-remaining",
+      "key": "kernel.time.left",
       "value": 56.0,
       "label": {
         "key": "kernel.metric.time-remaining",

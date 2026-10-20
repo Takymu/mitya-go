@@ -13,7 +13,7 @@
   display: grid;
   background: var(--surface);
   border-radius: var(--radius-s);
-  box-shadow: 0 0 0 1px var(--line-soft), 0 1px 4px var(--overlay);
+  box-shadow: 0 0 0 1px var(--line-soft), 0 1px var(--space-2) var(--overlay);
   pointer-events: auto;
 }
 .tl-btn {
@@ -51,7 +51,7 @@
   pointer-events: none;
 }
 .tl-btn:focus-visible { outline-offset: calc(var(--space-1) * -1 - 1px); }
-.tl-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tl-icon { width: var(--icon-l); height: var(--icon-l); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tl-btn[aria-pressed='true']:focus-visible { outline-color: var(--on-fill); }
 .tl-btn.tl-default[aria-pressed='true']:focus-visible { outline-color: var(--signal); }
 .tl-note {
@@ -63,7 +63,7 @@
   background: var(--surface);
   border-left: var(--space-1) solid var(--signal);
   border-radius: var(--radius-s);
-  box-shadow: 0 1px 4px var(--overlay);
+  box-shadow: 0 1px var(--space-2) var(--overlay);
   color: var(--ink);
   font-size: var(--font-s);
   line-height: 1.35;
@@ -87,5 +87,5 @@
   cursor: pointer;
 }
 .tl-note-close:hover { color: var(--ink); background: var(--surface-2); }
-.tl-note-close .tl-icon { width: 14px; height: 14px; }
+.tl-note-close .tl-icon { width: var(--icon-s); height: var(--icon-s); }
 .leaflet-tooltip.tl-ruler { font-weight: 600; font-variant-numeric: tabular-nums; }

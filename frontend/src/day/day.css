@@ -83,7 +83,7 @@ button.dy-alert:hover:not(:disabled) { border-color: var(--signal); border-left-
 }
 .dy-variant.on { border-color: var(--signal); background: var(--signal-soft); color: var(--ink); }
 .dy-variant.hover { border-color: var(--signal); }
-.dy-radio { width: var(--space-4); height: var(--space-4); border: 2px solid var(--faint); border-radius: 50%; }
+.dy-radio { width: var(--space-4); height: var(--space-4); border: var(--line-2) solid var(--faint); border-radius: 50%; }
 .dy-variant.on .dy-radio { border-color: var(--signal); background: var(--signal); box-shadow: inset 0 0 0 var(--space-1) var(--surface); }
 .dy-variant-title { font-weight: 600; font-size: var(--font-m); }
 .dy-variant-mark { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-s); background: var(--signal-soft); color: var(--signal-ink); font-size: var(--font-s); font-weight: 500; }

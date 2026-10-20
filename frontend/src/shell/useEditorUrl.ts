@@ -25,6 +25,7 @@ export interface EditorUrlInput extends EditorUrlTarget {
   planId: string | null
   selection: Selection
   at: number | null
+  onRestored?: () => void
 }
 
 export function useEditorUrl(input: EditorUrlInput): void {
@@ -46,7 +47,10 @@ export function useEditorUrl(input: EditorUrlInput): void {
     }
 
     pending.current = null
-    void applyRestore(step, latest.current).then(() => setRestored(true))
+    void applyRestore(step, latest.current).then(() => {
+      setRestored(true)
+      latest.current.onRestored?.()
+    })
   }, [days, daysReady, dayId])
 
   useEffect(() => {
@@ -58,15 +62,12 @@ export function useEditorUrl(input: EditorUrlInput): void {
 }
 
 export function restoreStep(url: UrlState, days: { id: string }[], dayId: string, ready = true): RestoreStep | null {
-  if (days.length === 0) {
+  if (!ready || days.length === 0) {
     return null
   }
   if (url.day !== null && url.day !== dayId) {
     if (days.some((day) => day.id === url.day)) {
       return { kind: 'day', day: url.day }
-    }
-    if (!ready) {
-      return null
     }
   }
 

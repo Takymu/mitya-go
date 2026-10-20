@@ -9,7 +9,8 @@ import { useEdit } from './data/useEdit'
 import { useKernelPlanning } from './data/useKernelPlanning'
 import { DEFAULT_PARAMS, type PlanParamsUi } from './components/PlanControl'
 import { EventReviewSchedule } from './components/ReviewSchedule'
-import { useKernelClock } from './day/kernel-commands'
+import { selectDriftPlan, useKernelClock } from './day/kernel-commands'
+import { FAILED, messageOf } from './data/store'
 import { SwitchConfirm } from './components/SwitchConfirm'
 import { Toasts } from './components/Toasts'
 import { useKernelAssign } from './data/useKernelAssign'
@@ -26,6 +27,7 @@ import { EditorShell } from './shell/EditorShell'
 import { usePanelLayout } from './shell/usePanelLayout'
 import { planOfDay, selectionOf, useEditorUrl } from './shell/useEditorUrl'
 import { useServerDictionaries } from './shell/useServerDictionaries'
+import { currentUrlState } from './state/useUrlState'
 import { SlotContextProvider } from './slots/Slot'
 import { activePlugins } from './slots/registry'
 import type { SlotProps } from './slots/types'
@@ -103,7 +105,8 @@ export default function App() {
   const compareTarget = analysisPair.b ?? (review ? eventReview.shownId : hoverVariant ?? plan?.id ?? null)
   const compared = useComparedPlans({ tab, targetId: compareTarget, dayId: kernelDayId ?? scenarioId, kernelDay: kernelDayId !== null, plan, onError: setError })
 
-  const { showPlan, accept, stopRun, run } = usePlanLoading({ state, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
+  const [urlRestored, setUrlRestored] = useState(false)
+  const { showPlan, accept, stopRun, run } = usePlanLoading({ state, restoreCurrent: urlRestored, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
   const applyEvent = useEventApply({ state, previews, requests, eventReview, setError })
   const kernel = useKernel(activePlanId)
   const tags = useDayTags(kernelDayId, kernel)
@@ -205,6 +208,28 @@ export default function App() {
     onDone: (id) => openKernelPlan(id, kernelDayId),
   })
   const store = useContext(DataContext)
+  const selectForExecution = useCallback(
+    async (id: string) => {
+      const owner = kernelPlanDay(tree.data, id)
+      if (owner === null) {
+        requestVariant(id)
+        return
+      }
+      const target = await store.load('kernel.plan', { day_id: owner, plan_id: id })
+      if (target.state !== 'ready' || target.data?.plan == null) {
+        setError(tr(target.error ?? FAILED))
+        return
+      }
+      try {
+        await selectDriftPlan(store.transport, owner, target.data.plan)
+        store.invalidate()
+        openKernelPlan(id, owner)
+      } catch (error) {
+        setError(tr(messageOf(error)))
+      }
+    },
+    [tree.data, store, requestVariant, openKernelPlan],
+  )
   const pinWrites = useRef<Promise<boolean>>(Promise.resolve(true))
   useEffect(() => {
     pinWrites.current = Promise.resolve(true)
@@ -247,8 +272,9 @@ export default function App() {
   )
 
   useEditorUrl({
+    onRestored: () => setUrlRestored(true),
     days,
-    daysReady: catalog.scenarios.length > 0 && tree.state !== 'loading',
+    daysReady: (catalog.scenarios.length > 0 || kernelDays.has(currentUrlState().day ?? scenarioId) || kernelPlanDay(tree.data, currentUrlState().plan) !== null) && tree.state !== 'loading',
     dayId: scenarioId,
     setDay: catalog.setScenarioId,
     planId: activePlanId,
@@ -282,7 +308,7 @@ export default function App() {
     },
     cancelRun: kernelDayActive ? planning.cancel : stopRun,
     openPlan,
-    selectForExecution: requestVariant,
+    selectForExecution,
     assign: assignRoute,
     unassign: (orderId) => assignRoute(orderId, null, 'best'),
     togglePinned,

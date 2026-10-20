@@ -4,6 +4,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { readFileSync } from 'node:fs'
+
+const listsCss = readFileSync('src/lists/lists.css', 'utf8')
+const tokensCss = readFileSync('src/theme/tokens.css', 'utf8')
+
 import { kernelOf } from '../src/kernel/useKernel'
 import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
@@ -427,4 +432,22 @@ describe('global selection', () => {
     expect(visibleOrders(scenario, plan, 'all', new Set(), 'инженер 1').map((order) => order.id)).toEqual(['V-001'])
     expect(visibleOrders(scenario, plan, 'unplaced', new Set(), '').map((order) => order.id)).toEqual(['V-002'])
   })
+})
+
+
+it('keeps interactive tag chips at least 24 pixels in each direction with row spacing', () => {
+  const style = document.createElement('style')
+  style.textContent = listsCss
+  document.head.append(style)
+  const rules = [...style.sheet!.cssRules].filter((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE)
+  const interactive = rules.find((rule) => rule.selectorText === '.tag-chip.toggle, .tag-chip.removable')!
+  const sizeToken = interactive.style.getPropertyValue('min-height').trim()
+  expect(interactive.style.getPropertyValue('min-width').trim()).toBe(sizeToken)
+  expect(sizeToken).toBe('var(--row-l)')
+  expect(Number(tokensCss.match(/--row-l:\s*(\d+)px/)?.[1])).toBeGreaterThanOrEqual(24)
+  for (const selector of ['.tag-chips', '.ls-tag-group']) {
+    const rule = rules.find((item) => item.selectorText === selector)!
+    expect(rule.style.getPropertyValue('row-gap')).toBe('var(--space-2)')
+  }
+  style.remove()
 })

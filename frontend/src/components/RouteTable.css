@@ -1,4 +1,4 @@
-.route-table tr[data-order] { scroll-margin: 40px 0 8px; }
+.route-table tr[data-order] { scroll-margin: var(--control-l) 0 var(--space-3); }
 
 .sort-head { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2); font: inherit; color: inherit; }
 .sort-head:hover, .sort-head:focus-visible { color: var(--signal-ink); }
@@ -11,7 +11,7 @@
   font-size: var(--font-xs);
   font-weight: 500;
   padding: 0 var(--space-2);
-  height: 18px;
+  height: var(--row-s);
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -27,7 +27,7 @@
 .group-head {
   width: 100%;
   border: none;
-  border-left: 4px solid;
+  border-left: var(--line-4) solid;
   border-radius: 0;
   background: var(--surface-2);
   padding: var(--space-2) var(--space-3);
@@ -39,6 +39,6 @@
 }
 .group-head:hover:not(:disabled) { color: var(--ink); background: var(--signal-soft); }
 .group-stats { margin-left: auto; color: var(--muted); font-size: var(--font-s); }
-.route-table td.addr { min-width: 220px; }
+.route-table td.addr { min-width: var(--col-2xl); }
 .route-table tr.locked td { color: var(--frozen); }
 .route-table td.marks .badge { margin: 0 var(--space-2) var(--space-1) 0; }

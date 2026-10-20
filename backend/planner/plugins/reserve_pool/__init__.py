@@ -78,18 +78,23 @@ def synthetic(args: Mapping[str, Any], view: View) -> list[str]:
 
 
 def rounds(attempt: Attempt, view: View) -> Outcome | Block | None:
-    """Стратегия: раунд 0 со штатом и блоком на профиль, дальше блоки профилям без людей или без отличных."""
+    """Стратегия: сначала штат, затем блоки профилям без людей или без отличных при приоритете рейтинга."""
     settings = Settings.model_validate(view.settings)
     profiles = profiles_of(view)
     if not profiles:
         return None
-    return rounds_of(attempt, view, profiles, settings.maximum_engineers, settings.max_rounds, settings.min_round_s)
+    maximum = settings.maximum_engineers
+    if view.supports is not None and view.supports.limits.routes is not None:
+        maximum = min(maximum, view.supports.limits.routes)
+    return rounds_of(attempt, view, profiles, maximum, settings.max_rounds, settings.min_round_s)
 
 
 def hire_price(view: View, nodes: Nodes) -> Iterator[Objective]:
-    """Синтетический инженер стоит ещё одного инженера: штат не уступает ему работу при том же числе людей."""
+    """Найм дороже всего штата: без роста покрытия или рейтинга штат не уступает работу клону."""
     tier = Settings.model_validate(view.settings).tier
-    yield from (FixedPrice(clone.id, tier, 1) for clone in view.all(Clone) if clone.id in nodes.start_node)
+    synthetic_ids = {clone.id for clone in view.all(Clone)}
+    price = len(set(nodes.start_node) - synthetic_ids) + 1
+    yield from (FixedPrice(clone_id, tier, price) for clone_id in sorted(synthetic_ids) if clone_id in nodes.start_node)
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
@@ -99,7 +104,7 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
         yield Explanation(message(ID, "used", count=len(used)), topic="reserve")
     run = view.get(Run, view.day.day_id)
     if run is not None and run.limit_reached:
-        limit = Settings.model_validate(view.settings).maximum_engineers
+        limit = run.maximum or Settings.model_validate(view.settings).maximum_engineers
         yield Explanation(message(ID, "limit", limit=limit), topic="reserve")
     for clone in used:
         prototype = view.get(Engineer, clone.prototype)

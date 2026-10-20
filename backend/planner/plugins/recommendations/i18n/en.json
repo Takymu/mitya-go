@@ -5,6 +5,8 @@
   "tomorrow": "Move to the next day queue",
   "today.found": "Nearest free window {start, time, short}-{end, time, short}: {engineer} can start at {at, time, short}, other visits stay in their windows",
   "today.none": "No free window today without moving other customers",
+  "original.none": "No other engineer can take the order in its original customer window",
+  "today.available": "A validated option is available today",
   "no-engineer": "Another window will not help: no engineer can take the order",
   "plan-violations": "The plan already has violations, replan it first",
   "agreement": "Changing the customer window needs the customer's agreement",

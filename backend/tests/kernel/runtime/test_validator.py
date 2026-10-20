@@ -385,11 +385,11 @@ def test_base_metrics_count_placed_orders_used_engineers_distance_and_travel_tim
         ("kernel.placed", 2, "kernel.metric.placed", "higher", "count"),
         ("kernel.engineers", 1, "kernel.metric.engineers", "lower", "count"),
         ("kernel.distance", 11000, "kernel.metric.distance", "lower", "m"),
-        ("kernel.distance-spent", 5000, "kernel.metric.distance-spent", None, "m"),
-        ("kernel.distance-remaining", 6000, "kernel.metric.distance-remaining", "lower", "m"),
+        ("kernel.distance.spent", 5000, "kernel.metric.distance-spent", None, "m"),
+        ("kernel.distance.left", 6000, "kernel.metric.distance-remaining", "lower", "m"),
         ("kernel.time", 25, "kernel.metric.time", "lower", "min"),
-        ("kernel.time-spent", 10, "kernel.metric.time-spent", None, "min"),
-        ("kernel.time-remaining", 15, "kernel.metric.time-remaining", "lower", "min"),
+        ("kernel.time.spent", 10, "kernel.metric.time-spent", None, "min"),
+        ("kernel.time.left", 15, "kernel.metric.time-remaining", "lower", "min"),
     ]
 
 
@@ -403,10 +403,10 @@ def test_plan_totals_include_spent_road():
     totals = {m.key: m.value for m in evaluation.metrics}
     assert sum(route.distance_m for route in evaluation.routes.values()) == 11000
     assert totals["kernel.distance"] == 11000 + 3000 + 1500
-    assert (totals["kernel.distance-spent"], totals["kernel.distance-remaining"]) == (9500, 6000)
+    assert (totals["kernel.distance.spent"], totals["kernel.distance.left"]) == (9500, 6000)
     assert sum(route.travel_min for route in evaluation.routes.values()) == 25
     assert totals["kernel.time"] == 25 + 7 + 4
-    assert (totals["kernel.time-spent"], totals["kernel.time-remaining"]) == (21, 15)
+    assert (totals["kernel.time.spent"], totals["kernel.time.left"]) == (21, 15)
 
 
 def test_a_trip_under_way_is_spent_only_up_to_the_moment_of_the_state():
@@ -417,9 +417,9 @@ def test_a_trip_under_way_is_spent_only_up_to_the_moment_of_the_state():
     evaluation = evaluate({"r1": ("a", "b")}, plan, NODES, state)
 
     totals = {m.key: m.value for m in evaluation.metrics}
-    assert (totals["kernel.time"], totals["kernel.time-spent"], totals["kernel.time-remaining"]) == (45, 10, 35)
-    assert (totals["kernel.distance"], totals["kernel.distance-spent"]) == (15000, 3000)
-    assert totals["kernel.distance-remaining"] == 12000
+    assert (totals["kernel.time"], totals["kernel.time.spent"], totals["kernel.time.left"]) == (45, 10, 35)
+    assert (totals["kernel.distance"], totals["kernel.distance.spent"]) == (15000, 3000)
+    assert totals["kernel.distance.left"] == 12000
 
 
 def test_view_examples_of_a_plan_computed_at_minute_zero_have_nothing_spent():
@@ -428,7 +428,7 @@ def test_view_examples_of_a_plan_computed_at_minute_zero_have_nothing_spent():
     rows = {row["plan"]["id"]: row for folder in tree["folders"] for node in folder["days"] for row in node["plans"]}
     in_tree = {metric["key"]: metric["value"] for metric in rows["p-0101"]["metrics"]}
     in_compare = {metric["key"]: metric["a"] for metric in compare["metrics"]}
-    keys = ("kernel.distance-spent", "kernel.time-spent", "kernel.distance-remaining", "kernel.time-remaining")
+    keys = ("kernel.distance.spent", "kernel.time.spent", "kernel.distance.left", "kernel.time.left")
 
     assert rows["p-0101"]["plan"]["planned_from"] == 0 and compare["a"]["id"] == "p-0101"
     assert [in_tree[key] for key in keys] == [in_compare[key] for key in keys] == [0, 0, 53574, 107]

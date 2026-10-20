@@ -67,6 +67,13 @@ async function openLink(search: string, plans: Record<string, string>) {
 }
 
 describe('editor link', () => {
+  it('waits for the catalog before opening a link for the default day', () => {
+    const url = readUrlState('?day=demo&plan=p0007&orders=V-046&at=847')
+
+    expect(restoreStep(url, [{ id: 'demo' }], 'demo', false)).toBeNull()
+    expect(restoreStep(url, DAYS, 'demo', true)).toMatchObject({ kind: 'open', plan: 'p0007', at: 847 })
+  })
+
   it('restores day, plan, selection and time', async () => {
     const { editor, getPlan } = await openLink('?day=vostok&plan=p0042&orders=V-017&at=607', { p0042: 'vostok' })
 

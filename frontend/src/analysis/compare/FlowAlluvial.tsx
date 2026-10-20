@@ -106,7 +106,7 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
   const width = size.width || FALLBACK_WIDTH
   const height = size.height || FALLBACK_HEIGHT
   const compact = size.height > 0 && size.height < 420
-  const rowMin = compact ? 16 : ROW_MIN
+  const rowMin = ROW_MIN
   const rowGap = compact ? 1 : ROW_GAP
   const target = Math.max(160, height - HEAD_HEIGHT)
   const layout = layoutFlow(model, unitFor(model, target, rowGap, rowMin), rowMin, rowGap)
@@ -130,7 +130,7 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
         <span>{afterLabel}</span>
       </div>
       <div className="cf-flow-body" style={{ height: layout.height }}>
-        <svg width={width} height={layout.height} role="img" aria-label={t('ui.compare.flow.label')}>
+        <svg width={width} height={layout.height} role="group" aria-label={t('ui.compare.flow.label')}>
           {layout.ribbons.map((ribbon) => {
             const state = ribbonState(ribbon, pair, focusOrder, focus)
             const count = ribbon.band.orders.length
@@ -217,7 +217,7 @@ function NodeLabel({ side, id, label, name, count, selected, dimmed, color, titl
       className={`cf-label ${side}${selected ? ' on' : ''}${id === UNPLACED ? ' unplaced' : ''}${dimmed ? ' focus-dim' : ''}`}
       style={{ width: label - 8 }}
       aria-pressed={selected}
-      aria-label={title}
+      title={title}
       data-engineer={id}
       data-side={side}
       onClick={onSelect}

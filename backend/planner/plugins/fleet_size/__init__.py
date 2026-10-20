@@ -57,7 +57,10 @@ def constraints(view: View, nodes: Nodes) -> Iterator[Constraint]:
     count = Settings.model_validate(view.settings).engineers
     if count is None or CHOOSING.get():
         return
-    crew = chosen(view, nodes, count, without_crew(view))
+    instance = without_crew(view)
+    synthetic = set(view.query("synthetic-engineers", "ids", {}) or ())
+    own = instance.model_copy(update={"routes": tuple(spec for spec in instance.routes if spec.id not in synthetic)})
+    crew = chosen(view, nodes, count, own) | synthetic
     for order_id in nodes.order_node:
         yield Allowed(order_id, crew)
 
@@ -73,7 +76,7 @@ def without_crew(view: View) -> Instance:
 
 def chosen(view: View, nodes: Nodes, count: int, instance: Instance) -> frozenset[str]:
     """Работавшие остаются; до count по одному добирают открывающих больше покрытия, затем занятых в основе, ближних."""
-    crew = {engineer_id for engineer_id in nodes.start_node if started(view, engineer_id)}
+    crew = {spec.id for spec in instance.routes if started(view, spec.id)}
     routes = view.plan.routes if view.plan else {}
     rest = sorted(
         (spec.id for spec in instance.routes if spec.id not in crew),

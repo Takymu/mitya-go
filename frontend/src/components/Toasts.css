@@ -1,15 +1,15 @@
 .toast {
   position: fixed;
-  top: 60px;
+  top: var(--toast-top);
   left: 50%;
   transform: translateX(-50%);
   z-index: 3000;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  max-width: min(720px, 90vw);
+  max-width: min(var(--toast-max), 90vw);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow);
 }
-.toast.error { background: var(--surface); border: 1px solid color-mix(in srgb, var(--bad) 30%, var(--surface)); border-left: 4px solid var(--bad); color: var(--bad); }
+.toast.error { background: var(--surface); border: 1px solid color-mix(in srgb, var(--bad) 30%, var(--surface)); border-left: var(--line-4) solid var(--bad); color: var(--bad); }

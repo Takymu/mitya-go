@@ -1,5 +1,5 @@
 .place-mark { --place: var(--signal); box-sizing: border-box; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-s); background: var(--place); color: var(--on-fill); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--place), 0 2px 6px var(--overlay); cursor: pointer; }
 .place-mark.base { --place: var(--tier2); width: 26px; height: 26px; border-radius: 50%; }
-.place-mark svg { width: 16px; height: 16px; display: block; }
-.place-mark.inline { width: 24px; height: 24px; border-width: 0; border-radius: var(--radius-s); box-shadow: none; }
+.place-mark svg { width: var(--icon-m); height: var(--icon-m); display: block; }
+.place-mark.inline { width: var(--row-l); height: var(--row-l); border-width: 0; border-radius: var(--radius-s); box-shadow: none; }
 .place-mark.inline.base { border-radius: 50%; }
