@@ -32,6 +32,7 @@ export interface KernelPlanning {
 
 const EMPTY_ARGS = {}
 const NO_IMPROVE_MIN_S = 6
+const MIXED_HOME_SHARE = 0.5
 
 export function useKernelPlanning({ dayId, enabled, base, currentPlanId, currentPlanVersion, onDone }: KernelPlanningInput): KernelPlanning {
   const [input, setInput] = useState<ComputeParams>({ day_id: dayId, args: EMPTY_ARGS })
@@ -144,6 +145,12 @@ function applyStartMode(plugins: string[], settings: Record<string, Record<strin
     remove(plugins, 'start-home')
     ensure(plugins, 'start-office')
     settings['start-office'] = { ...settings['start-office'], mode: 'office' }
+  }
+  if (mode === 'mixed') {
+    remove(plugins, 'start-home')
+    const office = plugins.indexOf('start-office')
+    plugins.splice(office < 0 ? plugins.length : office, 0, 'start-home')
+    settings['start-home'] = { ...settings['start-home'], everyone: false, share: MIXED_HOME_SHARE }
   }
   if (mode === 'home') {
     remove(plugins, 'start-office')

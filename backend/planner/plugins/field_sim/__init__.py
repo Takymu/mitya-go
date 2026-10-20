@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from planner.kernel.api import PluginApi
+from planner.kernel.api import PluginApi, Query, query_spec
 from planner.kernel.manifest import Manifest
+from planner.kernel.records import RecordType
+from planner.kernel.views import NoArgs
 from planner.plugins.field_sim.jsonl import record, replay
 from planner.plugins.field_sim.simulator import PLUGIN, Settings
-from planner.plugins.field_sim.systems import FieldSim
+from planner.plugins.field_sim.systems import FieldSim, Switch, connect, disconnect, driven
 
 MANIFEST = Manifest(
     id=PLUGIN,
@@ -16,12 +18,17 @@ MANIFEST = Manifest(
     optional=("arrival:car",),
     settings=Settings.model_json_schema(),
     i18n=PLUGIN,
+    queries={"driven": query_spec(NoArgs, list[str])},
 )
 
 
 def register(api: PluginApi) -> None:
-    """Источник simulator, объяснения ответа клиента, повтор и запись дня в JSONL."""
+    """Источник simulator, переключатель дня, объяснения ответа клиента, повтор и запись дня в JSONL."""
     simulator = FieldSim()
+    api.add("records", RecordType(f"{PLUGIN}.switch", Switch))
+    api.add("commands", connect, key="connect")
+    api.add("commands", disconnect, key="disconnect")
+    api.add("queries", Query(driven, NoArgs, list[str]), key="driven")
     api.add("field-sources", simulator.facts, key="simulator")
     api.add("explanations", simulator.explain)
     api.add("importers", replay, key="jsonl")

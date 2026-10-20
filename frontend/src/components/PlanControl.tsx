@@ -14,7 +14,7 @@ export interface PlanParamsUi {
   allowReschedule: boolean
   engineerCount: number | null
   variableDuration: boolean
-  startMode: 'existing' | 'office' | 'home'
+  startMode: 'existing' | 'mixed' | 'office' | 'home'
 }
 
 export const DEFAULT_PARAMS: PlanParamsUi = {
@@ -24,10 +24,10 @@ export const DEFAULT_PARAMS: PlanParamsUi = {
   allowReschedule: false,
   engineerCount: null,
   variableDuration: false,
-  startMode: 'existing',
+  startMode: 'mixed',
 }
 
-const START_MODES: PlanParamsUi['startMode'][] = ['existing', 'office', 'home']
+const START_MODES: PlanParamsUi['startMode'][] = ['mixed', 'existing', 'office', 'home']
 const ENGINEERS_MIN = 6
 const ENGINEERS_MAX = 20
 const ENGINEERS_FALLBACK = 12

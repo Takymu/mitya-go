@@ -183,5 +183,9 @@
   "field.unknown": "no data",
   "field.empty": "No marks",
   "field.loading": "Loading field data",
-  "field.unavailable": "Field data is unavailable"
+  "field.unavailable": "Field data is unavailable",
+  "gps.connect": "Connect the rest to GPS simulation",
+  "gps.state": "GPS simulation: {count, plural, one {# engineer} other {# engineers}}",
+  "gps.disconnect": "Turn off GPS simulation",
+  "gps.failed": "GPS simulation was not switched: {reason}"
 }

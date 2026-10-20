@@ -78,7 +78,7 @@ export interface PlanRequest {
   allowReschedule: boolean
   requiredOrders: string[]
   variableDuration?: boolean
-  startMode?: 'existing' | 'office' | 'home'
+  startMode?: 'existing' | 'mixed' | 'office' | 'home'
   resumePlanId?: string
   atTime?: string | null
   variant?: PlanVariant
@@ -88,6 +88,8 @@ export interface PlanVariant {
   plugins: string[]
   settings: Record<string, Record<string, unknown>>
 }
+
+const legacyStartMode = (mode = 'existing') => (mode === 'mixed' ? 'existing' : mode)
 
 const planRequestBody = (r: PlanRequest) =>
   JSON.stringify({
@@ -99,7 +101,7 @@ const planRequestBody = (r: PlanRequest) =>
       allow_reschedule: r.allowReschedule,
       required_orders: r.requiredOrders,
       variable_duration: r.variableDuration ?? false,
-      start_mode: r.startMode ?? 'existing',
+      start_mode: legacyStartMode(r.startMode),
       workforce_mode: r.objective === 'rating_priority' ? 'expandable' : 'fixed',
       no_improve_s: Math.max(6, Math.floor(r.timeLimit / 3)),
     },
@@ -177,9 +179,9 @@ export const api = {
   recovery: (planId: string, orderId: string, action: 'today' | 'tomorrow', atTime: string | null) => request<PlanResponse>(`/plans/${planId}/orders/${orderId}/recovery`, { method: 'POST', body: JSON.stringify({ action, agreed: true, operation_id: operationId(), at_time: atTime }) }),
   scenarios: () => request<ScenarioBrief[]>('/scenarios'),
 
-  scenario: (id: string, variableDuration = false, startMode = 'existing') => request<Scenario>(`/scenarios/${id}?variable_duration=${variableDuration}&start_mode=${startMode}`),
+  scenario: (id: string, variableDuration = false, startMode = 'existing') => request<Scenario>(`/scenarios/${id}?variable_duration=${variableDuration}&start_mode=${legacyStartMode(startMode)}`),
   scenarioBaseline: (id: string, engineerCount: number | null, signal?: AbortSignal, variableDuration = false, startMode = 'existing') =>
-    request<Metrics>(`/scenarios/${id}/baseline?variable_duration=${variableDuration}&start_mode=${startMode}${engineerCount ? `&engineer_count=${engineerCount}` : ''}`, { signal }),
+    request<Metrics>(`/scenarios/${id}/baseline?variable_duration=${variableDuration}&start_mode=${legacyStartMode(startMode)}${engineerCount ? `&engineer_count=${engineerCount}` : ''}`, { signal }),
 
   workTypes: () => request<{ work_types: WorkType[] }>('/reference').then((r) => r.work_types),
 

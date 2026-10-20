@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from planner.kernel.api import View
+from planner.kernel.changes import Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import (
@@ -38,6 +40,47 @@ from planner.plugins.field_sim.simulator import (
 CAR = "car"
 SELECTED = "selected"
 KEPT_DAYS = 8
+LINK = "engineer-link"
+SWITCH = "day"
+
+
+@dataclass(frozen=True)
+class Switch:
+    """Диспетчер включил или выключил имитацию GPS в дне; запись важнее настройки enabled."""
+
+    id: str
+    enabled: bool
+
+
+def connect(args: Mapping[str, Any], view: View) -> list[Put]:
+    """Включает имитацию GPS в дне для инженеров без выданной ссылки."""
+    return [Put(Switch(SWITCH, True))]
+
+
+def disconnect(args: Mapping[str, Any], view: View) -> list[Put]:
+    """Выключает имитацию GPS в дне."""
+    return [Put(Switch(SWITCH, False))]
+
+
+def driven(args: Mapping[str, Any], view: View) -> list[str]:
+    """Инженеры выбранного плана, которых сейчас ведёт имитация; выключена: пусто."""
+    if not settings_of(view).enabled or view.plan is None:
+        return []
+    skipped = linked(view)
+    return sorted(engineer for engineer, orders in view.plan.routes.items() if orders and engineer not in skipped)
+
+
+def settings_of(view: View) -> Settings:
+    """Настройки плагина с переключателем дня поверх enabled."""
+    settings = Settings.model_validate(view.settings)
+    switch = view.get(Switch, SWITCH)
+    return settings.model_copy(update={"enabled": switch.enabled}) if switch else settings
+
+
+def linked(view: View) -> frozenset[str]:
+    """Инженеры с выданной ссылкой engineer-link: их факты шлёт только телефон."""
+    found = view.query(LINK, "presence", {}) if view.provided(LINK) else None
+    return frozenset(item["engineer_id"] for item in found or () if item["linked"])
 
 
 @dataclass(frozen=True)
@@ -54,7 +97,7 @@ class FieldSim:
 
     def explain(self, evaluation: Evaluation, view: View) -> Iterator[Explanation]:
         """Строка об ответе клиента у каждого визита выбранного плана, который часы дня уже симулировали."""
-        settings = Settings.model_validate(view.settings)
+        settings = settings_of(view)
         simulated = self.days.get(_key(view, settings)) if view.plan and view.plan.status == SELECTED else None
         for times in simulated.visits if simulated else ():
             text = answer_text(times, view.day.at_s, settings)
@@ -62,7 +105,7 @@ class FieldSim:
 
     def simulated(self, view: View, now_s: int) -> Simulated | None:
         """День симуляции версии плана из памяти, иначе расчёт по её плановому расписанию и фактам дня в now_s."""
-        settings = Settings.model_validate(view.settings)
+        settings = settings_of(view)
         key = _key(view, settings)
         if key is None:
             return None
@@ -71,14 +114,14 @@ class FieldSim:
                 while len(self.days) >= KEPT_DAYS:
                     self.days.pop(next(iter(self.days)))
                 schedule = view.evaluate(view.plan.routes, only=())
-                self.days[key] = simulate(crews(view, schedule, settings.seed), settings, now_s)
+                self.days[key] = simulate(crews(view, schedule, settings.seed, key[-1]), settings, now_s)
             return self.days[key]
 
 
 def _key(view: View, settings: Settings) -> tuple | None:
-    """День, план, версия и настройки симуляции; выключен или плана нет: None."""
+    """День, план, версия, настройки симуляции и инженеры со ссылкой; выключен или плана нет: None."""
     plan = view.plan
-    return (plan.day_id, plan.id, plan.version, settings) if settings.enabled and plan else None
+    return (plan.day_id, plan.id, plan.version, settings, linked(view)) if settings.enabled and plan else None
 
 
 def answer_text(times: Times, now_s: int, settings: Settings) -> Message:
@@ -95,11 +138,13 @@ def answer_text(times: Times, now_s: int, settings: Settings) -> Message:
     return message(PLUGIN, "answer.forgot-button")
 
 
-def crews(view: View, evaluation: Evaluation, seed: int) -> list[Crew]:
-    """Инженеры плана со всеми визитами от старта дня; шаги, которые уже есть в дне, остаются на своих секундах."""
+def crews(view: View, evaluation: Evaluation, seed: int, skipped: frozenset[str] = frozenset()) -> list[Crew]:
+    """Инженеры плана без skipped со всеми визитами от старта дня; шаги, которые уже есть в дне, остаются на местах."""
     reached = _reached(view)
     found = []
     for route in evaluation.routes.values():
+        if route.engineer_id in skipped:
+            continue
         engineer = view.get(Engineer, route.engineer_id)
         legs = _legs(view, engineer, route, seed, reached) if engineer else ()
         if legs:

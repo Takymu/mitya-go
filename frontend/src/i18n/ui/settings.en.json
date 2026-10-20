@@ -49,6 +49,7 @@
   "params.rating": "Order coverage first, then rating class, number of engineers and distance.",
   "params.start": "Start of the working day",
   "params.start.existing": "As in the source data",
+  "params.start.mixed": "Some from home, some from the office",
   "params.start.office": "From the office",
   "params.start.home": "From home · equipment issued",
   "params.complexity": "Account for site complexity",

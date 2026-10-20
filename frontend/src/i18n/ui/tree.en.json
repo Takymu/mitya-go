@@ -13,6 +13,7 @@
   "plan.baseline": "base",
   "plan.baseline-name": "Baseline plan",
   "plan.notes": "Estimates: {count}",
+  "plan.engine-switch": "{next} instead of {engine}",
   "plan.notes.hint": "How times were estimated in this plan",
   "plan.notes.estimate": "{mode, select, foot {Walking} bike {Cycling} other {Public transport}}: average speed and distance",
   "plan.recommended": "Recommended",

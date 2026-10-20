@@ -127,6 +127,7 @@
 .tr-plan-figures > span { white-space: nowrap; }
 .tr-plan-figures .is-warn { color: var(--warn); font-weight: 600; }
 .tr-notes-mark { flex: none; min-height: var(--space-6); margin: 0 calc(var(--space-6) * 2 + var(--space-2)) var(--space-2) var(--space-6); color: var(--warn); border-color: var(--warn); cursor: pointer; }
+.tr-engine-switch { color: var(--warn); border-color: var(--warn); }
 .tr-notes-mark:hover, .tr-notes-mark[aria-expanded='true'] { background: var(--warn-soft); }
 .tr-recommended { color: var(--good); border-color: var(--good); background: var(--good-soft); }
 .tr-plan-percent { flex-shrink: 0; font-size: var(--font-xs); font-weight: 600; color: var(--signal-ink); font-variant-numeric: tabular-nums; }

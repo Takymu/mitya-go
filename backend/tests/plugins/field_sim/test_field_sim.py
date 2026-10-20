@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 import pytest
 from planner.kernel.api import Arrival, StartPoint
-from planner.kernel.changes import Block, Put
+from planner.kernel.changes import Block, CommandCall, Put
 from planner.kernel.evaluation import Evaluation
 from planner.kernel.messages import message
 from planner.kernel.records import (
@@ -27,6 +27,7 @@ from planner.kernel.runtime import commands, day
 from planner.plugins.field_sim import jsonl
 from planner.plugins.field_sim.jsonl import replay
 from planner.plugins.field_sim.simulator import Settings, Times
+from planner.plugins.engineer_link.systems import DeviceLink
 from planner.plugins.field_sim.systems import answer_text, crews
 
 from tests.kernel.fakes import FakeView
@@ -372,3 +373,52 @@ def test_a_day_with_long_ids_and_sources_is_recorded_and_replayed():
     recorded = jsonl.record(known_day(brigade, *facts))
 
     assert replay({recorded.filename: recorded.content}, known_day(brigade)) == [*map(Put, facts)]
+
+
+LINKED = (*PLUGINS, "field-http", "engineer-link")
+
+
+def engineers_in(entry):
+    return {fact.engineer_id for fact in facts_of(entry)}
+
+
+def link_e1(runtime):
+    device = DeviceLink("e1", "phone-1", "0" * 64, "2026-10-19T07:00:00+03:00")
+    runtime.store.apply(DAY.id, DISPATCHER, "engineer-link.issue", [Put(device)], "2026-10-19T07:00:00+03:00")
+
+
+def switch(runtime, name):
+    call = CommandCall(name=f"field-sim.{name}", day_id=DAY.id, request_id=name)
+    return commands.execute(runtime, call, DISPATCHER)
+
+
+def selected(runtime, plan):
+    return runtime.store.records(DAY.id).get(Plan, plan.id)
+
+
+def test_the_simulator_never_moves_an_engineer_with_an_issued_link(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, LINKED)
+    plan = selected_plan(runtime, ON)
+    link_e1(runtime)
+
+    found = engineers_in(day.pull_facts(view_at(runtime, plan, 0), 0, NOON))
+
+    assert found == {"e2"}
+    assert commands.ask(runtime, "field-sim.driven", {"day_id": DAY.id}, DISPATCHER) == ["e2"]
+
+
+def test_the_day_switch_connects_and_disconnects_the_unlinked_engineers(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, LINKED)
+    plan = selected_plan(runtime)
+    link_e1(runtime)
+    assert commands.ask(runtime, "field-sim.driven", {"day_id": DAY.id}, DISPATCHER) == []
+
+    switch(runtime, "connect")
+    connected = selected(runtime, plan)
+
+    assert commands.ask(runtime, "field-sim.driven", {"day_id": DAY.id}, DISPATCHER) == ["e2"]
+    assert engineers_in(day.pull_facts(view_at(runtime, connected, 0), 0, NOON)) == {"e2"}
+
+    switch(runtime, "disconnect")
+
+    assert day.pull_facts(view_at(runtime, selected(runtime, plan), NOON), NOON, EVENING) is None

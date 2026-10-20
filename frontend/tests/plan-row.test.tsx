@@ -58,6 +58,12 @@ describe('plan notes', () => {
     expect(row(plan('p-0102'))).toContain('Оценки: 1')
     expect(row(plan('p-0101'))).not.toContain('Оценки:')
   })
+
+  it('names the engine switch on the row itself', () => {
+    const html = row({ ...plan('p-0101'), notes: [{ key: 'kernel.engine.fallback', params: { engine: 'engine-external', next: 'engine-ortools' } }] })
+
+    expect(html).toContain('OR-Tools вместо Rust')
+  })
 })
 
 describe('plan progress', () => {

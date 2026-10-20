@@ -111,4 +111,14 @@ describe('kernel compute parameters', () => {
     expect(args.plugins).toContain('start-office')
     expect(args.plugins).toContain('start-home')
   })
+
+  it('sends part of the engineers from home and the rest from the office in the default mixed mode', () => {
+    expect(DEFAULT_PARAMS.startMode).toBe('mixed')
+    const base = { ...BASE, plugins: [...BASE.plugins.filter((id) => id !== 'start-home' && id !== 'start-office'), 'start-office'] }
+    const args = kernelComputeArgs(params(), base) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+
+    expect(args.plugins.indexOf('start-home')).toBeGreaterThanOrEqual(0)
+    expect(args.plugins.indexOf('start-home')).toBeLessThan(args.plugins.indexOf('start-office'))
+    expect(args.settings['start-home']).toMatchObject({ everyone: false, share: 0.5 })
+  })
 })

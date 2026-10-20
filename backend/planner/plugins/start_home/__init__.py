@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import zlib
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, replace
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
 from planner.kernel.api import Moment, PluginApi, StartPoint, View
@@ -21,12 +22,13 @@ PLACE = {"type": "object"}
 
 
 class Settings(BaseModel):
-    """Кто выезжает из дома: все или список инженеров; ready_at это минута готовности выехать из дома."""
+    """Кто выезжает из дома: все, список инженеров или доля share по устойчивому хешу id; ready_at это минута готовности."""
 
     model_config = FROZEN
 
     everyone: bool = False
     engineers: tuple[str, ...] = ()
+    share: float = Field(0.0, ge=0, le=1)
     ready_at: Minute | None = None
 
 
@@ -98,7 +100,12 @@ def remember_homes(moment: Moment, view: View) -> Sequence[Change]:
 
 def chosen(engineer: Engineer, settings: Settings) -> bool:
     """Выезжает ли инженер из дома по настройкам."""
-    return settings.everyone or engineer.id in settings.engineers
+    return settings.everyone or engineer.id in settings.engineers or fraction(engineer.id) < settings.share
+
+
+def fraction(engineer_id: str) -> float:
+    """Устойчивая доля инженера в [0, 1) по CRC32 его id."""
+    return zlib.crc32(engineer_id.encode()) / 2**32
 
 
 def allowed(engineer: Engineer) -> bool:

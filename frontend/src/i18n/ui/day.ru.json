@@ -183,5 +183,9 @@
   "field.unknown": "нет данных",
   "field.empty": "Отметок нет",
   "field.loading": "Загружаем данные с поля",
-  "field.unavailable": "Данные с поля недоступны"
+  "field.unavailable": "Данные с поля недоступны",
+  "gps.connect": "Подключить остальных к имитации GPS",
+  "gps.state": "Имитация GPS: {count, plural, one {# инженер} few {# инженера} many {# инженеров} other {# инженера}}",
+  "gps.disconnect": "Выключить имитацию GPS",
+  "gps.failed": "Имитация GPS не переключилась: {reason}"
 }

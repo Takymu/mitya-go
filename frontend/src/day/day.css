@@ -120,3 +120,7 @@ button.dy-alert:hover:not(:disabled) { border-color: var(--signal); border-left-
 .fd-place { color: var(--muted); overflow-wrap: anywhere; }
 .fd-mark { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fd-empty { margin: 0; padding: var(--space-4); color: var(--muted); font-size: var(--font-s); }
+.dy-gps { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.dy-gps-icon { flex: none; width: var(--icon-s); height: var(--icon-s); stroke-width: var(--line-2); }
+.dy-gps-off { display: inline-flex; align-items: center; justify-content: center; min-width: var(--row-l); min-height: var(--row-l); padding: 0; }
+.dy-gps-failed { color: var(--bad); }

@@ -198,7 +198,7 @@ function engineerOf(view: PlanView['engineers'][number]): Engineer {
     shift_end: textOf(fields.shift_end) || hhmm(view.window?.end ?? 0),
     start,
     home,
-    start_mode: startModeOf(fields.start_modes, start),
+    start_mode: startModeOf(start, home),
     reserve: fields.reserve === true,
     rating_average: numberAt(fields.rating_average) ?? null,
     rating_count: numberAt(fields.rating_count) ?? 0,
@@ -238,9 +238,8 @@ function orderWindowEnd(order: Order): number {
   return hours * 60 + mins
 }
 
-function startModeOf(modes: unknown, start: { lat: number | null }): Engineer['start_mode'] {
-  const known = Array.isArray(modes) ? modes.filter((item) => typeof item === 'string') : []
-  if (known.includes('home')) {
+function startModeOf(start: { lat: number | null; lon: number | null }, home: { lat: number | null; lon: number | null } | null): Engineer['start_mode'] {
+  if (start.lat !== null && start.lat === home?.lat && start.lon === home.lon) {
     return 'home'
   }
   return start.lat === null ? 'base' : 'office'

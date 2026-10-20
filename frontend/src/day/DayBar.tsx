@@ -8,6 +8,7 @@ import { useEditor } from '../shell/editor-context'
 import { hhmm } from '../time'
 import { missingFieldRequirement, setDayMode, useDayMode, type DayMode } from './day-mode'
 import { useEmergencyTool } from './emergency-tool'
+import { FIELD_SIM, GpsImitation } from './GpsImitation'
 import { moveRadio } from './roving'
 import { useRealDay } from './use-real-day'
 import './day.css'
@@ -22,6 +23,7 @@ export function DayBar() {
   const t = useT()
   const mode = kernelDay ? dayMode : 'simulation'
   const missing = missingFieldRequirement(kernel)
+  const simulator = kernel.plugins.some((status) => status.enabled && status.manifest.id === FIELD_SIM)
   const requirement = !kernelDay ? 'plan'
     : missing ?? (sim.busy ? 'busy' : day.state === 'loading' ? 'loading' : day.state !== 'ready' ? 'unavailable' : day.data?.plan === null ? 'plan' : null)
   const executionHint = requirement === null ? null : t(`ui.day.mode.need.${requirement}`)
@@ -69,6 +71,7 @@ export function DayBar() {
               {scenario?.engineers.length && !Object.values(real.field?.engineers ?? {}).some((engineer) => engineer.last_mark_s !== null || engineer.status !== null) ? (
                 <button type="button" className="ghost small" onClick={showEngineer}>{t('ui.day.mode.issue-link')}</button>
               ) : null}
+              {simulator && kernelDayId !== null ? <GpsImitation dayId={kernelDayId} /> : null}
             </>
           ) : t(real.state === 'error' ? 'ui.day.field.unavailable' : 'ui.day.field.loading')}
         </div>

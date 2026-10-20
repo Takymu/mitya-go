@@ -26,7 +26,7 @@ export const EMPTY_FOLDERS: FolderState = { folders: [], placement: {} }
 
 const ZONE_PREFIX = 'zone:'
 const OBJECTIVES: readonly Objective[] = ['auto', 'min_engineers', 'min_distance', 'balanced', 'rating_priority']
-const START_MODES: readonly PlanParamsUi['startMode'][] = ['existing', 'office', 'home']
+const START_MODES: readonly PlanParamsUi['startMode'][] = ['mixed', 'existing', 'office', 'home']
 const FLAGS = ['lunch', 'allowReschedule', 'variableDuration'] as const
 const TIME_LIMIT_S = { min: 5, max: 120 }
 const ENGINEER_COUNT = { min: 1, max: 20 }

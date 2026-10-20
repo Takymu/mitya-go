@@ -13,6 +13,7 @@
   "plan.baseline": "база",
   "plan.baseline-name": "Базовый план",
   "plan.notes": "Оценки: {count}",
+  "plan.engine-switch": "{next} вместо {engine}",
   "plan.notes.hint": "Как посчитаны времена в этом плане",
   "plan.notes.estimate": "{mode, select, foot {Пешком} bike {Велосипед} other {Общественный транспорт}}: средняя скорость и расстояние",
   "plan.recommended": "Рекомендуется",

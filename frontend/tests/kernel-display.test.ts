@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fixture } from '../src/data/fixture-transport'
-import { kernelDisplay } from '../src/data/kernel-display'
+import { kernelDisplay, kernelScenario } from '../src/data/kernel-display'
 
 describe('kernel display', () => {
   const display = kernelDisplay(fixture('kernel.plan'), fixture('kernel.paths'))
@@ -16,6 +16,21 @@ describe('kernel display', () => {
 
     const stop = display!.plan.routes.flatMap((route) => route.stops).find((item) => item.order_id === 'V-045')!
     expect(stop).toMatchObject({ arrival: '11:13', start: '12:00', finish: '12:30', travel_min: 3, wait_min: 47 })
+  })
+
+  it('marks an engineer whose start is his home as starting from home', () => {
+    const view = fixture('kernel.plan')
+    const [first, second] = view.engineers
+    const home = { address: 'Дом', lat: 55.81, lon: 37.52 }
+    view.engineers = [
+      { ...first, start: home, fields: { ...first.fields, home } },
+      { ...second, fields: { ...second.fields, home } },
+      ...view.engineers.slice(2),
+    ]
+
+    const engineers = kernelScenario(view).engineers
+    expect(engineers[0].start_mode).toBe('home')
+    expect(engineers[1].start_mode).not.toBe('home')
   })
 
   it('carries the kernel metrics and route geometry into the map and the tray', () => {

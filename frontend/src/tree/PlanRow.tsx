@@ -7,7 +7,10 @@ import { useLastCompute } from '../data/last-compute'
 import type { Translator } from '../i18n/i18n'
 import { formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
+import type { Message } from '../kernel/types'
 import type { PlanStatus, PlanSummary, TreePlan } from './project-tree'
+
+const ENGINE_NAMES: Record<string, string> = { 'engine-external': 'Rust', 'engine-ortools': 'OR-Tools' }
 
 export interface Figure {
   text: string
@@ -38,6 +41,9 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
   const selectLabel = t('ui.tree.plan.select')
   const figures = figureParts(t, plan.summary, openTotal)
   const notes = plan.notes ?? []
+  const engineName = (id: unknown) => ENGINE_NAMES[String(id)] ?? (id === 'engine-baseline' ? t('ui.tree.plan.baseline') : String(id))
+  const named = (note: Message): Message => note.key.startsWith('kernel.engine.') && note.params ? { ...note, params: { ...note.params, engine: engineName(note.params.engine), next: engineName(note.params.next) } } : note
+  const engineSwitch = notes.map(named).find((note) => note.key === 'kernel.engine.fallback' || note.key === 'kernel.engine.unavailable')
   const notesId = notes.length > 0 ? `tr-notes-${plan.id}` : undefined
   const notesButton = useRef<HTMLButtonElement>(null)
   const notesPanel = useRef<HTMLDivElement>(null)
@@ -119,10 +125,11 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
           <span className="tr-plan-title">
             <span className="tr-plan-name">{plan.name}</span>
           </span>
-          {(plan.stale || plan.baseline || plan.recommended || percent !== null) && (
+          {(plan.stale || plan.baseline || plan.recommended || percent !== null || engineSwitch) && (
             <span className="tr-plan-meta">
               {plan.stale && <span className="tr-badge tr-stale" title={staleReason}>{staleLabel}</span>}
               {plan.baseline && <span className="tr-badge">{t('ui.tree.plan.baseline')}</span>}
+              {engineSwitch && <span className="tr-badge tr-engine-switch" title={t(engineSwitch)}>{t('ui.tree.plan.engine-switch', { engine: String(engineSwitch.params?.engine), next: String(engineSwitch.params?.next) })}</span>}
               {plan.recommended && <span className="tr-badge tr-recommended">{t('ui.tree.plan.recommended')}</span>}
               {percent !== null && <span className="tr-plan-percent">{t('ui.tree.plan.progress', { percent })}</span>}
             </span>
@@ -144,7 +151,7 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
       )}
       {notesPosition && createPortal(
         <div ref={notesPanel} className="tr-plan-notes" id={notesId} role="region" aria-label={t('ui.tree.plan.notes.hint')} tabIndex={-1} style={notesPosition}>
-          {notes.map((note, index) => <div key={`${note.key}-${index}`} className="tr-note" title={t(note)}>{note.key === 'travel-basic.estimate' ? t('ui.tree.plan.notes.estimate', { mode: note.params?.mode ?? 'other' }) : t(note)}</div>)}
+          {notes.map((note, index) => <div key={`${note.key}-${index}`} className="tr-note" title={t(named(note))}>{note.key === 'travel-basic.estimate' ? t('ui.tree.plan.notes.estimate', { mode: note.params?.mode ?? 'other' }) : t(named(note))}</div>)}
         </div>, document.body,
       )}
       <span className="tr-plan-actions">

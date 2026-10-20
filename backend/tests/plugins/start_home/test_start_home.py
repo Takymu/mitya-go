@@ -11,7 +11,7 @@ from planner.kernel.changes import Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point, PositionFact
 from planner.kernel.runtime import commands, http
-from planner.plugins.start_home import MANIFEST
+from planner.plugins.start_home import MANIFEST, Settings, chosen
 
 from tests.plugins.start_home.kernel import (
     ALL,
@@ -203,3 +203,17 @@ def test_the_plugin_has_an_engineer_card_module(runtime):
 
     assert MANIFEST.frontend is True
     assert [status["manifest"]["frontend"] for status in statuses if status["manifest"]["id"] == "start-home"] == [True]
+
+
+def test_a_share_picks_a_stable_part_of_the_engineers():
+    team = [Engineer(id=f"e{number}", name=f"Инженер {number}", mode="car") for number in range(20)]
+
+    def picked(share):
+        settings = Settings(share=share)
+        return {engineer.id for engineer in team if chosen(engineer, settings)}
+
+    half = picked(0.5)
+    assert 0 < len(half) < len(team)
+    assert picked(0.5) == half
+    assert picked(0.0) == set()
+    assert picked(1.0) == {engineer.id for engineer in team}
