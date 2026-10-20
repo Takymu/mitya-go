@@ -75,5 +75,12 @@
   "kernel.from_scratch.description": "Do not use the previous plan as a starting point",
   "kernel.time_limit_s.description": "Maximum plan search duration",
   "kernel.no_improve_s.description": "Stop searching when the best plan stays unchanged",
-  "kernel.seed.description": "Initial value of the random number generator"
+  "kernel.seed.description": "Initial value of the random number generator",
+  "presets.title": "Presets",
+  "preset.min_engineers": "Fewer engineers",
+  "preset.min_distance": "Shorter distance",
+  "preset.balanced": "Balanced workload",
+  "preset.rating_priority": "Rating priority",
+  "plan.run-presets": "Generate plans",
+  "plan.presets-title": "Planning settings"
 }

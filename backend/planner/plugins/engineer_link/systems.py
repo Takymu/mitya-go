@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from pydantic import BaseModel, Field, SecretStr
 
@@ -96,7 +96,10 @@ def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
         return Block(message(PLUGIN, "secret.missing", length=MIN_SECRET))
     if secret is None:
         return Block(message(PLUGIN, "secret.unavailable"))
-    base = (settings.link_base or view.base_url).rstrip("/")
+    page_origin = args.get("page_origin", "")
+    if not settings.link_base and page_origin and not valid_origin(page_origin):
+        return Block(message(PLUGIN, "link-base.missing"))
+    base = (settings.link_base or page_origin or view.base_url).rstrip("/")
     if not base.startswith(("http://", "https://")):
         return Block(message(PLUGIN, "link-base.missing"))
     device_id = secrets.token_hex(8)
@@ -104,6 +107,25 @@ def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
     url = f"{base}/?page={PAGE}&day={quote(view.day.day_id, safe='')}&engineers={quote(engineer_id, safe='')}#token={token}"
     shown = Link(engineer_id=engineer_id, url=url, issued_at=view.now)
     return Reply((Put(DeviceLink(engineer_id, device_id, sha256(token), view.now)),), shown.model_dump(), secret=True)
+
+
+def valid_origin(value: Any) -> bool:
+    if not isinstance(value, str) or any(character.isspace() for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(parsed.hostname)
+            and parsed.port != 0
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
 
 
 def revoke(args: Mapping[str, Any], view: View) -> list[Change]:

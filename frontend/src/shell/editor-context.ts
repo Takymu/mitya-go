@@ -27,6 +27,13 @@ export const WORKSPACES: readonly Workspace[] = ['planning', 'day', 'analysis']
 export interface PlanPreset {
   params: PlanParamsUi
   variant?: PlanVariant
+  variants?: NamedPlanPreset[]
+}
+
+export interface NamedPlanPreset {
+  name: string
+  params: PlanParamsUi
+  variant?: PlanVariant
 }
 
 export type DialogName = 'settings' | 'plan-settings' | 'projects' | 'palette'

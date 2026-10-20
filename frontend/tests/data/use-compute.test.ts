@@ -98,8 +98,24 @@ describe('useCompute', () => {
     await render(store, () => useCompute(PARAMS)).cancel()
     await vi.advanceTimersByTimeAsync(POLL_MS)
 
-    expect(cancel.mock.calls).toEqual([['op-1']])
+    expect(cancel.mock.calls).toEqual([['op-1', undefined]])
     expect(render(store, () => useCompute(PARAMS))).toMatchObject({ state: 'cancelled', planId: null })
+  })
+
+  it('cancels one variant and retains completed previews after a batch cancellation', async () => {
+    const variants = {
+      variant_total: 2, variant_index: 2, variant_label: 'Меньший пробег', previews: [],
+      variants: [{ index: 1, name: 'Меньше инженеров', state: 'done', progress: 1, remaining_s: 0 }],
+    }
+    const { store, cancel } = computing({
+      startOperation: async () => operation('running', 0.6, { result: JSON.stringify(variants) }),
+      operation: async () => operation('cancelled', 0.6, { result: JSON.stringify(variants) }),
+    })
+    await render(store, () => useCompute(PARAMS)).start()
+    await render(store, () => useCompute(PARAMS)).cancel(2)
+    expect(cancel.mock.calls).toEqual([['op-1', 2]])
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(render(store, () => useCompute(PARAMS))).toMatchObject({ state: 'cancelled', variants })
   })
 
   it('gives the reason when the kernel refuses to start', async () => {

@@ -26,6 +26,15 @@ export interface ComputeVariants {
   variant_index: number
   variant_label: string
   previews: ComputePreview[]
+  variants?: ComputeVariant[]
+}
+
+export interface ComputeVariant {
+  index: number
+  name: string
+  state: 'queued' | 'running' | 'done' | 'cancelled' | 'failed'
+  progress: number
+  remaining_s: number
 }
 
 export interface ComputeStatus {
@@ -39,7 +48,7 @@ export interface ComputeStatus {
 
 export interface Compute extends ComputeStatus {
   start(): Promise<void>
-  cancel(): Promise<void>
+  cancel(variantIndex?: number): Promise<void>
 }
 
 interface Computation extends Omit<Compute, keyof ComputeStatus> {
@@ -72,7 +81,7 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
     operationId = operation.id
     const done = operation.state === 'done'
     const planId = done ? planOf(operation.result) : null
-    const variants = operation.state === 'running' ? variantsOf(operation.result) : null
+    const variants = done ? null : variantsOf(operation.result)
     show({ state: operation.state, progress: operation.progress, message: operation.message, planId, variants })
     if (operation.state === 'running') {
       setTimeout(poll, POLL_MS, operation.id)
@@ -112,11 +121,11 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
         show({ ...IDLE, state: 'failed', message: messageOf(error) })
       }
     },
-    async cancel() {
+    async cancel(variantIndex) {
       if (status.state !== 'running' || operationId === null) {
         return
       }
-      await store.transport.cancelOperation(operationId).catch(() => undefined)
+      await store.transport.cancelOperation(operationId, variantIndex).catch(() => undefined)
     },
   }
 }

@@ -1,22 +1,24 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import { DayContextMenu } from '../tree/DayContextMenu'
+import { DayMetaDialog } from '../tree/DayMetaDialog'
+import type { TreeProject } from '../tree/project-tree'
 import { useContextTarget } from '../tree/useContextTarget'
 import { useProjects } from '../tree/useProjects'
 import { useDayPlanning } from '../tree/useDayPlanning'
 import { useEditor } from './editor-context'
 
 export function ContextChip() {
-  const { days, dayId } = useEditor()
+  const { dayId } = useEditor()
   const t = useT()
   const { projects } = useProjects()
   const context = useContextTarget()
   const project = projects.find((item) => item.id === dayId)
   const planning = useDayPlanning(project)
-  const day = days.find((item) => item.id === dayId)
+  const [edit, setEdit] = useState<{ project: TreeProject; field: 'name' | 'date'; returnFocus: HTMLElement } | null>(null)
 
   return (
     <div className="sh-chip-box">
@@ -31,11 +33,12 @@ export function ContextChip() {
         onContextMenu={context.onContextMenu}
         onKeyDown={context.onKeyDown}
       >
-        <span className="sh-chip-area">{day?.name ?? dayId}</span>
-        {day && <span className="sh-chip-date">{dayLabel(day.date)}</span>}
+        <span className="sh-chip-area">{project?.title ?? dayId}</span>
+        {project && <span className="sh-chip-date">{dayLabel(project.date)}</span>}
         <ChevronDown className="glyph sh-chevron" strokeWidth="var(--line-2)" aria-hidden />
       </button>
-      {project && context.target && <DayContextMenu project={project} {...context.target} onClose={context.close} onCreate={planning.create} onSettings={planning.configure} />}
+      {project && context.target && <DayContextMenu project={project} {...context.target} onClose={context.close} onCreate={planning.create} onSettings={planning.configure} onEdit={(field) => setEdit({ project, field, returnFocus: context.target!.returnFocus })} />}
+      {edit && <DayMetaDialog project={edit.project} initialFocus={edit.field} returnFocus={edit.returnFocus} onClose={() => setEdit(null)} />}
     </div>
   )
 }

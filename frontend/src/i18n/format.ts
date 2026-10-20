@@ -35,7 +35,12 @@ export function formatTime(minutes: number): string {
 }
 
 export function formatDate(isoDay: string): string {
-  return new Intl.DateTimeFormat(currentLang(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(isoDay))
+  const dotted = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(isoDay)
+  const time = Date.parse(dotted ? `${dotted[3]}-${dotted[2]}-${dotted[1]}` : isoDay)
+  if (Number.isNaN(time)) {
+    return isoDay
+  }
+  return new Intl.DateTimeFormat(currentLang(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(time)
 }
 
 function fractionDigits(digits: number): Intl.NumberFormatOptions {

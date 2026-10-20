@@ -8,6 +8,7 @@ import { useT } from '../i18n/I18nProvider'
 import { useDismiss } from '../shell/ContextChip'
 import { useEditor } from '../shell/editor-context'
 import { UndoButton, UndoFeedback } from '../shell/UndoButton'
+import { Modal } from '../settings/SettingsDialog'
 import type { ScenarioBrief } from '../types'
 import { downloadText, newestSavedId, pushRecent, readRecent, routesCsv } from './project-files'
 import './file-menu.css'
@@ -53,6 +54,7 @@ export function FileMenu() {
   const [saving, setSaving] = useState<Saving | null>(null)
   const [linked, setLinked] = useState<Linked | null>(null)
   const [savedMark, setSavedMark] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const overwriting = useRef(false)
@@ -333,12 +335,23 @@ export function FileMenu() {
             {navigation.map((command) => commandItem(command.id))}
           </SubMenu>
           <SubMenu {...categoryProps('help')}>
-            <span className="fm-section">{t('ui.file.shortcuts')}</span>
-            <div className="fm-shortcuts">
-              {[...shortcuts.values()].map((command) => commandItem(command.id))}
-            </div>
+            <button type="button" role="menuitem" tabIndex={-1} onClick={() => pick(() => setShowShortcuts(true))}>
+              {t('ui.file.shortcuts')}
+            </button>
           </SubMenu>
         </Menu>
+      )}
+      {showShortcuts && (
+        <Modal title={t('ui.file.shortcuts')} className="fm-shortcuts-dialog" onClose={() => setShowShortcuts(false)}>
+          <div className="fm-shortcuts">
+            {[...shortcuts].map(([hotkey, command]) => (
+              <div className="fm-shortcut" key={hotkey}>
+                <span>{command.title}</span>
+                <kbd>{hotkeyLabel(hotkey)}</kbd>
+              </div>
+            ))}
+          </div>
+        </Modal>
       )}
     </div>
   )

@@ -136,12 +136,18 @@ it('keeps the canonical accepted plan visible when the status filter shows only 
 })
 
 it('keeps plan names separate from recommendation and notes badges', async () => {
+  host.className = 'tr-left'
+  document.documentElement.style.setProperty('--popover-gap', '10px')
   await mount([{ ...draft, recommended: true, notes: [{ key: 'ui.tree.plan.running', params: {} }] }])
   const title = host.querySelector('.tr-plan-title')!
   expect(title.textContent).toBe(draft.name)
   expect(title.querySelector('.tr-badge')).toBeNull()
   expect(host.querySelector('.tr-plan-meta .tr-recommended')).not.toBeNull()
-  expect(host.querySelector('.tr-plan-meta .tr-notes-mark')).not.toBeNull()
+  const notes = host.querySelector<HTMLButtonElement>('.tr-notes-mark')!
+  expect(notes.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => notes.click())
+  expect(notes.getAttribute('aria-expanded')).toBe('true')
+  expect(document.querySelector('.tr-plan-notes')?.textContent).toBe('Новый план')
 })
 
 it('loads validator metrics when the tree summary is absent after a cold restart', async () => {

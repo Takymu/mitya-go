@@ -4,11 +4,11 @@ from functools import cache
 from dataclasses import replace
 
 import pytest
-from planner.kernel.changes import Actor, CommandCall, Committed
+from planner.kernel.changes import Actor, CommandCall, Committed, Put
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Event, Order, Plan
+from planner.kernel.records import Day, Engineer, Event, Order, Plan
 from planner.kernel.runtime import commands, day, loader
-from planner.kernel.runtime.commands import Rejected
+from planner.kernel.runtime.commands import Rejected, clock_s
 from planner.kernel.runtime.day import CLOCK_FIELD
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime
@@ -86,6 +86,65 @@ def test_a_builtin_demo_imported_through_the_kernel_keeps_its_date_and_section(r
     [today] = runtime.store.days()
     assert done.state == "done", done.message
     assert (today.date, today.folder) == ("2026-08-17", "Восток")
+
+
+def test_day_metadata_persists_and_undo_redo_preserve_the_simulation_clock(runtime, tmp_path):
+    runner = commands.operations(runtime)
+    finished(runner, runner.start_import("data-beeline.scenario-json", {"demo": b""}, DISPATCHER, None).id)
+    [today] = runtime.store.days()
+    clock = CommandCall(name="kernel.clock", day_id=today.id, request_id="clock", args={"at_s": 45000})
+    changed = CommandCall(
+        name="data-beeline.update-day", day_id=today.id, request_id="metadata",
+        args={"title": "Новый день", "date": "2026-10-20"},
+    )
+
+    assert isinstance(commands.execute(runtime, clock, DISPATCHER), Committed)
+    assert isinstance(commands.execute(runtime, changed, DISPATCHER), Committed)
+    assert (runtime.store.days()[0].title, runtime.store.days()[0].date, runtime.store.days()[0].fields[CLOCK_FIELD]) == (
+        "Новый день", "2026-10-20", 45000
+    )
+    runtime.store.close()
+    reopened = open_store(tmp_path / "store", runtime.registry(PLUGINS).record_types())
+    current = replace(runtime, store=reopened)
+    try:
+        assert (reopened.days()[0].title, reopened.days()[0].date) == ("Новый день", "2026-10-20")
+        for command_name, request_id, title, date in (
+            ("kernel.undo", "undo", today.title, today.date),
+            ("kernel.redo", "redo", "Новый день", "2026-10-20"),
+        ):
+            result = commands.execute(
+                current, CommandCall(name=command_name, day_id=today.id, request_id=request_id), DISPATCHER
+            )
+            assert isinstance(result, Committed)
+            stored = reopened.records(today.id).get(Day, today.id)
+            assert (stored.title, stored.date, stored.fields[CLOCK_FIELD]) == (title, date, 45000)
+    finally:
+        reopened.close()
+
+
+def test_day_date_switches_the_live_clock_rules_without_an_explicit_simulation_clock(runtime):
+    day_id = "unclocked-day"
+    runtime.store.apply(day_id, Actor(kind="kernel", id="initial"), "kernel.day", (Put(Day(day_id, "2026-10-20")),), CLOCK)
+
+    def set_date(value, request_id):
+        return commands.execute(
+            runtime,
+            CommandCall(name="data-beeline.update-day", day_id=day_id, request_id=request_id, args={"date": value}),
+            DISPATCHER,
+        )
+
+    def shown_clock():
+        return clock_s(runtime, runtime.store.records(day_id).get(Day, day_id))
+
+    assert shown_clock() == 0
+    assert isinstance(set_date("2026-10-19", "today"), Committed)
+    assert shown_clock() == 8 * 3600
+    assert isinstance(commands.execute(runtime, CommandCall(name="kernel.undo", day_id=day_id, request_id="undo"), DISPATCHER), Committed)
+    assert shown_clock() == 0
+    assert isinstance(commands.execute(runtime, CommandCall(name="kernel.redo", day_id=day_id, request_id="redo"), DISPATCHER), Committed)
+    assert shown_clock() == 8 * 3600
+    assert isinstance(set_date("2026-10-18", "past"), Committed)
+    assert shown_clock() == 24 * 3600 - 1
 
 
 def test_a_new_order_command_is_available_through_the_kernel(runtime):

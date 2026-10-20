@@ -73,7 +73,7 @@ export function usePluginQuery<T>(name: PluginQueryName, args: Record<string, un
 
 function useOperationPreview(dayId: string | null, planId: string | null): boolean {
   const compute = useLastCompute()
-  return compute?.state === 'running' && compute.dayId === dayId && (compute.variants?.previews.some((preview) => preview.plan.id === planId) ?? false)
+  return compute?.dayId === dayId && (compute.variants?.previews.some((preview) => preview.plan.id === planId) ?? false)
 }
 
 function useQuery<N extends QueryName>(name: N, args: QueryArgs<N> | Loaded<never>): Loaded<QueryResult<N>> {

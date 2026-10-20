@@ -1,0 +1,18 @@
+.tr-dialog.tr-day-meta-dialog {
+  width: min(var(--col-4xl), calc(100vw - var(--space-7)));
+}
+
+.tr-day-meta-dialog label {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-13);
+}
+
+.tr-day-meta-dialog input {
+  min-height: var(--control-m);
+}
+
+.tr-day-meta-dialog [role='alert'] {
+  margin: 0;
+  color: var(--bad);
+}

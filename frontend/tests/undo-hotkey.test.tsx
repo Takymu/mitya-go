@@ -69,6 +69,8 @@ async function press(init: KeyboardEventInit) {
 
 beforeEach(() => {
   tagsEnabledForUndo = false
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
   window.history.replaceState(null, '', '/?day=demo&plan=p-0102')
   HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -356,7 +358,7 @@ describe('application menu', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
-  it('keeps file actions, shows registered navigation and shortcuts, and toggles the lists panel', async () => {
+  it('keeps file actions, opens shortcut help, and toggles the lists panel', async () => {
     const { node } = await mountApp(createDataStore(fixtureTransport()))
     const trigger = node.querySelector<HTMLButtonElement>('.fm-box > button')!
     await act(async () => { trigger.click() })
@@ -366,16 +368,39 @@ describe('application menu', () => {
     await act(async () => { category('Переход').click() })
     expect(node.querySelector('[role=menu][aria-label="Переход"]')?.textContent).toContain('Планирование1')
     await act(async () => { category('Справка').click() })
+    const help = node.querySelector('[role=menu][aria-label="Справка"]')!
+    const shortcutsButton = help.querySelector<HTMLButtonElement>('button')!
+    expect(help.querySelectorAll('button')).toHaveLength(1)
+    expect(shortcutsButton.textContent).toBe('Сочетания клавиш')
+    await act(async () => { shortcutsButton.click() })
+    expect(node.querySelector('dialog.fm-shortcuts-dialog[open]')).not.toBeNull()
     expect(node.querySelector('.fm-shortcuts')?.textContent).toContain('Ctrl+S')
-    const shortcuts = [...node.querySelectorAll<HTMLButtonElement>('.fm-shortcuts button')]
-    expect(shortcuts.filter((button) => button.querySelector('kbd')?.textContent === 'Ctrl+O')).toHaveLength(1)
-    expect(shortcuts.find((button) => button.querySelector('kbd')?.textContent === 'Ctrl+Y')?.disabled).toBe(true)
+    expect(node.querySelectorAll('.fm-shortcut kbd')).not.toHaveLength(0)
+    await act(async () => { node.querySelector<HTMLButtonElement>('.fm-shortcuts-dialog .icon')!.click() })
+    expect(node.querySelector('.fm-shortcuts-dialog')).toBeNull()
+    await act(async () => { trigger.click() })
     await act(async () => { category('Вид').click() })
     const before = node.querySelector('.sh-center')?.className
     const lists = [...node.querySelectorAll<HTMLButtonElement>('[role=menu][aria-label="Вид"] button')].find((button) => button.textContent === 'Списки')!
     await act(async () => { lists.click() })
     expect(node.querySelector('.sh-center')?.className).not.toBe(before)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('opens command search in a modal and closes it with Escape or a backdrop click', async () => {
+    const { node } = await mountApp(createDataStore(fixtureTransport()))
+    await press({ code: 'KeyK', key: 'л', ctrlKey: true })
+    const dialog = node.querySelector<HTMLDialogElement>('dialog.cp-box')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.querySelector('.cp-input')).not.toBeNull()
+    await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true })))
+    expect(node.querySelector('.cp-box')).toBeNull()
+
+    await press({ code: 'KeyK', key: 'л', ctrlKey: true })
+    const reopened = node.querySelector<HTMLDialogElement>('dialog.cp-box')!
+    vi.spyOn(reopened, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 500, top: 100, bottom: 500 } as DOMRect)
+    await act(async () => reopened.dispatchEvent(new MouseEvent('mousedown', { clientX: 0, clientY: 0, bubbles: true })))
+    expect(node.querySelector('.cp-box')).toBeNull()
   })
 
   it('opens the existing palette with Ctrl+F and leaves text undo and redo to inputs', async () => {

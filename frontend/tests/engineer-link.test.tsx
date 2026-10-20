@@ -48,6 +48,7 @@ describe('engineer link section', () => {
     vi.spyOn(client, 'query').mockResolvedValue([])
     vi.spyOn(client, 'command').mockResolvedValue(committed())
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.open = true } })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.open = false } })
     host = document.createElement('div')
     document.body.append(host)
   })
@@ -75,13 +76,71 @@ describe('engineer link section', () => {
     expect(host.querySelector('a')).toBeNull()
     expect(host.querySelector('.el-qr')).toBeNull()
     expect(host.textContent).toContain('Выдать ссылку')
+    expect(host.querySelector('.el-status')?.textContent).toBe('Не привязано')
+    expect(host.querySelector('button.primary .lucide-smartphone')).not.toBeNull()
     await clickIssue()
     expect(client.command).toHaveBeenCalledTimes(1)
-    expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E09' } })
+    expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E09', page_origin: window.location.origin } })
     expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
     expect(readUrlState(new URL(host.querySelector('a')!.href).search).day).toBe(props.dayId)
     expect(new URL(host.querySelector('a')!.href).hash).toBe('#token=issued-token')
     expect(host.querySelector('.el-qr')?.getAttribute('aria-label')).toBe('QR приложения инженера')
+    expect(host.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(url)
+    expect(host.querySelector('.el-actions a')?.textContent).toBe('Открыть')
+    expect(host.querySelector('.el-actions button')?.textContent).toBe('Отвязать устройство')
+    expect(host.querySelector('.el-actions .danger')).toBeNull()
+  })
+
+  it.each([
+    [true, 'На связи', 'on'],
+    [false, 'Нет связи 5 мин', 'off'],
+  ])('shows linked presence and the last message time when online is %s', async (online, label, tone) => {
+    vi.mocked(client.query).mockResolvedValue([{ engineer_id: 'E09', linked: true, online, last_seen_s: 36_000, source: 'device', message: { key: label, params: {} } }])
+    await mount()
+    expect(host.querySelector(`.el-status.${tone}`)?.textContent).toBe(label)
+    expect(host.querySelector('.el-seen')?.textContent).toBe('последняя отметка 10:00')
+  })
+
+  it('refreshes the backend status immediately after successful issue and revoke', async () => {
+    vi.mocked(client.query)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ engineer_id: 'E09', linked: true, online: false, last_seen_s: null, source: '', message: { key: 'Ещё не выходил на связь', params: {} } }])
+      .mockResolvedValueOnce([])
+    await mount()
+    expect(client.query).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.el-status.none')?.textContent).toBe('Не привязано')
+    await clickIssue()
+    expect(client.query).toHaveBeenCalledTimes(2)
+    expect(client.query).toHaveBeenLastCalledWith('engineer-link.presence', { day_id: 'demo', at: 600 })
+    expect(host.querySelector('.el-status.off')?.textContent).toBe('Ещё не выходил на связь')
+    await openRevoke()
+    await confirmRevoke()
+    expect(client.query).toHaveBeenCalledTimes(3)
+    expect(host.querySelector('.el-status.none')?.textContent).toBe('Не привязано')
+  })
+
+  it('copies the issued read-only link and reports success through the copy control', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await mount()
+    await clickIssue()
+    await act(async () => host.querySelector<HTMLButtonElement>('.el-copy')!.click())
+    expect(writeText).toHaveBeenCalledWith(url)
+    expect(host.querySelector('.el-copy')?.getAttribute('aria-label')).toBe('Ссылка скопирована')
+    expect(host.querySelector('.el-copy .lucide-check')).not.toBeNull()
+  })
+
+  it('keeps a selectable link when clipboard access fails', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('clipboard denied'))
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await mount()
+    await clickIssue()
+    await act(async () => host.querySelector<HTMLButtonElement>('.el-copy')!.click())
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Не удалось скопировать ссылку.')
+    const field = host.querySelector<HTMLInputElement>('input[readonly]')!
+    await act(async () => field.focus())
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe(url.length)
   })
 
   it('disables issuance while pending and discards a late link after selection changes', async () => {
@@ -100,7 +159,7 @@ describe('engineer link section', () => {
     await act(async () => finish(committed()))
     expect(host.querySelector('a')).toBeNull()
     await clickIssue()
-    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10' } })
+    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10', page_origin: window.location.origin } })
     await mount({ ...props, dayId: 'another-day' })
     expect(host.querySelector('a')).toBeNull()
   })
@@ -110,6 +169,7 @@ describe('engineer link section', () => {
     await mount()
     await clickIssue()
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Не удалось выдать ссылку. Попробуйте ещё раз.')
+    expect(client.query).toHaveBeenCalledTimes(1)
     expect(host.querySelector('a')).toBeNull()
     expect(host.querySelector('button')?.disabled).toBe(false)
     await clickIssue()
@@ -126,7 +186,7 @@ describe('engineer link section', () => {
   })
 
   async function openRevoke() {
-    await act(async () => host.querySelector<HTMLButtonElement>('.el-body button')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('.el-revoke')!.click())
   }
 
   async function confirmRevoke() {
@@ -155,10 +215,27 @@ describe('engineer link section', () => {
     await openRevoke()
     await act(async () => host.querySelector<HTMLButtonElement>('dialog button')!.click())
     expect(host.querySelector('dialog')).toBeNull()
-    expect(document.activeElement).toBe(host.querySelector('.el-body button'))
+    expect(document.activeElement).toBe(host.querySelector('.el-revoke'))
     await openRevoke()
+    const confirmation = host.querySelector('dialog')!
+    const close = vi.spyOn(confirmation, 'close')
+    const revokeButton = host.querySelector<HTMLButtonElement>('.el-revoke')!
+    const focus = vi.spyOn(revokeButton, 'focus').mockImplementation(() => {
+      expect(confirmation.open).toBe(false)
+      HTMLButtonElement.prototype.focus.call(revokeButton)
+    })
+    const windowKeydown = vi.fn()
+    window.addEventListener('keydown', windowKeydown)
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await act(async () => host.querySelector('dialog')!.dispatchEvent(escape))
+    window.removeEventListener('keydown', windowKeydown)
+    expect(windowKeydown).not.toHaveBeenCalled()
+    expect(escape.defaultPrevented).toBe(false)
     await act(async () => host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true })))
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenCalledTimes(1)
     expect(host.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('.el-revoke'))
     expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
     expect(client.command).toHaveBeenCalledTimes(1)
   })
@@ -171,7 +248,8 @@ describe('engineer link section', () => {
     await confirmRevoke()
     expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Не удалось отвязать устройство. Попробуйте ещё раз.')
-    expect(document.activeElement).toBe(host.querySelector('.el-body button'))
+    expect(client.query).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(host.querySelector('.el-revoke'))
     await openRevoke()
     await confirmRevoke()
     expect(host.querySelector('a')).toBeNull()
@@ -196,7 +274,7 @@ describe('engineer link section', () => {
     await act(async () => finish(committed()))
     expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
     expect(host.querySelector('dialog')).toBeNull()
-    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10' } })
+    expect(client.command).toHaveBeenLastCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E10', page_origin: window.location.origin } })
   })
 
   it('draws nothing without a day or selected engineer', () => {

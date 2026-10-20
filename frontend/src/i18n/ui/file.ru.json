@@ -43,7 +43,7 @@
   "redo": "Повторить",
   "delete": "Удалить",
   "find": "Найти",
-  "shortcuts": "Горячие клавиши",
+  "shortcuts": "Сочетания клавиш",
   "upload.legacy-fallback": "День ядра не создан: {reason}. Файл открыт в прежнем формате.",
   "upload.failed": "Файл не загружен: {reason}",
   "upload.kernel-error": "сервис импорта недоступен"

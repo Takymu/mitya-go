@@ -41,6 +41,10 @@
 .st-nav button[aria-current='page'] { background: var(--signal-soft); color: var(--signal-ink); font-weight: 600; }
 .st-page { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
 
+.st-presets { display: flex; flex-direction: column; gap: var(--space-2); border: 0; padding: 0; margin: 0; }
+.st-preset { min-height: var(--control-m); padding: var(--space-2) 0; }
+.st-preset[hidden] { display: none; }
+
 .st-choices { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .st-choices legend { padding: 0; margin-bottom: var(--space-3); font-size: var(--font-s); color: var(--muted); }
 .st-segments { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--radius-s); width: fit-content; max-width: 100%; }

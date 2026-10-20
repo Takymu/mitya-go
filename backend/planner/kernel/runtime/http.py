@@ -9,7 +9,7 @@ from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
@@ -80,8 +80,8 @@ def router(runtime: Runtime, operations: Operations) -> APIRouter:
         return get_operation(operations, operation_id)
 
     @api.post("/operations/{operation_id}/cancel")
-    def cancel_route(operation_id: str):
-        return cancel_operation(operations, operation_id)
+    def cancel_route(operation_id: str, variant_index: int | None = Query(default=None, ge=1, le=commands.MAX_VARIANTS)):
+        return cancel_operation(operations, operation_id, variant_index)
 
     @api.get("/notifications")
     def notifications_route(since: str = ""):
@@ -209,9 +209,9 @@ def get_operation(operations: Operations, operation_id: str) -> Operation:
     return _found(operations.get(operation_id), operation_id)
 
 
-def cancel_operation(operations: Operations, operation_id: str) -> Operation:
+def cancel_operation(operations: Operations, operation_id: str, variant_index: int | None = None) -> Operation:
     """POST /api/operations/{operation_id}/cancel: Operations.cancel, нет такой 404."""
-    return _found(operations.cancel(operation_id), operation_id)
+    return _found(operations.cancel(operation_id, variant_index), operation_id)
 
 
 def get_notifications(operations: Operations, since: str = "") -> list[Notification]:

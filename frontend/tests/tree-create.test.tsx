@@ -73,13 +73,18 @@ it('uses compact project/settings actions, creates with the saved preset, and op
   expect(editor.actions.planDay).not.toHaveBeenCalled()
   expect(host.querySelectorAll('.tr-day-create')).toHaveLength(2)
   act(() => host.querySelector<HTMLButtonElement>('.tr-day-create')!.click())
-  expect(editor.actions.planDay).toHaveBeenCalledWith(preset)
+  expect(editor.actions.planDay).toHaveBeenCalledWith({
+    ...preset,
+    variants: ['min_engineers', 'min_distance', 'balanced', 'rating_priority'].map((objective) => ({
+      name: expect.any(String), params: { ...preset.params, objective }, variant: preset.variant,
+    })),
+  })
   vi.mocked(editor.actions.planDay).mockClear()
   act(() => host.querySelector('.tr-project > .tr-row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
-  const settings = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === 'Создать план с настройками')!
+  const settings = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === 'Создать план с настройками…')!
   act(() => settings.click())
   expect(editor.actions.planDay).not.toHaveBeenCalled()
-  expect(editor.dialogs.openDialog).toHaveBeenLastCalledWith('plan-settings', { folder: 'zone:east' })
+  expect(editor.dialogs.openDialog).toHaveBeenLastCalledWith('plan-settings', { folder: 'zone:east', oneOff: true })
 })
 
 it('waits for the requested inactive kernel day to load before creating its plan', async () => {
@@ -191,7 +196,9 @@ it('opens the same day actions from the chip and the tree with keyboard focus re
   act(() => chip.click())
   const menu = document.querySelector<HTMLElement>('[role="menu"]')!
   const actions = [...menu.querySelectorAll('button')].map((item) => [item.textContent, item.disabled])
-  expect(actions.map(([label]) => label)).toContain('Открыть день')
+  expect(actions.map(([label]) => label)).not.toContain('Открыть день')
+  expect(actions.map(([label]) => label)).not.toContain('Переместить выше')
+  expect(actions.map(([label]) => label)).not.toContain('Переместить ниже')
   expect(menu.contains(document.activeElement)).toBe(true)
   expect(menu.querySelector('[role="menuitemradio"]')).toBeNull()
   act(() => menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
@@ -201,10 +208,14 @@ it('opens the same day actions from the chip and the tree with keyboard focus re
   act(() => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 })))
   const treeMenu = document.querySelector<HTMLElement>('[role="menu"]')!
   expect([...treeMenu.querySelectorAll('button')].map((item) => [item.textContent, item.disabled])).toEqual(actions)
-  const open = treeMenu.querySelector<HTMLButtonElement>('button')!
-  act(() => open.click())
-  expect(editor.setDay).toHaveBeenCalledWith('east')
+  act(() => treeMenu.querySelector<HTMLButtonElement>('button')!.click())
   expect(document.querySelector('[role="menu"]')).toBeNull()
+  const inactiveRow = host.querySelector('.tr-project:not(.is-current) > .tr-row')!
+  act(() => inactiveRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+  const otherMenu = document.querySelector<HTMLElement>('[role="menu"]')!
+  expect(otherMenu.textContent).toContain('Открыть день')
+  act(() => otherMenu.querySelector<HTMLButtonElement>('button')!.click())
+  expect(editor.setDay).toHaveBeenCalledWith('east-next')
 })
 
 it('filters folder, day and plan names as typed, retains filters, and restores the tree after clearing', async () => {

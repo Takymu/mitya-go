@@ -7,6 +7,7 @@ import { tr } from './i18n/i18n'
 import { cancelOperation, KernelError } from './kernel/client'
 import { isAbort } from './plan-session'
 import type { Scenario, ScenarioBrief, UploadProgress } from './types'
+import { errorText } from './kernel/client'
 
 const DEFAULT_SCENARIO = 'demo'
 
@@ -82,7 +83,7 @@ export function useScenarioCatalog(onError: (message: string | null) => void, is
           }
           return
         }
-        const fallbackReason = tr(result.reason)
+        const fallbackReason = errorText(result.reason)
         const { job_id } = await api.uploadJob(file, current.controller.signal)
         current.jobId = job_id
         if (current.controller.signal.aborted) {

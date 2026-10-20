@@ -82,21 +82,21 @@ export function matchingPlanParams(t: Translator, query: string, kernel: boolean
   )
 }
 
-export function PlanParamsFields({ brief, params, onParams, kernel = false, query = '' }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'> & { kernel?: boolean; query?: string }) {
+export function PlanParamsFields({ brief, params, onParams, kernel = false, query = '', objectives }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'> & { kernel?: boolean; query?: string; objectives?: readonly Objective[] }) {
   const t = useT()
   const set = (patch: Partial<PlanParamsUi>) => onParams({ ...params, ...patch })
-  const balance = kernel ? 0 : balancePhaseS(params.objective)
+  const balance = kernel || objectives?.length === 0 ? 0 : balancePhaseS(params.objective)
   const reserve = params.objective === 'rating_priority'
   const fixedEngineers = reserve || (kernel && params.objective === 'min_engineers')
   const fields = matchingPlanParams(t, query, kernel)
 
   return (
     <div className="pc-fields">
-      {fields.includes('objective') && (
+      {fields.includes('objective') && objectives?.length !== 0 && (
         <label className="field">
           <span className="field-label">{t('ui.settings.params.objective')}</span>
           <select value={params.objective} onChange={(e) => set({ objective: e.target.value as Objective })}>
-            {Object.entries(OBJECTIVE_LABEL).map(([value, label]) => (
+            {Object.entries(OBJECTIVE_LABEL).filter(([value]) => objectives === undefined || objectives.includes(value as Objective)).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

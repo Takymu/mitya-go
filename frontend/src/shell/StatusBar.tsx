@@ -20,7 +20,7 @@ export function StatusBar() {
       <div className="sh-status-left">
         {job && <RunProgress job={job} />}
         {!job && uploading && <UploadProgressLine upload={uploading} />}
-        {running && <ComputeProgress compute={running} onCancel={compute.cancel} />}
+        {running && <ComputeProgress compute={running} onCancel={() => { void compute.cancel() }} />}
         {finished && <FinishedRun compute={finished} />}
       </div>
       <StatusTray />

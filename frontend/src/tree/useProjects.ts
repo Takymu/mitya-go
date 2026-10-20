@@ -7,7 +7,7 @@ import { useT } from '../i18n/I18nProvider'
 import { useEditor, type EditorContextValue } from '../shell/editor-context'
 import type { Metrics, SavedPlan, ScenarioBrief } from '../types'
 import { folderOf, useFolders } from './folders'
-import { fromKernelTree, todayIso, type PlanStatus, type PlanSummary, type TreePlan, type TreeProject } from './project-tree'
+import { fromKernelTree, kernelSummary, todayIso, type PlanStatus, type PlanSummary, type TreePlan, type TreeProject } from './project-tree'
 import { storedValue } from './stored-value'
 
 export interface Projects {
@@ -40,7 +40,7 @@ export function useProjects(): Projects {
   const [saved, refreshSaved] = useSavedPlans(editor)
   const recent = recentIds.use()
   const runEnded = job === null
-  const kernelRun = last?.state === 'running' && last.dayId === dayId ? last : null
+  const kernelRun = last?.dayId === dayId && (last.state === 'running' || last.variants) ? last : null
 
   useEffect(() => {
     if (runEnded) {
@@ -55,7 +55,13 @@ export function useProjects(): Projects {
     }
     return projects.map((project) =>
       project.id === dayId
-        ? { ...project, plans: [...project.plans, { ...planRow(`${RUN_PREFIX}kernel`, t('ui.tree.plan.running'), 'draft', null), running: true, progress: kernelRun.progress }] }
+        ? { ...project, plans: [
+          ...project.plans,
+          ...(kernelRun.variants?.previews ?? [])
+            .filter((preview) => !project.plans.some((plan) => plan.id === preview.plan.id) && (!kernelRun.variants?.variants || kernelRun.variants.variants.some((variant) => variant.index === preview.variant_index && variant.state === 'done')))
+            .map((preview) => ({ ...planRow(preview.plan.id, preview.name, 'draft', kernelSummary(preview.metrics)), preview: true })),
+          ...(kernelRun.state === 'running' ? [{ ...planRow(`${RUN_PREFIX}kernel`, t('ui.tree.plan.running'), 'draft', null), running: true, progress: kernelRun.progress }] : []),
+        ] }
         : project,
     )
   }, [tree.state, tree.data, kernelRun, dayId, t])
@@ -66,6 +72,10 @@ export function useProjects(): Projects {
 
   const open = (item: TreePlan) => {
     if (item.running) {
+      return
+    }
+    if (item.preview) {
+      setHoverPlan(item.id)
       return
     }
     if (item.baseline) {
@@ -118,7 +128,7 @@ export function useCurrentFolderId(): string {
 }
 
 export function isComparable(plan: TreePlan): boolean {
-  return plan.kind === 'plan' && !plan.running
+  return plan.kind === 'plan' && !plan.running && !plan.preview
 }
 
 function stageOneProjects(editor: EditorContextValue, saved: SavedPlan[], t: Translator): TreeProject[] {

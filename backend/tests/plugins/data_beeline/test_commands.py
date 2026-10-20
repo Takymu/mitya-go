@@ -1,10 +1,12 @@
+from dataclasses import replace
+
 import pytest
 from planner.ingest import engineers as legacy_engineers
 from planner.ingest import store as legacy_store
 from planner.kernel.changes import Block, Delete, Put
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Event, Order
-from planner.plugins.data_beeline.systems import add_order, fire_preset, import_scenario_json, resize_crew
+from planner.kernel.records import Day, Engineer, Event, Order
+from planner.plugins.data_beeline.systems import add_order, fire_preset, import_scenario_json, resize_crew, update_day
 
 from tests.kernel.fakes import FakeView
 from tests.plugins.data_beeline.test_scenario import DATA, VIEW, legacy_engineer, puts, stage2_demo_with
@@ -141,3 +143,17 @@ def test_a_new_order_command_does_not_overwrite_an_existing_order_or_event():
     assert add_order({**NEW_ORDER, "order": other_order}, fired) == Block(
         message("data-beeline", "add-order.event-exists", event="ui.new.NEW-100")
     )
+
+
+@pytest.mark.parametrize("value", ["2026-02-30", "2026-2-3", "20261020", "2026-10-20T00:00:00", "abc", 20261020])
+def test_an_invalid_day_date_is_refused(value):
+    assert update_day({"date": value}, imported("demo")) == Block(message("data-beeline", "day.bad-date"))
+
+
+def test_a_day_update_keeps_its_clock_and_other_fields():
+    view = imported("demo")
+    before = view.get(Day, view.day.day_id)
+
+    changed = update_day({"title": " Новый день ", "date": "2026-10-20"}, view)
+
+    assert changed == [Put(replace(before, title="Новый день", date="2026-10-20"))]

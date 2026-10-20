@@ -6,9 +6,10 @@ import { currentLang } from '../i18n/i18n'
 import { useT } from '../i18n/I18nProvider'
 import { ContextMenu } from '../shell/ContextMenu'
 import { useEditor } from '../shell/editor-context'
-import { folderOf, foldersFor, isZoneFolder, moveProject, orderedProjects, renameFolder, updateFolders, useFolders, type FolderState, type TreeFolder } from './folders'
+import { folderOf, foldersFor, isZoneFolder, moveProject, renameFolder, updateFolders, useFolders, type FolderState, type TreeFolder } from './folders'
 import { DayItem } from './DayItem'
 import { DayContextMenu } from './DayContextMenu'
+import { DayMetaDialog } from './DayMetaDialog'
 import { PendingPlan } from './PendingPlan'
 import { useDayPlanning } from './useDayPlanning'
 import { PlanActions } from './PlanActions'
@@ -24,7 +25,7 @@ interface FolderView {
   projects: TreeProject[]
 }
 
-const TREE_ITEMS = '.tr-day-create, .tr-toggle, .tr-project-open, .tr-plan-open, .tr-more'
+const TREE_ITEMS = '.tr-day-create, .tr-toggle, .tr-project-open, .tr-plan-open, .tr-pending-open, .tr-more'
 
 interface TreeData {
   data: Projects
@@ -236,8 +237,8 @@ function DateGroupList({ group, tree, folderLabel }: { group: ProjectGroup; tree
       )}
       {(open || tree.query !== '') && (
         <ul className="tr-projects">
-          {orderedProjects(tree.folderState, group.projects).map((project) => (
-            <ProjectItem key={project.id} project={project} projects={group.projects} tree={tree} folderLabel={folderLabel} />
+          {group.projects.map((project) => (
+            <ProjectItem key={project.id} project={project} tree={tree} folderLabel={folderLabel} />
           ))}
         </ul>
       )}
@@ -245,12 +246,13 @@ function DateGroupList({ group, tree, folderLabel }: { group: ProjectGroup; tree
   )
 }
 
-function ProjectItem({ project, projects, tree, folderLabel }: { project: TreeProject; projects: TreeProject[]; tree: TreeData; folderLabel: string }) {
+function ProjectItem({ project, tree, folderLabel }: { project: TreeProject; tree: TreeData; folderLabel: string }) {
   const t = useT()
   const label = projectLabel(project, folderLabel)
   const { setDay, busy } = useEditor()
   const { data } = tree
   const context = useContextTarget()
+  const [edit, setEdit] = useState<{ field: 'name' | 'date'; returnFocus: HTMLElement } | null>(null)
   const planning = useDayPlanning(project)
   const createLabel = t('ui.tree.plan.create-day', { name: project.title })
   const current = project.id === data.currentId
@@ -259,7 +261,6 @@ function ProjectItem({ project, projects, tree, folderLabel }: { project: TreePr
     <DayItem
       reveal={tree.query !== ''}
       project={project}
-      projects={projects}
       current={current}
       disabled={busy && !current}
       title={label.title}
@@ -267,7 +268,10 @@ function ProjectItem({ project, projects, tree, folderLabel }: { project: TreePr
       onOpen={() => setDay(project.id)}
       onContextMenu={context.onContextMenu}
       onKeyDown={context.onKeyDown}
-      actions={context.target && <DayContextMenu project={project} {...context.target} onClose={context.close} onCreate={planning.create} onSettings={planning.configure} />}
+      actions={<>
+        {context.target && <DayContextMenu project={project} {...context.target} onClose={context.close} onCreate={planning.create} onSettings={planning.configure} onEdit={(field) => setEdit({ field, returnFocus: context.target!.returnFocus })} />}
+        {edit && <DayMetaDialog project={project} initialFocus={edit.field} returnFocus={edit.returnFocus} onClose={() => setEdit(null)} />}
+      </>}
       headerAction={
         <button type="button" className="tr-act tr-day-create" aria-label={createLabel} title={createLabel} disabled={busy} onClick={planning.create}>
           <Plus className="glyph" strokeWidth="var(--line-2)" aria-hidden />
@@ -287,7 +291,7 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
   const returnFocus = useRef<HTMLElement | null>(null)
   const dayPlans = data.projects.find((project) => project.id === data.currentId)?.plans ?? plans
   const accepted = dayPlans.find((plan) => plan.status === 'selected' || plan.status === 'executing') ?? null
-  const alternatives = plans.filter((plan) => plan.id !== accepted?.id)
+  const alternatives = plans.filter((plan) => !plan.running && plan.id !== accepted?.id)
   const openId = data.currentPlanId
   const openTotal = plans.find((plan) => plan.id === openId)?.summary?.total ?? null
 
@@ -308,20 +312,25 @@ export function PlanList({ plans, data, label }: { plans: TreePlan[]; data: Proj
     }
   }
 
-  const row = (plan: TreePlan) => (
-    <PlanActions key={plan.id} plan={plan} data={data} accepted={accepted} baseline={plans.find((item) => item.baseline) ?? null}>
+  const row = (plan: TreePlan) => {
+    const content = (
       <PlanRow
         plan={plan}
         current={plan.id === openId}
-        locked={sim.playing || busy || review !== null}
+        locked={sim.playing || (busy && !plan.preview) || review !== null}
         openTotal={openTotal}
         onOpen={() => data.open(plan)}
         onHover={data.hover}
         onCompare={compareWith(plan)}
         onSelect={selectable(plan)}
       />
-    </PlanActions>
-  )
+    )
+    return plan.preview ? <li key={plan.id} className="tr-plan-context">{content}</li> : (
+      <PlanActions key={plan.id} plan={plan} data={data} accepted={accepted} baseline={plans.find((item) => item.baseline) ?? null}>
+        {content}
+      </PlanActions>
+    )
+  }
 
   return (
     <div className="tr-plans" aria-label={label}>

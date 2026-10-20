@@ -50,6 +50,7 @@ Report = Callable[[float, Message | None], None]
 OVERFLOW = f"{KERNEL}.tier.overflow"
 LIMITED = f"{KERNEL}.search.limited"
 LIMIT_MARGIN_S = 0.5
+PREVIEW_INTERVAL_S = 1
 SELECTED = "selected"
 KERNEL_ACTOR = Actor(kind="kernel", id=KERNEL)
 RUN_KINDS = (Day, Plan, Event, PositionFact, StatusFact)
@@ -278,7 +279,7 @@ def _hook_problem(
     return problems[0] if problems else None
 
 
-def solve(view: RuntimeView, progress: Progress | None = None) -> Solved | Block:
+def solve(view: RuntimeView, progress: Progress | None = None, preview: Callable[[Solved], None] | None = None) -> Solved | Block:
     """По engine_order: assemble, solve, admit; заметки engine.unavailable, fallback, failed; Block engine.features, none."""
     order = assembly.engine_order(view.registry, view.kernel)
     if not order:
@@ -288,7 +289,7 @@ def solve(view: RuntimeView, progress: Progress | None = None) -> Solved | Block
     for index, engine_id in enumerate(order):
         if view.cancel.is_set():
             return Block(message(KERNEL, "cancelled"))
-        answer = _run_engine(view, engine_id, progress)
+        answer = _run_engine(view, engine_id, progress, preview)
         if isinstance(answer, Solved):
             return replace(answer, notes=(*notes, *answer.notes))
         if isinstance(answer, Block):
@@ -315,7 +316,7 @@ def _unfit(registry: loader.Registry) -> Message:
     return next(reasons, message(KERNEL, "engine.none"))
 
 
-def _run_engine(view: RuntimeView, engine_id: str, progress: Progress | None) -> Solved | Block | Message:
+def _run_engine(view: RuntimeView, engine_id: str, progress: Progress | None, preview: Callable[[Solved], None] | None = None) -> Solved | Block | Message:
     engine_view = replace(view, supports=view.registry.supports.get(engine_id))
     assembled = assembly.assemble(view.registry, engine_view, engine_view.scoped, engine_id)
     if isinstance(assembled, Message):
@@ -324,9 +325,16 @@ def _run_engine(view: RuntimeView, engine_id: str, progress: Progress | None) ->
     gate = run_hooks(engine_view, "before:solve", Moment("before:solve", plan=view.plan, instance=instance))
     if isinstance(gate, Block):
         return gate
+
+    def report(solution: Solution) -> None:
+        if progress is not None:
+            progress(solution)
+        if preview is not None and not isinstance(validator.admit(solution, instance), Message):
+            preview(Solved(assembled, solution, engine_id, assembled.notes))
+
     try:
         engine = next(item.value for item in view.registry.points.get("engine", ()) if item.plugin_id == engine_id)
-        solution = engine.solve(instance, _checked(progress, instance), engine_view.scoped(engine_id))
+        solution = engine.solve(instance, _checked(report, instance), engine_view.scoped(engine_id))
     except Exception as error:
         return _failure(error, engine_id)
     routes = validator.admit(solution, instance)
@@ -348,8 +356,9 @@ def _failure(error: Exception, engine_id: str) -> Message:
     return reason if isinstance(reason, Message) else message(KERNEL, "engine.failed", engine=engine_id)
 
 
-def make_attempt(view: RuntimeView, deadline: float) -> Attempt:
+def make_attempt(view: RuntimeView, deadline: float, preview: Callable[[Outcome], None] | None = None) -> Attempt:
     """Attempt: changes на копии, initial, бюджет до deadline, хуки before:*, после отмены Block(kernel.cancelled)."""
+    last_preview = float("-inf")
 
     def attempt(
         changes: Sequence[Change] = (),
@@ -363,7 +372,19 @@ def make_attempt(view: RuntimeView, deadline: float) -> Attempt:
             return Block(message(KERNEL, "budget.spent"))
         trial = _trial(view, tuple(changes), initial, min(time_limit_s or remaining, remaining))
         gate = run_hooks(trial, "before:assemble", Moment("before:assemble", plan=view.plan))
-        solved = gate if isinstance(gate, Block) else solve(trial)
+
+        def show(solved: Solved) -> None:
+            nonlocal last_preview
+            now = time.monotonic()
+            if now - last_preview < PREVIEW_INTERVAL_S:
+                return
+            last_preview = now
+            routes = _with_done(view.day, solved.solution.routes)
+            evaluation = trial.evaluate(routes)
+            if preview is not None and not evaluation.violations:
+                preview(Outcome(plan=_draft(view, solved, routes), instance=solved.assembled.instance, solution=solved.solution, evaluation=evaluation, changes=tuple(changes)))
+
+        solved = gate if isinstance(gate, Block) else solve(trial, preview=show if preview is not None else None)
         if isinstance(solved, Block):
             return solved
         if view.cancel.is_set():
@@ -532,7 +553,10 @@ def _calculate(
     basis: int,
     cancel: Cancel | None,
     report: Report | None = None,
+    preview: Callable[[Outcome], None] | None = None,
 ) -> Outcome | Block:
+    if cancel is not None and cancel.is_set():
+        return Block(message(KERNEL, "cancelled"))
     notes: list[Message] = []
     state = state_at(runtime, request.day_id, _at_s(request), drafted, request.base_id, basis)
     view = replace(
@@ -545,7 +569,8 @@ def _calculate(
     )
     view = view if cancel is None else replace(view, cancel=cancel)
     deadline = time.monotonic() + view.kernel.time_limit_s
-    outcome = run_strategy(view, make_attempt(view, deadline))
+    show = None if preview is None else lambda outcome: preview(replace(outcome, changes=(*drafted, *outcome.changes)))
+    outcome = run_strategy(view, make_attempt(view, deadline, show))
     if isinstance(outcome, Block):
         return outcome
     if time.monotonic() >= deadline - LIMIT_MARGIN_S:
@@ -820,14 +845,17 @@ def variant_outcomes(
     cancel: Cancel | None = None,
     report: Report | None = None,
     taken: Callable[[Entry], None] | None = None,
-    observe: Callable[[PlanRequest, Outcome | None], None] | None = None,
+    observe: Callable[[PlanRequest, Outcome | Block | None], None] | None = None,
+    names: Sequence[str] = (),
+    cancel_for: Callable[[int], Cancel] | None = None,
+    preview: Callable[[PlanRequest, Outcome], None] | None = None,
 ) -> tuple[tuple[PlanRequest, Outcome], ...] | Block:
     """check_params, события один раз (запись в taken), расчёт каждого варианта; ход i-го из n в report: (i + f) / n."""
     problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
     if problems:
         return Block(problems[0])
     group_id = request.group_id or (uuid.uuid4().hex if len(params) > 1 else None)
-    requests = tuple(replace(request, params=item, group_id=group_id) for item in params)
+    requests = tuple(replace(request, params=item, group_id=group_id, name=names[index] if index < len(names) else request.name) for index, item in enumerate(params))
     prepared = _prepared(runtime, requests, taken)
     if isinstance(prepared, Block):
         return prepared
@@ -837,11 +865,24 @@ def variant_outcomes(
         if observe is not None:
             observe(variant, None)
         variant_report = report if observe is not None else share(report, index, len(requests))
-        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, variant_report)
+        variant_cancel = cancel_for(index) if cancel_for is not None else cancel
+        plan_id = uuid.uuid4().hex
+
+        def built(outcome: Outcome) -> Outcome:
+            return _built(runtime, variant, replace(outcome, plan=replace(outcome.plan, id=plan_id)))
+
+        show = None if preview is None else lambda outcome: preview(variant, built(outcome))
+        outcome = _calculate(runtime, variant, base, drafted, basis, variant_cancel, variant_report, show)
+        if variant_cancel is not None and variant_cancel.is_set() and (cancel is None or not cancel.is_set()):
+            if observe is not None:
+                observe(variant, Block(message(KERNEL, "cancelled")))
+            continue
         if isinstance(outcome, Block):
+            if observe is not None:
+                observe(variant, outcome)
             return outcome
         if observe is not None:
-            outcome = _built(runtime, variant, outcome)
+            outcome = built(outcome)
             observe(variant, outcome)
         calculated.append((variant, outcome))
     return tuple(calculated)

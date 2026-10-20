@@ -13,7 +13,6 @@ export interface TreeFolder {
 export interface FolderState {
   folders: TreeFolder[]
   placement: Record<string, string>
-  order?: string[]
 }
 
 export interface Placeable {
@@ -102,33 +101,6 @@ export function moveProject(state: FolderState, project: Pick<Placeable, 'id' | 
   }
 }
 
-export function orderedProjects<T extends Pick<Placeable, 'id'>>(state: FolderState, projects: T[]): T[] {
-  const order = state.order ?? []
-  const position = (id: string) => {
-    const index = order.indexOf(id)
-    return index === -1 ? order.length : index
-  }
-
-  return [...projects].sort((a, b) => position(a.id) - position(b.id))
-}
-
-export function reorderProject(state: FolderState, source: Placeable, target: Placeable, projects: Placeable[]): FolderState {
-  if (source.id === target.id || source.zone !== target.zone || folderOf(state, source) !== folderOf(state, target)) {
-    return state
-  }
-  const original = orderedProjects(state, projects).map((project) => project.id)
-  const targetIndex = original.indexOf(target.id)
-  const order = original.filter((id) => id !== source.id)
-  if (targetIndex === -1 || !projects.some((project) => project.id === source.id)) {
-    return state
-  }
-  order.splice(targetIndex, 0, source.id)
-
-  const members = new Set(projects.map((project) => project.id))
-
-  return { ...state, order: [...(state.order ?? []).filter((id) => !members.has(id)), ...order] }
-}
-
 export function withPreset(state: FolderState, folderId: string, preset: PlanPreset | null): FolderState {
   return withFolder(state, folderId, (folder) => ({ ...folder, preset }))
 }
@@ -154,9 +126,7 @@ export function parseFolders(raw: unknown): FolderState {
     }
   }
 
-  const order = Array.isArray(raw.order) ? raw.order.filter((id): id is string => typeof id === 'string') : []
-
-  return { folders, placement: parsePlacement(raw.placement), ...(order.length > 0 ? { order } : {}) }
+  return { folders, placement: parsePlacement(raw.placement) }
 }
 
 function withFolder(state: FolderState, id: string, change: (folder: TreeFolder) => TreeFolder): FolderState {

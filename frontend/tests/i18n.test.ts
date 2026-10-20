@@ -161,13 +161,12 @@ describe('missing texts', () => {
     expect(tr('kernel.route.start')).toBe('The planning service did not complete the request')
   })
 
-  it('uses a localized fallback for unknown structured plugin messages', async () => {
-    const { tr, setLang } = await freshI18n()
+  it('keeps unknown structured plugin messages as keys and falls back only for kernel keys', async () => {
+    const { tr } = await freshI18n()
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    expect(tr({ key: 'rating.unknown', params: {} })).toBe('Сервис планирования не выполнил запрос')
-    setLang('en')
-    expect(tr({ key: 'rating.unknown', params: {} })).toBe('The planning service did not complete the request')
+    expect(tr({ key: 'rating.unknown', params: {} })).toBe('rating.unknown')
+    expect(tr({ key: 'kernel.query.unknown', params: {} })).toBe('Сервис планирования не выполнил запрос')
     expect(tr('ui.missing')).toBe('ui.missing')
   })
 })

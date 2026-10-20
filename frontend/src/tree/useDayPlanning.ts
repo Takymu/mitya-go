@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
 import { useKernelPlan } from '../data/hooks'
+import { useT } from '../i18n/I18nProvider'
+import { selectedPlanPresets } from '../settings/plan-presets'
 import { useEditor } from '../shell/editor-context'
 import { folderOf, folderPreset, useFolders } from './folders'
 import type { TreeProject } from './project-tree'
@@ -12,16 +14,17 @@ interface PendingDay {
 }
 
 export function useDayPlanning(project: TreeProject | undefined) {
-  const { dayId, setDay, busy, kernelDay, kernelDayId, kernelPlanId, preview, scenario, actions, dialogs } = useEditor()
+  const { dayId, setDay, busy, kernelDay, kernelDayId, kernelPlanId, preview, scenario, actions, dialogs, params } = useEditor()
+  const t = useT()
   const folders = useFolders()
   const [pending, setPending] = useState<PendingDay | null>(null)
   const loaded = useKernelPlan(pending !== null && kernelDay ? kernelDayId : null, kernelPlanId)
 
   const perform = (target: PendingDay) => {
     if (target.configure) {
-      dialogs.openDialog('plan-settings', { folder: target.folder })
+      dialogs.openDialog('plan-settings', { folder: target.folder, oneOff: true })
     } else {
-      void actions.planDay(folderPreset(target.folder) ?? undefined)
+      void actions.planDay(selectedPlanPresets(t, folderPreset(target.folder), params))
     }
   }
 

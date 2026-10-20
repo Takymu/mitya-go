@@ -24,6 +24,15 @@ interface KernelErrorDetails {
   requestId?: string | null
 }
 
+export function errorText(reason: Message | null, status = 500): string {
+  const fallback = status === 0 || status === 502 || status === 503 || status === 504 ? 'ui.data.unreachable' : 'ui.data.failed'
+  if (reason === null) {
+    return tr(fallback)
+  }
+  const text = tr(reason)
+  return text === reason.key ? tr(fallback) : text
+}
+
 export class KernelError extends Error {
   readonly reasons: Message[]
   readonly violations: Violation[]
@@ -34,7 +43,7 @@ export class KernelError extends Error {
     readonly status: number,
     details: KernelErrorDetails = {},
   ) {
-    super(tr(details.reasons?.[0] ?? (status === 0 || status === 502 || status === 503 || status === 504 ? 'ui.data.unreachable' : 'ui.data.failed')))
+    super(errorText(details.reasons?.[0] ?? null, status))
     this.reasons = details.reasons ?? []
     this.violations = details.violations ?? []
     this.conflict = details.conflict ?? null
@@ -72,8 +81,8 @@ export function operation(id: string): Promise<Operation> {
   return send('GET', `/operations/${encodeURIComponent(id)}`)
 }
 
-export function cancelOperation(id: string): Promise<Operation> {
-  return send('POST', `/operations/${encodeURIComponent(id)}/cancel`)
+export function cancelOperation(id: string, variantIndex?: number): Promise<Operation> {
+  return send('POST', `/operations/${encodeURIComponent(id)}/cancel${variantIndex === undefined ? '' : `?variant_index=${variantIndex}`}`)
 }
 
 export async function importFile(key: string, file: File, signal: AbortSignal): Promise<Operation> {

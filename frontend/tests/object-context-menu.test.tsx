@@ -177,7 +177,7 @@ it('runs engineer route, comparison, tags, clipboard and link issuance against t
   await context('.in-open[data-context-id="E2"]')
   await pick('Выдать ссылку')
   expect(client.command).toHaveBeenCalledTimes(1)
-  expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'D1', args: { engineer_id: 'E2' } })
+  expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'D1', args: { engineer_id: 'E2', page_origin: window.location.origin } })
   await act(async () => toggleInspector())
   await act(async () => toggleInspector())
   expect(client.command).toHaveBeenCalledTimes(1)

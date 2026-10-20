@@ -19,6 +19,7 @@ from planner.plugins.data_beeline.systems import (
     import_beeline_csv,
     import_scenario_json,
     resize_crew,
+    update_day,
 )
 
 TEXT = {"type": "string"}
@@ -83,6 +84,7 @@ def register(api: PluginApi) -> None:
     api.add("commands", partial(resize_crew, api.data_dir), key="resize-crew")
     api.add("commands", fire_preset, key="fire-preset")
     api.add("commands", add_order, key="add-order")
+    api.add("commands", update_day, key="update-day")
     api.add("explanations", explain_geocode)
     api.add("records", RecordType(f"{PLUGIN}.source", DaySource))
     api.add("records", RecordType(f"{PLUGIN}.presets", DayPresets))

@@ -28,5 +28,8 @@
   "add-order.bad-input": "The new order details are invalid",
   "add-order.order-exists": "The order {order} is already in this day",
   "add-order.event-exists": "The event {event} is already in this day",
-  "add-order.window-closed": "The window of order {order} closed before it arrived"
+  "add-order.window-closed": "The window of order {order} closed before it arrived",
+  "day.bad-input": "Enter a day title or date",
+  "day.bad-title": "Enter a day title of up to 120 characters",
+  "day.bad-date": "Enter a valid date in YYYY-MM-DD format"
 }

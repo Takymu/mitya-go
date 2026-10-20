@@ -10,6 +10,8 @@ import { useEditor, type PlanPreset } from '../shell/editor-context'
 import { PluginBoundary, useSlotContext } from '../slots/Slot'
 import { PLUGINS } from '../slots/registry'
 import { pluginTitle, translatedOr } from './PluginsPage'
+import { PresetsPage } from './PresetsPage'
+import { BUILTIN_PRESETS, selectedPlanPresets } from './plan-presets'
 import { matchingSchemaFields, SchemaForm, type Choice } from './SchemaForm'
 import { fieldsOf, problemsOf, submitted, valuesOf, type Values } from './schema-form'
 import { Modal } from './SettingsDialog'
@@ -39,15 +41,18 @@ export function PlanSettingsDialog() {
     return null
   }
 
-  return <PlanSettings folder={folderOf(dialogs.open.arg)} />
+  const oneOff = (dialogs.open.arg as { oneOff?: boolean } | undefined)?.oneOff === true
+  return <PlanSettings folder={folderOf(dialogs.open.arg)} oneOff={oneOff} />
 }
 
-function PlanSettings({ folder }: { folder: string | null }) {
+function PlanSettings({ folder, oneOff }: { folder: string | null; oneOff: boolean }) {
   const { days, dayId, params, setParams, plan, simTouched, busy, kernel, kernelDay, actions, dialogs } = useEditor()
   const t = useT()
   const view = useSettingsView()
   const saved = folder === null ? null : FOLDERS?.folderPreset(folder) ?? null
-  const [draft, setDraft] = useState<PlanParamsUi>(saved?.params ?? params)
+  const initial = saved?.params ?? params
+  const objective = initial.objective === 'auto' ? 'min_engineers' : initial.objective
+  const [draft, setDraft] = useState<PlanParamsUi>({ ...initial, objective: oneOff ? objective : 'auto' })
   const [edited, setEdited] = useState<VariantDraft | null>(folder === null ? lastVariant : null)
   const [continuing, setContinuing] = useState(false)
   const [search, setSearch] = useState('')
@@ -58,7 +63,9 @@ function PlanSettings({ folder }: { folder: string | null }) {
   const problems = variant === null || kernelSchema === undefined ? {} : variantProblems(variant, kernelSchema, kernel.plugins)
   const invalid = Object.keys(problems).length > 0
   const brief = days.find((day) => day.id === dayId)
-  const calculationMatches = matchingPlanParams(t, query, kernelDay).length > 0
+  const calculationMatches = matchingPlanParams(t, query, kernelDay).some((field) => oneOff || field !== 'objective')
+  const presetsMatch = !oneOff && (matchesSetting(query, t('ui.settings.presets.title')) ||
+    BUILTIN_PRESETS.some((id) => matchesSetting(query, t(`ui.settings.preset.${id}`))))
   const variantMatches = variant !== null && kernelSchema !== undefined && (
     matchingSchemaFields(t, KERNEL, kernelSchema, query).length > 0 || matchingPlugins(t, kernel.plugins, query).length > 0
   )
@@ -71,24 +78,22 @@ function PlanSettings({ folder }: { folder: string | null }) {
   }, [continuing, params, draft, dialogs, actions])
 
   const preset = (): PlanPreset => ({
-    params: draft,
+    params: { ...draft, objective: draft.objective === 'auto' ? 'min_engineers' : draft.objective },
     variant: variant === null || kernelSchema === undefined ? undefined : variantOf(variant, kernelSchema, kernel.plugins),
   })
   const runPlan = () => {
+    const configured = preset()
     lastVariant = variant
-    if (folder !== null) {
-      FOLDERS?.setFolderPreset(folder, preset())
-    }
     setParams(draft)
     dialogs.close()
-    void actions.planDay(preset())
+    void actions.planDay(oneOff ? { ...configured, variants: [{ ...configured, name: '' }] } : selectedPlanPresets(t, configured))
   }
   const continueDay = () => {
     setParams(draft)
     setContinuing(true)
   }
   const reset = () => {
-    setDraft(DEFAULT_PARAMS)
+    setDraft({ ...DEFAULT_PARAMS, objective: oneOff ? 'min_engineers' : 'auto' })
     setEdited(view.data === null ? null : variantFrom(view.data))
   }
 
@@ -113,13 +118,13 @@ function PlanSettings({ folder }: { folder: string | null }) {
         </button>
       )}
       <button type="button" className="primary" disabled={busy || invalid || brief === undefined} onClick={runPlan}>
-        {t('ui.settings.plan.run')}
+        {t(oneOff ? 'ui.settings.plan.run' : 'ui.settings.plan.run-presets')}
       </button>
     </>
   )
 
   return (
-    <Modal title={t('ui.settings.plan.title')} onClose={dialogs.close} className="st-plan" footer={footer}>
+    <Modal title={t(oneOff ? 'ui.settings.plan.title' : 'ui.settings.plan.presets-title')} onClose={dialogs.close} className="st-plan" footer={footer}>
       <div className="st-search">
         <label className="st-search-label" htmlFor="st-plan-search">{t('ui.settings.plan.search')}</label>
         <input
@@ -133,8 +138,11 @@ function PlanSettings({ folder }: { folder: string | null }) {
         />
       </div>
       <div className="st-plan-groups">
+        <SettingsGroup id="st-plan-presets" title={t('ui.settings.presets.title')} query={query} hidden={!presetsMatch}>
+          <PresetsPage query={query} />
+        </SettingsGroup>
         <SettingsGroup id="st-plan-calc" title={t('ui.settings.plan.calc')} query={query} hidden={!calculationMatches}>
-          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} />
+          <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} query={query} objectives={oneOff ? BUILTIN_PRESETS : []} />
         </SettingsGroup>
         {variant !== null && kernelSchema !== undefined && (
           <VariantSections
@@ -148,7 +156,7 @@ function PlanSettings({ folder }: { folder: string | null }) {
             t={t}
           />
         )}
-        {!calculationMatches && !variantMatches && <p className="st-empty" role="status">{t('ui.settings.plan.no-results')}</p>}
+        {!presetsMatch && !calculationMatches && !variantMatches && <p className="st-empty" role="status">{t('ui.settings.plan.no-results')}</p>}
       </div>
     </Modal>
   )

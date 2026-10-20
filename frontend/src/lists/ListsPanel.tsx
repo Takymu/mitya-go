@@ -290,7 +290,7 @@ export function ListsPanel() {
       </div>
       {showTags && (
         <TagBar tags={tagsForBar} selected={sharedFilters} onChange={changeFilters}>
-          {active === 'orders' && <OrderQuickFilters scenario={scenario} plan={shownPlan} filter={map.queueFilter} required={required} onFilter={map.setQueueFilter} />}
+          {active === 'orders' && <OrderQuickFilters scenario={scenario} plan={shownPlan} filter={map.queueFilter} required={required} query={query} selectedTags={filterTags} tagIndex={tags.index} onFilter={map.setQueueFilter} />}
         </TagBar>
       )}
       {open && (

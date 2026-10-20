@@ -75,5 +75,12 @@
   "kernel.from_scratch.description": "Не использовать предыдущий план как основу",
   "kernel.time_limit_s.description": "Предельная длительность поиска плана",
   "kernel.no_improve_s.description": "Завершить поиск, если лучший план не меняется",
-  "kernel.seed.description": "Начальное значение генератора случайных чисел"
+  "kernel.seed.description": "Начальное значение генератора случайных чисел",
+  "presets.title": "Пресеты",
+  "preset.min_engineers": "Меньше инженеров",
+  "preset.min_distance": "Меньший пробег",
+  "preset.balanced": "Ровная загрузка",
+  "preset.rating_priority": "Приоритет рейтинга",
+  "plan.run-presets": "Сгенерировать планы",
+  "plan.presets-title": "Настройки планирования"
 }

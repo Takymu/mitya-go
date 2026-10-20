@@ -1,4 +1,5 @@
-import { Fragment, type FocusEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeftRight, Check, Circle, CircleCheck, Play } from 'lucide-react'
 
 import { cx } from '../classes'
@@ -35,12 +36,60 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
   const figures = figureParts(t, plan.summary, openTotal)
   const notes = plan.notes ?? []
   const notesId = notes.length > 0 ? `tr-notes-${plan.id}` : undefined
+  const notesButton = useRef<HTMLButtonElement>(null)
+  const notesPanel = useRef<HTMLDivElement>(null)
+  const [notesPosition, setNotesPosition] = useState<CSSProperties | null>(null)
   const progress = plan.progress ?? (plan.running && compute?.state === 'running' ? compute.progress : null)
   const percent = progress === null || progress === undefined ? null : Math.round(progress * 100)
   const leave = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
       onHover(null)
     }
+  }
+  useEffect(() => {
+    if (!notesPosition) return
+    notesPanel.current?.focus()
+    const dismiss = () => setNotesPosition(null)
+    const dismissOnScroll = (event: Event) => {
+      if (!(event.target instanceof Node) || !notesPanel.current?.contains(event.target)) {
+        setNotesPosition(null)
+      }
+    }
+    const close = (event: MouseEvent | globalThis.KeyboardEvent) => {
+      if (event instanceof KeyboardEvent && event.key === 'Escape') {
+        event.stopPropagation()
+        setNotesPosition(null)
+        notesButton.current?.focus()
+      } else if (event instanceof MouseEvent && !notesButton.current?.contains(event.target as Node) && !notesPanel.current?.contains(event.target as Node)) {
+        setNotesPosition(null)
+      }
+    }
+    document.addEventListener('keydown', close, true)
+    document.addEventListener('mousedown', close, true)
+    window.addEventListener('resize', dismiss)
+    document.addEventListener('scroll', dismissOnScroll, true)
+    return () => {
+      document.removeEventListener('keydown', close, true)
+      document.removeEventListener('mousedown', close, true)
+      window.removeEventListener('resize', dismiss)
+      document.removeEventListener('scroll', dismissOnScroll, true)
+    }
+  }, [notesPosition])
+  const toggleNotes = () => {
+    if (notesPosition) {
+      setNotesPosition(null)
+      return
+    }
+    const row = notesButton.current!.closest('.tr-plan')!.getBoundingClientRect()
+    const panel = notesButton.current!.closest('.tr-left')!.getBoundingClientRect()
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--popover-gap'))
+    const width = Math.min(panel.width, window.innerWidth - 2 * gap)
+    const toRight = window.innerWidth - panel.right >= width + gap
+    setNotesPosition({
+      width,
+      left: toRight ? panel.right + gap : Math.max(gap, panel.left - width - gap),
+      ...(row.top > window.innerHeight / 2 ? { bottom: window.innerHeight - row.bottom } : { top: row.top }),
+    })
   }
 
   return (
@@ -58,7 +107,6 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
         aria-current={current ? 'true' : undefined}
         aria-busy={plan.running || undefined}
         aria-description={summary ? `${status} · ${summary}` : status}
-        aria-describedby={notesId}
         title={summary ? `${plan.name}\n${status} · ${summary}` : `${plan.name}\n${status}`}
         disabled={locked && !plan.running}
         onClick={onOpen}
@@ -68,12 +116,11 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
           <span className="tr-plan-title">
             <span className="tr-plan-name">{plan.name}</span>
           </span>
-          {(plan.baseline || plan.recommended || percent !== null || notes.length > 0) && (
+          {(plan.baseline || plan.recommended || percent !== null) && (
             <span className="tr-plan-meta">
               {plan.baseline && <span className="tr-badge">{t('ui.tree.plan.baseline')}</span>}
               {plan.recommended && <span className="tr-badge tr-recommended">{t('ui.tree.plan.recommended')}</span>}
               {percent !== null && <span className="tr-plan-percent">{t('ui.tree.plan.progress', { percent })}</span>}
-              {notes.length > 0 && <span className="tr-badge tr-notes-mark">{t('ui.tree.plan.notes', { count: notes.length })}</span>}
             </span>
           )}
           <span className="tr-plan-figures">
@@ -87,13 +134,14 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
         </span>
       </button>
       {notes.length > 0 && (
-        <span className="tr-plan-notes" id={notesId} role="tooltip" tabIndex={0}>
-          {notes.map((note, index) => (
-            <span key={`${note.key}-${index}`} className="tr-note">
-              {t(note)}
-            </span>
-          ))}
-        </span>
+        <button ref={notesButton} type="button" className="tr-badge tr-notes-mark" title={t('ui.tree.plan.notes.hint')} aria-label={`${t('ui.tree.plan.notes', { count: notes.length })}. ${t('ui.tree.plan.notes.hint')}`} aria-expanded={Boolean(notesPosition)} aria-controls={notesPosition ? notesId : undefined} onClick={toggleNotes}>
+          {t('ui.tree.plan.notes', { count: notes.length })}
+        </button>
+      )}
+      {notesPosition && createPortal(
+        <div ref={notesPanel} className="tr-plan-notes" id={notesId} role="region" aria-label={t('ui.tree.plan.notes.hint')} tabIndex={-1} style={notesPosition}>
+          {notes.map((note, index) => <div key={`${note.key}-${index}`} className="tr-note" title={t(note)}>{note.key === 'travel-basic.estimate' ? t('ui.tree.plan.notes.estimate', { mode: note.params?.mode ?? 'other' }) : t(note)}</div>)}
+        </div>, document.body,
       )}
       <span className="tr-plan-actions">
         <button type="button" className="tr-act" aria-label={compareLabel} title={compareHint} disabled={locked || onCompare === null} onClick={onCompare ?? undefined}>

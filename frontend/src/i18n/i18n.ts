@@ -95,7 +95,7 @@ export function createTranslator(lang: Lang, dictionaries: Dictionaries): Transl
     if (typeof keyOrMessage === 'string') {
       return translate(keyOrMessage, params)
     }
-    return translate(keyOrMessage.key, keyOrMessage.params ?? {}, true)
+    return translate(keyOrMessage.key, keyOrMessage.params ?? {})
   }
 }
 

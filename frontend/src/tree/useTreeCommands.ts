@@ -1,14 +1,16 @@
 import { useCommand } from '../commands/registry'
 import { useT } from '../i18n/I18nProvider'
+import { selectedPlanPresets } from '../settings/plan-presets'
 import { useEditor } from '../shell/editor-context'
 import { createFolder, folderPreset, newFolderId, updateFolders } from './folders'
 import { useCurrentFolderId, useRememberRecent } from './useProjects'
 
 export function usePlanDay(): () => void {
-  const { actions } = useEditor()
+  const { actions, params } = useEditor()
+  const t = useT()
   const folderId = useCurrentFolderId()
 
-  return () => void actions.planDay(folderPreset(folderId) ?? undefined)
+  return () => void actions.planDay(selectedPlanPresets(t, folderPreset(folderId), params))
 }
 
 export function useTreeCommands(): void {

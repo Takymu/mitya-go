@@ -96,19 +96,23 @@ interface OrderQuickFiltersProps {
   plan: Plan | null
   filter: QueueFilter
   required: Set<string>
+  query: string
+  selectedTags: string[]
+  tagIndex: TagIndex
   onFilter: (filter: QueueFilter) => void
 }
 
-export function OrderQuickFilters({ scenario, plan, filter, required, onFilter }: OrderQuickFiltersProps) {
+export function OrderQuickFilters({ scenario, plan, filter, required, query, selectedTags, tagIndex, onFilter }: OrderQuickFiltersProps) {
   const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
   const isUrgent = (o: Order) => o.priority === 'urgent' || effectiveTier(o) === 1
   const isUnplaced = (o: Order) => Boolean(plan && !refs[o.id] && !cancelledAt(o))
+  const candidates = visibleOrders(scenario, plan, 'all', required, query, selectedTags, tagIndex)
   const counts = {
-    all: scenario.orders.length,
-    unplaced: scenario.orders.filter(isUnplaced).length,
-    urgent: scenario.orders.filter(isUrgent).length,
-    required: scenario.orders.filter((o) => required.has(o.id)).length,
+    all: candidates.length,
+    unplaced: candidates.filter(isUnplaced).length,
+    urgent: candidates.filter(isUrgent).length,
+    required: candidates.filter((o) => required.has(o.id)).length,
   }
   return (
     <div className="ls-filter" role="tablist" aria-label={t('ui.planning.queue.filter')}>
@@ -233,7 +237,7 @@ function OrderRow(p: OrderRowProps) {
       <td className="ls-id">
         <span className="ls-id-inner">
           <i className={`tier-dot t${tier}`} title={t('ui.planning.queue.tier', { tier })} />
-          <b>{order.id}</b>
+          <b title={order.id}>{order.id.length > 12 && order.external_id && order.id.endsWith(`-${order.external_id}`) ? `…${order.external_id}` : order.id}</b>
           {p.changed && <span className="tag changed">{t('ui.planning.queue.changed')}</span>}
           <RequiredToggle on={p.required} onToggle={p.onToggleRequired} compact />
         </span>

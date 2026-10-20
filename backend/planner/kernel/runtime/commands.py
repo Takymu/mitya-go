@@ -102,6 +102,7 @@ class _Variant(BaseModel):
 
     model_config = FROZEN
 
+    name: str = Field(default="", max_length=120)
     plugins: tuple[str, ...] | None = Field(default=None, max_length=MAX_PLUGINS)
     settings: dict[str, dict[str, Any]] = {}
 
@@ -815,7 +816,7 @@ def _plan_layer(args: Mapping[str, Any]) -> tuple[Layer, tuple[str | Event, ...]
     """Слой plan, события и слои вариантов из args kernel.compute; что не по схеме, то ValidationError."""
     parsed = _ComputeArgs.model_validate(args)
     layer = {key: value for key, value in args.items() if key not in ("events", "variants")} | {"name": "plan"}
-    variants = tuple(Layer(name="plan", **item.model_dump()) for item in parsed.variants)
+    variants = tuple(Layer(name="plan", **item.model_dump(exclude={"name"})) for item in parsed.variants)
     return Layer.model_validate(layer), parsed.events, variants
 
 
@@ -843,7 +844,7 @@ class Operations(Protocol):
     def get(self, operation_id: str) -> Operation | None:
         """Состояние операции или None; секретный итог готовой операции отдаётся один раз."""
 
-    def cancel(self, operation_id: str) -> Operation | None:
+    def cancel(self, operation_id: str, variant_index: int | None = None) -> Operation | None:
         """Ставит view.cancel операции; итог cancelled без записи изменений."""
 
     def notifications(self, since: str = "") -> tuple[Notification, ...]:
@@ -880,6 +881,7 @@ class _Runner:
     runtime: Runtime
     states: dict[str, Operation] = field(default_factory=dict)
     cancels: dict[str, threading.Event] = field(default_factory=dict)
+    compute_progress: dict[str, _ComputeProgress] = field(default_factory=dict)
     done: list[Notification] = field(default_factory=list)
     started: dict[tuple[Actor, str], tuple[str, str]] = field(default_factory=dict)
     computing: threading.BoundedSemaphore = field(default_factory=lambda: threading.BoundedSemaphore(MAX_COMPUTES))
@@ -1001,9 +1003,13 @@ class _Runner:
             return operation
         return self.secrets.pop(operation_id, operation)
 
-    def cancel(self, operation_id: str) -> Operation | None:
+    def cancel(self, operation_id: str, variant_index: int | None = None) -> Operation | None:
         """Ставит флаг отмены; итог cancelled запишет поток операции."""
-        if operation_id in self.cancels:
+        if variant_index is not None:
+            progress = self.compute_progress.get(operation_id)
+            if progress is not None:
+                progress.cancel(variant_index)
+        elif operation_id in self.cancels:
             self.cancels[operation_id].set()
         return self.get(operation_id)
 
@@ -1056,8 +1062,8 @@ class _Runner:
         if isinstance(written, Committed):
             return self._done(operation, written, self._limited(written))
         if cancel.is_set():
-            return operation.model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
-        return operation.model_copy(update={"state": "failed", "message": written})
+            return self.states[operation.id].model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
+        return self.states[operation.id].model_copy(update={"state": "failed", "message": written})
 
     def _computed(
         self,
@@ -1101,17 +1107,23 @@ class _Runner:
         plans = NEIGHBOURS if _neighbouring(request) and not variants and note is None else 1
         if plans * sum(item.settings[KERNEL]["time_limit_s"] for item in params) > MAX_COMPUTE_S:
             return message(KERNEL, "compute.budget", max_s=MAX_COMPUTE_S)
-        progress = _ComputeProgress(self, operation.id, tuple(item.settings[KERNEL]["time_limit_s"] for item in params) * plans)
+        names = tuple(item.name for item in _ComputeArgs.model_validate(call.args).variants)
+        progress = _ComputeProgress(self, operation.id, tuple(item.settings[KERNEL]["time_limit_s"] for item in params) * plans, params, names)
+        self.compute_progress[operation.id] = progress
         try:
-            calculated = variant_outcomes(self.runtime, request, params, cancel, progress.report, taken, progress.observe)
+            calculated = variant_outcomes(self.runtime, request, params, cancel, progress.report, taken, progress.observe, names=names, cancel_for=progress.cancel_for, preview=progress.preview)
             if isinstance(calculated, Block):
                 return calculated.reason
+            if not calculated:
+                cancel.set()
+                return message(KERNEL, "cancelled")
             if plans > 1:
                 calculated = _with_neighbours(self.runtime, calculated, cancel, progress)
                 if isinstance(calculated, Block):
                     return calculated.reason
         finally:
             progress.stop()
+            self.compute_progress.pop(operation.id, None)
         calculated = _named(self.runtime, calculated)
         with _QUEUE, self.runtime.store.transaction():
             if cancel.is_set():
@@ -1162,7 +1174,7 @@ class _Runner:
     ) -> Operation:
         """Итог: cancelled без записи, отказ failed с причиной, иначе одна запись журнала от writer или лица и done."""
         if self.cancels[operation.id].is_set():
-            return operation.model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
+            return self.states[operation.id].model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
         if isinstance(answer[1], Block):
             return operation.model_copy(update={"state": "failed", "message": answer[1].reason})
         with _QUEUE, self.runtime.store.transaction():
@@ -1201,8 +1213,26 @@ class _Runner:
         return message(KERNEL, "operation.failed", kind=kind)
 
 
+@dataclass(frozen=True)
+class _VariantCancel:
+    batch: threading.Event
+    variant: threading.Event
+
+    def is_set(self) -> bool:
+        return self.batch.is_set() or self.variant.is_set()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while not self.is_set():
+            remaining = 0.05 if deadline is None else min(0.05, deadline - time.monotonic())
+            if remaining <= 0:
+                return self.is_set()
+            self.variant.wait(remaining)
+        return True
+
+
 class _ComputeProgress:
-    def __init__(self, runner: _Runner, operation_id: str, budgets: tuple[float, ...]) -> None:
+    def __init__(self, runner: _Runner, operation_id: str, budgets: tuple[float, ...], params: tuple[VariantParams, ...] = (), names: tuple[str, ...] = ()) -> None:
         self.runner = runner
         self.operation_id = operation_id
         self.budgets = budgets
@@ -1212,27 +1242,64 @@ class _ComputeProgress:
         self.fraction = 0.0
         self.name = ""
         self.previews: list[dict[str, Any]] = []
+        self.variants: list[dict[str, Any]] = []
+        for index, budget in enumerate(budgets):
+            name = names[index] if index < len(names) else ""
+            if not name and params:
+                name = self._name(params[min(index, len(params) - 1)])
+                if index >= len(params):
+                    key = "plan.name-fewer" if index == 1 else "plan.name-more"
+                    name = plan_text(runner.runtime, params[0], message(KERNEL, key))
+            self.variants.append({"index": index + 1, "name": name, "state": "queued", "progress": 0.0, "remaining_s": math.ceil(budget)})
+        self.cancels = [threading.Event() for _ in budgets]
         self.stopped = threading.Event()
         self.thread: threading.Thread | None = None
+        if self.variants:
+            self._publish()
 
-    def observe(self, request: PlanRequest, outcome: Outcome | None) -> None:
+    def cancel_for(self, index: int) -> _VariantCancel:
+        return _VariantCancel(self.runner.cancels[self.operation_id], self.cancels[self.index - 1])
+
+    def cancel(self, index: int) -> None:
+        with self.runner.state_lock:
+            if 1 <= index <= len(self.variants) and self.variants[index - 1]["state"] in ("queued", "running"):
+                self.cancels[index - 1].set()
+                self.variants[index - 1].update(state="cancelled", remaining_s=0)
+                self._publish()
+
+    def observe(self, request: PlanRequest, outcome: Outcome | Block | None) -> None:
         with self.runner.state_lock:
             if outcome is None:
                 self.index += 1
                 self.started = time.monotonic()
                 self.fraction = 0
-                self.name = request.name or self._name(request)
+                self.name = request.name or self.variants[self.index - 1]["name"] or self._name(request.params)
+                row = self.variants[self.index - 1]
+                row.update(name=self.name, state="cancelled" if self.cancels[self.index - 1].is_set() else "running")
                 self._publish()
                 if self.thread is None:
                     self.thread = threading.Thread(target=self._tick, daemon=True)
                     self.thread.start()
                 return
             self.finish()
-            self.previews.append(self._preview(request, outcome))
+            if isinstance(outcome, Block):
+                cancelled = self.runner.cancels[self.operation_id].is_set() or self.cancels[self.index - 1].is_set()
+                self.variants[self.index - 1].update(state="cancelled" if cancelled else "failed", remaining_s=0)
+                self.previews = [item for item in self.previews if item["variant_index"] != self.index]
+            else:
+                self.variants[self.index - 1].update(state="done", progress=1.0, remaining_s=0)
+                self.preview(request, outcome)
             self._publish()
 
-    def _name(self, request: PlanRequest) -> str:
-        params = request.params
+    def preview(self, request: PlanRequest, outcome: Outcome) -> None:
+        with self.runner.state_lock:
+            if self.cancels[self.index - 1].is_set():
+                return
+            built = self._preview(request, outcome)
+            self.previews = [item for item in self.previews if item["variant_index"] != self.index] + [built]
+            self._publish()
+
+    def _name(self, params: VariantParams) -> str:
         if "load-balance" in params.plugins:
             note = message(KERNEL, "compute.name-balanced")
         elif params.settings.get("rating", {}).get("priority"):
@@ -1251,6 +1318,7 @@ class _ComputeProgress:
     def resize(self, count: int) -> None:
         with self.runner.state_lock:
             self.budgets = self.budgets[:count]
+            self.variants = self.variants[:count]
             self._publish()
 
     def finish(self) -> None:
@@ -1261,12 +1329,15 @@ class _ComputeProgress:
     def _publish(self) -> None:
         budget = self.budgets[self.index - 1]
         current = min(budget, max(time.monotonic() - self.started, self.fraction * budget)) if self.started else 0
-        remaining = max(0, budget - current) if self.started else 0
-        remaining += sum(self.budgets[self.index:])
-        note = message(KERNEL, "compute.progress", name=self.name, index=self.index, total=len(self.budgets), remaining_s=math.ceil(remaining))
+        if self.index and self.started:
+            row = self.variants[self.index - 1]
+            if row["state"] in ("queued", "running"):
+                row.update(progress=min(current / budget, 0.99), remaining_s=math.ceil(max(0, budget - current)))
+        remaining = sum(row["remaining_s"] for row in self.variants)
+        note = message(KERNEL, "compute.progress", name=self.name, index=self.index, total=len(self.budgets), remaining_s=remaining)
         self.runner._report(self.operation_id, min((self.elapsed + current) / sum(self.budgets), 0.99), note)
         operation = self.runner.states[self.operation_id]
-        result = {"variant_total": len(self.budgets), "variant_index": self.index, "variant_label": self.name, "previews": self.previews}
+        result = {"variant_total": len(self.budgets), "variant_index": self.index, "variant_label": self.name, "variants": self.variants, "previews": self.previews}
         self.runner.states[self.operation_id] = operation.model_copy(update={"result": json.dumps(result, ensure_ascii=False)})
 
     def _preview(self, request: PlanRequest, outcome: Outcome) -> dict[str, Any]:
@@ -1277,7 +1348,7 @@ class _ComputeProgress:
         view = open_view(runtime, request.actor, state, request.params, outcome.plan)
         orders = tuple(order_view(order, outcome.instance) for order in view.all(Order))
         engineers = tuple(engineer_view(view, engineer, outcome.instance) for engineer in view.all(Engineer))
-        preview = {"variant_index": self.index, "name": outcome.plan.name, "plan": outcome.plan, "metrics": outcome.evaluation.metrics, "routes": outcome.evaluation.routes, "unassigned": [{"order_id": order_id, "reason": None} for order_id in outcome.evaluation.unassigned], "orders": orders, "engineers": engineers}
+        preview = {"variant_index": self.index, "name": self.name, "plan": outcome.plan, "metrics": outcome.evaluation.metrics, "routes": outcome.evaluation.routes, "unassigned": [{"order_id": order_id, "reason": None} for order_id in outcome.evaluation.unassigned], "orders": orders, "engineers": engineers}
         return to_jsonable_python(preview, fallback=dict)
 
     def _tick(self) -> None:
@@ -1289,6 +1360,12 @@ class _ComputeProgress:
         self.stopped.set()
         if self.thread is not None:
             self.thread.join()
+        if self.runner.cancels[self.operation_id].is_set() or any(row["state"] == "failed" for row in self.variants):
+            with self.runner.state_lock:
+                for row in self.variants:
+                    if row["state"] in ("queued", "running"):
+                        row.update(state="cancelled", remaining_s=0)
+                self._publish()
 
 
 def _neighbouring(request: PlanRequest) -> bool:
@@ -1306,7 +1383,7 @@ def _named(
     base = _metric(calculated[0][1], ENGINEERS)
     return tuple(
         (request, outcome)
-        if index == 1
+        if index == 1 or request.name
         else (replace(request, name=_group_name(runtime, request, index, base)), outcome)
         for index, (request, outcome) in enumerate(calculated, start=1)
     )
@@ -1347,12 +1424,13 @@ def _with_neighbours(
         params = _with_engineers(request.params, number)
         name = _group_name(runtime, replace(request, params=params), index + 2, count)
         neighbour = replace(request, params=params, name=name)
-        answers = variant_outcomes(runtime, neighbour, (params,), cancel, progress.report, observe=progress.observe)
+        answers = variant_outcomes(runtime, neighbour, (params,), cancel, progress.report, observe=progress.observe, cancel_for=progress.cancel_for, preview=progress.preview)
         if isinstance(answers, Block) and cancel.is_set():
             return answers
         if isinstance(answers, Block):
-            progress.finish()
             skipped.append(message(KERNEL, "neighbour.skipped", engineers=number))
+            continue
+        if not answers:
             continue
         asked, answer = answers[0]
         found.append(

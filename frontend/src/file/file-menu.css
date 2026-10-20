@@ -26,6 +26,9 @@
 .fm-menu [role='menuitem']:focus-visible { outline: var(--line-2) solid var(--signal); outline-offset: calc(var(--line-2) * -1); background: var(--signal-soft); }
 .fm-menu [role='menuitem']:active:not(:disabled) { background: var(--signal-soft); }
 .fm-menu kbd { white-space: nowrap; }
-.fm-section { display: block; padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--font-12); }
-.fm-shortcuts { max-height: calc(100vh - var(--control-l) * 7); overflow-y: auto; overscroll-behavior: contain; }
+.fm-shortcuts-dialog .st-body { padding: 0; }
+.fm-shortcuts { overflow-y: auto; }
+.fm-shortcut { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: var(--control-m); padding: var(--space-2) var(--space-5); font-size: var(--font-13); }
+.fm-shortcut + .fm-shortcut { border-top: var(--line-1) solid var(--line-soft); }
+.fm-shortcut kbd { flex: none; color: var(--muted); font: inherit; }
 .fm-error { position: absolute; top: calc(100% + var(--space-2)); left: 0; z-index: var(--z-popover); width: var(--col-4xl); padding: var(--space-3); border: var(--line-1) solid var(--bad); border-radius: var(--radius-s); background: var(--surface); color: var(--bad); font-size: var(--font-13); }

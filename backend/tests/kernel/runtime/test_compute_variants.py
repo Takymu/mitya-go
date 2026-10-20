@@ -9,7 +9,7 @@ from planner.kernel.changes import Block, Committed, Put
 from planner.kernel.editor import Operation
 from planner.kernel.messages import message
 from planner.kernel.records import Event, Plan, PositionFact
-from planner.kernel.runtime import commands, loader
+from planner.kernel.runtime import commands, day, loader
 from planner.kernel.runtime.commands import operations, tick
 from planner.kernel.runtime.day import KERNEL_ACTOR, PlanRequest, commit, compute, select
 from planner.kernel.runtime.store import open_store
@@ -533,7 +533,9 @@ def test_a_cancel_between_neighbours_writes_no_plan(tmp_path, monkeypatch):
     state = states(client, started(client, args), while_running=cancel)[-1]
 
     assert state["state"] == "cancelled" and len(calls) == 2
-    assert state["result"] is None
+    result = json.loads(state["result"])
+    assert len(result["previews"]) == 1
+    assert [row["state"] for row in result["variants"]] == ["done", "cancelled", "cancelled"]
     assert runtime.store.journal(DAY.id) == journal
     assert not list(runtime.store.records(DAY.id).all(Plan))
 
@@ -554,3 +556,116 @@ def test_neighbours_report_progress_up_to_one(tmp_path, monkeypatch):
     assert seen[-1]["state"] == "done"
     assert any(0.3 < value < 0.9 for value in progress)
     assert progress == sorted(progress) and progress[-1] == 1
+
+
+def test_named_queue_can_cancel_waiting_and_running_variants_without_losing_the_rest(runtime, monkeypatch):
+    entered = threading.Event()
+    calls = []
+
+    def wait_first(attempt, view):
+        calls.append(view.kernel.seed)
+        if len(calls) == 1:
+            entered.set()
+            deadline = time.monotonic() + 5
+            while not view.cancel.is_set() and time.monotonic() < deadline:
+                time.sleep(0.001)
+        return attempt()
+
+    waiting = module("toy-row-wait", lambda api: api.add("strategy", wait_first))
+    monkeypatch.setitem(sys.modules, waiting.__name__, waiting)
+    client = serve(runtime)
+    names = ("Первый", "Второй", "Третий")
+    variants = [{"name": name, "settings": {"kernel": {"seed": index}}} for index, name in enumerate(names, 1)]
+    operation = started(client, {"plugins": [*PLUGINS, "toy-row-wait"], "variants": variants})
+    try:
+        assert entered.wait(5)
+        running = json.loads(client.get(f"/api/operations/{operation['id']}").json()["result"])
+        assert [row["name"] for row in running["variants"]] == list(names)
+        assert [row["state"] for row in running["variants"]] == ["running", "queued", "queued"]
+        assert all(row["remaining_s"] > 0 for row in running["variants"])
+        queued = client.post(f"/api/operations/{operation['id']}/cancel?variant_index=3").json()
+        assert json.loads(queued["result"])["variants"][2]["state"] == "cancelled"
+        client.post(f"/api/operations/{operation['id']}/cancel?variant_index=1")
+        final = states(client, operation)[-1]
+        _, plans = plans_of(runtime, final)
+        assert final["state"] == "done"
+        assert [(plan.name, plan.seed) for plan in plans] == [("Второй", 2)]
+        assert calls == [1, 2]
+    finally:
+        client.post(f"/api/operations/{operation['id']}/cancel")
+
+
+def test_streamed_solutions_have_a_stable_preview_id_until_commit(runtime, monkeypatch):
+    first, second, release_first, release_second = (threading.Event() for _ in range(4))
+    monkeypatch.setattr(day, "PREVIEW_INTERVAL_S", 0)
+
+    class Streaming:
+        def solve(self, instance, progress, view):
+            answer = end_to_end.Greedy().solve(instance, progress, view)
+            progress(answer)
+            first.set()
+            release_first.wait(5)
+            progress(answer)
+            second.set()
+            release_second.wait(5)
+            return answer
+
+    streaming = module("toy-stream", lambda api: api.add("engine", Streaming()), supports=FEATURES, **ENGINE)
+    monkeypatch.setitem(sys.modules, streaming.__name__, streaming)
+    client = serve(runtime)
+    plugins = [plugin for plugin in PLUGINS if plugin != "toy-engine"] + ["toy-stream"]
+    operation = started(client, {"plugins": plugins, "variants": [{"name": "Поток"}]})
+    try:
+        assert first.wait(5)
+        live = json.loads(client.get(f"/api/operations/{operation['id']}").json()["result"])
+        assert live["variants"][0]["state"] == "running"
+        preview = live["previews"][0]
+        assert preview["routes"] and preview["metrics"] and preview["plan"]["id"]
+        release_first.set()
+        assert second.wait(5)
+        improved = json.loads(client.get(f"/api/operations/{operation['id']}").json()["result"])
+        assert improved["previews"][0]["plan"]["id"] == preview["plan"]["id"]
+        assert not list(runtime.store.records(DAY.id).all(Plan))
+    finally:
+        release_first.set()
+        release_second.set()
+    final = states(client, operation)[-1]
+    _, (plan,) = plans_of(runtime, final)
+    assert plan.id == preview["plan"]["id"] and plan.name == "Поток"
+
+
+def test_live_previews_evaluate_at_most_once_a_second(runtime, monkeypatch):
+    from types import SimpleNamespace
+
+    now = [100.0]
+    evaluating_live = [False]
+    live_evaluations = []
+    evaluate = day.RuntimeView.evaluate
+
+    def counted(view, *args, **kwargs):
+        if evaluating_live[0]:
+            live_evaluations.append(now[0])
+        return evaluate(view, *args, **kwargs)
+
+    class Streaming:
+        def solve(self, instance, progress, view):
+            answer = end_to_end.Greedy().solve(instance, progress, view)
+            for at in (100.0, 100.1, 101.1):
+                now[0] = at
+                evaluating_live[0] = True
+                progress(answer)
+                evaluating_live[0] = False
+            return answer
+
+    monkeypatch.setattr(day, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(day.RuntimeView, "evaluate", counted)
+    streaming = module("toy-preview-cadence", lambda api: api.add("engine", Streaming()), supports=FEATURES, **ENGINE)
+    monkeypatch.setitem(sys.modules, streaming.__name__, streaming)
+    plugins = [plugin for plugin in PLUGINS if plugin != "toy-engine"] + ["toy-preview-cadence"]
+
+    final = finished(serve(runtime), {"plugins": plugins, "variants": [{"name": "Поток"}]})
+
+    assert final["state"] == "done"
+    assert live_evaluations == [100.0, 101.1]
+    _, (plan,) = plans_of(runtime, final)
+    assert plan.name == "Поток"

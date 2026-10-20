@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import nullcontext, suppress
 from dataclasses import replace
+from datetime import date as Date
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
@@ -54,6 +55,26 @@ class AddOrderArgs(BaseModel):
     event_id: str = Field(min_length=1, pattern=r"^[^:\s]+$")
     at: int = Field(ge=0, lt=DAY_MIN, strict=True)
     order: OrderIn
+
+
+def update_day(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Меняет название и дату дня одной записью журнала."""
+    title = args.get("title")
+    date = args.get("date")
+    if title is None and date is None:
+        return Block(message(PLUGIN, "day.bad-input"))
+    if title is not None and (not isinstance(title, str) or not 0 < len(title.strip()) <= 120):
+        return Block(message(PLUGIN, "day.bad-title"))
+    if date is not None:
+        if not isinstance(date, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) is None:
+            return Block(message(PLUGIN, "day.bad-date"))
+        try:
+            Date.fromisoformat(date)
+        except ValueError:
+            return Block(message(PLUGIN, "day.bad-date"))
+    day = view.get(Day, view.day.day_id)
+    changed = replace(day, title=title.strip() if title is not None else day.title, date=date or day.date)
+    return [Put(changed)] if changed != day else []
 
 
 def import_scenario_json(data_dir: Path, files: Mapping[str, bytes], view: View) -> Sequence[Change] | Block:

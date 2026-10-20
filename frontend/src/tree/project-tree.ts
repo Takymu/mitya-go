@@ -28,6 +28,7 @@ export interface TreePlan {
   engine: string | null
   notes?: Message[]
   progress?: number | null
+  preview?: boolean
   recommended?: boolean
   kind: 'plan' | 'saved' | 'baseline'
 }
@@ -217,7 +218,7 @@ function isPinned(plan: TreePlan): boolean {
 }
 
 function newestFirst(a: TreeProject, b: TreeProject): number {
-  return b.date.localeCompare(a.date) || a.title.localeCompare(b.title)
+  return b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'ru')
 }
 
 function dayNumber(date: string): number | null {

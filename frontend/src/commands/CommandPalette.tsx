@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 import { pushRecent, readRecent } from '../file/project-files'
 import { useT } from '../i18n/I18nProvider'
@@ -57,6 +57,7 @@ export function CommandPalette() {
 function Palette({ onClose }: { onClose: () => void }) {
   const t = useT()
   const commands = useCommandList()
+  const dialog = useRef<HTMLDialogElement>(null)
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -67,6 +68,12 @@ function Palette({ onClose }: { onClose: () => void }) {
     readRecent(RECENT_KEY),
   )
   const current = Math.min(active, shown.length - 1)
+
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
 
   useEffect(() => {
     document.getElementById(optionId(current))?.scrollIntoView({ block: 'nearest' })
@@ -98,55 +105,63 @@ function Palette({ onClose }: { onClose: () => void }) {
       run(shown[current])
       return
     }
-    if (event.code === 'Escape' || event.code === 'Tab') {
+    if (event.code === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-    }
-    if (event.code === 'Escape') {
       dismiss()
     }
   }
 
   return (
-    <div className="cp-overlay" onMouseDown={(event) => event.target === event.currentTarget && dismiss()}>
-      <div className="cp-box" role="dialog" aria-modal="true" aria-label={t('ui.commands.title')} onKeyDown={onKeyDown}>
-        <input
-          className="cp-input"
-          autoFocus
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="cp-list"
-          aria-autocomplete="list"
-          aria-activedescendant={current >= 0 ? optionId(current) : undefined}
-          aria-label={t('ui.commands.search')}
-          placeholder={t('ui.commands.search')}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setActive(0)
-          }}
-        />
-        <ul id="cp-list" className="cp-list" role="listbox" aria-label={t('ui.commands.list')}>
-          {shown.map((command, index) => (
-            <li
-              key={command.id}
-              id={optionId(index)}
-              role="option"
-              className="cp-option"
-              aria-selected={index === current}
-              aria-disabled={command.enabled === false}
-              onMouseMove={() => setActive(index)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => run(command)}
-            >
-              <span className="cp-title">{command.title}</span>
-              {command.hotkey && <kbd>{hotkeyLabel(command.hotkey)}</kbd>}
-            </li>
-          ))}
-        </ul>
-        {shown.length === 0 && <p className="cp-none">{t('ui.commands.none')}</p>}
-      </div>
-    </div>
+    <dialog
+      ref={dialog}
+      className="cp-box"
+      aria-label={t('ui.commands.title')}
+      onKeyDown={onKeyDown}
+      onCancel={(event) => { event.preventDefault(); dismiss() }}
+      onMouseDown={(event) => {
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+          dismiss()
+        }
+      }}
+    >
+      <input
+        className="cp-input"
+        autoFocus
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="cp-list"
+        aria-autocomplete="list"
+        aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+        aria-label={t('ui.commands.search')}
+        placeholder={t('ui.commands.search')}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActive(0)
+        }}
+      />
+      <ul id="cp-list" className="cp-list" role="listbox" aria-label={t('ui.commands.list')}>
+        {shown.map((command, index) => (
+          <li
+            key={command.id}
+            id={optionId(index)}
+            role="option"
+            className="cp-option"
+            aria-selected={index === current}
+            aria-disabled={command.enabled === false}
+            onMouseMove={() => setActive(index)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => run(command)}
+          >
+            <span className="cp-title">{command.title}</span>
+            {command.hotkey && <kbd>{hotkeyLabel(command.hotkey)}</kbd>}
+          </li>
+        ))}
+      </ul>
+      {shown.length === 0 && <p className="cp-none">{t('ui.commands.none')}</p>}
+    </dialog>
   )
 }
 

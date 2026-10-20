@@ -11,6 +11,20 @@ function params(patch: Partial<PlanParamsUi> = {}): PlanParamsUi {
 }
 
 describe('kernel compute parameters', () => {
+  it('builds the named selected presets with their own goals and common settings', () => {
+    const goals = ['min_engineers', 'min_distance', 'balanced', 'rating_priority'] as const
+    const selected = goals.map((objective) => ({ name: objective, params: params({ objective, timeLimit: 12, lunch: true }) }))
+    const args = kernelComputeArgs(params(), BASE, selected) as { variants: { name: string; plugins: string[]; settings: Record<string, Record<string, unknown>> }[] }
+    expect(args.variants.map((variant) => variant.name)).toEqual(goals)
+    expect(args.variants[0].settings['fleet-size'].min_engineers).toBe(true)
+    expect(args.variants[1].plugins).not.toContain('fleet-size')
+    expect(args.variants[2].plugins).toContain('load-balance')
+    expect(args.variants[3].settings.rating.priority).toBe(true)
+    expect(args.variants.every((variant) => variant.settings.kernel.time_limit_s === 12 && variant.plugins.includes('lunch-break'))).toBe(true)
+    const one = kernelComputeArgs(params(), BASE, [selected[3]]) as { variants: { name: string }[] }
+    expect(one.variants.map((variant) => variant.name)).toEqual(['rating_priority'])
+  })
+
   it('requests three objective variants in auto mode and keeps explicit objectives single', () => {
     const auto = kernelComputeArgs(params({ objective: 'auto', timeLimit: 15, lunch: true }), BASE) as { variants: { plugins: string[]; settings: Record<string, Record<string, unknown>> }[] }
     expect(auto.variants).toHaveLength(3)

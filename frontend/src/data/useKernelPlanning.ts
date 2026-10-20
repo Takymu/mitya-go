@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { PlanParamsUi } from '../components/PlanControl'
-import type { PlanPreset } from '../shell/editor-context'
+import type { NamedPlanPreset, PlanPreset } from '../shell/editor-context'
 import type { ComputeParams, Compute } from './useCompute'
 import { useCompute } from './useCompute'
 
@@ -73,7 +73,7 @@ export function useKernelPlanning({ dayId, enabled, base, currentPlanId, current
       const next: ComputeParams = {
         day_id: current.dayId,
         ...(planId === null ? {} : { plan_id: planId, expected_version: current.currentPlanVersion }),
-        args: kernelComputeArgs(params, preset?.variant ?? current.base),
+        args: kernelComputeArgs(params, preset?.variant ?? current.base, preset?.variants),
       }
       if (same(current.input, next)) {
         void compute.start()
@@ -85,10 +85,10 @@ export function useKernelPlanning({ dayId, enabled, base, currentPlanId, current
     [enabled, compute.start],
   )
 
-  return { compute, run, cancel: compute.cancel }
+  return { compute, run, cancel: () => compute.cancel() }
 }
 
-export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | null): Record<string, unknown> {
+export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | null, presets?: NamedPlanPreset[]): Record<string, unknown> {
   const plugins = [...(base?.plugins ?? [])]
   const settings = copySettings(base?.settings ?? {})
 
@@ -100,6 +100,14 @@ export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | nul
   const kernel = (settings.kernel ??= {})
   kernel.time_limit_s = params.timeLimit
   kernel.no_improve_s = Math.min(params.timeLimit, Math.max(NO_IMPROVE_MIN_S, Math.floor(params.timeLimit / 3)))
+
+  if (presets !== undefined && presets.length > 0) {
+    const variants = presets.map((preset) => ({
+      ...kernelComputeArgs(preset.params, preset.variant ?? base),
+      name: preset.name,
+    }))
+    return { plugins, settings, variants }
+  }
 
   if (params.objective === 'auto') {
     const objectives = ['min_engineers', 'min_distance', 'balanced'] as const

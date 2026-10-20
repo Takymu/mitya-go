@@ -230,6 +230,45 @@ def test_the_shipped_deployer_issues_links_for_the_request_server(tmp_path, monk
     assert query(client, "engineer-link.presence", day_id=DAY.id).json()[0]["linked"] is True
 
 
+def test_the_dispatcher_origin_overrides_the_proxy_host(tmp_path, monkeypatch):
+    client = serve(make_runtime(tmp_path, monkeypatch, {}))
+    client.base_url = "http://127.0.0.1:8000"
+
+    answer = command(client, "engineer-link.issue", engineer_id="e1", page_origin="http://localhost:5173")
+    link = answer.json()["result"]
+
+    assert link["url"].startswith(f"http://localhost:5173/?page=engineer-app.day&day={DAY.id}&engineers=e1#token=")
+    assert query(client, "engineer-link.me", token_of(link)).json() == {"engineer_id": "e1"}
+
+
+def test_the_deployer_base_overrides_the_dispatcher_origin(client):
+    answer = command(client, "engineer-link.issue", engineer_id="e1", page_origin="http://localhost:5173")
+
+    assert answer.json()["result"]["url"].startswith(f"{BASE}/?page=")
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "javascript:alert(1)",
+        "https://example.com/path",
+        "https://example.com/?token=x",
+        "https://user@example.com",
+        "https://example.com/#x",
+        "https://example.com:bad",
+        "https://example.com\n",
+        {"host": "example.com"},
+    ],
+)
+def test_invalid_dispatcher_origins_do_not_issue_a_link(tmp_path, monkeypatch, origin):
+    client = serve(make_runtime(tmp_path, monkeypatch, {}))
+
+    answer = command(client, "engineer-link.issue", engineer_id="e1", page_origin=origin)
+
+    assert reasons(answer) == ["engineer-link.link-base.missing"]
+    assert query(client, "engineer-link.presence", day_id=DAY.id).json()[0]["linked"] is False
+
+
 def test_no_link_is_issued_for_an_engineer_who_is_not_in_the_day(client):
     assert reasons(command(client, "engineer-link.issue", engineer_id="e9")) == ["engineer-link.unknown-engineer"]
 
@@ -434,6 +473,33 @@ def test_without_a_deployer_secret_links_work_and_survive_a_restart(tmp_path, mo
     restarted = serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE}))
 
     assert query(restarted, "engineer-link.me", token).json() == {"engineer_id": "e1"}
+
+
+def test_links_presence_and_revocation_survive_backend_restarts(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch, {})
+    client = serve(runtime)
+    live = command(client, "engineer-link.issue", engineer_id="e1", page_origin="http://localhost:5173").json()["result"]
+    revoked = token_of(issued(client, "e2"))
+    command(client, "field-http.push", token_of(live), events=[position("e1", NOW_S - 30)])
+    command(client, "engineer-link.revoke", engineer_id="e2")
+    runtime.store.close()
+
+    restarted_runtime = make_runtime(tmp_path, monkeypatch, {})
+    restarted = serve(restarted_runtime)
+
+    assert parse_qs(urlsplit(live["url"]).query) == {
+        "page": ["engineer-app.day"], "day": [DAY.id], "engineers": ["e1"]
+    }
+    assert query(restarted, "engineer-link.me", token_of(live)).json() == {"engineer_id": "e1"}
+    assert badge_of(restarted, "e1") == "engineer-link.online"
+    assert badge_of(restarted, "e2") == "engineer-link.not-linked"
+    assert query(restarted, "engineer-link.me", revoked).status_code == 401
+    command(restarted, "engineer-link.revoke", engineer_id="e1")
+    restarted_runtime.store.close()
+    final = serve(make_runtime(tmp_path, monkeypatch, {}))
+
+    assert query(final, "engineer-link.me", token_of(live)).status_code == 401
+    assert badge_of(final, "e1") == "engineer-link.not-linked"
 
 
 def test_the_generated_secret_is_32_bytes_readable_only_by_the_owner(tmp_path, monkeypatch):

@@ -45,19 +45,18 @@ afterEach(() => {
 })
 
 describe('plan notes', () => {
-  it('keeps the notes short in the row and shows their text in a described tooltip', () => {
+  it('keeps estimation notes behind a labeled button', () => {
     const html = row({ ...plan('p-0102'), notes: [LIMIT, ENGINE] })
-    const notesId = 'tr-notes-p-0102'
 
-    expect(html).toContain('Заметки: 2')
-    expect(html).toContain(`aria-describedby="${notesId}"`)
-    expect(html).toContain(`id="${notesId}" role="tooltip"`)
-    expect(html.indexOf('Поиск остановлен по пределу времени 2 с')).toBeLessThan(html.indexOf('Движок engine-rust недоступен'))
+    expect(html).toContain('Оценки: 2')
+    expect(html).toContain('Как посчитаны времена в этом плане')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('Поиск остановлен по пределу времени 2 с')
   })
 
   it('reads the notes of a kernel plan and leaves a plan without notes unmarked', () => {
-    expect(row(plan('p-0102'))).toContain('Авария SOS-1407 у E07 в 847')
-    expect(row(plan('p-0101'))).not.toContain('Заметки:')
+    expect(row(plan('p-0102'))).toContain('Оценки: 1')
+    expect(row(plan('p-0101'))).not.toContain('Оценки:')
   })
 })
 

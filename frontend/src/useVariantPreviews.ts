@@ -12,7 +12,7 @@ export function useVariantPreviews(currentPlanId: string | null, kernelView: Pla
   const [hoverVariant, setHoverVariant] = useState<string | null>(null)
   const [variantPlans, setVariantPlans] = useState<Record<string, Plan>>({})
   const compute = useLastCompute()
-  const operationPreview = compute?.state === 'running' && compute.dayId === kernelView?.day.id
+  const operationPreview = compute !== null && compute.dayId === kernelView?.day.id
     ? compute.variants?.previews.find((preview) => preview.plan.id === hoverVariant) ?? null
     : null
   const operationDisplay = useMemo(() => operationPreview !== null && kernelView !== null
