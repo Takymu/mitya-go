@@ -7,6 +7,7 @@ import type { AssignResult } from '../components/useJobCandidates'
 import type { EventReview } from '../derive'
 import type { Selection } from '../kernel/types'
 import type { Kernel } from '../kernel/useKernel'
+import type { DayTags } from '../lists/use-day-tags'
 import type { CursorStates } from '../map/useCursorStates'
 import type { Simulation } from '../sim'
 import type { Workspace } from '../slots/types'
@@ -116,6 +117,7 @@ export interface EditorContextValue {
   setAnalysisPair: (pair: AnalysisPair) => void
 
   kernel: Kernel
+  tags: DayTags
   panels: PanelLayout
 
   view: WorkspaceView

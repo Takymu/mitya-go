@@ -9,8 +9,6 @@ export const sameItem = (a: InspectorItem | null, b: InspectorItem | null): bool
 
 export const tabKey = (item: InspectorItem) => `${item.kind}:${item.id}`
 
-export const homeHolds = (homeOver: string | null, selected: InspectorItem | null): boolean => homeOver !== null && selected !== null && homeOver === tabKey(selected)
-
 export function inspectedItem(selection: EditorSelection): InspectorItem | null {
   if (selection.orders.length > 0) {
     return { kind: 'order', id: selection.orders[0] }

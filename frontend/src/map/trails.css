@@ -1,0 +1,50 @@
+.trail-legend {
+  position: absolute;
+  top: var(--space-3);
+  left: calc(var(--space-3) + var(--map-btn) + var(--space-3));
+  z-index: 900;
+  display: grid;
+  gap: var(--space-2);
+  max-width: min(240px, calc(100% - var(--map-btn) - var(--space-6)));
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: var(--radius-s);
+  box-shadow: 0 1px 4px var(--overlay);
+  color: var(--ink);
+  font-size: var(--font-2xs);
+  pointer-events: none;
+}
+.trail-legend-title { color: var(--muted); font-weight: 600; }
+.trail-legend ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.trail-legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.trail-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-legend-wide { grid-column: 1 / -1; }
+.trail-legend-sample { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); width: 46px; }
+.trail-legend-line { flex: 1 1 auto; min-width: 0; height: 10px; overflow: visible; }
+.trail-legend-line line { stroke: currentColor; stroke-linecap: round; }
+.trail-legend .transport-icon { flex: none; width: 14px; height: 14px; color: var(--ink); }
+.trail-turn-dot { width: 7px; height: 7px; margin-left: var(--space-3); border: 2px solid var(--warn); border-radius: 50%; background: var(--surface); }
+
+.trail-icon-wrap { background: none; border: none; }
+.trail-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--c);
+  transform: rotate(var(--turn));
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 1px var(--surface)) drop-shadow(0 0 1px var(--surface));
+  pointer-events: none;
+}
+.trail-icon-footprint { width: 13px; height: 13px; }
+.trail-trail { width: 12px; height: 12px; fill: currentColor; }
+.trail-vehicle {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

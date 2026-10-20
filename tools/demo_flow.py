@@ -61,6 +61,18 @@ def open_tab(browser: Browser, title: str) -> bool:
     return opened
 
 
+def open_list(browser: Browser, title: str) -> bool:
+    """Открывает вкладку нижней панели списков или находит её постоянную область."""
+    opened = browser.eval(
+        "(() => { const tab = [...document.querySelectorAll('.ls-tabs [role=tab]')]"
+        f".find(n => n.textContent.startsWith({title!r}));"
+        f" if (!tab) return !!document.querySelector('.ls-panel [role=region][aria-label=\"{title}\"]');"
+        " tab.click(); return true; })()"
+    )
+    browser.wait(600)
+    return bool(opened)
+
+
 def set_clock(browser: Browser, hhmm: str) -> None:
     hours, minutes = hhmm.split(":")
     browser.eval(
@@ -136,13 +148,14 @@ def show_map(browser: Browser) -> None:
     )
     check(browser.eval("document.querySelectorAll('.leaflet-container').length === 1"), "карта на экране")
     check(browser.eval(ROUTES_DRAWN), "маршруты нарисованы на карте")
-    check(browser.eval("document.querySelectorAll('.q-row').length >= 50"), "очередь заявок заполнена")
+    open_list(browser, "Заявки")
+    check(browser.eval("document.querySelectorAll('.ls-row').length >= 50"), "очередь заявок заполнена")
     browser.screenshot(OUT / "03-карта.png")
 
 
 def explain_order(browser: Browser) -> None:
     print("\n4. Объяснить заявку")
-    check(browser.click(".q-row:not(.unplaced)"), "назначенная заявка открыта")
+    check(browser.click(".ls-row:not(.unplaced)"), "назначенная заявка открыта")
     browser.wait(1500)
     browser.eval(
         f"document.querySelectorAll('{JOB_PANEL} .disclosure-toggle[aria-expanded=false]')"
@@ -159,7 +172,7 @@ def explain_order(browser: Browser) -> None:
 
     browser.click(".kpi-action")
     browser.wait(800)
-    if browser.click(".q-row.unplaced"):
+    if browser.click(".ls-row.unplaced"):
         browser.wait(1500)
         reason = text(browser, f"{JOB_PANEL} .status-times")
         print("      причина:", reason)
@@ -172,6 +185,7 @@ def explain_order(browser: Browser) -> None:
 def enter_event(browser: Browser) -> None:
     print("\n5. Ввести событие")
     check(open_tab(browser, "Симуляция"), "симуляция открыта")
+    check(open_list(browser, "События"), "список событий открыт")
     check(browser.eval("document.querySelectorAll('.ev').length") >= 3, "подготовленные события на шкале")
     fired = play_until(browser, "12:35", OUT / "06-подтверждение.png")
     check(fired >= 2, f"отмена и авария применены ({fired})")
@@ -195,13 +209,15 @@ def enter_event(browser: Browser) -> None:
 def show_changes(browser: Browser) -> None:
     print("\n6. Показать изменения")
     open_tab(browser, "План дня")
-    browser.click(".queue .seg button")
+    open_list(browser, "Заявки")
+    browser.click(".ls-filter button")
     browser.wait(600)
     kpis = text(browser, ".kpis")
     print("     ", kpis.replace("\n", " "))
-    check(browser.eval("document.querySelectorAll('.q-row .tag.changed').length") > 0, "изменённые заявки подсвечены")
+    check(browser.eval("document.querySelectorAll('.ls-row .tag.changed').length") > 0, "изменённые заявки подсвечены")
     browser.screenshot(OUT / "08-изменения.png")
-    check(open_tab(browser, "Расписание"), "расписание открыто")
+    check(open_list(browser, "Расписание"), "расписание открыто")
+    check(browser.eval("!!document.querySelector('.ls-panel .sh-dock .sched-gantt')"), "диаграмма расписания на экране")
     browser.screenshot(OUT / "09-расписание.png")
 
 

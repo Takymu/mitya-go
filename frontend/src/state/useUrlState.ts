@@ -1,18 +1,18 @@
 import { useSyncExternalStore } from 'react'
-import type { UrlState } from '../kernel/types'
+import type { ListUrlState } from './url-state'
 import { readUrlState, writeUrlState } from './url-state'
 
-export type UrlUpdate = UrlState | ((previous: UrlState) => UrlState)
+export type UrlUpdate = ListUrlState | ((previous: ListUrlState) => ListUrlState)
 
 const listeners = new Set<() => void>()
-let cached: { search: string; state: UrlState } | null = null
+let cached: { search: string; state: ListUrlState } | null = null
 
-export function useUrlState(): readonly [UrlState, (update: UrlUpdate) => void] {
+export function useUrlState(): readonly [ListUrlState, (update: UrlUpdate) => void] {
   const state = useSyncExternalStore(subscribe, currentUrlState, currentUrlState)
   return [state, updateUrlState] as const
 }
 
-export function currentUrlState(): UrlState {
+export function currentUrlState(): ListUrlState {
   const search = window.location.search
   if (cached === null || cached.search !== search) {
     cached = { search, state: readUrlState(search) }

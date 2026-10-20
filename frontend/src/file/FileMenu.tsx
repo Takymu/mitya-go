@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 
-import { useCommand } from '../commands/registry'
+import { runCommand, useCommand, useCommandList } from '../commands/registry'
 import { defaultName, takeOpenedPlan } from '../components/PlanStorage'
 import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
@@ -27,8 +27,10 @@ const SAVED_MARK_MS = 2000
 const MENU_ITEM = '[role="menuitem"]:not(:disabled)'
 
 export function FileMenu() {
-  const { actions, dialogs, canUndo, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
+  const { actions, dialogs, canUndo: routeCanUndo, busy, review, upload, uploading, days, dayId, setDay, plan, scenario, mine, job } = useEditor()
   const t = useT()
+  const undoCommand = useCommandList().find((command) => command.id === 'plan.undo')
+  const canUndo = undoCommand === undefined ? routeCanUndo : undoCommand.enabled === true
   const [open, setOpen] = useState(false)
   const [sub, setSub] = useState<Sub | null>(null)
   const [saving, setSaving] = useState<Saving | null>(null)
@@ -93,7 +95,13 @@ export function FileMenu() {
   const pickFile = () => file.current?.click()
   const openProjects = () => dialogs.openDialog('projects')
   const openSettings = () => dialogs.openDialog('settings')
-  const undo = () => void actions.undo()
+  const undo = () => {
+    if (undoCommand === undefined) {
+      void actions.undo()
+      return
+    }
+    runCommand('plan.undo')
+  }
 
   const startSave = (copy: boolean) => {
     const name = copy && linkedName ? t('ui.file.copy-name', { name: linkedName }) : (linkedName ?? defaultName())
@@ -166,7 +174,6 @@ export function FileMenu() {
   useCommand({ id: 'file.open', title: t('ui.file.command.open'), hotkey: 'Ctrl+KeyO', enabled: !locked, run: openProjects })
   useCommand({ id: 'file.save', title: t('ui.file.save'), hotkey: 'Ctrl+KeyS', enabled: canSave, run: save })
   useCommand({ id: 'file.save-copy', title: t('ui.file.command.save-copy'), hotkey: 'Ctrl+Shift+KeyS', enabled: canSave, run: saveCopy })
-  useCommand({ id: 'file.undo', title: t('ui.file.undo'), enabled: canUndo && !busy, run: undo })
   useCommand({ id: 'file.export-json', title: t('ui.file.command.export-json'), enabled: canExport, run: exportReport })
   useCommand({ id: 'file.export-csv', title: t('ui.file.command.export-csv'), enabled: canExport && scenario !== null, run: exportCsv })
   useCommand({ id: 'file.settings', title: t('ui.file.settings'), run: openSettings })
@@ -253,7 +260,7 @@ export function FileMenu() {
             <kbd>Ctrl+Shift+S</kbd>
           </button>
           <button type="button" role="menuitem" {...hoverPlain} disabled={!canUndo || busy} onClick={() => pick(undo)}>
-            {t('ui.file.undo')}
+            {undoCommand?.title ?? t('ui.file.undo')}
             <kbd>Ctrl+Z</kbd>
           </button>
           <hr />

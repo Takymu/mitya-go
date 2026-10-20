@@ -1,0 +1,377 @@
+// @vitest-environment jsdom
+import { act, useState, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { kernelOf } from '../src/kernel/useKernel'
+import type { PluginStatus } from '../src/kernel/types'
+import { inspectedItem } from '../src/inspector/inspector-tabs'
+import { ListsPanel } from '../src/lists/ListsPanel'
+import { listTabs, nextTab } from '../src/lists/lists-view'
+import { OrdersTable, visibleOrders } from '../src/lists/OrdersTable'
+import { EditorContext, type EditorContextValue, type Workspace } from '../src/shell/editor-context'
+import { editorUrl, selectionOf } from '../src/shell/useEditorUrl'
+import { clampSize, defaultPanel, PANEL_LIMITS, readPanel, writePanel } from '../src/shell/usePanelLayout'
+import { SlotContextProvider } from '../src/slots/Slot'
+import type { FrontendPlugin, SlotProps } from '../src/slots/types'
+import { readUrlState, writeUrlState } from '../src/state/url-state'
+import type { Plan, Scenario } from '../src/types'
+import { NO_FILTER } from '../src/engineer-filter'
+
+const EMPTY = { day: null, plan: null, selection: { orders: [], engineers: [] }, at: null, page: null }
+
+function memoryStore() {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      items.set(key, value)
+    },
+    items,
+  }
+}
+
+const scenario = {
+  id: 'demo',
+  name: 'Демо',
+  date: '2026-08-17',
+  office: { address: 'Офис', lat: 55.7, lon: 37.6 },
+  orders: [
+    {
+      id: 'V-001',
+      external_id: '74198',
+      address: 'г. Москва, улица 1, дом 2',
+      address_normalized: 'улица 1, дом 2',
+      district: 'Центр',
+      lat: 55.71,
+      lon: 37.61,
+      geocode_quality: 'exact',
+      skill: 'local',
+      work_type: 'Подключение',
+      description: '',
+      duration_min: 60,
+      window_start: '10:00',
+      window_end: '12:00',
+      priority: 'normal',
+      priority_tier: 2,
+      required_transport: null,
+      attributes: {},
+    },
+    {
+      id: 'V-002',
+      external_id: '',
+      address: 'г. Москва, улица 3, дом 4',
+      address_normalized: 'улица 3, дом 4',
+      district: 'Центр',
+      lat: 55.72,
+      lon: 37.62,
+      geocode_quality: 'exact',
+      skill: 'connection',
+      work_type: 'Дозаказ',
+      description: '',
+      duration_min: 45,
+      window_start: '14:00',
+      window_end: '16:00',
+      priority: 'urgent',
+      priority_tier: 1,
+      required_transport: null,
+      attributes: {},
+    },
+  ],
+  engineers: [
+    {
+      id: 'E1',
+      name: 'Инженер 1',
+      skills: ['local'],
+      transport: 'car',
+      shift_start: '09:00',
+      shift_end: '18:00',
+      start: { address: 'Офис', lat: 55.7, lon: 37.6 },
+    },
+  ],
+  events: [],
+  meta: { source: 'test', generator_seed: null, geocoder: 'test', notes: '' },
+} as unknown as Scenario
+
+const plan = {
+  id: 'p1',
+  routes: [
+    {
+      engineer_id: 'E1',
+      distance_km: 4,
+      travel_min: 20,
+      stops: [
+        {
+          order_id: 'V-001',
+          seq: 1,
+          travel_km: 4,
+          travel_min: 20,
+          arrival: '09:40',
+          wait_min: 20,
+          start: '10:00',
+          finish: '11:00',
+          locked: false,
+          late_min: 0,
+          departure: '09:20',
+        },
+      ],
+    },
+  ],
+  unassigned: [],
+} as unknown as Plan
+
+const SLOT_PROPS: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' }
+const pluginStatus = { enabled: true, manifest: { id: 'stress', frontend: true } } as unknown as PluginStatus
+const stressPlugin: FrontendPlugin = { id: 'stress', panels: [{ id: 'load', title: 'Нагрузка', Component: () => <p>нагрузка</p> }] }
+
+function Editor({ workspace, startOpen, plugins = [] }: { workspace: Workspace; startOpen: boolean; plugins?: FrontendPlugin[] }) {
+  const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
+  const [open, setOpen] = useState(startOpen)
+  const editor = {
+    workspace,
+    view: { workspaceScenario: scenario, workspacePlan: plan, displayPlan: plan, simMode: false },
+    live: { liveRoutes: null },
+    sim: { events: [] },
+    map: {
+      queueFilter: 'all',
+      setQueueFilter: () => undefined,
+      selectedOrder,
+      selectOrder: setSelectedOrder,
+      selectedEngineer: null,
+      selectEngineer: () => undefined,
+      focusOrder: () => undefined,
+      focusPlace: () => undefined,
+      engineerFilter: NO_FILTER,
+      setEngineerFilter: () => undefined,
+      setHoverEngineer: () => undefined,
+    },
+    changes: { changed: new Set(), unavailable: new Set() },
+    cursor: null,
+    now: null,
+    actions: { togglePinned: () => undefined, changeSettings: () => undefined },
+    required: new Set(),
+    selection: selectionOf(selectedOrder, null),
+    kernel: kernelOf({ state: 'on', plugins: plugins.length > 0 ? [pluginStatus] : [] } as never),
+    panels: { bottom: { open, size: 300 }, toggle: () => setOpen((value) => !value) },
+  } as unknown as EditorContextValue
+
+  return (
+    <SlotContextProvider value={SLOT_PROPS} kernel={editor.kernel} plugins={plugins}>
+      <EditorContext.Provider value={editor}>
+        <ListsPanel />
+        <output>{editor.selection.orders.join(',')}</output>
+      </EditorContext.Provider>
+    </SlotContextProvider>
+  )
+}
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+
+function mount(element: ReactNode): HTMLElement {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(element))
+  return host
+}
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+
+const tabNames = (box: HTMLElement) => [...box.querySelectorAll('.ls-tabs [role=tab]')].map((tab) => tab.firstChild?.textContent)
+const tab = (box: HTMLElement, name: string) => [...box.querySelectorAll<HTMLButtonElement>('.ls-tabs [role=tab]')].find((item) => item.firstChild?.textContent === name)!
+
+function press(target: Element, key: string) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+}
+
+describe('lists layout', () => {
+  it('opens the lists by default on tall screens and keeps them collapsed on low ones', () => {
+    for (const width of [1920, 1366, 1280]) {
+      expect(defaultPanel('bottom', 'planning', width, 1080).open).toBe(true)
+      expect(defaultPanel('bottom', 'day', width, 900).open).toBe(true)
+      expect(defaultPanel('bottom', 'planning', width, 640).open).toBe(false)
+      expect(defaultPanel('bottom', 'day', width, 700).open).toBe(false)
+      expect(defaultPanel('bottom', 'analysis', width, 1080).open).toBe(false)
+    }
+    expect(defaultPanel('bottom', 'planning', 1920).size).toBe(PANEL_LIMITS.bottom.initial)
+    expect(defaultPanel('bottom', 'planning', 1366).size).toBe(PANEL_LIMITS.bottom.initial)
+    expect(defaultPanel('bottom', 'planning', 1280).size).toBeLessThan(PANEL_LIMITS.bottom.initial)
+  })
+
+  it('keeps the lists size across a reload for every workspace', () => {
+    const store = memoryStore()
+    writePanel(store, 'bottom', 'planning', { open: true, size: 280 })
+    writePanel(store, 'bottom', 'day', { open: true, size: 420 })
+
+    expect(readPanel(store, 'bottom', 'planning', 1920)).toEqual({ open: true, size: 280 })
+    expect(readPanel(store, 'bottom', 'day', 1920)).toEqual({ open: true, size: 420 })
+    expect([...store.items.keys()].sort()).toEqual(['layout:bottom:day', 'layout:bottom:planning'])
+  })
+
+  it('clamps the lists height to the panel limits', () => {
+    expect(clampSize('bottom', 10)).toBe(PANEL_LIMITS.bottom.min)
+    expect(clampSize('bottom', 10_000)).toBe(PANEL_LIMITS.bottom.max)
+  })
+})
+
+describe('lists tabs', () => {
+  it('shows the schedule in planning and day, events only in day and plugin panels after them', () => {
+    expect(listTabs('planning', false, ['stress.load'])).toEqual(['orders', 'engineers', 'schedule', 'stress.load'])
+    expect(listTabs('day', false)).toEqual(['orders', 'engineers', 'schedule', 'events'])
+    expect(listTabs('analysis', false, ['stress.load'])).toEqual(['orders', 'engineers'])
+  })
+
+  it('keeps orders out of the tabs when they stand beside the active tab', () => {
+    expect(listTabs('planning', true)).toEqual(['engineers', 'schedule'])
+    expect(listTabs('analysis', true)).toEqual(['engineers'])
+  })
+
+  it('moves between tabs with arrows, Home and End and wraps around', () => {
+    const tabs = ['orders', 'engineers', 'schedule']
+    expect(nextTab(tabs, 'orders', 'ArrowRight')).toBe('engineers')
+    expect(nextTab(tabs, 'schedule', 'ArrowRight')).toBe('orders')
+    expect(nextTab(tabs, 'orders', 'ArrowLeft')).toBe('schedule')
+    expect(nextTab(tabs, 'engineers', 'Home')).toBe('orders')
+    expect(nextTab(tabs, 'orders', 'End')).toBe('schedule')
+    expect(nextTab(tabs, 'orders', 'Enter')).toBeNull()
+  })
+
+  it('renders the schedule tab in planning and day and not in analysis', () => {
+    expect(tabNames(mount(<Editor workspace="planning" startOpen={false} />))).toEqual(['Заявки', 'Инженеры', 'Расписание'])
+    act(() => root!.render(<Editor workspace="day" startOpen={false} />))
+    expect(tabNames(host!)).toEqual(['Заявки', 'Инженеры', 'Расписание', 'События'])
+    act(() => root!.render(<Editor workspace="analysis" startOpen={false} />))
+    expect(tabNames(host!)).toEqual(['Заявки', 'Инженеры'])
+  })
+
+  it('adds plugin panels as tabs after the schedule', () => {
+    const box = mount(<Editor workspace="planning" startOpen plugins={[stressPlugin]} />)
+    expect(tabNames(box)).toEqual(['Заявки', 'Инженеры', 'Расписание', 'Нагрузка'])
+    act(() => tab(box, 'Нагрузка').click())
+    expect(box.querySelector('[role=tabpanel]')?.textContent).toBe('нагрузка')
+  })
+
+  it('opens the collapsed lists on a tab click', () => {
+    const box = mount(<Editor workspace="planning" startOpen={false} />)
+    expect(box.querySelector('[role=tabpanel]')).toBeNull()
+
+    act(() => tab(box, 'Инженеры').click())
+
+    const panel = box.querySelector('[role=tabpanel]')!
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab(box, 'Инженеры').id)
+    expect(tab(box, 'Инженеры').getAttribute('aria-controls')).toBe(panel.id)
+    expect(tab(box, 'Инженеры').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('moves the selection and focus between tabs from the keyboard with one tab stop', () => {
+    const box = mount(<Editor workspace="analysis" startOpen />)
+    const stops = () => [...box.querySelectorAll('.ls-tabs [role=tab]')].filter((item) => item.getAttribute('tabindex') === '0')
+    expect(stops()).toEqual([tab(box, 'Заявки')])
+
+    press(tab(box, 'Заявки'), 'ArrowRight')
+    expect(document.activeElement).toBe(tab(box, 'Инженеры'))
+    expect(tab(box, 'Инженеры').getAttribute('aria-selected')).toBe('true')
+    expect(stops()).toEqual([tab(box, 'Инженеры')])
+
+    press(tab(box, 'Инженеры'), 'Home')
+    expect(document.activeElement).toBe(tab(box, 'Заявки'))
+    press(tab(box, 'Заявки'), 'End')
+    expect(document.activeElement).toBe(tab(box, 'Инженеры'))
+    press(tab(box, 'Инженеры'), 'ArrowRight')
+    expect(document.activeElement).toBe(tab(box, 'Заявки'))
+    press(tab(box, 'Заявки'), 'ArrowLeft')
+    expect(document.activeElement).toBe(tab(box, 'Инженеры'))
+  })
+
+  it('sends a row click to the editor selection and marks the row', () => {
+    const box = mount(<Editor workspace="planning" startOpen />)
+    const row = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-002"]')!
+
+    act(() => row.click())
+
+    expect(box.querySelector('output')?.textContent).toBe('V-002')
+    expect(inspectedItem(selectionOf('V-002', null))).toEqual({ kind: 'order', id: 'V-002' })
+    expect(box.querySelector('tr[aria-current="true"]')).toBe(box.querySelector('tr[aria-label="Выбрать заявку V-002"]'))
+  })
+
+  it('selects a row from the keyboard only when the row itself has focus', () => {
+    const box = mount(<Editor workspace="planning" startOpen />)
+    const row = box.querySelector<HTMLElement>('tr[aria-label="Выбрать заявку V-001"]')!
+
+    press(row.querySelector('b')!, 'Enter')
+    expect(box.querySelector('output')?.textContent).toBe('')
+    press(row, ' ')
+    expect(box.querySelector('output')?.textContent).toBe('V-001')
+  })
+
+  it('counts the rows that the search leaves in each list', () => {
+    const box = mount(<Editor workspace="planning" startOpen />)
+    const search = box.querySelector<HTMLInputElement>('input[type=search]')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+
+    act(() => {
+      setter.call(search, 'улица 3')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    expect(tab(box, 'Заявки').textContent).toBe('Заявки1')
+    expect(tab(box, 'Инженеры').textContent).toBe('Инженеры0')
+  })
+})
+
+describe('global selection', () => {
+  it('writes a list selection to the address and opens the same item in the inspector', () => {
+    const selection = selectionOf('V-001', null)
+    const url = readUrlState(writeUrlState(editorUrl(EMPTY, { dayId: 'demo', planId: 'p1', selection, at: null })))
+
+    expect(url.selection).toEqual({ orders: ['V-001'], engineers: [] })
+    expect(inspectedItem(url.selection)).toEqual({ kind: 'order', id: 'V-001' })
+  })
+
+  it('writes an engineer selection to the address and opens the same item in the inspector', () => {
+    const selection = selectionOf(null, 'E1')
+    const url = readUrlState(writeUrlState(editorUrl(EMPTY, { dayId: 'demo', planId: 'p1', selection, at: null })))
+
+    expect(url.selection).toEqual({ orders: [], engineers: ['E1'] })
+    expect(inspectedItem(url.selection)).toEqual({ kind: 'engineer', id: 'E1' })
+  })
+
+  it('marks the row selected on the map selection in the lists', () => {
+    const html = renderToString(
+      <OrdersTable
+        scenario={scenario}
+        plan={plan}
+        filter="all"
+        onFilter={() => undefined}
+        query=""
+        selectedOrder="V-001"
+        onSelectOrder={() => undefined}
+        onGoToOrder={() => undefined}
+        changed={new Set()}
+        required={new Set()}
+        onToggleRequired={() => undefined}
+      />,
+    )
+
+    expect(html).toMatch(/class="ls-row selected"[^>]*aria-current="true" aria-label="Выбрать заявку V-001"/)
+    expect(html).not.toMatch(/aria-current="true" aria-label="Выбрать заявку V-002"/)
+    expect(html).not.toContain('—')
+  })
+
+  it('filters the order table by an address, a type and an engineer', () => {
+    expect(visibleOrders(scenario, plan, 'all', new Set(), 'улица 3').map((order) => order.id)).toEqual(['V-002'])
+    expect(visibleOrders(scenario, plan, 'all', new Set(), 'дозаказ').map((order) => order.id)).toEqual(['V-002'])
+    expect(visibleOrders(scenario, plan, 'all', new Set(), 'инженер 1').map((order) => order.id)).toEqual(['V-001'])
+    expect(visibleOrders(scenario, plan, 'unplaced', new Set(), '').map((order) => order.id)).toEqual(['V-002'])
+  })
+})

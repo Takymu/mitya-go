@@ -1,8 +1,5 @@
 .an-view { display: flex; flex-direction: column; gap: var(--gap); height: 100%; min-height: 0; padding: var(--gap); overflow: auto; background: var(--ground); }
 .an-view .kpis { padding: 0; }
-.an-view .comparison, .an-card { padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); }
-.an-view .comparison .verdict-line { display: none; }
-.an-pair { max-width: 72ch; font-size: var(--font-base); }
 .sh-view.sh-full > .sh-view-max { top: calc(var(--gap) + var(--space-1)); bottom: auto; right: calc(var(--gap) + var(--space-1)); }
 .sh-view.sh-full.is-max > .sh-view-max { top: calc(var(--gap) * 2 + var(--space-1)); bottom: auto; }
 

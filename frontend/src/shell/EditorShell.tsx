@@ -1,10 +1,12 @@
-import { useRef, type ComponentType, type CSSProperties, type ReactNode } from 'react'
+import type { ComponentType, CSSProperties, ReactNode } from 'react'
 
 import { cx } from '../classes'
 import { CommandPalette } from '../commands/CommandPalette'
 import { MapView } from '../components/MapView'
-import { SplitHandle, useSplitShare } from '../components/SplitHandle'
-import { useT } from '../i18n/I18nProvider'
+import { Inspector } from '../inspector/Inspector'
+import { inspectedItem } from '../inspector/inspector-tabs'
+import { ListsPanel } from '../lists/ListsPanel'
+import { ListsResize } from '../lists/ListsResize'
 import { PlanSettingsDialog } from '../settings/PlanSettingsDialog'
 import { SettingsDialog } from '../settings/SettingsDialog'
 import { ProjectsDialog } from '../tree/ProjectsDialog'
@@ -23,8 +25,6 @@ import './shell.css'
 export interface WorkspaceLayout {
   Strip?: ComponentType
   MapOverlay?: ComponentType
-  Dock?: ComponentType
-  Right?: ComponentType
   Full?: ComponentType
 }
 
@@ -35,14 +35,11 @@ const LAYOUTS: Record<Workspace, WorkspaceLayout> = {
 }
 
 export function EditorShell({ children }: { children?: ReactNode }) {
-  const { workspace, busy, job, view, plan, review } = useEditor()
-  const t = useT()
-  const center = useRef<HTMLDivElement>(null)
-  const [share, setShare, resetShare] = useSplitShare('layout:dock', 0.62)
-  const { Strip, MapOverlay, Dock: WorkspaceDock, Right, Full } = LAYOUTS[workspace]
-  const Dock = plan ? WorkspaceDock : undefined
-  const style = { '--sh-upper': `${share}fr`, '--sh-lower': `${1 - share}fr` } as CSSProperties
+  const { workspace, busy, job, view, panels, selection } = useEditor()
+  const { Strip, MapOverlay, Full } = LAYOUTS[workspace]
   const running = job !== null && !view.simMode
+  const listsOpen = panels.bottom.open
+  const style = { '--lists-height': `${panels.bottom.size}px` } as CSSProperties
 
   return (
     <div className={`sh-root sh-${workspace}`}>
@@ -50,7 +47,7 @@ export function EditorShell({ children }: { children?: ReactNode }) {
       <SidePanel side="left">
         <LeftPanel />
       </SidePanel>
-      <div ref={center} className={cx('sh-center', Dock && 'docked', review && 'has-decision')} style={style} aria-busy={busy}>
+      <div className={cx('sh-center', listsOpen && 'lists-open')} style={style} aria-busy={busy}>
         <div className="sh-strip">
           <ProposalBar />
           {Strip && <Strip />}
@@ -64,19 +61,13 @@ export function EditorShell({ children }: { children?: ReactNode }) {
             <Full />
           </Maximizable>
         )}
-        {Dock && <SplitHandle container={center} share={share} onShare={setShare} onReset={resetShare} label={t('ui.shell.dock.resize')} />}
-        {Dock && (
-          <Maximizable className="sh-dock">
-            <Dock />
-          </Maximizable>
-        )}
+        {listsOpen && <ListsResize />}
+        <ListsPanel />
         {children}
       </div>
-      {Right && (
-        <SidePanel side="right">
-          <Right />
-        </SidePanel>
-      )}
+      <SidePanel side="right" hidden={inspectedItem(selection) === null}>
+        <Inspector />
+      </SidePanel>
       <StatusBar />
       <SettingsDialog />
       <PlanSettingsDialog />

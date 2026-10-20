@@ -7,11 +7,11 @@ import { PANEL_LIMITS, type Side } from './usePanelLayout'
 
 const KEY_STEP = 16
 
-export function SidePanel({ side, children }: { side: Side; children: ReactNode }) {
+export function SidePanel({ side, hidden = false, children }: { side: Side; hidden?: boolean; children: ReactNode }) {
   const { panels } = useEditor()
   const t = useT()
   const [dragging, setDragging] = useState(false)
-  const { open, width } = panels[side]
+  const { open, size: width } = panels[side]
   const direction = side === 'left' ? 1 : -1
   if (!open) {
     return null
@@ -50,7 +50,7 @@ export function SidePanel({ side, children }: { side: Side; children: ReactNode 
 
   const label = t(`ui.shell.panel.${side}.width`)
   return (
-    <aside className={cx('sh-side', `sh-side-${side}`)} style={{ width }}>
+    <aside className={cx('sh-side', `sh-side-${side}`)} style={{ width }} hidden={hidden}>
       <div className="sh-side-body">{children}</div>
       <div
         className={cx('sh-resize', dragging && 'dragging')}

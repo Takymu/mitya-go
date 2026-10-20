@@ -1,6 +1,7 @@
 import { useCommand } from '../commands/registry'
 import { FileMenu } from '../file/FileMenu'
 import { useT } from '../i18n/I18nProvider'
+import { inspectedItem } from '../inspector/inspector-tabs'
 import { ContextChip } from './ContextChip'
 import { useEditor } from './editor-context'
 import type { Side } from './usePanelLayout'
@@ -31,9 +32,9 @@ export function TopBar() {
 }
 
 function PanelToggle({ side }: { side: Side }) {
-  const { panels, workspace } = useEditor()
+  const { panels, selection } = useEditor()
   const t = useT()
-  const enabled = side === 'left' || workspace !== 'analysis'
+  const enabled = side === 'left' || inspectedItem(selection) !== null
   const open = enabled && panels[side].open
   const label = t(`ui.shell.panel.${side}.${open ? 'hide' : 'show'}`)
   const hotkey = side === 'left' ? 'Ctrl+KeyB' : 'Ctrl+Alt+KeyB'

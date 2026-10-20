@@ -1,5 +1,5 @@
 import { useEngineerColor } from '../colors'
-import { EngineerRoute } from '../components/EngineerList'
+import { EngineerRoute } from '../lists/EngineerList'
 import { MiniSchedule } from '../components/MiniSchedule'
 import { EngineerDetails } from '../components/Stage2Details'
 import { TransportIcon } from '../components/TransportIcon'
@@ -9,6 +9,7 @@ import { SKILL_RU, TRANSPORT_RU } from '../labels'
 import { useEditor } from '../shell/editor-context'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { Slot } from '../slots/Slot'
+import { TagEditor } from './TagEditor'
 import type { Engineer } from '../types'
 
 interface FactsProps {
@@ -65,6 +66,7 @@ export function EngineerCard({ engineerId, planLabel }: { engineerId: string; pl
     <div className="panel" aria-label={engineer.name}>
       <div className="panel-scroll">
         <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} />
+        <TagEditor kind="engineer" id={engineer.id} />
         <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
           <MiniSchedule engineer={engineer} route={route} range={dayRange(scenario, plan.routes)} color={color} />
         </div>

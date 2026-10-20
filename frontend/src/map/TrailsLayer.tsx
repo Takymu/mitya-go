@@ -1,0 +1,131 @@
+import { Fragment, useEffect, useReducer } from 'react'
+import { CircleMarker, Marker, Polyline, Tooltip, useMap } from 'react-leaflet'
+
+import { useMapColors } from '../colors'
+import type { LatLon } from '../geo'
+import { formatTime } from '../i18n/format'
+import { useT } from '../i18n/I18nProvider'
+import type { Translator } from '../i18n/i18n'
+import type { Detour, PathsView } from '../kernel/types'
+import type { Engineer } from '../types'
+import { trailMarkerIcon } from './trailIcons'
+import { trailLayerMarkers } from './trailLayer'
+import { isEstimatedDetour } from './trailPaths'
+import { trailStyle } from './trailStyle'
+import './trails.css'
+
+interface TrailsLayerProps {
+  paths: PathsView
+  engineers: Record<string, Engineer>
+  dimmed: (engineerId: string) => boolean
+}
+
+export function TrailsLayer({ paths, engineers, dimmed }: TrailsLayerProps) {
+  const map = useMap()
+  const colors = useMapColors()
+  const t = useT()
+  useZoomTick(map)
+  const project = (point: LatLon): [number, number] => {
+    const projected = map.latLngToContainerPoint(point)
+    return [projected.x, projected.y]
+  }
+  const opacityOf = (engineerId: string) => (dimmed(engineerId) ? 0.15 : 1)
+  const markers = trailLayerMarkers({
+    paths,
+    transportOf: (engineerId) => engineers[engineerId]?.transport ?? 'car',
+    opacityOf,
+    project,
+    inViewport: (point) => map.getBounds().contains(point),
+    zoom: map.getZoom(),
+  })
+
+  return (
+    <>
+      {Object.entries(paths.legs).map(([engineerId, legs]) => {
+        const engineer = engineers[engineerId]
+        if (!engineer) {
+          return null
+        }
+        const opacity = opacityOf(engineerId)
+        const simulated = paths.estimated[engineerId] ?? []
+
+        return legs.map((line, index) => {
+          if (simulated[index] !== true || line.length < 2) {
+            return null
+          }
+          const style = trailStyle({ transport: engineer.transport, travelled: false, estimated: true })
+          return (
+            <Polyline
+              key={`trail-${engineerId}-${index}`}
+              positions={line}
+              pathOptions={{
+                color: colors.ink,
+                weight: style.weight,
+                dashArray: style.dashArray,
+                opacity: opacity * style.opacity,
+              }}
+              interactive={false}
+            />
+          )
+        })
+      })}
+      {markers.map((marker, index) => (
+        <Marker
+          key={`trail-mark-${marker.engineerId}-${index}`}
+          position={marker.point}
+          icon={trailMarkerIcon(marker.kind, marker.bearing, colors.ink)}
+          opacity={marker.opacity}
+          zIndexOffset={-200}
+          keyboard={false}
+          interactive={false}
+        />
+      ))}
+      {Object.entries(paths.detours).map(([engineerId, detours]) => {
+        const engineer = engineers[engineerId]
+        if (!engineer) {
+          return null
+        }
+        const opacity = opacityOf(engineerId)
+
+        return detours.map((detour, index) => {
+          const estimate = isEstimatedDetour(detour)
+          const style = trailStyle({ transport: engineer.transport, travelled: true, estimated: estimate })
+          return (
+            <Fragment key={`detour-${engineerId}-${index}`}>
+              {detour.line.length > 1 && (
+                <Polyline
+                  positions={detour.line}
+                  pathOptions={{ color: colors.ink, weight: style.weight, dashArray: style.dashArray, opacity }}
+                  interactive={false}
+                />
+              )}
+              <CircleMarker
+                center={[detour.point.lat, detour.point.lon]}
+                radius={5}
+                pathOptions={{ color: colors.warn, fillColor: colors.surface, fillOpacity: 1, weight: 2.5, opacity }}
+              >
+                <Tooltip direction="top" offset={[0, -6]}>{turnLabel(t, detour, estimate)}</Tooltip>
+              </CircleMarker>
+            </Fragment>
+          )
+        })
+      })}
+    </>
+  )
+}
+
+function turnLabel(t: Translator, detour: Detour, estimate: boolean): string {
+  const label = t('ui.map.travel.turn', { time: formatTime(Math.floor(detour.at_s / 60)) })
+  return estimate ? t('ui.map.travel.estimated', { text: label }) : label
+}
+
+function useZoomTick(map: ReturnType<typeof useMap>): void {
+  const [, tick] = useReducer((value: number) => value + 1, 0)
+
+  useEffect(() => {
+    map.on('zoomend moveend resize', tick)
+    return () => {
+      map.off('zoomend moveend resize', tick)
+    }
+  }, [map])
+}

@@ -90,7 +90,7 @@ export async function planOfDay<T extends { optimized: { scenario_id: string } }
   return response
 }
 
-export function editorUrl(previous: UrlState, editor: { dayId: string; planId: string | null; selection: Selection; at: number | null }): UrlState {
+export function editorUrl<S extends UrlState>(previous: S, editor: { dayId: string; planId: string | null; selection: Selection; at: number | null }): S {
   return { ...previous, day: editor.dayId, plan: editor.planId, selection: editor.selection, at: editor.at }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { closeTab, homeHolds, inspectedItem, rememberTab, tabKey, type InspectorItem } from '../src/inspector/inspector-tabs'
+import { closeTab, inspectedItem, rememberTab, type InspectorItem } from '../src/inspector/inspector-tabs'
 
 const order = (id: string): InspectorItem => ({ kind: 'order', id })
 const engineer = (id: string): InspectorItem => ({ kind: 'engineer', id })
@@ -38,14 +38,6 @@ describe('inspector tabs', () => {
 
   it('stays home when a history tab closes while home is open', () => {
     expect(closeTab([order('A'), order('B')], order('A'), null)).toEqual({ tabs: [order('B')], next: null })
-  })
-
-  it('keeps home open only over the item it was opened from', () => {
-    const home = tabKey(order('A'))
-    expect(homeHolds(home, order('A'))).toBe(true)
-    expect(homeHolds(home, order('B'))).toBe(false)
-    expect(homeHolds(home, engineer('A'))).toBe(false)
-    expect(homeHolds(null, order('A'))).toBe(false)
   })
 
   it('reads the inspected item from the editor selection', () => {

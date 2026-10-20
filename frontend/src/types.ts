@@ -81,6 +81,7 @@ export interface Stop {
   departure: string | null
   travel_origin?: Point | null
   travel_path?: [number, number][]
+  path_source?: string
 }
 
 export interface Route {

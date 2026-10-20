@@ -17,7 +17,7 @@ import 'leaflet/dist/leaflet.css'
 import { useEngineerColor, useMapColors, type ColorMode } from '../colors'
 import { displayAddress, ordersById } from '../derive'
 import { orderPoint, routePieces, startPlaces, straightPath, type LatLon, type RoadLegLookup } from '../geo'
-import { formatDuration, formatKm } from '../i18n/format'
+import { usePaths } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import type { EngineerState } from '../sim'
 import { useEditor } from '../shell/editor-context'
@@ -28,6 +28,10 @@ import { useActiveTool } from '../tools/registry'
 import { ToolMapLayer } from '../tools/ToolBar'
 import type { Engineer, Order, Plan, PlanGeometry, Scenario, Stop, Unassigned } from '../types'
 import { goToPoint } from '../map-focus'
+import { TrailLegend } from '../map/TrailLegend'
+import { TrailsLayer } from '../map/TrailsLayer'
+import { pathsFromPlan } from '../map/trailPaths'
+import { trailStyle } from '../map/trailStyle'
 import { MapControls } from './MapControls'
 import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
@@ -382,6 +386,13 @@ function MapViewInner({
   const tokens = useMapColors()
   const colorOf = useEngineerColor()
   const orders = useMemo(() => ordersById(scenario), [scenario])
+  const pathsView = usePaths(plan?.id ?? null).data
+  const trails = useMemo(
+    () => !routesOverride && plan
+      ? pathsView && pathsView.plan?.id === plan.id ? pathsView : pathsFromPlan(plan, scenario, orders, geometry)
+      : null,
+    [pathsView, plan, scenario, orders, geometry, routesOverride],
+  )
 
   const sequences = useMemo(() => routeSequences(plan, routesOverride), [plan, routesOverride])
   const stopInfo = useMemo(() => stopDetailsByOrder(plan), [plan])
@@ -493,6 +504,7 @@ function MapViewInner({
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
       {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode} />}
+      {trails && <TrailLegend />}
       <MapContainer
         ref={setMap}
         center={center}
@@ -529,40 +541,23 @@ function MapViewInner({
           if (!positions.length) {
             return null
           }
+          const trail = trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: false })
           return (
             <Polyline
               key={`r-${id}-${isAffected ? 'old' : 'cur'}`}
               positions={positions}
               pathOptions={{
                 color,
-                weight: isAffected ? 2.5 : focus === id || hoverEngineer === id ? 5 : 3,
+                weight: isAffected ? 2.5 : focus === id || hoverEngineer === id ? trail.weight + 1.5 : trail.weight,
                 opacity: isAffected ? 0.5 : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
-                dashArray: isAffected ? '6 7' : undefined,
+                dashArray: isAffected ? '6 7' : trail.dashArray,
               }}
               bubblingMouseEvents={false}
               eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
             />
           )
         })}
-        {plan?.routes.flatMap((route) =>
-          (route.travel_history ?? []).map((trace, index) => {
-            const spent = t('ui.map.travel.spent', { distance: formatKm(trace.distance_km, 2), duration: formatDuration(trace.travel_min) })
-            return (
-              <Fragment key={`spent-${route.engineer_id}-${index}`}>
-                {trace.path.length > 1 && (
-                  <Polyline positions={trace.path} pathOptions={{ color: tokens.muted, weight: 4, dashArray: '5 5', opacity: 0.85 }}>
-                    <Tooltip>{trace.source === 'estimated' ? t('ui.map.travel.estimated', { text: spent }) : spent}</Tooltip>
-                  </Polyline>
-                )}
-                {trace.path.length > 0 && (
-                  <CircleMarker center={trace.path[trace.path.length - 1]} radius={5} pathOptions={{ color: tokens.warn, fillOpacity: 1 }}>
-                    <Tooltip>{t('ui.map.travel.turn', { time: trace.finished_at })}</Tooltip>
-                  </CircleMarker>
-                )}
-              </Fragment>
-            )
-          }),
-        )}
+        {trails && <TrailsLayer paths={trails} engineers={engineersById} dimmed={faded} />}
         {preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline

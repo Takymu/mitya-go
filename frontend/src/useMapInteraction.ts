@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { ColorMode } from './colors'
-import type { QueueFilter } from './components/JobQueue'
+import type { QueueFilter } from './lists/OrdersTable'
 import type { CandidatePreview, MapFocus } from './components/MapView'
 import type { PlaceFocusTarget } from './components/PlaceCard'
 import { NO_FILTER, type EngineerFilter } from './engineer-filter'

@@ -48,5 +48,12 @@
   "status.done": "смена окончена",
   "note.moving": "Перенос {order}",
   "note.moved": "{order} перенесена",
-  "note.unassigned": "{order} снята с плана"
+  "note.unassigned": "{order} снята с плана",
+  "trail.title": "Следы маршрутов",
+  "trail.foot": "Пешком",
+  "trail.bike": "Велосипед",
+  "trail.car": "Машина",
+  "trail.public": "Общественный транспорт",
+  "trail.estimated": "Оценочный отрезок",
+  "trail.turn": "Точка разворота"
 }

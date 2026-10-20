@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { api, ApiError, operationId } from './api'
 import type { AssignResult } from './components/JobPanel'
-import { matchedFrom, type EventReview } from './derive'
+import { matchedFrom } from './derive'
 import { tr } from './i18n/i18n'
 import { km } from './labels'
 import { describeAssignment } from './plan-session'
-import type { PlanResponse, RunningJob } from './types'
+import type { PlanResponse } from './types'
 import type { useMapInteraction } from './useMapInteraction'
 import type { PlanState } from './usePlanState'
 import type { useVariantPreviews } from './useVariantPreviews'
@@ -16,12 +16,10 @@ interface PlanEditsInput {
   showPlan: (response: PlanResponse) => void
   map: ReturnType<typeof useMapInteraction>
   previews: ReturnType<typeof useVariantPreviews>
-  job: RunningJob | null
-  review: EventReview | null
   setError: (message: string | null) => void
 }
 
-export function usePlanEdits({ state, showPlan, map, previews, job, review, setError }: PlanEditsInput) {
+export function usePlanEdits({ state, showPlan, map, previews, setError }: PlanEditsInput) {
   const { setInitial, setPlan, scenario, setScenario, undoPlanId, setUndoPlanId, undoAt, setUndoAt, setEditNotice } = state
   const { operationalClock, pauseSimulation, variants, setMine, setEventRecords, planRef, historyRef } = state
   const { setVariantPlans } = previews
@@ -106,19 +104,6 @@ export function usePlanEdits({ state, showPlan, map, previews, job, review, setE
       setEditing(false)
     }
   }, [undoPlanId, undoAt, showPlan, map.setCandidate])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const node = event.target as HTMLElement | null
-      if (node?.isContentEditable || node?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
-      if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z') && !event.shiftKey && !job && !review) {
-        event.preventDefault()
-        void undo()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [undo, undoPlanId, job, review])
 
   const changeSettings = useCallback(async (work: () => Promise<PlanResponse>, notice = 'Параметры применены, маршруты пересчитаны.') => {
     if (editPending.current) return

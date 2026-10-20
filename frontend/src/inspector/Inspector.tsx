@@ -1,26 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
+import { compareChange, comparedSides, type ComparedChange, type ComparedSides } from '../analysis/compare/sides'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
-import { EngineerList } from '../components/EngineerList'
-import { JobPanel } from '../components/JobPanel'
-import { JobQueue } from '../components/JobQueue'
+import type { VisitChange } from '../derive'
 import { useT } from '../i18n/I18nProvider'
+import { engineerName } from '../labels'
 import type { Translator } from '../i18n/i18n'
 import { useEditor } from '../shell/editor-context'
 import type { Plan, Scenario } from '../types'
 import { EngineerCard } from './EngineerCard'
-import { closeTab, homeHolds, inspectedItem, rememberTab, sameItem, tabKey, type InspectorItem } from './inspector-tabs'
+import { closeTab, inspectedItem, rememberTab, sameItem, tabKey, type InspectorItem } from './inspector-tabs'
+import { JobPanel } from '../components/JobPanel'
 import './inspector.css'
 
-export interface InspectorTab {
-  id: string
-  title: string
-  content: ReactNode
-}
-
-export function Inspector({ first }: { first?: InspectorTab }) {
-  const { view, plan, dayId, selection, selectOrder, selectEngineer } = useEditor()
+export function Inspector() {
+  const { view, plan, dayId, selection, selectOrder, selectEngineer, workspace, analysisPair, compared, review } = useEditor()
   const t = useT()
   const strip = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
@@ -29,22 +24,13 @@ export function Inspector({ first }: { first?: InspectorTab }) {
   const selected = ready ? inspectedItem(selection) : null
   const [history, setHistory] = useState<InspectorItem[]>(() => (selected ? [selected] : []))
   const [historyDay, setHistoryDay] = useState(dayId)
-  const [homeId, setHomeId] = useState<string | null>(null)
-  const [homeOver, setHomeOver] = useState<string | null>(null)
-  const leaveHome = () => setHomeOver(null)
   if (historyDay !== dayId) {
     setHistoryDay(dayId)
     setHistory(selected ? [selected] : [])
   }
-  const homes: InspectorTab[] = [first ?? { id: 'orders', title: t('ui.planning.inspector.orders'), content: <OrdersTab onPick={leaveHome} /> }, { id: 'engineers', title: t('ui.planning.inspector.engineers'), content: <EngineersTab onPick={leaveHome} /> }]
-  const home = homes.find((tab) => tab.id === homeId) ?? homes[0]
   const tabs = scenario ? history.filter((item) => exists(scenario, item)) : []
-  if (homeOver !== null && !homeHolds(homeOver, selected)) {
-    setHomeOver(null)
-  }
-  const atHome = selected === null || homeHolds(homeOver, selected)
-  const activeKey = atHome ? home.id : tabKey(selected)
-  const planLabel = previewLabel(view.workspacePlan, plan, t)
+  const proposal = review ? { plan: review.record.after, scenario: review.scenario } : null
+  const comparison = workspace === 'analysis' && plan ? comparedSides({ current: plan, proposal, analysisPair, byId: compared.byId }) : null
 
   useEffect(() => {
     if (selected) {
@@ -62,10 +48,9 @@ export function Inspector({ first }: { first?: InspectorTab }) {
 
   useEffect(() => {
     strip.current?.querySelector('.in-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeKey, history])
+  }, [selected?.kind, selected?.id, history])
 
   const open = (item: InspectorItem | null) => {
-    leaveHome()
     if (item?.kind === 'engineer') {
       selectEngineer(item.id)
       return
@@ -73,43 +58,27 @@ export function Inspector({ first }: { first?: InspectorTab }) {
     selectOrder(item?.id ?? null)
   }
   const close = (item: InspectorItem) => {
-    const result = closeTab(tabs, item, atHome ? null : selected)
+    const result = closeTab(tabs, item, selected)
     setHistory(result.tabs)
     refocus.current = true
     if (!sameItem(result.next, selected)) {
       open(result.next)
     }
   }
-  const goHome = (id: string) => {
-    setHomeId(id)
-    setHomeOver(selected ? tabKey(selected) : null)
-  }
 
   return (
     <div className="in-panel">
       <div ref={strip} className="in-tabs" role="tablist" aria-label={t('ui.planning.inspector.tabs')}>
-        {homes.map((tab) => (
-          <div key={tab.id} className={cx('in-tab home', activeKey === tab.id && 'on')}>
-            <button type="button" role="tab" aria-selected={activeKey === tab.id} className="in-open" onClick={() => goHome(tab.id)}>
-              <span className="in-label">{tab.title}</span>
-            </button>
-          </div>
+        {tabs.map((item) => (
+          <ItemTab key={tabKey(item)} item={item} scenario={scenario!} active={sameItem(item, selected)} onOpen={open} onClose={close} />
         ))}
-        {scenario && tabs.length > 0 && (
-          <div className="in-history">
-            {tabs.map((item) => (
-              <ItemTab key={tabKey(item)} item={item} scenario={scenario} active={activeKey === tabKey(item)} onOpen={open} onClose={close} />
-            ))}
-          </div>
-        )}
       </div>
-      <div className="in-body" role="tabpanel" hidden={!atHome}>
-        {home.content}
-      </div>
-      {selected && !atHome && (
+      {selected ? (
         <div className="in-body" role="tabpanel">
-          {selected.kind === 'order' ? <OrderCard orderId={selected.id} planLabel={planLabel} /> : <EngineerCard engineerId={selected.id} planLabel={planLabel} />}
+          {selected.kind === 'order' ? <OrderCard orderId={selected.id} comparison={comparison} /> : <EngineerCard engineerId={selected.id} planLabel={previewLabel(view.workspacePlan, plan, t)} />}
         </div>
+      ) : (
+        <div className="in-empty" />
       )}
     </div>
   )
@@ -164,22 +133,30 @@ function ItemTab({ item, scenario, active, onOpen, onClose }: ItemTabProps) {
   )
 }
 
-function OrderCard({ orderId, planLabel }: { orderId: string; planLabel: string | null }) {
+function OrderCard({ orderId, comparison }: { orderId: string; comparison: ComparedSides | null }) {
   const { view, plan, map, changes, busy, now, actions } = useEditor()
+  const t = useT()
   if (!view.workspacePlan || !view.workspaceScenario) {
     return null
   }
+  const compared = comparison ? compareChange(comparison.a.plan, comparison.b.plan, orderId) : null
+  const beforeOnly = compared !== null && compared.before !== null && compared.after === null
+  const shown = comparison ? (beforeOnly ? comparison.a : comparison.b) : null
+  const planLabel = shown ? t(beforeOnly ? 'ui.compare.inspector.before' : 'ui.compare.inspector.after') : previewLabel(view.workspacePlan, plan, t)
+  const change = compared?.before && compared?.after ? ({ orderId, before: compared.before, after: compared.after, kinds: compared.kinds, shiftMin: compared.shiftMin ?? 0 } as VisitChange) : null
+  const changeText = compared && shown ? comparedText(t, shown.scenario.engineers, compared) : null
 
   return (
     <JobPanel
-      plan={view.workspacePlan}
-      scenario={view.workspaceScenario}
+      plan={shown?.plan ?? view.workspacePlan}
+      scenario={shown?.scenario ?? view.workspaceScenario}
       orderId={orderId}
-      change={changes.last?.changes.changed.find((change) => change.orderId === orderId) ?? null}
+      change={comparison ? change : (changes.last?.changes.changed.find((item) => item.orderId === orderId) ?? null)}
+      changeText={comparison ? changeText : null}
       busy={busy || planLabel !== null}
       now={now}
       planLabel={planLabel}
-      detailsPlan={plan ?? view.workspacePlan}
+      detailsPlan={shown?.plan ?? plan ?? view.workspacePlan}
       onChange={actions.changeSettings}
       onGoToOrder={map.focusOrder}
       onSelectEngineer={map.selectEngineer}
@@ -189,62 +166,30 @@ function OrderCard({ orderId, planLabel }: { orderId: string; planLabel: string 
   )
 }
 
-function OrdersTab({ onPick }: { onPick: () => void }) {
-  const { view, map, live, changes, required, actions } = useEditor()
-  if (!view.workspaceScenario) {
-    return null
+function comparedText(t: Translator, engineers: Scenario['engineers'], change: ComparedChange): string | null {
+  if (change.before && change.after) {
+    return t('ui.compare.inspector.change', {
+      before: engineerName(engineers, change.before.engineerId),
+      beforeVisit: change.before.position,
+      beforeStart: change.before.stop.start,
+      after: engineerName(engineers, change.after.engineerId),
+      afterVisit: change.after.position,
+      afterStart: change.after.stop.start,
+    })
   }
-
-  return (
-    <JobQueue
-      scenario={view.workspaceScenario}
-      plan={live.liveRoutes ? null : view.displayPlan}
-      filter={map.queueFilter}
-      onFilter={map.setQueueFilter}
-      selectedOrder={map.selectedOrder}
-      onSelectOrder={(id) => {
-        onPick()
-        map.selectOrder(id)
-      }}
-      onGoToOrder={map.focusOrder}
-      changed={changes.changed}
-      required={required}
-      onToggleRequired={actions.togglePinned}
-    />
-  )
-}
-
-function EngineersTab({ onPick }: { onPick: () => void }) {
-  const { view, map, live, changes, cursor, now, actions } = useEditor()
-  if (!view.workspaceScenario) {
-    return null
+  if (change.before) {
+    return t('ui.compare.inspector.dropped', {
+      engineer: engineerName(engineers, change.before.engineerId),
+      visit: change.before.position,
+      start: change.before.stop.start,
+    })
   }
-
-  return (
-    <EngineerList
-      scenario={view.workspaceScenario}
-      plan={view.workspacePlan}
-      now={now}
-      onChange={actions.changeSettings}
-      liveRoutes={view.simMode ? null : live.liveRoutes}
-      selected={map.selectedEngineer}
-      selectedOrder={map.selectedOrder}
-      onSelect={(id) => {
-        onPick()
-        map.selectEngineer(id)
-      }}
-      onSelectOrder={(id) => {
-        onPick()
-        map.selectOrder(id)
-      }}
-      unavailable={view.simMode ? view.simView.unavailable : changes.unavailable}
-      simStates={view.simMode ? view.simView.byId : cursor?.engineers ?? null}
-      group={view.simMode ? view.simView.group : null}
-      onGoToPlace={map.focusPlace}
-      filter={map.engineerFilter}
-      onFilter={map.setEngineerFilter}
-      onHover={map.setHoverEngineer}
-      expandSelected={false}
-    />
-  )
+  if (change.after) {
+    return t('ui.compare.inspector.placed', {
+      engineer: engineerName(engineers, change.after.engineerId),
+      visit: change.after.position,
+      start: change.after.stop.start,
+    })
+  }
+  return null
 }

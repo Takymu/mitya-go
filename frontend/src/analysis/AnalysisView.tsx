@@ -1,32 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import { Comparison } from '../components/Comparison'
-import { KpiStrip } from '../components/KpiStrip'
 import { VariantSchedule } from '../components/VariantSchedule'
-import { comparePair, kpiFromPlan, type PairComparison } from '../derive'
-import { formatKm, formatNumber } from '../i18n/format'
+import { comparePair, type PairComparison } from '../derive'
+import { formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
 import type { Translator } from '../i18n/i18n'
 import { useEditor } from '../shell/editor-context'
 import type { SimEvent } from '../sim'
 import { Slot, SlotContextProvider, useSlotContext } from '../slots/Slot'
-import type { Matched, Plan, Scenario } from '../types'
+import type { Plan } from '../types'
 import { BASELINE } from '../useComparedPlans'
-import { PairTable } from './PairTable'
+import { CompareFlow } from './compare/CompareFlow'
+import { sideOf, sourceOf, type Side } from './compare/sides'
 import { planOptions, PlanPicker, shownPair, type PlanOption } from './PlanPicker'
 import { trayLevel, unservedEmergencies } from './tray'
 import './analysis.css'
 
-interface Side {
-  plan: Plan
-  scenario: Scenario
-}
-
 export function AnalysisView() {
-  const { plan, variants, mine, review, sim, analysisPair, compared } = useEditor()
+  const { plan, variants, mine, review, sim, analysisPair, compared, map } = useEditor()
   const slot = useSlotContext()
   const t = useT()
-  const [scheduleOpen, setScheduleOpen] = useState(true)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
   const currentId = plan?.id ?? null
   const proposal: Side | null = review ? { plan: review.record.after, scenario: review.scenario } : null
   const pair = currentId === null ? null : shownPair(analysisPair, currentId, proposal?.plan.id ?? null)
@@ -49,8 +43,6 @@ export function AnalysisView() {
   const options = planOptions(t, { plan, variants, mine, proposal: proposal?.plan ?? null }, pair)
   const a = sideOf(pair.a, currentId, proposal, compared.byId)
   const b = sideOf(pair.b, currentId, proposal, compared.byId)
-  const current = compared.byId[currentId]
-  const againstBaseline = pair.a === currentId && pair.b === BASELINE && current !== undefined
 
   return (
     <div className="an-view">
@@ -61,7 +53,16 @@ export function AnalysisView() {
       </header>
       {a && b ? (
         <>
-          <KpiStrip view={kpiFromPlan(a.plan, a.scenario)} live={false} before={b.plan.metrics} baseline={null} />
+          <CompareFlow
+            before={a.plan}
+            after={b.plan}
+            scenario={a.scenario}
+            beforeLabel={titleOf(options, pair.a)}
+            afterLabel={titleOf(options, pair.b)}
+            selectedOrder={map.selectedOrder}
+            onSelectOrder={map.selectOrder}
+            onSelectEngineer={map.selectEngineer}
+          />
           <SlotContextProvider value={slotProps} kernel={slot.kernel} plugins={slot.plugins}>
             <div className="an-slot an-kpi-cards">
               <Slot name="kpi-card" />
@@ -70,11 +71,19 @@ export function AnalysisView() {
               <Slot name="analysis" />
             </div>
           </SlotContextProvider>
-          {againstBaseline ? <Comparison matched={current} /> : <PairTable comparison={comparePair(a.plan.metrics, b.plan.metrics)} titleA={titleOf(options, pair.a)} titleB={titleOf(options, pair.b)} />}
-          <RatingFacts plan={a.plan} scenario={a.scenario} />
           {scheduleOpen ? (
             <section className="an-schedule">
-              <VariantSchedule scenario={a.scenario} before={b.plan} after={a.plan} title={t('ui.analysis.schedule.title')} onClose={() => setScheduleOpen(false)} />
+              <VariantSchedule
+                scenario={a.scenario}
+                before={b.plan}
+                after={a.plan}
+                title={t('ui.analysis.schedule.title')}
+                selectedOrder={map.selectedOrder}
+                selectedEngineer={map.selectedEngineer}
+                onSelectOrder={map.selectOrder}
+                onSelectEngineer={map.selectEngineer}
+                onClose={() => setScheduleOpen(false)}
+              />
             </section>
           ) : (
             <button type="button" className="an-reopen" onClick={() => setScheduleOpen(true)}>
@@ -90,26 +99,6 @@ export function AnalysisView() {
       )}
     </div>
   )
-}
-
-function sourceOf(id: string, currentId: string, proposal: Side | null): string | null {
-  if (id === proposal?.plan.id) {
-    return null
-  }
-
-  return id === BASELINE ? currentId : id
-}
-
-function sideOf(id: string, currentId: string, proposal: Side | null, byId: Record<string, Matched>): Side | null {
-  if (proposal !== null && id === proposal.plan.id) {
-    return proposal
-  }
-  const matched = byId[id === BASELINE ? currentId : id]
-  if (matched === undefined) {
-    return null
-  }
-
-  return { plan: id === BASELINE ? matched.baseline : matched.optimized, scenario: matched.scenario }
 }
 
 function titleOf(options: PlanOption[], id: string): string {
@@ -149,36 +138,4 @@ function PlanAlert({ metrics, events }: { metrics: Plan['metrics']; events: SimE
   }
 
   return <p className={`an-alert ${level}`}>{parts.join(' · ')}</p>
-}
-
-function RatingFacts({ plan, scenario }: Side) {
-  const t = useT()
-  const metrics = plan.metrics
-  const rated = scenario.engineers.some((engineer) => typeof engineer.rating_average === 'number')
-  if (!rated || metrics.rating_average_assigned === undefined) {
-    return null
-  }
-  const tiers = metrics.rating_by_tier ?? {}
-  const pool = plan.diagnostics?.available_engineers
-  const limit = plan.diagnostics?.technical_limit
-  const reserve = metrics.reserve_used ?? 0
-
-  return (
-    <dl className="an-facts" aria-label={t('ui.analysis.rating.title')}>
-      <Fact label={t('ui.analysis.rating.average')} value={formatNumber(metrics.rating_average_assigned, 2)} />
-      <Fact label={t('ui.analysis.rating.tiers')} value={t('ui.analysis.rating.tierValues', { excellent: tiers.excellent ?? 0, good: tiers.good ?? 0, lower: tiers.lower ?? 0 })} />
-      {typeof pool === 'number' && <Fact label={t('ui.analysis.rating.reserve')} value={t('ui.analysis.rating.reserveOf', { used: reserve, pool })} />}
-      {typeof pool !== 'number' && reserve > 0 && <Fact label={t('ui.analysis.rating.reserve')} value={formatNumber(reserve)} />}
-      {typeof limit === 'number' && <Fact label={t('ui.analysis.rating.limit')} value={formatNumber(limit)} />}
-    </dl>
-  )
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  )
 }

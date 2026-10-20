@@ -24,7 +24,8 @@ import { minutes, hhmm, departureMin } from '../time'
 import type { Candidate, NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
 import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
 import type { CandidatePreview } from './MapView'
-import { PriorityTag } from './JobQueue'
+import { TagEditor } from '../inspector/TagEditor'
+import { PriorityTag } from '../lists/OrdersTable'
 import { blockedReasons, useJobCandidates, type AssignResult } from './useJobCandidates'
 import { OrderDetails, type ChangePlan } from './Stage2Details'
 import './JobPanel.css'
@@ -36,6 +37,7 @@ interface JobPanelProps {
   scenario: Scenario
   orderId: string
   change: VisitChange | null
+  changeText?: string | null
   busy: boolean
   now?: number | null
   onChange?: ChangePlan
@@ -64,7 +66,7 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
   return nearest
 }
 
-export function JobPanel({ plan, scenario, orderId, change, busy, now = null, onChange, planLabel = null, detailsPlan = plan, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
+export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, now = null, onChange, planLabel = null, detailsPlan = plan, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
   const colorOf = useEngineerColor()
   const order = scenario.orders.find((o) => o.id === orderId)
@@ -129,16 +131,19 @@ export function JobPanel({ plan, scenario, orderId, change, busy, now = null, on
           <div className="fact-line muted">{details.filter(Boolean).join(' · ')}</div>
         </div>
 
-        {change && (
+        <TagEditor kind="order" id={order.id} />
+
+        {(change || changeText) && (
           <div className="note info">
-            {t('ui.planning.order.change', {
-              before: name(change.before.engineerId),
-              beforeVisit: change.before.position,
-              beforeStart: change.before.stop.start,
-              after: name(change.after.engineerId),
-              afterVisit: change.after.position,
-              afterStart: change.after.stop.start,
-            })}
+            {changeText ??
+              (change && t('ui.planning.order.change', {
+                before: name(change.before.engineerId),
+                beforeVisit: change.before.position,
+                beforeStart: change.before.stop.start,
+                after: name(change.after.engineerId),
+                afterVisit: change.after.position,
+                afterStart: change.after.stop.start,
+              }))}
           </div>
         )}
 

@@ -3,47 +3,57 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { WORKSPACES, type Workspace } from './editor-context'
 
 export type Side = 'left' | 'right'
+export type PanelName = Side | 'bottom'
 
 export interface PanelSize {
   open: boolean
-  width: number
+  size: number
 }
 
 export interface PanelLayout {
   left: PanelSize
   right: PanelSize
-  toggle: (side: Side) => void
-  resize: (side: Side, width: number) => void
-  reset: (side: Side) => void
+  bottom: PanelSize
+  toggle: (panel: PanelName) => void
+  resize: (panel: PanelName, size: number) => void
+  reset: (panel: PanelName) => void
 }
 
 type KeyStore = Pick<Storage, 'getItem' | 'setItem'>
 
-export const PANEL_LIMITS: Record<Side, { min: number; max: number; initial: number }> = {
+export const PANEL_LIMITS: Record<PanelName, { min: number; max: number; initial: number }> = {
   left: { min: 200, max: 440, initial: 264 },
   right: { min: 300, max: 560, initial: 360 },
+  bottom: { min: 180, max: 560, initial: 340 },
 }
 
-export function clampWidth(side: Side, width: number): number {
-  const { min, max, initial } = PANEL_LIMITS[side]
-  if (!Number.isFinite(width)) {
+export function clampSize(panel: PanelName, size: number): number {
+  const { min, max, initial } = PANEL_LIMITS[panel]
+  if (!Number.isFinite(size)) {
     return initial
   }
 
-  return Math.round(Math.min(max, Math.max(min, width)))
+  return Math.round(Math.min(max, Math.max(min, size)))
 }
 
 const NARROW_SCREEN = 1366
 const NARROW_LEFT = 220
+const NARROW_BOTTOM = 260
+const LOW_SCREEN = 760
 
-export function defaultPanel(side: Side, workspace: Workspace, screenWidth: number): PanelSize {
-  const open = side === 'right' || workspace === 'planning'
-  const width = side === 'left' && screenWidth < NARROW_SCREEN ? NARROW_LEFT : PANEL_LIMITS[side].initial
-  return { open, width }
+export function defaultPanel(panel: PanelName, workspace: Workspace, screenWidth: number, screenHeight = Infinity): PanelSize {
+  if (panel === 'bottom') {
+    const open = workspace !== 'analysis' && screenHeight >= LOW_SCREEN
+    return { open, size: screenWidth < NARROW_SCREEN ? NARROW_BOTTOM : PANEL_LIMITS.bottom.initial }
+  }
+
+  const open = panel === 'right' || workspace === 'planning'
+  const size = panel === 'left' && screenWidth < NARROW_SCREEN ? NARROW_LEFT : PANEL_LIMITS[panel].initial
+  return { open, size }
 }
 
-export function readPanel(store: KeyStore | null, side: Side, workspace: Workspace, screenWidth: number): PanelSize {
-  const fallback = defaultPanel(side, workspace, screenWidth)
+export function readPanel(store: KeyStore | null, side: PanelName, workspace: Workspace, screenWidth: number, screenHeight = Infinity): PanelSize {
+  const fallback = defaultPanel(side, workspace, screenWidth, screenHeight)
   let text: string | null = null
   try {
     text = store?.getItem(panelKey(side, workspace)) ?? null
@@ -59,47 +69,56 @@ export function readPanel(store: KeyStore | null, side: Side, workspace: Workspa
     return fallback
   }
 
-  return { open: stored.open, width: clampWidth(side, stored.width) }
+  return { open: stored.open, size: clampSize(side, stored.size) }
 }
 
-export function writePanel(store: KeyStore | null, side: Side, workspace: Workspace, size: PanelSize): void {
+export function writePanel(store: KeyStore | null, panel: PanelName, workspace: Workspace, size: PanelSize): void {
   try {
-    store?.setItem(panelKey(side, workspace), JSON.stringify(size))
+    store?.setItem(panelKey(panel, workspace), JSON.stringify(size))
   } catch {
     return
   }
 }
 
-type WorkspacePanels = Record<Side, PanelSize>
+type WorkspacePanels = Record<PanelName, PanelSize>
 
 export function usePanelLayout(workspace: Workspace): PanelLayout {
   const [layouts, setLayouts] = useState(readLayouts)
-  const { left, right } = layouts[workspace]
+  const { left, right, bottom } = layouts[workspace]
 
   useEffect(() => {
     writePanel(browserStore(), 'left', workspace, left)
     writePanel(browserStore(), 'right', workspace, right)
-  }, [workspace, left, right])
+    writePanel(browserStore(), 'bottom', workspace, bottom)
+  }, [workspace, left, right, bottom])
 
   const update = useCallback(
-    (side: Side, change: (size: PanelSize) => PanelSize) =>
-      setLayouts((all) => ({ ...all, [workspace]: { ...all[workspace], [side]: change(all[workspace][side]) } })),
+    (panel: PanelName, change: (size: PanelSize) => PanelSize) =>
+      setLayouts((all) => ({ ...all, [workspace]: { ...all[workspace], [panel]: change(all[workspace][panel]) } })),
     [workspace],
   )
-  const toggle = useCallback((side: Side) => update(side, (size) => ({ ...size, open: !size.open })), [update])
-  const resize = useCallback((side: Side, width: number) => update(side, (size) => ({ ...size, width: clampWidth(side, width) })), [update])
+  const toggle = useCallback((panel: PanelName) => update(panel, (size) => ({ ...size, open: !size.open })), [update])
+  const resize = useCallback((panel: PanelName, size: number) => update(panel, (current) => ({ ...current, size: clampSize(panel, size) })), [update])
   const reset = useCallback(
-    (side: Side) => update(side, (size) => ({ ...size, width: defaultPanel(side, workspace, screenWidth()).width })),
+    (panel: PanelName) => update(panel, (current) => ({ ...current, size: defaultPanel(panel, workspace, screenWidth(), screenHeight()).size })),
     [update, workspace],
   )
 
-  return useMemo(() => ({ left, right, toggle, resize, reset }), [left, right, toggle, resize, reset])
+  return useMemo(() => ({ left, right, bottom, toggle, resize, reset }), [left, right, bottom, toggle, resize, reset])
 }
 
 function readLayouts(): Record<Workspace, WorkspacePanels> {
   const store = browserStore()
   const width = screenWidth()
-  const entries = WORKSPACES.map((workspace) => [workspace, { left: readPanel(store, 'left', workspace, width), right: readPanel(store, 'right', workspace, width) }])
+  const height = screenHeight()
+  const entries = WORKSPACES.map((workspace) => [
+    workspace,
+    {
+      left: readPanel(store, 'left', workspace, width),
+      right: readPanel(store, 'right', workspace, width),
+      bottom: readPanel(store, 'bottom', workspace, width, height),
+    },
+  ])
   return Object.fromEntries(entries) as Record<Workspace, WorkspacePanels>
 }
 
@@ -107,17 +126,21 @@ function screenWidth(): number {
   return typeof window === 'undefined' ? Infinity : window.innerWidth
 }
 
-function panelKey(side: Side, workspace: Workspace): string {
-  return `layout:${side}:${workspace}`
+function screenHeight(): number {
+  return typeof window === 'undefined' ? Infinity : window.innerHeight
+}
+
+function panelKey(panel: PanelName, workspace: Workspace): string {
+  return `layout:${panel}:${workspace}`
 }
 
 function parseSize(text: string): PanelSize | null {
   try {
     const value = JSON.parse(text) as Partial<PanelSize> | null
-    if (typeof value?.open !== 'boolean' || typeof value.width !== 'number') {
+    if (typeof value?.open !== 'boolean' || typeof value.size !== 'number') {
       return null
     }
-    return { open: value.open, width: value.width }
+    return { open: value.open, size: value.size }
   } catch {
     return null
   }

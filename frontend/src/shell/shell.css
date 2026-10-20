@@ -102,6 +102,7 @@
   min-height: 0;
   background: var(--surface);
 }
+.sh-side[hidden] { display: none; }
 .sh-side-left { grid-area: left; border-right: 1px solid var(--line-soft); }
 .sh-side-right { grid-area: right; border-left: 1px solid var(--line-soft); }
 .sh-side-body { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
@@ -115,12 +116,12 @@
 .sh-center {
   grid-area: center;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   min-width: 0;
   padding: var(--gap);
 }
-.sh-center.docked { grid-template-rows: auto minmax(calc(var(--space-7) * 8), var(--sh-upper)) var(--space-4) minmax(0, var(--sh-lower)); }
+.sh-center.lists-open { grid-template-rows: auto minmax(calc(var(--space-7) * 8), 1fr) var(--space-4) minmax(0, var(--lists-height)); }
 .sh-strip { grid-row: 1; min-width: 0; }
 .sh-strip:not(:empty) { display: grid; gap: var(--space-3); margin-bottom: var(--gap); }
 .sh-proposal {
@@ -139,8 +140,19 @@
 .sh-center > * { grid-column: 1; }
 .sh-center > .review-overlay { grid-row: 2 / -1; }
 .sh-map, .sh-full { grid-row: 2; }
-.sh-center > .split-handle { grid-row: 3; }
-.sh-dock { grid-row: 4; }
+.sh-center > .ls-panel { grid-row: 3; }
+.sh-center.lists-open > .ls-panel { grid-row: 4; }
+.sh-lists-resize {
+  grid-row: 3;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+.sh-lists-resize span { width: var(--space-7); height: var(--space-1); border-radius: var(--radius-pill); background: var(--line); }
+.sh-lists-resize:hover span, .sh-lists-resize.dragging span, .sh-lists-resize:focus-visible span { background: var(--signal); }
 
 .sh-view { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .sh-view[hidden] { display: none; }
@@ -202,9 +214,8 @@
 }
 
 @media (max-height: 700px) {
-  .sh-center.docked.has-decision { grid-template-rows: auto minmax(0, 1fr); }
-  .sh-center.has-decision > .split-handle, .sh-center.has-decision > .sh-dock:not(.is-max) { display: none; }
   .sh-proposal { padding: var(--space-2) var(--space-3); }
+  .sh-center.lists-open { grid-template-rows: auto minmax(calc(var(--space-7) * 8), 1fr) var(--space-2) minmax(0, var(--lists-height)); }
 }
 
 @media (max-height: 640px) {

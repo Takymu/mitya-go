@@ -22,10 +22,28 @@ interface ReviewScheduleProps {
   changes: EventChanges
   scenario: Scenario
   picker?: ReactNode
+  selectedOrder?: string | null
+  selectedEngineer?: string | null
+  onSelectOrder?: (orderId: string) => void
+  onSelectEngineer?: (engineerId: string | null) => void
   onClose: () => void
 }
 
-export function ReviewSchedule({ title, badge, label, before, after, changes, scenario, picker = null, onClose }: ReviewScheduleProps) {
+export function ReviewSchedule({
+  title,
+  badge,
+  label,
+  before,
+  after,
+  changes,
+  scenario,
+  picker = null,
+  selectedOrder = null,
+  selectedEngineer = null,
+  onSelectOrder = noop,
+  onSelectEngineer = noop,
+  onClose,
+}: ReviewScheduleProps) {
   const t = useT()
   const [everyone, setEveryone] = useState(false)
   const count = useMemo(() => planChanges(before, after).count, [before, after])
@@ -81,12 +99,12 @@ export function ReviewSchedule({ title, badge, label, before, after, changes, sc
           plan={after}
           now={null}
           nowLabel=""
-          selectedOrder={null}
-          selectedEngineer={null}
+          selectedOrder={selectedOrder}
+          selectedEngineer={selectedEngineer}
           changed={new Set()}
           unavailable={new Set()}
-          onSelectOrder={noop}
-          onSelectEngineer={noop}
+          onSelectOrder={onSelectOrder}
+          onSelectEngineer={onSelectEngineer}
           onDropVisit={noop}
           onCarryVisit={noop}
           carried={null}

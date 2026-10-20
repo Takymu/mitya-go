@@ -8,11 +8,13 @@ import { SKILL_SHORT, TRANSPORT_RU } from '../labels'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { startPlaces, type LatLon } from '../geo'
 import type { Engineer, Order, Plan, Route, Scenario, Skill, Transport } from '../types'
-import { LockIcon } from './common'
-import { MiniSchedule } from './MiniSchedule'
-import { PLACE_TITLE, PlaceMark } from './PlaceCard'
-import { TransportIcon } from './TransportIcon'
-import { EngineerDetails, ratingScore, type ChangePlan } from './Stage2Details'
+import { LockIcon } from '../components/common'
+import { MiniSchedule } from '../components/MiniSchedule'
+import { PLACE_TITLE, PlaceMark } from '../components/PlaceCard'
+import { TransportIcon } from '../components/TransportIcon'
+import { EngineerDetails, ratingScore, type ChangePlan } from '../components/Stage2Details'
+import { TagChips } from './TagChips'
+import { EMPTY_TAG_INDEX, engineerRowTags, matchesTagFilter, type TagIndex } from './tags-filter'
 import './EngineerList.css'
 
 interface EngineerListProps {
@@ -33,6 +35,9 @@ interface EngineerListProps {
   onFilter: (filter: EngineerFilter) => void
   onHover: (id: string | null) => void
   expandSelected?: boolean
+  query?: string
+  selectedTags?: string[]
+  tagIndex?: TagIndex
 }
 
 interface FilterChipsProps {
@@ -98,6 +103,36 @@ export function EngineerRoute({ route, color, orders, selectedOrder, onSelectOrd
   )
 }
 
+type LiveRoutes = Record<string, string[]> | null
+
+function visitCounter(plan: Plan | null, liveRoutes: LiveRoutes) {
+  return (id: string) => (liveRoutes ? liveRoutes[id]?.length ?? 0 : plan?.routes.find((r) => r.engineer_id === id)?.stops.length ?? 0)
+}
+
+function matchesEngineerQuery(engineer: Engineer, query: string): boolean {
+  const text = query.trim().toLowerCase()
+  return text === '' || `${engineer.id} ${engineer.name}`.toLowerCase().includes(text)
+}
+
+export function listedEngineers(
+  scenario: Scenario,
+  plan: Plan | null,
+  liveRoutes: LiveRoutes,
+  selected: string | null,
+  query: string,
+  selectedTags: string[] = [],
+  tagIndex: TagIndex = EMPTY_TAG_INDEX,
+) {
+  const visitsOf = visitCounter(plan, liveRoutes)
+  const listed = (engineer: Engineer) =>
+    (!engineer.reserve || visitsOf(engineer.id) > 0 || engineer.id === selected) &&
+    matchesEngineerQuery(engineer, query) &&
+    matchesTagFilter(engineerRowTags(engineer, tagIndex), selectedTags)
+  return startPlaces(scenario)
+    .map((place) => ({ ...place, engineers: place.engineers.filter(listed) }))
+    .filter((place) => place.engineers.length > 0)
+}
+
 function RatingShort({ engineer }: { engineer: Engineer }) {
   const t = useT()
   const count = engineer.rating_count ?? 0
@@ -124,16 +159,18 @@ export function EngineerList({
   onFilter,
   onHover,
   expandSelected = true,
+  query = '',
+  selectedTags = [],
+  tagIndex = EMPTY_TAG_INDEX,
 }: EngineerListProps) {
   const t = useT()
   const ids = scenario.engineers.map((e) => e.id)
   const colorOf = useEngineerColor()
   const orders = ordersById(scenario)
-  const visitsOf = (id: string) =>
-    liveRoutes ? liveRoutes[id]?.length ?? 0 : plan?.routes.find((r) => r.engineer_id === id)?.stops.length ?? 0
+  const visitsOf = visitCounter(plan, liveRoutes)
   const used = scenario.engineers.filter((e) => visitsOf(e.id) > 0).length
   const range = dayRange(scenario, plan?.routes ?? [])
-  const places = startPlaces(scenario).map((place) => ({ ...place, engineers: place.engineers.filter((e) => !e.reserve || visitsOf(e.id) > 0 || e.id === selected) })).filter((place) => place.engineers.length > 0)
+  const places = listedEngineers(scenario, plan, liveRoutes, selected, query, selectedTags, tagIndex)
   const ordered = (engineers: Engineer[]) =>
     [...engineers].sort((a, b) => Number(unavailable.has(a.id)) - Number(unavailable.has(b.id)))
 
@@ -164,6 +201,7 @@ export function EngineerList({
             <span className="eng-kind">
               <TransportIcon transport={engineer.transport} />
               <RatingShort engineer={engineer} />
+              <TagChips tags={engineerRowTags(engineer, tagIndex)} className="eng-row-tags" />
             </span>
           </span>
           <span className="eng-state">

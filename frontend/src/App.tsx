@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { api } from './api'
 import { EngineerColorContext } from './colors'
+import { useUndoCommand } from './commands/undo'
 import { DEFAULT_PARAMS, type PlanParamsUi } from './components/PlanControl'
 import { EventReviewSchedule } from './components/ReviewSchedule'
 import { SwitchConfirm } from './components/SwitchConfirm'
@@ -9,6 +10,7 @@ import { Toasts } from './components/Toasts'
 import { I18nProvider } from './i18n/I18nProvider'
 import { tr } from './i18n/i18n'
 import { useKernel } from './kernel/useKernel'
+import { useDayTags } from './lists/use-day-tags'
 import { useCursorStates } from './map/useCursorStates'
 import { stripStatus } from './plan-session'
 import { EditorContext, type AnalysisPair, type EditorActions, type EditorContextValue, type OpenDialog } from './shell/editor-context'
@@ -68,7 +70,7 @@ export default function App() {
   const { showPlan, accept, stopRun, run } = usePlanLoading({ state, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
   const applyEvent = useEventApply({ state, previews, requests, eventReview, setError })
   const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job })
-  const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, job, review, setError })
+  const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, setError })
   const { copyPlan, saveCurrent, openSaved, removeSaved } = useSavedPlans({ state, accept, showPlan, map, previews, setError })
   const { pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
 
@@ -81,6 +83,9 @@ export default function App() {
   const cursor = useCursorStates(at)
   const selection = useMemo(() => selectionOf(map.selectedOrder, map.selectedEngineer), [map.selectedOrder, map.selectedEngineer])
   const kernel = useKernel(plan?.id ?? null)
+  const tags = useDayTags(scenarioId, kernel)
+  const routeCanUndo = Boolean(undoPlanId) && !review && operationalClock.current === undoAt
+  useUndoCommand({ tags, routeUndo: undo, routeEnabled: routeCanUndo, busy })
   const server = useServerDictionaries(kernel.state, plan?.id ?? null)
   const panels = usePanelLayout(workspace)
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null)
@@ -159,7 +164,7 @@ export default function App() {
     setHoverPlan: setHoverVariant,
     params,
     setParams,
-    canUndo: Boolean(undoPlanId) && !review && operationalClock.current === undoAt,
+    canUndo: routeCanUndo,
     selection,
     selectOrder: map.selectOrder,
     selectEngineer: map.selectEngineer,
@@ -176,6 +181,7 @@ export default function App() {
     analysisPair,
     setAnalysisPair,
     kernel,
+    tags,
     panels,
     view,
     map,

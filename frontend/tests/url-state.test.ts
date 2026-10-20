@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readUrlState, writeUrlState } from '../src/state/url-state'
 import { currentUrlState, updateUrlState } from '../src/state/useUrlState'
-import type { UrlState } from '../src/kernel/types'
+import type { ListUrlState } from '../src/state/url-state'
 
-const full: UrlState = {
+const full: ListUrlState = {
   day: 'demo',
   plan: 'p0121',
   selection: { orders: ['V-001', 'V-002'], engineers: ['E1'] },
   at: 847,
   page: 'engineer-app.day',
+  tags: [],
 }
 
 describe('url state', () => {
@@ -67,14 +68,14 @@ describe('url state', () => {
   })
 
   it('does not write empty keys', () => {
-    const empty: UrlState = { day: null, plan: null, selection: { orders: [], engineers: [] }, at: null, page: null }
+    const empty: ListUrlState = { day: null, plan: null, selection: { orders: [], engineers: [] }, at: null, page: null, tags: [] }
 
     expect(writeUrlState(empty)).toBe('')
     expect(writeUrlState({ ...empty, at: 0, selection: { orders: [], engineers: ['E1'] } })).toBe('?engineers=E1&at=0')
   })
 
   it('does not write values the reader would drop', () => {
-    const state: UrlState = { ...full, day: 'bad day', selection: { orders: ['V-1', 'a&b=c'], engineers: [] }, at: 2000 }
+    const state: ListUrlState = { ...full, day: 'bad day', selection: { orders: ['V-1', 'a&b=c'], engineers: [] }, at: 2000 }
 
     expect(writeUrlState(state)).toBe('?plan=p0121&orders=V-1&page=engineer-app.day')
   })
@@ -83,6 +84,29 @@ describe('url state', () => {
     const search = writeUrlState(full, '?map=classic&day=old&at=5')
 
     expect(search).toBe('?day=demo&plan=p0121&orders=V-001,V-002&engineers=E1&at=847&page=engineer-app.day&map=classic')
+  })
+
+  it('writes and reads selected tags, including own tags with spaces', () => {
+    const state: ListUrlState = { ...full, tags: ['skill:local', 'own:срочный клиент'] }
+
+    const search = writeUrlState(state)
+
+    expect(search).toContain('tag=skill%3Alocal')
+    expect(search).toContain(`tag=${encodeURIComponent('own:срочный клиент')}`)
+    expect(readUrlState(search).tags).toEqual(['skill:local', 'own:срочный клиент'])
+  })
+
+  it('canonicalizes tag tokens when reading and writing', () => {
+    const state = readUrlState(`?tag=${encodeURIComponent('Own:СРОЧНО')}&tag=${encodeURIComponent('skill: LOCAL ')}`)
+
+    expect(state.tags).toEqual(['own:срочно', 'skill:local'])
+    expect(readUrlState(writeUrlState({ ...full, tags: ['Own:СРОЧНО', 'skill: LOCAL '] })).tags).toEqual(['own:срочно', 'skill:local'])
+  })
+
+  it('drops tag values without a known group or with control characters', () => {
+    const state = readUrlState(`?tag=skill%3Alocal&tag=other%3Ax&tag=own%3A&tag=${encodeURIComponent('own:плохой\u0007')}`)
+
+    expect(state.tags).toEqual(['skill:local'])
   })
 })
 
