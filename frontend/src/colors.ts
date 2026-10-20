@@ -1,34 +1,54 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 
 import { startPlaces } from './geo'
 import type { Scenario, Transport } from './types'
 
 export type ColorMode = 'engineer' | 'office' | 'transport'
 
-const TRANSPORT_COLORS: Record<Transport, string> = {
-  car: '#1f63d1',
-  foot: '#1d7f3e',
-  bike: '#b06200',
-  public: '#7d4cc9',
-}
-
 const PALETTE = [
-  '#1f63d1',
-  '#cc3a2d',
-  '#1d7f3e',
-  '#b06200',
-  '#7d4cc9',
-  '#0b7f93',
-  '#b3367b',
-  '#5b7500',
-  '#8a5528',
-  '#1d3c8f',
-  '#9c1d45',
-  '#565c64',
-  '#b8472a',
-  '#2d6aa8',
-  '#357546',
+  '#0078c0',
+  '#5a8003',
+  '#c53237',
+  '#4240ec',
+  '#008172',
+  '#885537',
+  '#a748c3',
+  '#d02072',
+  '#5a673e',
+  '#843c50',
+  '#017e9a',
+  '#4a4c9d',
+  '#9d5104',
+  '#126e2a',
+  '#866d1d',
 ]
+
+const PALETTE_DARK = [
+  '#1299ee',
+  '#879701',
+  '#ed5b65',
+  '#3e7cff',
+  '#669881',
+  '#f34021',
+  '#c175e6',
+  '#f950b8',
+  '#05a002',
+  '#ba757d',
+  '#07a1c1',
+  '#ef43ef',
+  '#c98501',
+  '#0c9c57',
+  '#9e8645',
+]
+
+const DARK_OF = new Map(PALETTE.map((color, index) => [color, PALETTE_DARK[index]]))
+
+const TRANSPORT_COLORS: Record<Transport, string> = {
+  car: PALETTE[0],
+  foot: PALETTE[13],
+  bike: PALETTE[12],
+  public: PALETTE[6],
+}
 
 export function engineerColor(engineerIds: string[], engineerId: string): string {
   const index = engineerIds.indexOf(engineerId)
@@ -59,5 +79,38 @@ export function colorResolver(mode: ColorMode, scenario: Scenario): (engineerId:
 export const EngineerColorContext = createContext<(engineerId: string) => string>(() => PALETTE[0])
 
 export function useEngineerColor(): (engineerId: string) => string {
-  return useContext(EngineerColorContext)
+  const colorOf = useContext(EngineerColorContext)
+  const theme = useSyncExternalStore(watchTheme, shownTheme, noTheme)
+
+  return useMemo(() => (theme === 'dark' ? (engineerId: string) => darkColor(colorOf(engineerId)) : colorOf), [colorOf, theme])
+}
+
+export function darkColor(color: string): string {
+  return DARK_OF.get(color) ?? color
+}
+
+const MAP_TOKENS = ['ink', 'on-mark', 'warn', 'warn-soft', 'faint', 'muted', 'surface', 'signal'] as const
+export type MapColors = Record<(typeof MAP_TOKENS)[number], string>
+
+export function useMapColors(): MapColors {
+  const theme = useSyncExternalStore(watchTheme, shownTheme, shownTheme)
+
+  return useMemo(() => {
+    const style = getComputedStyle(document.documentElement)
+    return Object.fromEntries(MAP_TOKENS.map((name) => [name, style.getPropertyValue(`--${name}`).trim()])) as MapColors
+  }, [theme])
+}
+
+function noTheme(): string {
+  return ''
+}
+
+function shownTheme(): string {
+  return document.documentElement.dataset.theme ?? ''
+}
+
+function watchTheme(changed: () => void): () => void {
+  const observer = new MutationObserver(changed)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
 }

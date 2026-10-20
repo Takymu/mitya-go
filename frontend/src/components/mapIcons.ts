@@ -10,12 +10,18 @@ function cachedIcon(key: string, make: () => L.DivIcon): L.DivIcon {
   return icon
 }
 
+const PIN_BADGE =
+  '<svg class="pin-badge" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.25"/><path d="M6.3 3.6h3.4L9.3 6.5l2 2v1.2H4.7V8.5l2-2zM8 9.7v3"/></svg>'
+
+export const pinBadgeIcon = L.divIcon({ className: 'vm-wrap', html: PIN_BADGE, iconSize: [13, 13], iconAnchor: [-1, 14] })
+
 export function visitIcon(n: number, color: string, mods: string[]): L.DivIcon {
   const cls = ['vm', ...mods].join(' ')
+  const badge = mods.includes('pinned') ? PIN_BADGE : ''
   return cachedIcon(`v|${n}|${color}|${cls}`, () =>
     L.divIcon({
       className: 'vm-wrap',
-      html: `<div class="${cls}" style="--c:${color}">${n}</div>`,
+      html: `<div class="${cls}" style="--c:${color}">${n}${badge}</div>`,
       iconSize: [20, 20],
       iconAnchor: [10, 10],
     }),

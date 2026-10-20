@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-
-import { api } from '../api'
+import { useT } from '../i18n/I18nProvider'
+import type { Translator } from '../i18n/i18n'
 import { OBJECTIVE_LABEL } from '../labels'
+import { useEditor } from '../shell/editor-context'
 import { balancePhaseS } from '../usePlanningRequests'
 import type { Objective, Plan, ScenarioBrief } from '../types'
 import './PlanControl.css'
@@ -26,6 +26,11 @@ export const DEFAULT_PARAMS: PlanParamsUi = {
   startMode: 'existing',
 }
 
+const START_MODES: PlanParamsUi['startMode'][] = ['existing', 'office', 'home']
+const ENGINEERS_MIN = 6
+const ENGINEERS_MAX = 20
+const ENGINEERS_FALLBACK = 12
+
 interface PlanControlProps {
   brief: ScenarioBrief | undefined
   params: PlanParamsUi
@@ -36,139 +41,117 @@ interface PlanControlProps {
   onContinue?: () => void
 }
 
-const isChanged = (params: PlanParamsUi) =>
-  params.objective !== DEFAULT_PARAMS.objective ||
-  params.timeLimit !== DEFAULT_PARAMS.timeLimit ||
-  params.lunch !== DEFAULT_PARAMS.lunch ||
-  params.allowReschedule || params.variableDuration !== DEFAULT_PARAMS.variableDuration || params.startMode !== 'existing' ||
-  params.engineerCount !== null
-
-function useDismiss(open: boolean, close: () => void) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const outside = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) {
-        close()
-      }
-    }
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    document.addEventListener('mousedown', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('mousedown', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [open, close])
-  return box
+export function isChanged(params: PlanParamsUi): boolean {
+  return (Object.keys(DEFAULT_PARAMS) as (keyof PlanParamsUi)[]).some((key) => params[key] !== DEFAULT_PARAMS[key])
 }
 
-function paramsSummary(params: PlanParamsUi): string {
-  const extra = balancePhaseS(params.objective)
-  const time = extra ? `${params.timeLimit} + ${extra} с` : `${params.timeLimit} с`
-  return `${OBJECTIVE_LABEL[params.objective].toLowerCase()} · ${time}`
-}
+export function PlanControl({ brief, params, busy, onPlan }: PlanControlProps) {
+  const t = useT()
+  const { dialogs } = useEditor()
+  const settings = t('ui.settings.control.settings')
 
-export function PlanControl({ brief, params, onParams, plan, busy, onPlan, onContinue }: PlanControlProps) {
-  const [open, setOpen] = useState(false)
-  const box = useDismiss(open, () => setOpen(false))
-  const changed = isChanged(params)
-  const set = (patch: Partial<PlanParamsUi>) => onParams({ ...params, ...patch })
   return (
-    <div className="plan-control" ref={box}>
+    <div className="plan-control">
       <div className="plan-split">
-        <button type="button" className="primary plan-btn" disabled={busy || !brief} onClick={() => { setOpen(false); onPlan() }}>
-          <span className="plan-btn-title">Спланировать день</span>
-          <span className="plan-btn-sub">{paramsSummary(params)}</span>
+        <button type="button" className="primary plan-btn" disabled={busy || !brief} onClick={onPlan}>
+          <span className="plan-btn-title">{t('ui.settings.control.plan')}</span>
+          <span className="plan-btn-sub">{paramsSummary(t, params)}</span>
         </button>
         <button
           type="button"
-          className={`primary plan-arrow ${open ? 'on' : ''}`}
-          aria-label="Параметры расчёта"
-          aria-expanded={open}
-          title="Параметры расчёта"
-          onClick={() => setOpen(!open)}
+          className="primary plan-arrow"
+          aria-label={settings}
+          aria-haspopup="dialog"
+          title={settings}
+          onClick={() => dialogs.openDialog('plan-settings')}
         >
-          <ArrowGlyph />
-          {changed && <i className="badge-dot" />}
+          <SlidersGlyph />
+          {isChanged(params) && <i className="badge-dot" />}
         </button>
       </div>
-      {open && (
-        <div className="popover" role="dialog" aria-label="Параметры расчёта">
-          <label className="field">
-            <span className="field-label">Цель</span>
-            <select value={params.objective} onChange={(e) => set({ objective: e.target.value as Objective })}>
-              {Object.entries(OBJECTIVE_LABEL).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">
-              Время на расчёт <b>{params.timeLimit} с</b>
-              {balancePhaseS(params.objective) > 0 && ` + ${balancePhaseS(params.objective)} с на ровную загрузку`}
-            </span>
-            <input type="range" min={5} max={120} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
-          </label>
-          <label className="field">
-            <span className="field-label">
-              Бригад на смене <b>{params.objective === 'rating_priority' ? 'расширяемый резерв' : params.engineerCount ?? brief?.engineers ?? '\u00a0'}</b>
-            </span>
-            <input
-              type="range"
-              disabled={params.objective === 'rating_priority'}
-              min={brief?.engineers_min ?? 6}
-              max={20}
-              value={params.engineerCount ?? brief?.engineers ?? 12}
-              onChange={(e) => set({ engineerCount: Number(e.target.value) })}
-            />
-          </label>
-          {params.objective === 'rating_priority' && <p className="muted">Сначала покрытие заявок, затем класс рейтинга, число исполнителей и пробег. Резерв синтетический.</p>}
-          <label className="field">
-            <span className="field-label">Старт рабочего дня</span>
-            <select value={params.startMode} onChange={(e) => set({ startMode: e.target.value as PlanParamsUi['startMode'] })}>
-              <option value="existing">Как в исходных данных</option>
-              <option value="office">Из офиса</option>
-              <option value="home">Из дома · оборудование выдано</option>
-            </select>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={params.variableDuration} onChange={(e) => set({ variableDuration: e.target.checked })} />
-            Учитывать сложность объекта
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
-            Обед 45 мин в 13:00–15:00
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
-            При событиях можно сдвигать обещанное время
-          </label>
-          <div className="popover-foot">
-            {onContinue && <button type="button" disabled={busy} onClick={() => { setOpen(false); onContinue() }}>Пересчитать остаток дня</button>}
-            {plan && (
-              <a className="link-export" href={api.exportUrl(plan.id)} target="_blank" rel="noreferrer">
-                Выгрузка плана
-              </a>
-            )}
-            <button type="button" className="link" disabled={!changed} onClick={() => onParams(DEFAULT_PARAMS)}>
-              Сбросить
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
 
-function ArrowGlyph() {
+export function PlanParamsFields({ brief, params, onParams }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'>) {
+  const t = useT()
+  const set = (patch: Partial<PlanParamsUi>) => onParams({ ...params, ...patch })
+  const balance = balancePhaseS(params.objective)
+  const reserve = params.objective === 'rating_priority'
+
+  return (
+    <div className="pc-fields">
+      <label className="field">
+        <span className="field-label">{t('ui.settings.params.objective')}</span>
+        <select value={params.objective} onChange={(e) => set({ objective: e.target.value as Objective })}>
+          {Object.entries(OBJECTIVE_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {reserve && <p className="pc-note">{t('ui.settings.params.rating')}</p>}
+      <label className="field">
+        <span className="field-label">
+          {t('ui.settings.params.time')} <b>{t('ui.settings.params.seconds', { seconds: params.timeLimit })}</b>
+          {balance > 0 && ` ${t('ui.settings.params.balance', { seconds: balance })}`}
+        </span>
+        <input type="range" min={5} max={120} value={params.timeLimit} onChange={(e) => set({ timeLimit: Number(e.target.value) })} />
+      </label>
+      <label className="field">
+        <span className="field-label">
+          {t('ui.settings.params.engineers')} <b>{reserve ? t('ui.settings.params.reserve') : params.engineerCount ?? brief?.engineers ?? ' '}</b>
+        </span>
+        <input
+          type="range"
+          disabled={reserve}
+          min={brief?.engineers_min ?? ENGINEERS_MIN}
+          max={ENGINEERS_MAX}
+          value={params.engineerCount ?? brief?.engineers ?? ENGINEERS_FALLBACK}
+          onChange={(e) => set({ engineerCount: Number(e.target.value) })}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">{t('ui.settings.params.start')}</span>
+        <select value={params.startMode} onChange={(e) => set({ startMode: e.target.value as PlanParamsUi['startMode'] })}>
+          {START_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`ui.settings.params.start.${mode}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={params.variableDuration} onChange={(e) => set({ variableDuration: e.target.checked })} />
+        {t('ui.settings.params.complexity')}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
+        {t('ui.settings.params.lunch')}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
+        {t('ui.settings.params.reschedule')}
+      </label>
+    </div>
+  )
+}
+
+function paramsSummary(t: Translator, params: PlanParamsUi): string {
+  const extra = balancePhaseS(params.objective)
+  const seconds = extra ? `${params.timeLimit} + ${extra}` : params.timeLimit
+  const time = t('ui.settings.params.seconds', { seconds })
+
+  return t('ui.settings.control.summary', { objective: OBJECTIVE_LABEL[params.objective].toLowerCase(), time })
+}
+
+function SlidersGlyph() {
   return (
     <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M2 4h7M13 4h1M2 12h1M7 12h7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="11" cy="4" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="5" cy="12" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
     </svg>
   )
 }

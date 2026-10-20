@@ -2,10 +2,10 @@
 .map-shell .leaflet-container { position: absolute; inset: 0; background: var(--surface-2); font: inherit; }
 .map-shell .leaflet-tile-pane { filter: var(--map-tiles-filter); }
 .leaflet-container.picking { cursor: crosshair; }
-.map-shell .leaflet-bar { border-color: var(--line); }
-.map-shell .leaflet-bar a { background-color: var(--surface); border-bottom-color: var(--line-soft); }
-.map-shell .leaflet-bar a:hover, .map-shell .leaflet-bar a:focus { background-color: var(--surface-2); }
-.map-shell .leaflet-bar a.leaflet-disabled { background-color: var(--surface-2); color: var(--faint); }
+.map-shell.mp-tool .leaflet-container,
+.map-shell.mp-tool .leaflet-interactive,
+.map-shell.mp-tool .vm,
+.map-shell.mp-tool .em { cursor: var(--mp-cursor); }
 .map-shell .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); }
 .map-shell .leaflet-control-attribution a { color: var(--signal); }
 .map-shell .leaflet-popup-content-wrapper, .map-shell .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
@@ -37,6 +37,12 @@
 .vm.urgent { border-color: var(--bad); border-width: 2px; }
 .vm.locked { background: var(--frozen); color: var(--on-fill); }
 .vm.changed { box-shadow: 0 0 0 3px var(--changed), 0 1px 3px var(--overlay); }
+.vm.pinned { position: relative; }
+.vm .pin-badge { position: absolute; top: -7px; right: -8px; width: 13px; height: 13px; }
+.pin-badge { display: block; width: 13px; height: 13px; filter: drop-shadow(0 1px 1px var(--overlay)); }
+.pin-badge circle { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
+.pin-badge path { fill: var(--surface); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.vm.moving { outline: 2px dashed var(--signal); outline-offset: 3px; }
 .vm.faint { opacity: 0.25; }
 .vm.done { background: var(--on-mark); color: var(--c); border: 2px solid var(--c); opacity: 0.7; }
 .vm.selected { transform: scale(1.35); box-shadow: 0 0 0 3px var(--ink), 0 2px 6px var(--overlay); opacity: 1; }
@@ -94,7 +100,7 @@
   overflow: visible;
   filter: drop-shadow(0 2px 3px var(--overlay));
   transform-origin: 50% 100%;
-  animation: fp-drop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation: fp-drop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   pointer-events: none;
 }
 .fp-pin path { fill: var(--mark); stroke: color-mix(in srgb, var(--mark) 70%, var(--on-bright)); stroke-width: 1; }
@@ -115,13 +121,6 @@
   .focus-pulse, .fp-pin { animation: none; }
   .fp-ring { animation: none; opacity: 0.8; }
 }
-.map-color-mode { position: absolute; top: 10px; right: 10px; z-index: 700; background: var(--surface); box-shadow: 0 1px 3px var(--overlay); }
-.map-color-mode button { padding: var(--space-2) var(--space-3); font-size: var(--font-s); }
 
-@media (max-height: 820px) {
-  .map-color-mode button { padding: var(--space-1) var(--space-3); font-size: var(--font-s); }
-}
-
-@media (max-height: 640px) {
-  .map-shell .leaflet-control-zoom { display: none; }
-}
+:where(:root[data-theme='dark']) .vm,
+:where(:root[data-theme='dark']) .em { color: var(--on-fill); }

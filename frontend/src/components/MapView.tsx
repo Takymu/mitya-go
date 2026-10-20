@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   AttributionControl,
   CircleMarker,
@@ -14,19 +14,30 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-import { useEngineerColor, type ColorMode } from '../colors'
+import { useEngineerColor, useMapColors, type ColorMode } from '../colors'
 import { displayAddress, ordersById } from '../derive'
 import { orderPoint, routePieces, startPlaces, straightPath, type LatLon, type RoadLegLookup } from '../geo'
-import { COLOR_MODE_RU } from '../labels'
-import { STATUS_RU, type EngineerState } from '../sim'
+import { formatDuration, formatKm } from '../i18n/format'
+import { useT } from '../i18n/I18nProvider'
+import type { EngineerState } from '../sim'
+import { useEditor } from '../shell/editor-context'
+import { Slot, useSlotContext } from '../slots/Slot'
 import { minutes } from '../time'
-import type { Order, Plan, PlanGeometry, Scenario } from '../types'
-import type { Engineer, Stop, Unassigned } from '../types'
+import { useToolMarks } from '../tools/builtin-tools'
+import { useActiveTool } from '../tools/registry'
+import { ToolMapLayer } from '../tools/ToolBar'
+import type { Engineer, Order, Plan, PlanGeometry, Scenario, Stop, Unassigned } from '../types'
 import { goToPoint } from '../map-focus'
-import { OfficeButton, PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
+import { MapControls } from './MapControls'
+import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
 import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
-import { baseIcon, homeIcon, engineerIcon, officeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
+import { baseIcon, homeIcon, engineerIcon, officeIcon, pinBadgeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
 import './MapView.css'
+
+const POPUP_PAD_TOP_LEFT: L.PointTuple = [56, 24]
+const POPUP_PAD_BOTTOM_RIGHT: L.PointTuple = [64, 24]
+const POPUP_MIN_HEIGHT = 160
+const POPUP_TIP = 40
 
 interface KeepFramedProps {
   scenario: Scenario
@@ -102,11 +113,19 @@ function FlyToFocus({ focus, orders }: FlyToFocusProps) {
   return null
 }
 
+type CanvasInternals = { _map?: L.Map & { _animatingZoom?: boolean }; _update: () => void; _onZoomEnd: () => void }
+
+function idleCanvas(renderer: L.Canvas): CanvasInternals | null {
+  const canvas = renderer as unknown as CanvasInternals
+  return canvas._map && !canvas._map._animatingZoom ? canvas : null
+}
+
 function repaint(renderer: L.Canvas): void {
-  const canvas = renderer as unknown as { _map?: L.Map & { _animatingZoom?: boolean }; _update: () => void }
-  if (canvas._map && !canvas._map._animatingZoom) {
-    canvas._update()
-  }
+  idleCanvas(renderer)?._update()
+}
+
+function reproject(renderer: L.Canvas): void {
+  idleCanvas(renderer)?._onZoomEnd()
 }
 
 function NoWheelZoomWhileDragging() {
@@ -131,20 +150,13 @@ interface RedrawWhileMovingProps {
 function RedrawWhileMoving({ renderer }: RedrawWhileMovingProps) {
   const map = useMap()
   useEffect(() => {
-    let frame = 0
-    const redraw = () => {
-      frame = 0
-      repaint(renderer)
-    }
-    const onMove = () => {
-      if (!frame) {
-        frame = requestAnimationFrame(redraw)
-      }
-    }
+    const onZoom = () => reproject(renderer)
+    const onMove = () => repaint(renderer)
+    map.on('zoom', onZoom)
     map.on('move', onMove)
     return () => {
+      map.off('zoom', onZoom)
       map.off('move', onMove)
-      cancelAnimationFrame(frame)
     }
   }, [map, renderer])
   return null
@@ -191,23 +203,6 @@ function FitSelectedRoute({ engineerId, points, keepView }: FitSelectedRouteProp
   return null
 }
 
-interface ColorModeSwitchProps {
-  mode: ColorMode
-  onMode: (mode: ColorMode) => void
-}
-
-function ColorModeSwitch({ mode, onMode }: ColorModeSwitchProps) {
-  return (
-    <div className="map-color-mode seg" role="group" aria-label="Раскраска маршрутов">
-      {(Object.keys(COLOR_MODE_RU) as ColorMode[]).map((option) => (
-        <button key={option} type="button" className={option === mode ? 'on' : ''} aria-pressed={option === mode} onClick={() => onMode(option)}>
-          {COLOR_MODE_RU[option]}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 interface PickMapPointProps {
   onPick: ((p: LatLon) => void) | null
 }
@@ -235,6 +230,36 @@ function ClearOnEmptyClick({ onClear }: ClearOnEmptyClickProps) {
     },
   })
   return null
+}
+
+function ForgetClosedPopup() {
+  const map = useMap() as L.Map & { _popup?: L.Popup | null }
+  useMapEvents({
+    popupclose: (event) => {
+      if (map._popup === event.popup) {
+        map._popup = null
+      }
+    },
+  })
+  return null
+}
+
+interface MovingLineProps {
+  from: LatLon
+  color: string
+}
+
+function MovingLine({ from, color }: MovingLineProps) {
+  const [pointer, setPointer] = useState<LatLon | null>(null)
+  useMapEvents({
+    mousemove: (event) => setPointer([event.latlng.lat, event.latlng.lng]),
+    mouseout: () => setPointer(null),
+  })
+  if (!pointer) {
+    return null
+  }
+
+  return <Polyline positions={[from, pointer]} pathOptions={{ color, weight: 2, dashArray: '6 5' }} interactive={false} />
 }
 
 export interface CandidatePreview {
@@ -348,6 +373,13 @@ function MapViewInner({
   dimmed,
 }: MapViewProps) {
   const renderer = useMemo(() => L.canvas({ tolerance: 6, padding: 0.5 }), [])
+  const [map, setMap] = useState<L.Map | null>(null)
+  const { cursor } = useEditor()
+  const tool = useActiveTool()
+  const { moving } = useToolMarks()
+  const { props: slotProps } = useSlotContext()
+  const t = useT()
+  const tokens = useMapColors()
   const colorOf = useEngineerColor()
   const orders = useMemo(() => ordersById(scenario), [scenario])
 
@@ -402,8 +434,36 @@ function MapViewInner({
     }
     return group !== null && !group.has(id)
   }
-  const toggleEngineer = (id: string) => onSelectEngineer(selectedEngineer === id ? null : id)
-  const toggleOrder = (id: string) => onSelectOrder(selectedOrder === id ? null : id)
+  const clickEngineer = (id: string, point: L.LatLng) => {
+    if (tool?.onEngineerClick) {
+      tool.onEngineerClick(id, slotProps)
+      return
+    }
+    if (tool?.onMapClick) {
+      tool.onMapClick({ lat: point.lat, lon: point.lng }, slotProps)
+      return
+    }
+    onSelectEngineer(selectedEngineer === id ? null : id)
+  }
+  const clickOrder = (orderId: string, point: L.LatLng) => {
+    if (tool?.onOrderClick) {
+      tool.onOrderClick(orderId, slotProps)
+      return
+    }
+    if (tool?.onMapClick) {
+      tool.onMapClick({ lat: point.lat, lon: point.lng }, slotProps)
+      return
+    }
+    onSelectOrder(orderId)
+  }
+  const pickEngineer = (id: string | null) => (id && tool?.onEngineerClick ? tool.onEngineerClick(id, slotProps) : onSelectEngineer(id))
+  const plainClicks = !tool?.onOrderClick && !tool?.onMapClick
+  const picked = moving !== null && moving === selectedOrder ? moving : null
+  const movingFrom = picked ? orderPoint(orders[picked]) : null
+  const popupMaxHeight = map ? Math.max(POPUP_MIN_HEIGHT, map.getSize().y - POPUP_PAD_TOP_LEFT[1] - POPUP_PAD_BOTTOM_RIGHT[1] - POPUP_TIP) : undefined
+  const clickMap = tool?.onMapClick
+    ? (point: LatLon) => tool.onMapClick?.({ lat: point[0], lon: point[1] }, slotProps)
+    : null
   const clearSelection =
     (selectedEngineer || selectedOrder || group) && !pickPoint
       ? () => {
@@ -411,9 +471,14 @@ function MapViewInner({
           sim?.onClearGroup()
         }
       : null
+  const engineerStates = sim?.states ?? (cursor ? Object.values(cursor.engineers) : [])
+  const pending = sim ? EMPTY : cursor?.pendingOrders ?? EMPTY
 
   const center: LatLon = [scenario.office.lat ?? 55.75, scenario.office.lon ?? 37.62]
   const places = useMemo(() => startPlaces(scenario), [scenario])
+  const officePoint = places.find((place) => place.kind === 'office')?.point ?? null
+  const bounds = useMemo(() => scenarioBounds(scenario), [scenario])
+  const toolCursor = tool?.cursor ? ({ '--mp-cursor': tool.cursor } as CSSProperties) : undefined
 
   const routePath = (id: string, list: string[], ownPlanRoute: boolean): LatLon[][] =>
     routePieces(id, list, straightPath(id, list, scenario, orders), ownPlanRoute ? { geometry } : { roadLegs })
@@ -426,12 +491,14 @@ function MapViewInner({
   const simDone = useMemo(() => completedOrderIdsAt(plan, sim?.clock ?? null), [sim, plan])
 
   return (
-    <div className="map-shell">
-      <ColorModeSwitch mode={colorMode} onMode={onColorMode} />
+    <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
+      {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode} />}
       <MapContainer
+        ref={setMap}
         center={center}
         zoom={11}
         zoomSnap={1}
+        zoomControl={false}
         className="leaflet-container"
         preferCanvas
         renderer={renderer}
@@ -448,8 +515,12 @@ function MapViewInner({
         <NoWheelZoomWhileDragging />
         <RepaintOnChange renderer={renderer} signal={[sequences, geometry, roadLegs, plan, preview]} />
         <FitSelectedRoute engineerId={selectedEngineer} points={selectedRoutePoints} keepView={selectedOrder !== null} />
-        <PickMapPoint onPick={pickPoint} />
-        <ClearOnEmptyClick onClear={clearSelection} />
+        <PickMapPoint onPick={pickPoint ?? clickMap} />
+        <ClearOnEmptyClick onClear={pickPoint || clickMap ? null : clearSelection} />
+        <Slot name="map-layer" />
+        <ToolMapLayer />
+        <ForgetClosedPopup />
+        {movingFrom && <MovingLine from={movingFrom} color={tokens.signal} />}
 
         {Object.entries(sequences).map(([id, list]) => {
           const color = colorOf(id)
@@ -469,12 +540,29 @@ function MapViewInner({
                 dashArray: isAffected ? '6 7' : undefined,
               }}
               bubblingMouseEvents={false}
-              eventHandlers={{ click: () => toggleEngineer(id) }}
+              eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
             />
           )
         })}
-        {plan?.routes.flatMap((route) => (route.travel_history ?? []).filter((trace) => trace.path.length > 1).map((trace, index) => <Polyline key={`spent-${route.engineer_id}-${index}`} positions={trace.path} pathOptions={{ color: '#64748b', weight: 4, dashArray: '5 5', opacity: .85 }}><Tooltip>Уже пройдено: {trace.distance_km.toFixed(2)} км · {trace.travel_min} мин{trace.source === 'estimated' && ' · оценка положения'}</Tooltip></Polyline>))}
-        {plan?.routes.flatMap((route) => (route.travel_history ?? []).filter((trace) => trace.path.length > 0).map((trace, index) => <CircleMarker key={`turn-${route.engineer_id}-${index}`} center={trace.path[trace.path.length - 1]} radius={5} pathOptions={{ color: '#be5b28', fillOpacity: 1 }}><Tooltip>Точка разворота в {trace.finished_at}. Положение рассчитано в симуляции.</Tooltip></CircleMarker>))}
+        {plan?.routes.flatMap((route) =>
+          (route.travel_history ?? []).map((trace, index) => {
+            const spent = t('ui.map.travel.spent', { distance: formatKm(trace.distance_km, 2), duration: formatDuration(trace.travel_min) })
+            return (
+              <Fragment key={`spent-${route.engineer_id}-${index}`}>
+                {trace.path.length > 1 && (
+                  <Polyline positions={trace.path} pathOptions={{ color: tokens.muted, weight: 4, dashArray: '5 5', opacity: 0.85 }}>
+                    <Tooltip>{trace.source === 'estimated' ? t('ui.map.travel.estimated', { text: spent }) : spent}</Tooltip>
+                  </Polyline>
+                )}
+                {trace.path.length > 0 && (
+                  <CircleMarker center={trace.path[trace.path.length - 1]} radius={5} pathOptions={{ color: tokens.warn, fillOpacity: 1 }}>
+                    <Tooltip>{t('ui.map.travel.turn', { time: trace.finished_at })}</Tooltip>
+                  </CircleMarker>
+                )}
+              </Fragment>
+            )
+          }),
+        )}
         {preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline
@@ -492,43 +580,50 @@ function MapViewInner({
           const info = shown[order.id]
           const selected = selectedOrder === order.id
           const visit = orderVisit(order.id)
+          const pinned = required.has(order.id)
           const tooltip = (
             <>
               <Tooltip direction="top" offset={[0, -8]}>
                 <OrderHint order={order} visit={visit} />
               </Tooltip>
-              <Popup offset={[0, -6]} className="order-popup" minWidth={320} maxWidth={320} autoPanPadding={[24, 24]}>
-                <OrderCard
-                  order={order}
-                  visit={visit}
-                  unassigned={unassignedById[order.id] ?? null}
-                  now={sim?.clock ?? null}
-                  onSelectEngineer={onSelectEngineer}
-                  required={required.has(order.id)}
-                  onToggleRequired={() => onToggleRequired(order.id)}
-                />
-              </Popup>
+              {sim && plainClicks && (
+                <Popup offset={[0, -6]} className="order-popup" minWidth={320} maxWidth={320} maxHeight={popupMaxHeight} autoPanPaddingTopLeft={POPUP_PAD_TOP_LEFT} autoPanPaddingBottomRight={POPUP_PAD_BOTTOM_RIGHT}>
+                  <OrderCard
+                    order={order}
+                    visit={visit}
+                    unassigned={unassignedById[order.id] ?? null}
+                    now={sim.clock}
+                    onSelectEngineer={onSelectEngineer}
+                    required={pinned}
+                    onToggleRequired={() => onToggleRequired(order.id)}
+                  />
+                </Popup>
+              )}
             </>
           )
           if (!info) {
             const open = !plan && !routesOverride
+            const quiet = (loneOrder && !selected) || pending.has(order.id)
             return (
-              <CircleMarker
-                key={`o-${order.id}`}
-                center={p}
-                radius={selected ? 11 : order.priority === 'urgent' ? 7 : 5.5}
-                pathOptions={{
-                  color: selected ? '#1b2631' : open ? '#ffffff' : '#b7791f',
-                  weight: selected ? 3.5 : open ? 1.5 : 2.5,
-                  opacity: loneOrder && !selected ? 0.6 : 1,
-                  fillColor: open ? '#7b8794' : '#fff7e8',
-                  fillOpacity: loneOrder && !selected ? 0.45 : affected || focus ? 0.5 : 0.95,
-                }}
-                bubblingMouseEvents={false}
-                eventHandlers={{ click: () => toggleOrder(order.id) }}
-              >
-                {tooltip}
-              </CircleMarker>
+              <Fragment key={`o-${order.id}`}>
+                <CircleMarker
+                  center={p}
+                  radius={selected ? 11 : order.priority === 'urgent' ? 7 : 5.5}
+                  pathOptions={{
+                    color: picked === order.id ? tokens.signal : selected ? tokens.ink : open ? tokens['on-mark'] : tokens.warn,
+                    weight: selected ? 3.5 : open ? 1.5 : 2.5,
+                    dashArray: picked === order.id ? '4 3' : undefined,
+                    opacity: quiet ? 0.6 : 1,
+                    fillColor: open ? tokens.faint : tokens['warn-soft'],
+                    fillOpacity: quiet ? 0.45 : affected || focus ? 0.5 : 0.95,
+                  }}
+                  bubblingMouseEvents={false}
+                  eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
+                >
+                  {tooltip}
+                </CircleMarker>
+                {pinned && <Marker position={p} icon={pinBadgeIcon} interactive={false} keyboard={false} zIndexOffset={2500} />}
+              </Fragment>
             )
           }
           const color = colorOf(info.engineerId)
@@ -540,13 +635,19 @@ function MapViewInner({
           if (changed.has(order.id)) {
             mods.push('changed')
           }
+          if (pinned) {
+            mods.push('pinned')
+          }
+          if (picked === order.id) {
+            mods.push('moving')
+          }
           if (order.priority === 'urgent') {
             mods.push('urgent')
           }
           if (selected || (preview && preview.orderId === order.id)) {
             mods.push('selected')
           }
-          if (faded(info.engineerId) && !selected) {
+          if ((faded(info.engineerId) || pending.has(order.id)) && !selected) {
             mods.push('faint')
           }
           if (sim && simDone.has(order.id)) {
@@ -558,7 +659,8 @@ function MapViewInner({
               position={p}
               icon={visitIcon(info.n, color, mods)}
               zIndexOffset={selected ? 1000 : mods.includes('faint') ? -500 : 0}
-              eventHandlers={{ click: () => toggleOrder(order.id) }}
+              keyboard={false}
+              eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
             >
               {tooltip}
             </Marker>
@@ -569,20 +671,19 @@ function MapViewInner({
           place.point ? (
             <Marker key={`place-${place.key}`} position={place.point} icon={place.kind === 'office' ? officeIcon : place.kind === 'home' ? homeIcon : baseIcon}>
               <Tooltip direction="top" offset={[0, -10]}>
-                {PLACE_TITLE[place.kind]}: {displayAddress(place.address)}
+                {t('ui.map.place.tip', { place: PLACE_TITLE[place.kind], address: displayAddress(place.address) })}
               </Tooltip>
-              <Popup className="order-popup" minWidth={320} maxWidth={320} autoPanPadding={[24, 24]}>
+              <Popup className="order-popup" minWidth={320} maxWidth={320} maxHeight={popupMaxHeight} autoPanPaddingTopLeft={POPUP_PAD_TOP_LEFT} autoPanPaddingBottomRight={POPUP_PAD_BOTTOM_RIGHT}>
                 <PlaceCard title={PLACE_TITLE[place.kind]} address={displayAddress(place.address)} point={place.point} engineers={place.engineers}
-                  colorOf={colorOf} onSelectEngineer={onSelectEngineer}
+                  colorOf={colorOf} onSelectEngineer={pickEngineer}
                 />
               </Popup>
             </Marker>
           ) : null,
         )}
         <PlaceFocus focus={placeFocus} />
-        <OfficeButton point={places.find((place) => place.kind === 'office')?.point ?? null} />
 
-        {sim?.states.map((state) => {
+        {engineerStates.map((state) => {
           if (!state.position) {
             return null
           }
@@ -596,10 +697,11 @@ function MapViewInner({
               position={state.position}
               icon={engineerIcon(shortName(engineer.name), colorOf(engineer.id), state.status, faded(engineer.id))}
               zIndexOffset={faded(engineer.id) ? 1500 : 2000}
-              eventHandlers={{ click: () => toggleEngineer(engineer.id) }}
+              keyboard={false}
+              eventHandlers={{ click: (event) => clickEngineer(engineer.id, event.latlng) }}
             >
               <Tooltip direction="top" offset={[0, -14]}>
-                <b>{engineer.name}</b> · {STATUS_RU[state.status]}
+                {t('ui.map.engineer.tip', { name: engineer.name, status: t(`ui.map.status.${state.status}`) })}
                 {state.orderId && <> · {state.orderId}</>}
               </Tooltip>
             </Marker>
