@@ -59,7 +59,7 @@ export interface EditorActions {
   continueDay: () => Promise<void>
   cancelRun: () => void
   openPlan: (id: string) => Promise<void>
-  selectForExecution: (id: string) => void
+  selectForExecution: (id: string) => Promise<boolean>
   assign: (orderId: string, engineerId: string | null, position: number | 'best') => Promise<AssignResult>
   unassign: (orderId: string) => Promise<AssignResult>
   togglePinned: (orderId: string) => void

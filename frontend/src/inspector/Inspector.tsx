@@ -16,6 +16,7 @@ import { JobPanel } from '../components/JobPanel'
 import { CustomerConfirmation } from './CustomerConfirmation'
 import { useKernelPlan } from '../data/hooks'
 import { hhmm } from '../time'
+import { useParking } from '../map/useParking'
 import './inspector.css'
 
 export function Inspector() {
@@ -144,6 +145,7 @@ function OrderCard({ orderId, comparison }: { orderId: string; comparison: Compa
   const { view, plan, map, changes, busy, now, actions, kernel, kernelDayId } = useEditor()
   const t = useT()
   const kernelPlan = useKernelPlan(kernelDayId, view.workspacePlan?.id ?? null)
+  const parking = useParking(kernel.enabled('parking') ? kernelDayId : null, view.workspacePlan?.id ?? null).data?.visits.find((visit) => visit.order_id === orderId)
   if (!view.workspacePlan || !view.workspaceScenario) {
     return null
   }
@@ -166,10 +168,12 @@ function OrderCard({ orderId, comparison }: { orderId: string; comparison: Compa
       change={comparison ? change : (changes.last?.changes.changed.find((item) => item.orderId === orderId) ?? null)}
       changeText={comparison ? changeText : null}
       busy={busy || planLabel !== null}
+      reviewDisabled={kernelDayId !== null && kernelPlan.data?.plan?.status !== 'selected'}
       now={now}
       planLabel={planLabel}
       detailsPlan={shown?.plan ?? plan ?? view.workspacePlan}
       officialWindow={shown === null ? officialWindow : undefined}
+      parking={parking && shown === null ? t('ui.inspector.parking', { search: parking.search_minutes, walk: parking.walk_minutes }) : null}
       confirmation={kernelDayId !== null && kernel.enabled('customer-confirmation') && !planLabel ? (
         <CustomerConfirmation key={`${kernelDayId}:${view.workspacePlan.id}:${orderId}`} dayId={kernelDayId} planId={view.workspacePlan.id} orderId={orderId} busy={busy} at={now} />
       ) : null}

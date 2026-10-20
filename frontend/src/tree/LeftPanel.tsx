@@ -1,23 +1,25 @@
 import { useState } from 'react'
+import { Filter, FolderPlus, Plus, SlidersHorizontal } from 'lucide-react'
 
 import { cx } from '../classes'
+import { runCommand } from '../commands/registry'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
 import { createFolder, newFolderId, updateFolders } from './folders'
 import { DATE_GROUPS, knownZoneFilter, PLAN_STATUSES, type TreeProject } from './project-tree'
 import { ProjectTree } from './ProjectTree'
 import { isFiltered, NO_FILTER, useTreeSettings, type TreeFilter } from './tree-settings'
-import { usePlanDay } from './useTreeCommands'
-import { useProjects } from './useProjects'
+import { useCurrentFolderId, useProjects } from './useProjects'
 import './tree.css'
 
 export function LeftPanel() {
-  const { plan, simTouched, busy, days, actions, dialogs } = useEditor()
+  const { plan, simTouched, busy, uploading, actions, dialogs } = useEditor()
   const t = useT()
-  const planDay = usePlanDay()
+  const folder = useCurrentFolderId()
   const { projects } = useProjects()
   const [settings] = useTreeSettings()
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const filtered = isFiltered(knownZoneFilter(settings.filter, projects))
   const [filtersOpen, setFiltersOpen] = useState(filtered)
   const settingsLabel = t('ui.tree.plan.settings')
@@ -31,16 +33,13 @@ export function LeftPanel() {
   return (
     <div className="tr-left">
       <div className="tr-start">
-        <button type="button" className="primary tr-plan-new" title={t('ui.tree.plan.new.hint')} disabled={busy || days.length === 0} onClick={planDay}>
-          <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          {t('ui.tree.plan.new')}
+        <button type="button" className="tr-project-new" disabled={busy || uploading !== null} onClick={() => runCommand('file.new')}>
+          <Plus className="glyph" strokeWidth="var(--line-2)" aria-hidden />
+          {t('ui.tree.project.new')}
         </button>
-        <button type="button" className="tr-plan-settings" aria-label={settingsLabel} title={settingsLabel} disabled={busy} onClick={() => dialogs.openDialog('plan-settings')}>
-          <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-            <path d="M2.5 4.5h6m3 0h2M2.5 11.5h2m3 0h6M10 3v3M6 10v3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
+        <button type="button" className="tr-plan-settings" disabled={busy} onClick={() => dialogs.openDialog('plan-settings', { folder })}>
+          <SlidersHorizontal className="glyph" strokeWidth="var(--line-2)" aria-hidden />
+          {settingsLabel}
         </button>
       </div>
       {plan && simTouched && (
@@ -49,7 +48,7 @@ export function LeftPanel() {
         </button>
       )}
       <div className="tr-head">
-        <h2>{t('ui.tree.projects')}</h2>
+        <input type="search" className="tr-search" name="project-search" autoComplete="off" aria-label={t('ui.tree.search')} placeholder={t('ui.tree.search.placeholder')} value={query} onChange={(event) => setQuery(event.target.value)} />
         <button
           type="button"
           className={cx('tr-act', filtered && 'is-on')}
@@ -58,18 +57,14 @@ export function LeftPanel() {
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen(!filtersOpen)}
         >
-          <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-            <path d="M2.5 3.5h11L9.3 8.6v4l-2.6 1.2V8.6z" fill={filtered ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-          </svg>
+          <Filter className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         </button>
         <button type="button" className="tr-act" aria-label={t('ui.tree.folder.new')} title={t('ui.tree.folder.new')} onClick={addFolder}>
-          <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-            <path d="M2 4h4l1.5 1.5H14v7.5H2zM8 7.5v4M6 9.5h4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" />
-          </svg>
+          <FolderPlus className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         </button>
       </div>
       {filtersOpen && <Filters projects={projects} />}
-      <ProjectTree renaming={renaming} onRenamed={() => setRenaming(null)} />
+      <ProjectTree renaming={renaming} onRenamed={() => setRenaming(null)} query={query} />
     </div>
   )
 }

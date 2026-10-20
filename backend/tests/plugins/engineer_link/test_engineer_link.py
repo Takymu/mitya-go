@@ -11,6 +11,7 @@ import time
 import uuid
 from dataclasses import replace
 from functools import cache
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi import FastAPI, Request
@@ -119,12 +120,15 @@ def token_of(link):
     return link["url"].split("#token=")[1]
 
 
-def test_the_issued_link_opens_the_engineer_page_and_its_token_names_the_engineer(client):
+def test_the_issued_link_opens_the_engineer_page_and_its_token_names_the_engineer(client, runtime):
+    newer = Day(id="d2", date="2026-10-20")
+    runtime.store.apply(newer.id, Actor("kernel", "kernel"), "kernel.import", [Put(newer), *map(Put, ENGINEERS)], CLOCK)
     statuses = client.get("/api/plugins").json()
     assert [status["manifest"]["frontend"] for status in statuses if status["manifest"]["id"] == "engineer-link"] == [True]
     link = issued(client, "e1")
 
-    assert link["url"].startswith(f"{BASE}/?page=engineer-app.day&engineers=e1#token=")
+    assert parse_qs(urlsplit(link["url"]).query)["day"] == [DAY.id]
+    assert link["url"].startswith(f"{BASE}/?page=engineer-app.day&day={DAY.id}&engineers=e1#token=")
     assert query(client, "engineer-link.me", token_of(link)).json() == {"engineer_id": "e1"}
 
 
@@ -209,7 +213,7 @@ def test_the_link_uses_the_request_base_unless_the_deployer_overrides_it(tmp_pat
     link = issued(client, "e1")
 
     expected = (base or str(client.base_url)).rstrip("/")
-    assert link["url"].startswith(f"{expected}/?page=engineer-app.day&engineers=e1#token=")
+    assert link["url"].startswith(f"{expected}/?page=engineer-app.day&day={DAY.id}&engineers=e1#token=")
     assert query(client, "engineer-link.me", token_of(link)).json() == {"engineer_id": "e1"}
 
 
@@ -222,7 +226,7 @@ def test_the_shipped_deployer_issues_links_for_the_request_server(tmp_path, monk
 
     link = issued(client, "e1")
 
-    assert link["url"].startswith("http://testserver/?page=engineer-app.day&engineers=e1#token=")
+    assert link["url"].startswith(f"http://testserver/?page=engineer-app.day&day={DAY.id}&engineers=e1#token=")
     assert query(client, "engineer-link.presence", day_id=DAY.id).json()[0]["linked"] is True
 
 

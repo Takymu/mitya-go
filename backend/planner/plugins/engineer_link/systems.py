@@ -101,7 +101,7 @@ def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
         return Block(message(PLUGIN, "link-base.missing"))
     device_id = secrets.token_hex(8)
     token = token_for(secret, engineer_id, device_id)
-    url = f"{base}/?page={PAGE}&engineers={quote(engineer_id, safe='')}#token={token}"
+    url = f"{base}/?page={PAGE}&day={quote(view.day.day_id, safe='')}&engineers={quote(engineer_id, safe='')}#token={token}"
     shown = Link(engineer_id=engineer_id, url=url, issued_at=view.now)
     return Reply((Put(DeviceLink(engineer_id, device_id, sha256(token), view.now)),), shown.model_dump(), secret=True)
 

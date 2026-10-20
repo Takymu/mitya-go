@@ -59,6 +59,41 @@ def holder(plan):
             yield visit["order_id"], engineer_id
 
 
+def test_acceptance_is_explicit_and_undo_restores_the_previous_day_plan(client):
+    day_id = client.load("toy-neighbor-far")
+    first = client.compute(day_id, plugins=BASE)
+
+    assert client.plan(day_id)["plan"] is None
+    assert client.plan(day_id, first["plan_id"])["plan"]["status"] == "draft"
+    client.select(day_id, first["plan_id"], first["version"])
+    assert client.plan(day_id)["plan"]["id"] == first["plan_id"]
+
+    alternative = client.compute(day_id, plugins=BASE)
+
+    assert client.plan(day_id)["plan"]["id"] == first["plan_id"]
+    assert client.plan(day_id, alternative["plan_id"])["plan"]["status"] == "draft"
+    client.select(day_id, alternative["plan_id"], alternative["version"])
+    assert client.plan(day_id)["plan"]["id"] == alternative["plan_id"]
+    assert client.plan(day_id, first["plan_id"])["plan"]["status"] == "draft"
+
+    undone = client.edit("kernel.undo", day_id=day_id)
+
+    assert undone.status_code == 200, undone.text
+    assert client.plan(day_id)["plan"]["id"] == first["plan_id"]
+    assert client.plan(day_id, alternative["plan_id"])["plan"]["status"] == "draft"
+
+
+def test_undo_of_the_first_acceptance_leaves_the_day_without_an_accepted_plan(client):
+    day_id = client.load("toy-neighbor-far")
+    plan = selected(client, day_id)
+
+    undone = client.edit("kernel.undo", day_id=day_id)
+
+    assert undone.status_code == 200, undone.text
+    assert client.plan(day_id)["plan"] is None
+    assert client.plan(day_id, plan["plan"]["id"])["plan"]["status"] == "draft"
+
+
 def test_two_moves_two_undos_restore_exact_plan(client):
     day_id = client.load("toy-neighbor-far")
     before = selected(client, day_id)
@@ -142,15 +177,18 @@ def test_undo_boundary_after_event_new_plan_and_other_scenario(client):
     preview = client.plan(day_id, emergency["plan_id"])
     day_before = client.day(day_id)
 
-    refused = undo(client, day_id, preview)
+    reverted = undo(client, day_id, preview)
     after = client.plan(day_id, emergency["plan_id"])
 
-    assert refused.status_code == 422
-    assert refused.json()["detail"]["reasons"][0]["key"] == "kernel.undo.no-move"
+    assert reverted.status_code == 200, reverted.text
+    assert after["plan"]["status"] == "draft"
+    assert client.plan(day_id)["plan"]["id"] == before["plan"]["id"]
     assert same(after, preview)
     day_after = client.day(day_id)
     assert day_after["events"] == day_before["events"]
     assert day_after["actual"] == day_before["actual"]
+    client.select(day_id, after["plan"]["id"], after["plan"]["version"])
+    day_after = client.day(day_id)
 
     frozen_order, frozen_owner = next(
         (visit["order_id"], engineer_id)

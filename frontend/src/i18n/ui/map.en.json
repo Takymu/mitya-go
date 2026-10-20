@@ -55,5 +55,8 @@
   "trail.car": "Car",
   "trail.public": "Public transport",
   "trail.estimated": "Estimated leg",
-  "trail.turn": "Turning point"
+  "trail.turn": "Turning point",
+  "trail.parking": "Parking",
+  "parking.planned": "Parking for order {order}",
+  "parking.actual": "Car parked for order {order}"
 }

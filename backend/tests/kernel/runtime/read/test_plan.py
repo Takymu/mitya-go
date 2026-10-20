@@ -104,7 +104,7 @@ def test_an_undone_move_is_offered_for_redo(runtime, selected):
 
     found = answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id})
 
-    assert found.undo is None
+    assert found.undo.action == "kernel.select"
     assert (found.redo.seq, found.redo.action, found.redo.reverts) == (undone.seq, UNDO, moved.seq)
 
 

@@ -33,6 +33,8 @@ import { TrailLegend } from '../map/TrailLegend'
 import { TrailsLayer } from '../map/TrailsLayer'
 import { pathsFromPlan } from '../map/trailPaths'
 import { trailStyle } from '../map/trailStyle'
+import { parkingLayerVisits } from '../map/trailLayer'
+import { useParking } from '../map/useParking'
 import { useCursorStates } from '../map/useCursorStates'
 import { publicTripSegments, usePublicTrips, type TripSegment } from '../map/usePublicTrips'
 import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day'
@@ -336,7 +338,7 @@ function MapViewInner({
   dimmed,
 }: MapViewProps) {
   const [map, setMap] = useState<L.Map | null>(null)
-  const { cursor, workspace, sim: daySimulation } = useEditor()
+  const { cursor, workspace, sim: daySimulation, kernelDayId, kernel } = useEditor()
   const dayCursor = useCursorStates(workspace === 'day' ? daySimulation.clock : null)
   const displayCursor = workspace === 'day' ? dayCursor : cursor
   const [routesVisible, setRoutesVisible] = useRouteTrails(workspace)
@@ -358,6 +360,14 @@ function MapViewInner({
   )
   const realTrails = useMemo(() => (real.active ? fieldPaths(real.field) : null), [real.active, real.field])
   const shownTrails = realTrails ?? trails
+  const parkingView = useParking(!routesOverride && kernel.enabled('parking') ? kernelDayId : null, plan?.id ?? null)
+  const parking = useMemo(() => {
+    if (real.active && !parkingView.simulated) {
+      return []
+    }
+    const reached = real.active ? new Set(Object.values(real.day?.actual ?? {}).flatMap((route) => route.visits.filter((visit) => visit.arrive * 60 <= (real.day?.at_s ?? 0)).map((visit) => visit.order_id))) : undefined
+    return parkingLayerVisits(parkingView.data?.visits ?? [], orders, workspace === 'day' ? real.active ? real.day?.at_s ?? 0 : daySimulation.clock * 60 : null, reached)
+  }, [parkingView.data, parkingView.simulated, orders, workspace, daySimulation.clock, real.active, real.day])
 
   const sequences = useMemo(() => routeSequences(plan, routesOverride), [plan, routesOverride])
   const stopInfo = useMemo(() => stopDetailsByOrder(plan), [plan])
@@ -532,7 +542,7 @@ function MapViewInner({
           )
         })}
         {routesVisible && shownTrails && <TrailsLayer paths={shownTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
-          segments={publicSegments} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
+          segments={publicSegments} parking={parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
         {routesVisible && preview &&
           Object.entries(preview.routes).map(([id, list]) => (
             <Polyline

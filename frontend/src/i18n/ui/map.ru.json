@@ -55,5 +55,8 @@
   "trail.car": "Машина",
   "trail.public": "Общественный транспорт",
   "trail.estimated": "Оценочный отрезок",
-  "trail.turn": "Точка разворота"
+  "trail.turn": "Точка разворота",
+  "trail.parking": "Парковка",
+  "parking.planned": "Парковка у заявки {order}",
+  "parking.actual": "Машина у заявки {order}"
 }

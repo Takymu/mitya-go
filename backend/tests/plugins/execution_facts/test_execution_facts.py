@@ -178,6 +178,18 @@ def test_a_review_is_kept_for_the_engineer_who_did_the_work_with_the_day_run(run
     }
 
 
+def test_a_review_can_be_withdrawn_without_removing_completion(runtime):
+    complete(runtime, "o1", 600)
+    feedback(runtime, stars=2)
+
+    run(runtime, "execution-facts.withdraw", {"order_id": "o1"}, at=600, with_plan=False)
+
+    result = ask(runtime, "execution-facts.completion", {"order_id": "o1"})
+    assert result["completion"] is not None
+    assert result["feedback"] is None
+    assert all(review["order_id"] != "o1" for review in reviews(runtime, "e1"))
+
+
 @pytest.mark.parametrize(
     ("stars", "comment", "reason"),
     [

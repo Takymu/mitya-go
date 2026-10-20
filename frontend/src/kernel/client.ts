@@ -133,16 +133,28 @@ let memorySession: string | null = null
 
 function sessionId(): string {
   try {
-    const stored = sessionStorage.getItem(SESSION_KEY)
+    const stored = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY)
     if (stored) {
+      localStorage.setItem(SESSION_KEY, stored)
       return stored
     }
     const created = requestId()
+    localStorage.setItem(SESSION_KEY, created)
     sessionStorage.setItem(SESSION_KEY, created)
     return created
   } catch {
-    memorySession ??= requestId()
-    return memorySession
+    try {
+      const stored = sessionStorage.getItem(SESSION_KEY)
+      if (stored) {
+        return stored
+      }
+      const created = requestId()
+      sessionStorage.setItem(SESSION_KEY, created)
+      return created
+    } catch {
+      memorySession ??= requestId()
+      return memorySession
+    }
   }
 }
 

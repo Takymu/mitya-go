@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { ChevronRight, Folder, FolderOpen } from 'lucide-react'
 
 import { cx } from '../classes'
 import { useDayExpansion } from './expansion'
@@ -16,17 +17,20 @@ interface DayItemProps {
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
   actions?: ReactNode
+  headerAction?: ReactNode
+  pending?: ReactNode
+  reveal?: boolean
   children: ReactNode
 }
 
 const DAY_DRAG_TYPE = 'application/x-planner-day'
 let dragging: string | null = null
 
-export function DayItem({ project, projects, current, disabled, title, date, onOpen, onContextMenu, onKeyDown, actions, children }: DayItemProps) {
+export function DayItem({ project, projects, current, disabled, title, date, onOpen, onContextMenu, onKeyDown, actions, headerAction, pending, reveal = false, children }: DayItemProps) {
   const [open, toggle] = useDayExpansion(project.id)
   const [target, setTarget] = useState(false)
   const folders = useFolders()
-  const expanded = current && open
+  const expanded = reveal || (current && open)
   const dropSource = () => projects.find((day) => day.id === dragging && day.id !== project.id && day.zone === project.zone && folderOf(folders, day) === folderOf(folders, project))
 
   useEffect(() => {
@@ -80,21 +84,19 @@ export function DayItem({ project, projects, current, disabled, title, date, onO
           disabled={disabled}
           onClick={() => current ? toggle() : onOpen()}
         >
-          <svg className={cx('tr-chevron', expanded && 'open')} viewBox="0 0 16 16" aria-hidden>
-            <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <ChevronRight className={cx('tr-chevron', expanded && 'open')} strokeWidth="var(--line-2)" aria-hidden />
         </button>
         <button type="button" className="tr-project-open" aria-current={current ? 'true' : undefined} disabled={disabled} title={project.title} onClick={onOpen}>
-          <svg className="glyph tr-day-folder" viewBox="0 0 16 16" aria-hidden data-state={expanded ? 'open' : 'closed'}>
-            {expanded
-              ? <path d="M2 6V3.5h4l1.5 1.5H14v2M2 6.5h12.5l-2 6h-11z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-              : <path d="M1.5 4h4l1.5 1.5h7v7H1.5z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />}
-          </svg>
+          {expanded
+            ? <FolderOpen className="glyph tr-day-folder" strokeWidth="var(--line-2)" aria-hidden data-state="open" />
+            : <Folder className="glyph tr-day-folder" strokeWidth="var(--line-2)" aria-hidden data-state="closed" />}
           <span className="tr-text">{title}</span>
           {date && <span className="tr-date">{date}</span>}
         </button>
+        {headerAction}
         {actions}
       </div>
+      {pending}
       {expanded && children}
     </li>
   )

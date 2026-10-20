@@ -91,7 +91,7 @@ describe('planning button on a kernel day', () => {
     await mount(store)
 
     await act(async () => {
-      find<HTMLButtonElement>('.tr-plan-new').click()
+      find<HTMLButtonElement>('.tr-project.is-current .tr-day-create').click()
     })
     await tick(4)
 
@@ -120,7 +120,7 @@ describe('planning button on a kernel day', () => {
     expect(command.mock.calls[0][0]).toMatchObject({ name: 'manual-edit.pin', day_id: 'demo', args: { order_id: order } })
 
     await act(async () => {
-      find<HTMLButtonElement>('.tr-plan-new').click()
+      find<HTMLButtonElement>('.tr-project.is-current .tr-day-create').click()
     })
     await tick(4)
 
@@ -165,7 +165,7 @@ describe('planning button on a kernel day', () => {
     expect(command.mock.calls[0][0]).toMatchObject({ name: 'manual-edit.pin', day_id: 'day-1', args: { order_id: order } })
 
     await act(async () => {
-      find<HTMLButtonElement>('.tr-plan-new').click()
+      find<HTMLButtonElement>('.tr-project.is-current .tr-day-create').click()
     })
     await tick(4)
     expect(start.mock.calls[0][1]).toMatchObject({ day_id: 'day-1' })
@@ -190,7 +190,7 @@ describe('planning button on a kernel day', () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('500')
 
     await act(async () => {
-      find<HTMLButtonElement>('.tr-plan-new').click()
+      find<HTMLButtonElement>('.tr-project.is-current .tr-day-create').click()
     })
     await tick(4)
 

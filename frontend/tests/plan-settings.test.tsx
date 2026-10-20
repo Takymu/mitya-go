@@ -10,6 +10,7 @@ import type { PluginStatus, SettingsView } from '../src/kernel/types'
 import { PlanSettingsDialog } from '../src/settings/PlanSettingsDialog'
 import type { EditorContextValue } from '../src/shell/editor-context'
 import pluginsFixture from './fixtures/kernel/plugins.json'
+import { folderPreset, readFolders } from '../src/tree/folders'
 
 const mocks = vi.hoisted(() => ({ editor: {} as EditorContextValue, view: {} as SettingsView }))
 vi.mock('../src/shell/editor-context', () => ({ useEditor: () => mocks.editor }))
@@ -60,6 +61,19 @@ afterEach(async () => {
 })
 
 describe('E1 plan settings', () => {
+  it('persists the run settings and variant for the next plan in the folder', async () => {
+    localStorage.clear()
+    mocks.editor.dialogs.open = { name: 'plan-settings', arg: { folder: 'zone:east' } }
+    await act(async () => { root.unmount() })
+    root = createRoot(host)
+    await act(async () => root.render(<PlanSettingsDialog />))
+    await click('Спланировать с этими настройками')
+    const used = vi.mocked(mocks.editor.actions.planDay).mock.calls[0][0]
+    expect(folderPreset('zone:east')).toEqual(used)
+    expect(readFolders().folders.find((folder) => folder.id === 'zone:east')?.preset).toEqual(used)
+    localStorage.clear()
+  })
+
   it('collapses sections and reveals only individual matching settings by translated name or description', async () => {
     await click('Расчёт')
     const calculation = host.querySelector<HTMLButtonElement>('button[aria-controls="st-plan-calc-panel"]')!

@@ -1,3 +1,4 @@
+import { SquareParking } from 'lucide-react'
 import { TransportIcon } from '../components/TransportIcon'
 import { useT } from '../i18n/I18nProvider'
 import type { Transport } from '../types'
@@ -26,6 +27,12 @@ export function TrailLegend() {
             </li>
           )
         })}
+        <li className="trail-legend-wide">
+          <span className="trail-legend-sample" aria-hidden="true">
+            <SquareParking className="parking-glyph" aria-hidden="true" />
+          </span>
+          <span>{t('ui.map.trail.parking')}</span>
+        </li>
         <li className="trail-legend-wide">
           <span className="trail-legend-sample" aria-hidden="true">
             <TrailLine dashArray={estimated.dashArray} weight={estimated.weight} />

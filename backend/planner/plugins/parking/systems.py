@@ -5,11 +5,12 @@ from __future__ import annotations
 import hashlib
 import math
 import random
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import accumulate
 from operator import mul
 from statistics import NormalDist, fmean
+from typing import Any
 
 from planner.kernel.api import Arrival, View
 from planner.kernel.evaluation import Evaluation, Explanation
@@ -42,6 +43,37 @@ class Expected:
 
     search_min: float
     walk_min: float
+
+
+@dataclass(frozen=True)
+class ActualParking:
+    """Место и попытки того же исхода, который использует симулятор поля."""
+
+    spot: Point
+    tried: tuple[Point, ...]
+    search_minutes: int
+    walk_minutes: int
+
+
+@dataclass(frozen=True)
+class ParkingVisit:
+    """Парковка машинного визита для карты и карточки заявки."""
+
+    engineer_id: str
+    order_id: str
+    spot: Point
+    kind: str
+    search_minutes: int
+    walk_minutes: int
+    arrive_at_s: int
+    actual: ActualParking
+
+
+@dataclass(frozen=True)
+class ParkingPlan:
+    """Парковки визитов выбранного или запрошенного плана."""
+
+    visits: tuple[ParkingVisit, ...] = ()
 
 
 def full_chance(occupancy: float, slots: int, spread: float) -> float:
@@ -122,6 +154,49 @@ class ParkingModel:
             park=spot(place.parking),
             tried=tuple(spot(item.candidate.parking) for item in tries[:made]),
         )
+
+    def read_plan(self, args: Mapping[str, Any], view: View) -> ParkingPlan:
+        """Ожидание модели и исход с теми же минутой и seed, что у симулятора поля."""
+        if view.plan is None:
+            return ParkingPlan()
+        spread = float(view.settings["lot_spread_s"])
+        seed = int(view.plan.params.settings.get("field-sim", {}).get("seed", 0))
+        visits = []
+        for route in view.evaluate(view.plan.routes, only=()).routes.values():
+            if mode_of(view, route.engineer_id) != CAR:
+                continue
+            for visit in route.visits:
+                order = view.get(Order, visit.order_id)
+                if order is None or order.point is None:
+                    continue
+                hour = window_middle(order) // 60
+                minutes = self.at_door(order.point, hour, spread)
+                place = self.likely_spot(order.point, hour, spread)
+                actual = self.sample(order.point, visit.arrive, seed, view)
+                visits.append(ParkingVisit(
+                    engineer_id=route.engineer_id,
+                    order_id=order.id,
+                    spot=spot(place),
+                    kind=place.kind,
+                    search_minutes=round(minutes.search_min),
+                    walk_minutes=round(minutes.walk_min),
+                    arrive_at_s=visit.arrive * 60,
+                    actual=ActualParking(actual.park, actual.tried, actual.arrive_min - actual.leave_min, actual.leave_min),
+                ))
+        return ParkingPlan(tuple(visits))
+
+    def likely_spot(self, point: Point, hour: int, spread: float) -> Parking:
+        """Кандидат с наибольшей вероятностью конечной стоянки, включая последнюю вынужденную попытку."""
+        tries = self.attempts(point, hour, spread)
+        chances: dict[Parking, float] = {}
+        remaining = 1.0
+        for item in tries:
+            place = item.candidate.parking
+            chances[place] = chances.get(place, 0.0) + remaining * (1.0 - item.full)
+            remaining *= item.full
+        last = tries[-1].candidate.parking
+        chances[last] += remaining
+        return max(chances, key=chances.get)
 
     def explain(self, evaluation: Evaluation, view: View) -> Iterator[Explanation]:
         """Строка о парковке у каждого визита машинного маршрута, где машина переезжала."""

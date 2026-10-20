@@ -401,6 +401,19 @@ describe('tag editor in the inspector', () => {
     expect(command).toHaveBeenCalledWith({ name: 'kernel.undo', args: {}, day_id: 'demo' })
   })
 
+  it('does not offer the previous day tag undo after changing days', async () => {
+    const box = mount(<TagsHarness />)
+    await flush()
+    await submitTag(box, 'Проверить')
+
+    act(() => root!.render(<TagsHarness dayId="other-day" />))
+    await flush()
+    vi.mocked(command).mockClear()
+    await undoFromKeyboard()
+
+    expect(command).not.toHaveBeenCalled()
+  })
+
   it('leaves Ctrl+Z inside the tag input to the browser', async () => {
     const routeUndo = vi.fn(async () => undefined)
     const box = mount(<TagsHarness routeUndo={routeUndo} routeEnabled />)

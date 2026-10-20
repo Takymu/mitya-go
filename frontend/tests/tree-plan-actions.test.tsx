@@ -40,7 +40,7 @@ afterEach(() => {
 async function mount(target = plan, kernel = true) {
   const transport = fixtureTransport()
   const command = vi.spyOn(transport, 'command')
-  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport)}><ul><PlanActions plan={target} baseline={baseline} data={{ ...data, fromKernel: kernel }}><button>Первый план</button></PlanActions></ul></DataContext.Provider></I18nProvider>))
+  await act(async () => root.render(<I18nProvider><DataContext.Provider value={createDataStore(transport)}><ul><PlanActions plan={target} baseline={baseline} accepted={{ ...plan, id: data.currentPlanId!, status: 'selected' }} data={{ ...data, fromKernel: kernel }}><button>Первый план</button></PlanActions></ul></DataContext.Provider></I18nProvider>))
   return command
 }
 function menuItem(name: string) {
@@ -68,7 +68,7 @@ it('opens plan actions from the keyboard and compares the target with the baseli
 it('saves the clicked plan and requires confirmation before deleting it', async () => {
   const command = await mount()
   await context()
-  await act(async () => menuItem('Сохранить как').click())
+  await act(async () => menuItem('Сохранить копию').click())
   const input = document.querySelector<HTMLInputElement>('dialog input')!
   expect(input.value).toBe(plan.name)
   await act(async () => document.querySelector('dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
@@ -96,7 +96,7 @@ it('copies and exports a saved snapshot without opening or replacing the current
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   await mount({ ...plan, id: 'saved:snapshot-id', kind: 'saved' }, false)
   await context()
-  await act(async () => menuItem('Сохранить как').click())
+  await act(async () => menuItem('Сохранить копию').click())
   await act(async () => document.querySelector('dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   expect(copy).toHaveBeenCalledWith('snapshot-id', plan.name)
   await context()
@@ -126,7 +126,7 @@ it('compares a saved snapshot with the current and baseline plans without select
   const load = vi.spyOn(api, 'loadSaved')
   await mount({ ...plan, id: 'saved:snapshot-id', kind: 'saved' }, false)
   await context()
-  await act(async () => menuItem('Сравнить с открытым').click())
+  await act(async () => menuItem('Сравнить').click())
   expect(preview).toHaveBeenCalledWith('snapshot-id')
   expect(editor.actions.compare).toHaveBeenCalledWith(data.currentPlanId, 'preview-plan')
   await context()
@@ -134,4 +134,16 @@ it('compares a saved snapshot with the current and baseline plans without select
   expect(editor.actions.compare).toHaveBeenCalledWith('preview-plan', baseline.id)
   expect(load).not.toHaveBeenCalled()
   expect(editor.actions.openPlan).not.toHaveBeenCalled()
+})
+
+it('saves directly and offers a separate named copy action', async () => {
+  const command = await mount()
+  await context()
+  await act(async () => menuItem('Сохранить').click())
+  expect(command).toHaveBeenCalledWith(expect.objectContaining({ name: 'kernel.save', plan_id: plan.id, args: { name: plan.name } }))
+  expect(document.querySelector('dialog')).toBeNull()
+  await context()
+  await act(async () => menuItem('Сохранить копию').click())
+  expect(document.querySelector('dialog input')).not.toBeNull()
+  expect(document.querySelector('dialog h2')?.textContent).toBe('Сохранить копию')
 })

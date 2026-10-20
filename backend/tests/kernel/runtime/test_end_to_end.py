@@ -25,6 +25,7 @@ from planner.kernel.records import (
     StatusFact,
 )
 from planner.kernel.runtime import commands, day, http, loader
+from planner.kernel.runtime.read import answer
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
@@ -397,11 +398,25 @@ def test_an_event_preview_keeps_the_hook_facts_off_the_day_until_its_plan_is_sel
     request = plan_request(runtime, base_id=selected.id, events=(delay,))
 
     preview = day.commit(runtime, request, day.compute(runtime, request))
+    layer = runtime.store.layer(preview.id)
     facts_before_select = runtime.store.records(DAY.id).all(PositionFact)
     day.select(runtime, DISPATCHER, preview.id)
 
     assert runtime.store.records(DAY.id).get(Event, delay.id) == delay
     assert facts_before_select == ()
+    assert runtime.store.records(DAY.id).all(PositionFact) == (PositionFact("e1", 36000, DEPOT),)
+
+    undone = commands.execute(runtime, reversal(UNDO, preview.id, preview.version), DISPATCHER)
+
+    assert isinstance(undone, commands.Committed)
+    assert runtime.store.records(DAY.id).all(PositionFact) == ()
+    assert runtime.store.layer(preview.id) == layer
+    assert runtime.store.records(DAY.id, preview.id).all(PositionFact) == (PositionFact("e1", 36000, DEPOT),)
+
+    redone = commands.execute(runtime, reversal(REDO, preview.id, undone.version), DISPATCHER)
+
+    assert isinstance(redone, commands.Committed)
+    assert runtime.store.layer(preview.id) == ()
     assert runtime.store.records(DAY.id).all(PositionFact) == (PositionFact("e1", 36000, DEPOT),)
 
 
@@ -450,11 +465,96 @@ def test_a_new_run_of_the_day_keeps_the_inputs_and_reviews_but_not_the_past(runt
     assert outcome.evaluation.unassigned == () and all(len(orders) == 2 for orders in outcome.plan.routes.values())
 
 
-def test_ctrl_z_right_after_select_keeps_the_plan_selected(runtime, selected):
-    refused = commands.execute(runtime, reversal(UNDO, selected.id, selected.version), DISPATCHER)
+def test_ctrl_z_right_after_select_reverses_the_acceptance(runtime, selected):
+    shown = answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": selected.id})
+    undone = commands.execute(runtime, reversal(UNDO, selected.id, selected.version), DISPATCHER)
 
-    assert refused.reasons == (message(KERNEL, "undo.no-move"),)
+    assert shown.undo.action == "kernel.select"
+    assert isinstance(undone, commands.Committed)
+    assert stored(runtime, selected.id).status == "draft"
+
+
+def test_day_undo_reverses_the_first_acceptance_and_redo_accepts_it_again(runtime, selected):
+    undone = commands.execute(runtime, CommandCall(name=UNDO, day_id=DAY.id, request_id="u1"), DISPATCHER)
+
+    assert isinstance(undone, commands.Committed)
+    assert stored(runtime, selected.id).status == "draft"
+    assert answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id}).plan is None
+
+    redone = commands.execute(runtime, CommandCall(name=REDO, day_id=DAY.id, request_id="r1"), DISPATCHER)
+
+    assert isinstance(redone, commands.Committed)
     assert stored(runtime, selected.id).status == "selected"
+    assert answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id}).plan.id == selected.id
+
+
+def test_day_undo_restores_the_previous_accepted_plan_and_keeps_exactly_one(runtime, selected):
+    request = plan_request(runtime, base_id=selected.id)
+    draft = day.commit(runtime, request, day.compute(runtime, request))
+    day.select(runtime, DISPATCHER, draft.id)
+
+    undone = commands.execute(runtime, CommandCall(name=UNDO, day_id=DAY.id, request_id="u1"), DISPATCHER)
+
+    assert isinstance(undone, commands.Committed)
+    assert stored(runtime, selected.id).status == "selected"
+    assert stored(runtime, draft.id).status == "draft"
+    assert sum(plan.status == "selected" for plan in runtime.store.records(DAY.id).all(Plan)) == 1
+
+    redone = commands.execute(runtime, CommandCall(name=REDO, day_id=DAY.id, request_id="r1"), DISPATCHER)
+
+    assert isinstance(redone, commands.Committed)
+    assert stored(runtime, selected.id).status == "draft"
+    assert stored(runtime, draft.id).status == "selected"
+    assert sum(plan.status == "selected" for plan in runtime.store.records(DAY.id).all(Plan)) == 1
+
+
+def test_acceptance_undo_restores_the_draft_layer_for_reacceptance(runtime):
+    params = day.params_for(runtime, (Layer(name="plan", plugins=(*PLUGINS, "toy-stamp")),))
+    request = plan_request(runtime, params=params)
+    draft = day.commit(runtime, request, day.compute(runtime, request))
+    layer = runtime.store.layer(draft.id)
+    day.select(runtime, DISPATCHER, draft.id)
+
+    undone = commands.execute(runtime, reversal(UNDO, draft.id, draft.version), DISPATCHER)
+
+    assert isinstance(undone, commands.Committed)
+    assert runtime.store.records(DAY.id).get(Stamp, "commit") is None
+    assert runtime.store.layer(draft.id) == layer
+    assert runtime.store.records(DAY.id, draft.id).get(Stamp, "commit") == Stamp("commit")
+
+    reaccepted = day.select(runtime, DISPATCHER, draft.id)
+
+    assert not isinstance(reaccepted, (Conflict, commands.Block))
+    assert runtime.store.layer(draft.id) == ()
+    assert runtime.store.records(DAY.id).get(Stamp, "commit") == Stamp("commit")
+
+
+def test_manual_edit_undo_precedes_acceptance_undo_and_never_crosses_a_field_fact(runtime, selected):
+    request = plan_request(runtime, base_id=selected.id)
+    draft = day.commit(runtime, request, day.compute(runtime, request))
+    day.select(runtime, DISPATCHER, draft.id)
+    moved = commands.execute(runtime, move_call(draft), DISPATCHER)
+
+    undone_move = commands.execute(runtime, reversal(UNDO, draft.id, moved.version), DISPATCHER)
+    shown = answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": draft.id})
+
+    assert shown.undo.action == "kernel.select"
+    assert stored(runtime, draft.id).status == "selected"
+    undone_acceptance = commands.execute(runtime, reversal(UNDO, draft.id, undone_move.version), DISPATCHER)
+    assert isinstance(undone_acceptance, commands.Committed)
+    assert stored(runtime, selected.id).status == "selected"
+    assert stored(runtime, draft.id).status == "draft"
+
+    redone = commands.execute(runtime, reversal(REDO, draft.id, undone_acceptance.version), DISPATCHER)
+    assert isinstance(redone, commands.Committed)
+    runtime.store.apply(DAY.id, day.KERNEL_ACTOR, "kernel.facts", [Put(StatusFact("e1", "o1", "started", 36000))], CLOCK)
+    shown = answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": draft.id})
+    refused = commands.execute(runtime, reversal(UNDO, draft.id, stored(runtime, draft.id).version), DISPATCHER)
+    day_refused = commands.execute(runtime, CommandCall(name=UNDO, day_id=DAY.id, request_id="day-undo"), DISPATCHER)
+
+    assert shown.undo is None
+    assert refused.reasons == day_refused.reasons == (message(KERNEL, "undo.no-move"),)
+    assert stored(runtime, draft.id).status == "selected"
 
 
 def test_the_first_undo_in_a_new_run_does_not_wipe_the_run(runtime, selected):
@@ -477,6 +577,49 @@ def test_variants_whose_before_commit_hook_writes_a_record_are_all_kept_and_sele
 
     assert len(plans) == 2 and not isinstance(chosen, Conflict)
     assert runtime.store.records(DAY.id).get(Stamp, "commit") == Stamp("commit")
+
+
+@pytest.mark.parametrize("matching", [True, False])
+def test_sibling_acceptance_allows_identical_draft_layers_and_rejects_different_layers(runtime, matching):
+    params = day.params_for(runtime, (Layer(name="plan", plugins=(*PLUGINS, "toy-stamp")),))
+    first, sibling = day.variants(runtime, plan_request(runtime, params=params), (params, params))
+    if not matching:
+        runtime.store.set_layer(sibling.id, (Put(Stamp("different")),))
+    day.select(runtime, DISPATCHER, first.id)
+
+    chosen = day.select(runtime, DISPATCHER, sibling.id)
+
+    if matching:
+        assert not isinstance(chosen, Conflict)
+        assert stored(runtime, sibling.id).status == "selected"
+        assert stored(runtime, first.id).status == "draft"
+    else:
+        assert isinstance(chosen, Conflict) and chosen.reason.key == "kernel.basis.stale"
+        assert stored(runtime, first.id).status == "selected"
+        assert stored(runtime, sibling.id).status == "draft"
+
+
+def test_sibling_acceptance_after_undo_keeps_later_field_facts_as_a_stale_basis(runtime):
+    params = day.params_for(runtime, (Layer(name="plan", plugins=(*PLUGINS, "toy-stamp")),))
+    first, sibling = day.variants(runtime, plan_request(runtime, params=params), (params, params))
+    day.select(runtime, DISPATCHER, first.id)
+    undone = commands.execute(runtime, reversal(UNDO, first.id, first.version), DISPATCHER)
+
+    chosen = day.select(runtime, DISPATCHER, sibling.id)
+
+    assert isinstance(undone, commands.Committed)
+    assert not isinstance(chosen, Conflict)
+    assert stored(runtime, sibling.id).status == "selected"
+
+    undone_sibling = commands.execute(
+        runtime, CommandCall(name=UNDO, plan_id=sibling.id, expected_version=sibling.version, request_id="undo-sibling"),
+        DISPATCHER,
+    )
+    assert isinstance(undone_sibling, commands.Committed)
+    runtime.store.apply(DAY.id, day.KERNEL_ACTOR, "kernel.facts", [Put(StatusFact("e1", "o1", "started", 36000))], CLOCK)
+    stale = day.select(runtime, DISPATCHER, first.id)
+
+    assert isinstance(stale, Conflict) and stale.reason.key == "kernel.basis.stale"
 
 
 def test_a_draft_edited_with_a_plugin_record_can_still_be_selected(runtime, selected):

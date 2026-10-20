@@ -8,6 +8,10 @@ interface ContextTarget {
 
 export function useContextTarget() {
   const [target, setTarget] = useState<ContextTarget | null>(null)
+  const onClick = (event: MouseEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect()
+    setTarget({ x: box.left, y: box.bottom, returnFocus: event.currentTarget })
+  }
   const onContextMenu = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
@@ -25,5 +29,5 @@ export function useContextTarget() {
     setTarget({ x: box.left, y: box.bottom, returnFocus })
   }
 
-  return { target, close: () => setTarget(null), onContextMenu, onKeyDown }
+  return { target, close: () => setTarget(null), onClick, onContextMenu, onKeyDown }
 }

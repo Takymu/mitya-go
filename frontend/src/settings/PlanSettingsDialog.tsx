@@ -76,6 +76,9 @@ function PlanSettings({ folder }: { folder: string | null }) {
   })
   const runPlan = () => {
     lastVariant = variant
+    if (folder !== null) {
+      FOLDERS?.setFolderPreset(folder, preset())
+    }
     setParams(draft)
     dialogs.close()
     void actions.planDay(preset())

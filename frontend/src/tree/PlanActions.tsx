@@ -14,9 +14,9 @@ import { useContextTarget } from './useContextTarget'
 import type { Projects } from './useProjects'
 import './plan-actions.css'
 
-type Edit = 'save' | 'rename' | 'delete'
+type Edit = 'save' | 'copy' | 'rename' | 'delete'
 
-export function PlanActions({ plan, data, baseline, children }: { plan: TreePlan; data: Projects; baseline: TreePlan | null; children: ReactNode }) {
+export function PlanActions({ plan, data, baseline, accepted = null, children }: { plan: TreePlan; data: Projects; baseline: TreePlan | null; accepted?: TreePlan | null; children: ReactNode }) {
   const t = useT()
   const editor = useEditor()
   const store = useContext(DataContext)
@@ -40,12 +40,13 @@ export function PlanActions({ plan, data, baseline, children }: { plan: TreePlan
       .then((id) => editor.actions.compare(id, baseline.id))
       .catch(() => setMessage(t('ui.tree.plan.action-failed')))
   }
-  const perform = async (name: string) => {
+  const perform = async (kind: Edit, name: string) => {
+    const action = kind === 'copy' ? 'save' : kind
     if (kernel) {
       const view = await store.transport.query<PlanView>('kernel.plan', { day_id: data.currentId, plan_id: plan.id })
-      await store.transport.command({ name: `kernel.${edit}`, day_id: data.currentId, plan_id: plan.id, expected_version: view.plan?.version, args: edit === 'delete' ? {} : { name } })
+      await store.transport.command({ name: `kernel.${action}`, day_id: data.currentId, plan_id: plan.id, expected_version: view.plan?.version, args: action === 'delete' ? {} : { name } })
       store.invalidate()
-      if (edit === 'delete' && plan.id === data.currentPlanId) {
+      if (action === 'delete' && plan.id === data.currentPlanId) {
         const next = data.projects.find((project) => project.id === data.currentId)?.plans.find((item) => item.id !== plan.id && !item.running)
         if (next) {
           data.open(next)
@@ -53,32 +54,35 @@ export function PlanActions({ plan, data, baseline, children }: { plan: TreePlan
           editor.setDay(data.currentId)
         }
       }
-    } else if (edit === 'save' && plan.kind === 'saved') {
+    } else if (action === 'save' && plan.kind === 'saved') {
       await api.copySaved(plan.id.slice('saved:'.length), name)
-    } else if (edit === 'save') {
+    } else if (action === 'save') {
       await api.savePlan(plan.id, name)
-    } else if (edit === 'rename' && plan.kind === 'saved') {
+    } else if (action === 'rename' && plan.kind === 'saved') {
       await api.renameSaved(plan.id.slice('saved:'.length), name)
-    } else if (edit === 'delete' && plan.kind === 'saved') {
+    } else if (action === 'delete' && plan.kind === 'saved') {
       await api.deleteSaved(plan.id.slice('saved:'.length))
-    } else if (edit === 'rename') {
+    } else if (action === 'rename') {
       await api.renamePlan(plan.id, name)
       if (data.currentPlanId) {
         await editor.actions.openPlan(data.currentPlanId)
       }
-    } else if (edit === 'delete') {
+    } else if (action === 'delete') {
       await api.deletePlan(plan.id)
       if (data.currentPlanId && data.currentPlanId !== plan.id) {
         await editor.actions.openPlan(data.currentPlanId)
       }
     }
     data.refreshSaved()
-    setMessage(t(`ui.tree.plan.${edit === 'delete' ? 'deleted' : edit === 'rename' ? 'renamed' : 'saved'}`))
+    setMessage(t(`ui.tree.plan.${action === 'delete' ? 'deleted' : action === 'rename' ? 'renamed' : 'saved'}`))
     setEdit(null)
   }
-  const compareCurrent = () => {
+  const compareAccepted = () => {
+    if (accepted === null) {
+      return
+    }
     void comparisonPlanId()
-      .then((id) => editor.actions.compare(data.currentPlanId!, id))
+      .then((id) => editor.actions.compare(accepted.id, id))
       .catch(() => setMessage(t('ui.tree.plan.action-failed')))
   }
   const exportPlan = () => {
@@ -99,15 +103,16 @@ export function PlanActions({ plan, data, baseline, children }: { plan: TreePlan
       {context.target && (
         <ContextMenu label={plan.name} {...context.target} onClose={context.close}>
           <button type="button" role="menuitem" disabled={disabled} onClick={() => data.open(plan)}>{t('ui.tree.plan.open')}</button>
-          <button type="button" role="menuitem" disabled={disabled || !comparable || data.currentPlanId === null || data.currentPlanId === plan.id} onClick={compareCurrent}>{t('ui.tree.plan.compare')}</button>
+          <button type="button" role="menuitem" disabled={disabled || !comparable || accepted === null || accepted.id === plan.id} onClick={compareAccepted}>{t('ui.tree.plan.compare')}</button>
           <button type="button" role="menuitem" disabled={disabled || !comparable || baseline === null || baseline.id === plan.id} onClick={compareBase}>{t('ui.tree.plan.compare-base')}</button>
-          <button type="button" role="menuitem" disabled={disabled || plan.kind === 'baseline'} onClick={() => startEdit('save')}>{t('ui.tree.plan.save')}</button>
+          <button type="button" role="menuitem" disabled={disabled || plan.kind === 'baseline'} onClick={() => { void perform('save', plan.name).catch(() => setMessage(t('ui.tree.plan.action-failed'))) }}>{t('ui.tree.plan.save')}</button>
+          <button type="button" role="menuitem" disabled={disabled || plan.kind === 'baseline'} onClick={() => startEdit('copy')}>{t('ui.tree.plan.copy')}</button>
           <button type="button" role="menuitem" disabled={disabled || plan.kind === 'baseline'} onClick={exportPlan}>{t('ui.tree.plan.export')}</button>
           <button type="button" role="menuitem" disabled={disabled || plan.kind === 'baseline'} onClick={() => startEdit('rename')}>{t('ui.tree.plan.rename')}</button>
           <button type="button" role="menuitem" className="tr-destructive" disabled={disabled || plan.kind === 'baseline'} onClick={() => startEdit('delete')}>{t('ui.tree.plan.delete')}</button>
         </ContextMenu>
       )}
-      {edit && <PlanActionDialog kind={edit} name={plan.name} returnFocus={returnFocus.current} onClose={() => setEdit(null)} onSubmit={perform} />}
+      {edit && <PlanActionDialog kind={edit} name={plan.name} returnFocus={returnFocus.current} onClose={() => setEdit(null)} onSubmit={(name) => perform(edit, name)} />}
     </li>
   )
 }
@@ -136,7 +141,7 @@ function PlanActionDialog({ kind, name, returnFocus, onClose, onSubmit }: { kind
         {error && <p role="alert">{error}</p>}
         <div className="tr-action-buttons">
           <button type="button" autoFocus={kind === 'delete'} disabled={pending} onClick={onClose}>{t('ui.common.cancel')}</button>
-          <button type="submit" className={kind === 'delete' ? 'tr-destructive' : 'primary'} disabled={pending || (kind !== 'delete' && value.trim() === '')}>{t(`ui.tree.plan.${kind === 'save' ? 'save-confirm' : kind}`)}</button>
+          <button type="submit" className={kind === 'delete' ? 'tr-destructive' : 'primary'} disabled={pending || (kind !== 'delete' && value.trim() === '')}>{t(`ui.tree.plan.${kind === 'save' || kind === 'copy' ? 'save-confirm' : kind}`)}</button>
         </div>
       </form>
     </dialog>

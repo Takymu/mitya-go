@@ -1,4 +1,5 @@
 import { Fragment, type FocusEvent } from 'react'
+import { ArrowLeftRight, Check, Circle, CircleCheck, Play } from 'lucide-react'
 
 import { cx } from '../classes'
 import { useLastCompute } from '../data/last-compute'
@@ -29,6 +30,7 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
   const status = plan.running ? t('ui.tree.status.running') : t(`ui.tree.status.${plan.status}`)
   const summary = summaryText(t, plan)
   const compareLabel = t('ui.tree.plan.compare')
+  const compareHint = t('ui.tree.plan.compare-accepted')
   const selectLabel = t('ui.tree.plan.select')
   const figures = figureParts(t, plan.summary, openTotal)
   const notes = plan.notes ?? []
@@ -52,6 +54,7 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
       <button
         type="button"
         className="tr-plan-open"
+        id={`tr-plan-open-${plan.id}`}
         aria-current={current ? 'true' : undefined}
         aria-busy={plan.running || undefined}
         aria-description={summary ? `${status} · ${summary}` : status}
@@ -64,25 +67,27 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
         <span className="tr-plan-text">
           <span className="tr-plan-title">
             <span className="tr-plan-name">{plan.name}</span>
-            {plan.baseline && <span className="tr-badge">{t('ui.tree.plan.baseline')}</span>}
-            {plan.recommended && <span className="tr-badge tr-recommended">{t('ui.tree.plan.recommended')}</span>}
-            {percent !== null && <span className="tr-plan-percent">{t('ui.tree.plan.progress', { percent })}</span>}
-            {notes.length > 0 && <span className="tr-badge tr-notes-mark">{t('ui.tree.plan.notes', { count: notes.length })}</span>}
           </span>
-          {figures.length > 0 && (
-            <span className="tr-plan-figures">
-              {figures.map((figure, index) => (
-                <Fragment key={index}>
-                  {index > 0 && ' · '}
-                  <span className={cx(figure.warn && 'is-warn')}>{figure.text}</span>
-                </Fragment>
-              ))}
+          {(plan.baseline || plan.recommended || percent !== null || notes.length > 0) && (
+            <span className="tr-plan-meta">
+              {plan.baseline && <span className="tr-badge">{t('ui.tree.plan.baseline')}</span>}
+              {plan.recommended && <span className="tr-badge tr-recommended">{t('ui.tree.plan.recommended')}</span>}
+              {percent !== null && <span className="tr-plan-percent">{t('ui.tree.plan.progress', { percent })}</span>}
+              {notes.length > 0 && <span className="tr-badge tr-notes-mark">{t('ui.tree.plan.notes', { count: notes.length })}</span>}
             </span>
           )}
+          <span className="tr-plan-figures">
+            {figures.map((figure, index) => (
+              <Fragment key={index}>
+                {index > 0 && ' · '}
+                <span className={cx(figure.warn && 'is-warn')}>{figure.text}</span>
+              </Fragment>
+            ))}
+          </span>
         </span>
       </button>
       {notes.length > 0 && (
-        <span className="tr-plan-notes" id={notesId} role="tooltip">
+        <span className="tr-plan-notes" id={notesId} role="tooltip" tabIndex={0}>
           {notes.map((note, index) => (
             <span key={`${note.key}-${index}`} className="tr-note">
               {t(note)}
@@ -90,20 +95,16 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
           ))}
         </span>
       )}
-      {(onCompare || onSelect) && (
-        <span className="tr-plan-actions">
-          {onCompare && (
-            <button type="button" className="tr-act" aria-label={compareLabel} title={compareLabel} onClick={onCompare}>
-              <CompareGlyph />
-            </button>
-          )}
-          {onSelect && (
-            <button type="button" className="tr-act" aria-label={selectLabel} title={selectLabel} disabled={locked} onClick={onSelect}>
-              <SelectGlyph />
-            </button>
-          )}
-        </span>
-      )}
+      <span className="tr-plan-actions">
+        <button type="button" className="tr-act" aria-label={compareLabel} title={compareHint} disabled={locked || onCompare === null} onClick={onCompare ?? undefined}>
+          <ArrowLeftRight className="glyph" aria-hidden="true" />
+        </button>
+        {onSelect ? (
+          <button type="button" className="tr-act" aria-label={selectLabel} title={selectLabel} disabled={locked} onClick={onSelect}>
+            <Check className="glyph" aria-hidden="true" />
+          </button>
+        ) : <span className="tr-action-slot" aria-hidden="true" />}
+      </span>
     </div>
   )
 }
@@ -163,28 +164,6 @@ function StatusMark({ status, running, label }: { status: PlanStatus; running: b
     return <span className="tr-status spinner" role="img" aria-label={label} />
   }
 
-  return (
-    <svg className={cx('glyph tr-status', `is-${status}`)} viewBox="0 0 16 16" role="img" aria-label={label}>
-      {status === 'draft' && <circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="1.5" />}
-      {status === 'selected' && <circle cx="8" cy="8" r="4.5" fill="currentColor" />}
-      {status === 'executing' && <path d="M5.5 3.8v8.4L12.2 8z" fill="currentColor" />}
-      {status === 'done' && <path d="M3.8 8.4l2.8 2.8 5.6-6.2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
-    </svg>
-  )
-}
-
-function CompareGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M2.5 5h9m-2.5-2.5L11.5 5 9 7.5M13.5 11h-9m2.5-2.5L4.5 11 7 13.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function SelectGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M4 14V2.5m0 0.5h7.5l-1.8 2.8 1.8 2.7H4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+  const Icon = status === 'selected' ? CircleCheck : status === 'executing' ? Play : status === 'done' ? Check : Circle
+  return <Icon className={cx('glyph tr-status', `is-${status}`)} role="img" aria-label={label} />
 }

@@ -12,6 +12,7 @@ const DAY_QUERY = 'kernel.day'
 
 export interface DayTags {
   enabled: boolean
+  lastEditSeq: number | null
   groups: DayTag[]
   index: TagIndex
   pending: boolean
@@ -24,6 +25,7 @@ export interface DayTags {
 
 export const NO_DAY_TAGS: DayTags = {
   enabled: false,
+  lastEditSeq: null,
   groups: [],
   index: EMPTY_TAG_INDEX,
   pending: false,
@@ -45,6 +47,7 @@ export function useDayTags(dayId: string | null, kernel: Kernel): DayTags {
   const [groups, setGroups] = useState<DayTag[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<Message | null>(null)
+  const [edits, setEdits] = useState<number[]>([])
   const alive = useRef(true)
   const active = useRef({ day: dayId, candidate })
   const verified = useRef<string | null>(null)
@@ -63,6 +66,7 @@ export function useDayTags(dayId: string | null, kernel: Kernel): DayTags {
     setSupported(false)
     setPending(false)
     setError(null)
+    setEdits([])
   }, [candidate, dayId])
 
   const load = useCallback(async () => {
@@ -121,8 +125,9 @@ export function useDayTags(dayId: string | null, kernel: Kernel): DayTags {
       setPending(true)
       setError(null)
       try {
-        await command({ name, args, day_id: day })
+        const committed = await command({ name, args, day_id: day })
         if (active.current.day === day) {
+          setEdits((current) => name === 'kernel.undo' ? current.slice(0, -1) : [...current, committed.seq])
           store.invalidate()
           await load()
         }
@@ -148,7 +153,7 @@ export function useDayTags(dayId: string | null, kernel: Kernel): DayTags {
   const index = useMemo(() => tagIndex(groups), [groups])
   const enabled = candidate && supported && dayId !== null && active.current.day === dayId
 
-  return { enabled, groups, index, pending, error, add, remove, undo, reload }
+  return { enabled, lastEditSeq: edits.at(-1) ?? null, groups, index, pending, error, add, remove, undo, reload }
 }
 
 function isMissingDay(failure: unknown): boolean {

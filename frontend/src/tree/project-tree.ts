@@ -195,7 +195,7 @@ function kernelPlan({ plan, metrics, recommended }: PlanRow): TreePlan {
   }
 }
 
-function kernelSummary(metrics: Metric[]): PlanSummary | null {
+export function kernelSummary(metrics: Metric[]): PlanSummary | null {
   if (metrics.length === 0) {
     return null
   }

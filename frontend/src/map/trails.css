@@ -46,3 +46,25 @@
   width: var(--icon-m);
   height: var(--icon-m);
 }
+
+.parking-icon-wrap {
+  width: var(--row-l);
+  height: var(--row-l);
+  margin-left: var(--space-3);
+  margin-top: calc(-1 * (var(--row-l) + var(--space-3)));
+  background: none;
+  border: none;
+}
+.parking-marker {
+  display: grid;
+  place-items: center;
+  width: var(--row-l);
+  height: var(--row-l);
+  color: var(--ink);
+  background: var(--surface);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-s);
+}
+.parking-glyph { width: var(--icon-s); height: var(--icon-s); stroke-width: var(--line-2); flex: none; }
+.parking-walk { stroke: var(--ink); stroke-width: var(--line-2); stroke-dasharray: var(--line-1) var(--space-2); stroke-linecap: round; }
+.parking-tried .parking-marker { color: var(--muted); background: var(--surface-2); opacity: var(--parking-tried-opacity); }

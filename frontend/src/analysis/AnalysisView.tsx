@@ -2,10 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { VariantSchedule } from '../components/VariantSchedule'
 import { useKernelPlan } from '../data/hooks'
-import { comparePair, type PairComparison } from '../derive'
-import { formatKm } from '../i18n/format'
+import { comparePair } from '../derive'
 import { useT } from '../i18n/I18nProvider'
-import type { Translator } from '../i18n/i18n'
 import { useEditor } from '../shell/editor-context'
 import type { SimEvent } from '../sim'
 import { Slot, SlotContextProvider, useSlotContext } from '../slots/Slot'
@@ -15,6 +13,7 @@ import { CompareFlow } from './compare/CompareFlow'
 import { sideOf, sourceOf, type Side } from './compare/sides'
 import { planOptions, PlanPicker, shownPair, type PlanOption } from './PlanPicker'
 import { trayLevel, unservedEmergencies } from './tray'
+import { verdictText } from './verdict'
 import './analysis.css'
 
 export function AnalysisView() {
@@ -113,18 +112,6 @@ export function AnalysisView() {
 
 function titleOf(options: PlanOption[], id: string): string {
   return options.find((option) => option.id === id)?.title ?? id
-}
-
-function verdictText(t: Translator, comparison: PairComparison): string {
-  const deciding = comparison.rows.find((row) => row.key === comparison.decidedBy)
-  if (comparison.winner === null || deciding === undefined) {
-    return t('ui.analysis.verdict.equal')
-  }
-  const winner = comparison.winner === 'a' ? 'A' : 'B'
-  const loser = comparison.winner === 'a' ? 'B' : 'A'
-  const amount = Math.abs(deciding.delta)
-
-  return t(`ui.analysis.verdict.${deciding.key}`, { winner, loser, count: amount, km: formatKm(amount, 1) })
 }
 
 function PlanAlert({ metrics, events }: { metrics: Plan['metrics']; events: SimEvent[] }) {

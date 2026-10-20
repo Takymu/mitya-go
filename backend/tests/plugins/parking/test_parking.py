@@ -5,7 +5,7 @@ import statistics
 import sys
 import time
 import types
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
@@ -16,11 +16,13 @@ from planner.kernel.changes import Actor, Put
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point, Vehicle
-from planner.kernel.runtime import day, loader
+from planner.kernel.runtime import commands, day, loader
+from planner.kernel.runtime.read.plan import read as read_plan
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
 from planner.kernel.terms import DropPrice
+from planner.kernel.views import PlanArgs
 from planner.kernel.vocabulary import Solution, Supports, TravelMatrix
 
 DATA = Path(__file__).parents[4] / "data"
@@ -280,6 +282,64 @@ def test_the_plugins_page_names_the_plugin(street_only):
 
     assert view.text(message("parking", "title")) == "Парковка"
     assert view.text(message("parking", "description")) != "parking.description"
+
+
+def test_the_plan_query_exposes_model_minutes_and_the_simulator_sample(street_only):
+    plan = computed(street_only, PLUGINS).plan
+    params = plan.params.model_copy(update={"settings": plan.params.settings | {"field-sim": {"seed": 19}}})
+    plan = replace(plan, params=params)
+    street_only.store.apply(DAY.id, DISPATCHER, "kernel.plan", [Put(plan)], CLOCK)
+
+    answer = commands.ask(street_only, "parking.plan", {"plan_id": plan.id, "at": plan.planned_from}, DISPATCHER)
+
+    assert [visit["order_id"] for visit in answer["visits"]] == ["o1", "o2", "o3"]
+    assert {visit["engineer_id"] for visit in answer["visits"]} == {"e1"}
+    first = answer["visits"][0]
+    assert first["spot"] == {"lat": NEAR_KREMLIN.lat, "lon": NEAR_KREMLIN.lon, "address": ""}
+    assert (first["kind"], first["search_minutes"], first["walk_minutes"]) == ("street", 7, 4)
+    planned = read_plan(street_only, DISPATCHER, PlanArgs(day_id=DAY.id, plan_id=plan.id))
+    assert [visit["arrive_at_s"] for visit in answer["visits"]] == [
+        visit.arrive * 60 for visit in planned.routes["e1"].visits
+    ]
+    outcome = view_of(street_only).arrival("car", NEAR_KREMLIN, first["arrive_at_s"] // 60, 19)
+    assert first["actual"] == {
+        "spot": {"lat": outcome.park.lat, "lon": outcome.park.lon, "address": ""},
+        "tried": [{"lat": place.lat, "lon": place.lon, "address": ""} for place in outcome.tried],
+        "search_minutes": outcome.arrive_min - outcome.leave_min,
+        "walk_minutes": outcome.leave_min,
+    }
+
+
+@pytest.mark.parametrize(
+    ("crew", "count"),
+    [
+        ((Engineer(id="e1", name="Иванов", mode="foot"),), 0),
+        ((Engineer(id="e1", name="Иванов", mode="foot", vehicle_id="v1"), Vehicle(id="v1", mode="car")), 3),
+    ],
+    ids=["on-foot", "fleet-car"],
+)
+def test_the_plan_query_only_lists_car_visits(tmp_path, monkeypatch, crew, count):
+    runtime = make_runtime(tmp_path, monkeypatch, {"lot_spread_s": 0.0}, crew)
+    assert commands.ask(runtime, "parking.plan", {"day_id": DAY.id}, DISPATCHER) == {"visits": []}
+    plan = computed(runtime, PLUGINS).plan
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.plan", [Put(plan)], CLOCK)
+
+    answer = commands.ask(runtime, "parking.plan", {"plan_id": plan.id, "at": plan.planned_from}, DISPATCHER)
+
+    assert len(answer["visits"]) == count
+
+
+def test_the_plan_query_uses_a_listed_lot_without_changing_its_coordinates(tmp_path, monkeypatch):
+    lots = tmp_path / "lots.json"
+    lots.write_text(json.dumps({"parkings": [{"id": "lot-1", "lat": 55.7565, "lon": 37.6176, "slots": 40}]}))
+    runtime = make_runtime(tmp_path, monkeypatch, {"parkings": str(lots), "lot_spread_s": 0.0})
+    plan = computed(runtime, PLUGINS).plan
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.plan", [Put(plan)], CLOCK)
+
+    first = commands.ask(runtime, "parking.plan", {"plan_id": plan.id, "at": plan.planned_from}, DISPATCHER)["visits"][0]
+
+    assert first["spot"] == {"lat": 55.7565, "lon": 37.6176, "address": ""}
+    assert first["kind"] == "lot"
 
 
 @pytest.mark.parametrize(

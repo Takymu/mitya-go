@@ -70,6 +70,7 @@ async function press(init: KeyboardEventInit) {
 beforeEach(() => {
   tagsEnabledForUndo = false
   window.history.replaceState(null, '', '/?day=demo&plan=p-0102')
+  HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal(
@@ -131,6 +132,57 @@ describe('plan undo', () => {
 
     expect(command.mock.calls[0][0]).toMatchObject({ name: 'kernel.undo', day_id: 'demo', plan_id: 'p-0102', expected_version: 2 })
     expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input) === '/api/commands')).toBe(false)
+  })
+
+  it('does not send a day-scoped undo when this plan has no undo entry', async () => {
+    tagsEnabledForUndo = true
+    const { command, node } = await mountApp(createDataStore(fixtureTransport(planQuery(null))))
+    await tick(4)
+
+    expect((await undoItem(node)).disabled).toBe(true)
+    await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
+
+    expect(command).not.toHaveBeenCalled()
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input) === '/api/commands')).toBe(false)
+  })
+
+  it('undoes a newer tag first, then the current plan move', async () => {
+    tagsEnabledForUndo = true
+    window.history.replaceState(null, '', '/?day=demo&plan=p-0102&orders=V-009')
+    const regularFetch = vi.mocked(fetch)
+    const sent: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/commands') {
+        sent.push(JSON.parse(String(init?.body)))
+        return json({ seq: sent.length === 1 ? 11 : 12, day_id: 'demo', plan_id: null, version: null, result: {} })
+      }
+      return regularFetch(input)
+    }))
+    const { command, node } = await mountApp(createDataStore(fixtureTransport()))
+    const open = node.querySelector<HTMLButtonElement>('.tag-editor-open')
+    expect(open).not.toBeNull()
+    await act(async () => open!.click())
+    const input = node.querySelector<HTMLInputElement>('.tag-editor-form input')!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(input, 'Проверить')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      node.querySelector<HTMLButtonElement>('.tag-editor-form button[type=submit]')!.click()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await tick(4)
+    expect((await undoItem(node)).disabled).toBe(false)
+    input.blur()
+
+    await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
+    await press({ code: 'KeyZ', key: 'я', ctrlKey: true })
+
+    expect(sent.map((call) => call.name)).toEqual(['tags.add', 'kernel.undo'])
+    expect(sent[1]).toMatchObject({ name: 'kernel.undo', day_id: 'demo' })
+    expect(sent[1]).not.toHaveProperty('plan_id')
+    expect(command.mock.calls[0][0]).toMatchObject({ name: 'kernel.undo', day_id: 'demo', plan_id: 'p-0102', expected_version: 2 })
   })
 
   it('shows the last action in Edit and disables undo without one', async () => {

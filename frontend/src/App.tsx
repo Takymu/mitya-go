@@ -114,13 +114,13 @@ export default function App() {
   const edit = useEdit(kernelDayId === null || activePlanId === null ? undefined : { day_id: kernelDayId, plan_id: activePlanId })
   const kernelUndo = useCallback(
     async () => {
-      if (kernelPlanView.data?.undo == null && tags.enabled) {
+      if (tags.lastEditSeq !== null && tags.lastEditSeq > (kernelPlanView.data?.undo?.seq ?? 0)) {
         await tags.undo()
         return
       }
       await edit.run({ name: 'kernel.undo' })
     },
-    [edit, tags, kernelPlanView.data?.undo],
+    [edit, tags, kernelPlanView.data?.undo?.seq],
   )
   const kernelOwned = activePlanId !== null && kernelDayId !== null
   const recoveryTargetId = review?.chosen ?? activePlanId
@@ -130,7 +130,7 @@ export default function App() {
   )
   const recoveryPlanId = reviewRecoveryOpen && workspace === 'planning' && review !== null && recoveryAvailable ? review.chosen : null
   const kernelReady = kernelOwned && kernelPlanView.state === 'ready'
-  const kernelAvailable = kernelPlanView.data?.undo != null || tags.enabled
+  const kernelAvailable = kernelPlanView.data?.undo != null || tags.lastEditSeq !== null
   const dayClock = useKernelClock(kernelDayId, kernel)
   const { sim, simTouched } = useDaySimulation({ state, applyEvent, eventReview, run, job, onClock: dayClock, minClock: kernelClock })
   const { editing, assign, undo, changeSettings } = usePlanEdits({ state, showPlan, map, previews, setError })
@@ -214,19 +214,21 @@ export default function App() {
       const owner = kernelPlanDay(tree.data, id)
       if (owner === null) {
         requestVariant(id)
-        return
+        return false
       }
       const target = await store.load('kernel.plan', { day_id: owner, plan_id: id })
       if (target.state !== 'ready' || target.data?.plan == null) {
         setError(tr(target.error ?? FAILED))
-        return
+        return false
       }
       try {
         await selectDriftPlan(store.transport, owner, target.data.plan)
         store.invalidate()
         openKernelPlan(id, owner)
+        return true
       } catch (error) {
         setError(tr(messageOf(error)))
+        return false
       }
     },
     [tree.data, store, requestVariant, openKernelPlan],

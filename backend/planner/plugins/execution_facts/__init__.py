@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
 from planner.kernel.api import PluginApi, Query, View, query_spec
-from planner.kernel.changes import Block, Change, Put
+from planner.kernel.changes import Block, Change, Delete, Put
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import (
@@ -87,6 +87,7 @@ def register(api: PluginApi) -> None:
     api.add("records", RecordType(f"{ID}.feedback", Feedback, scope="global"))
     api.add("commands", complete, "complete")
     api.add("commands", feedback, "feedback")
+    api.add("commands", withdraw, "withdraw")
     api.add("queries", completion, "completion")
     api.add("queries", Query(reviews_of, ReviewsArgs, list[Review]), "of")
 
@@ -137,6 +138,18 @@ def feedback(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
         Put(Feedback(f"{run}:{order_id}", done.engineer_id, person, order_id, stars, comment, run, view.now)),
         Put(done),
     ]
+
+
+def withdraw(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Отозвать отзыв текущего запуска дня, сохранив подтверждение работы."""
+    order_id = str(args.get("order_id", ""))
+    done = finished(order_id, view)
+    if done is None:
+        return Block(message(ID, "not-completed"))
+    if "engineer_id" in args and args["engineer_id"] != done.engineer_id:
+        return Block(message(ID, "other-engineer"))
+    review_id = f"{view.day.day_id}:{order_id}"
+    return [Delete(Feedback, review_id)] if view.get(Feedback, review_id) else []
 
 
 def completion(args: Mapping[str, Any], view: View) -> dict[str, Any]:

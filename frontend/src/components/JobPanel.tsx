@@ -40,12 +40,14 @@ interface JobPanelProps {
   change: VisitChange | null
   changeText?: string | null
   busy: boolean
+  reviewDisabled?: boolean
   now?: number | null
   onChange?: ChangePlan
   planLabel?: string | null
   detailsPlan?: Plan
   confirmation?: ReactNode
   officialWindow?: [string, string]
+  parking?: string | null
   onGoToOrder: (id: string) => void
   onSelectEngineer: (id: string) => void
   onPreview: (preview: CandidatePreview | null) => void
@@ -69,7 +71,7 @@ function useNearestWindow(planId: string, orderId: string, unplaced: boolean, at
   return nearest
 }
 
-export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, officialWindow, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
+export function JobPanel({ plan, scenario, orderId, change, changeText = null, busy, reviewDisabled = false, now = null, onChange, planLabel = null, detailsPlan = plan, confirmation, officialWindow, parking, onGoToOrder, onSelectEngineer, onPreview, onAssign }: JobPanelProps) {
   const t = useT()
   const [transferOpen, setTransferOpen] = useState(false)
   const colorOf = useEngineerColor()
@@ -140,6 +142,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
             </span>
           </div>
           <div className="fact-line muted">{details.filter(Boolean).join(' · ')}</div>
+          {parking && <div className="fact-line muted">{parking}</div>}
         </div>
 
         {(change || changeText) && (
@@ -275,7 +278,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
           </button>
         )}
         {!planLabel && <KernelFactors key={`factors:${plan.id}:${order.id}`} planId={plan.id} orderId={order.id} />}
-        <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} onChange={onChange} />
+        <OrderDetails key={`${detailsPlan.id}:${order.id}`} order={order} plan={detailsPlan} stop={ref?.stop} nearest={nearest} now={now} busy={busy} reviewDisabled={reviewDisabled} onChange={onChange} engineerName={scenario.engineers.find((engineer) => engineer.id === ref?.engineerId)?.name} />
       </div>
       {transferOpen && rows.state === 'ready' && (
         <div className="cand-dock" aria-live="polite">

@@ -22,7 +22,7 @@ export function useUndoCommand({
   review = false,
   kernelOwned = tags.enabled,
   kernelReady = tags.enabled,
-  kernelAvailable = tags.enabled,
+  kernelAvailable = tags.lastEditSeq !== null,
   kernelUndo = tags.undo,
 }: UndoCommandInput): void {
   const t = useT()

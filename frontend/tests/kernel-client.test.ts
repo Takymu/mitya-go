@@ -46,11 +46,19 @@ async function failure(promise: Promise<unknown>): Promise<KernelError> {
   return error as KernelError
 }
 
+let tabStorage: Map<string, string>
+let browserStorage: Map<string, string>
+
 beforeEach(() => {
-  const stored = new Map<string, string>()
+  tabStorage = new Map()
+  browserStorage = new Map()
   vi.stubGlobal('sessionStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
+    getItem: (key: string) => tabStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => tabStorage.set(key, value),
+  })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => browserStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => browserStorage.set(key, value),
   })
 })
 
@@ -81,6 +89,23 @@ describe('kernel requests', () => {
     expect((sentBody(fetch, 1) as Committed & { request_id: string }).request_id).not.toBe(
       (sentBody(fetch) as { request_id: string }).request_id,
     )
+  })
+
+  it('keeps the same actor in a new tab and migrates an existing tab session', async () => {
+    const fetch = stubFetch(answer(200, committed), answer(200, committed), answer(200, committed))
+    tabStorage.set('kernel-session', 'existing-tab')
+
+    await command({ name: 'manual.move' })
+    tabStorage.clear()
+    await command({ name: 'kernel.undo' })
+
+    expect(sentHeaders(fetch).get('X-Session')).toBe('existing-tab')
+    expect(sentHeaders(fetch, 1).get('X-Session')).toBe('existing-tab')
+    expect(browserStorage.get('kernel-session')).toBe('existing-tab')
+
+    browserStorage.clear()
+    await command({ name: 'kernel.undo' })
+    expect(sentHeaders(fetch, 2).get('X-Session')).not.toBe('existing-tab')
   })
 
   it('retries a command that got no answer with the same request id', async () => {

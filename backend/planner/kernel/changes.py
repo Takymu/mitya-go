@@ -108,12 +108,23 @@ def undo_target(entries: Sequence[Entry], actor: Actor) -> int | None:
 def move_target(
     entries: Sequence[Entry], actor: Actor, plan_id: str, plan_facts: Collection[type] = ()
 ) -> int | None:
-    """Ctrl+Z редактора: последний неотменённый перенос плана plan_id этим actor после факта, события или ветки."""
+    """Ctrl+Z редактора: последняя правка или принятие plan_id этим actor после факта, события или ветки."""
     start = max((entry.seq for entry in entries if _crosses(entry, plan_id)), default=0)
     later = (entry for entry in entries if entry.seq > start)
-    return undo_target(
+    moved = undo_target(
         [entry for entry in later if entry.action in (UNDO, REDO) or _moves(entry, plan_id, plan_facts)], actor
     )
+    target = undo_target(entries, actor)
+    chosen = next((entry for entry in entries if entry.seq == target), None)
+    if chosen is not None and chosen.action == "kernel.select":
+        accepts = any(
+            isinstance(change, Put) and isinstance(change.record, Plan)
+            and change.record.id == plan_id and change.record.status == "selected"
+            for change in chosen.changes
+        )
+        if accepts and chosen.seq >= start:
+            return chosen.seq
+    return moved
 
 
 def _crosses(entry: Entry, plan_id: str) -> bool:

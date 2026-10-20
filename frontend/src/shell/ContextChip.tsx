@@ -1,37 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { ChevronDown } from 'lucide-react'
 
 import { formatDate } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
-import { ProjectSwitcher } from '../tree/ProjectSwitcher'
+import { DayContextMenu } from '../tree/DayContextMenu'
+import { useContextTarget } from '../tree/useContextTarget'
+import { useProjects } from '../tree/useProjects'
+import { useDayPlanning } from '../tree/useDayPlanning'
 import { useEditor } from './editor-context'
 
 export function ContextChip() {
   const { days, dayId } = useEditor()
   const t = useT()
-  const [open, setOpen] = useState(false)
-  const box = useDismiss(open, () => setOpen(false))
+  const { projects } = useProjects()
+  const context = useContextTarget()
+  const project = projects.find((item) => item.id === dayId)
+  const planning = useDayPlanning(project)
   const day = days.find((item) => item.id === dayId)
 
   return (
-    <div className="sh-chip-box" ref={box}>
+    <div className="sh-chip-box">
       <button
         type="button"
         className="sh-chip"
         aria-haspopup="menu"
-        aria-expanded={open}
-        title={t('ui.shell.context.switch')}
-        disabled={days.length === 0}
-        onClick={() => setOpen(!open)}
+        aria-expanded={context.target !== null}
+        title={t('ui.tree.day.actions')}
+        disabled={project === undefined}
+        onClick={context.onClick}
+        onContextMenu={context.onContextMenu}
+        onKeyDown={context.onKeyDown}
       >
         <span className="sh-chip-area">{day?.name ?? dayId}</span>
         {day && <span className="sh-chip-date">{dayLabel(day.date)}</span>}
-        <ChevronGlyph />
+        <ChevronDown className="glyph sh-chevron" strokeWidth="var(--line-2)" aria-hidden />
       </button>
-      {open && (
-        <div className="sh-pop sh-chip-pop">
-          <ProjectSwitcher onClose={() => setOpen(false)} />
-        </div>
-      )}
+      {project && context.target && <DayContextMenu project={project} {...context.target} onClose={context.close} onCreate={planning.create} onSettings={planning.configure} />}
     </div>
   )
 }
@@ -73,10 +77,3 @@ function dayLabel(date: string): string {
   return formatDate(date)
 }
 
-function ChevronGlyph() {
-  return (
-    <svg className="glyph sh-chevron" viewBox="0 0 16 16" aria-hidden>
-      <path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}

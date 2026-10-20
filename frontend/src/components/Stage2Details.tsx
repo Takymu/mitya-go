@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 
 import { api } from '../api'
+import { DataContext } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
-import { query } from '../kernel/client'
+import { tr } from '../i18n/i18n'
+import { command, KernelError, query } from '../kernel/client'
 import { hhmm, minutes } from '../time'
 import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
 import { EngineerReviews, type Review } from './EngineerReviews'
@@ -28,6 +30,23 @@ interface Completion {
 interface CompletionState {
   completion: Completion | null
   feedback: { stars: number; comment: string } | null
+}
+
+interface KernelCompletionState {
+  completion: { engineer_id: string; at_s: number } | null
+  feedback: { stars: number; comment: string } | null
+}
+
+async function completionState(plan: Plan, orderId: string, engineerName?: string): Promise<CompletionState> {
+  if (plan.params.travel_model !== 'kernel') {
+    return api.completion(plan.id, orderId)
+  }
+  const data = await query<KernelCompletionState>('execution-facts.completion', { day_id: plan.scenario_id, order_id: orderId })
+  const done = data.completion
+  return {
+    completion: done ? { id: `${plan.scenario_id}:${orderId}`, engineer_name: engineerName ?? done.engineer_id, finished_at: hhmm(Math.floor(done.at_s / 60)) } : null,
+    feedback: data.feedback,
+  }
 }
 
 const START_MODES = ['existing', 'office', 'home'] as const
@@ -105,11 +124,15 @@ interface OrderDetailsProps {
   nearest: NearestWindow | null
   now: number | null
   busy: boolean
+  reviewDisabled?: boolean
   onChange?: ChangePlan
+  engineerName?: string
 }
 
-export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }: OrderDetailsProps) {
+export function OrderDetails({ order, plan, stop, nearest, now, busy, reviewDisabled = false, onChange, engineerName }: OrderDetailsProps) {
   const t = useT()
+  const store = useContext(DataContext)
+  const kernel = plan.params.travel_model === 'kernel'
   const [factors, setFactors] = useState<ObjectFactors>(order.object_factors ?? { floor: 1, elevator: true, entrances: 1, apartments: 40, wiring: 'normal', gigabit: false })
   const [result, setResult] = useState<CompletionState | null>(null)
   const [stars, setStars] = useState(5)
@@ -121,8 +144,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
   const atTime = atTimeOf(now)
   useEffect(() => {
     let active = true
-    api
-      .completion(plan.id, order.id)
+    completionState(plan, order.id, engineerName)
       .then((data: CompletionState) => {
         if (!active) {
           return
@@ -133,32 +155,48 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
           setComment(data.feedback.comment)
         }
       })
-      .catch((e: Error) => active && setError(e.message))
+      .catch((e: Error) => active && setError(e instanceof KernelError && e.reasons[0] ? tr(e.reasons[0]) : e.message))
     return () => {
       active = false
     }
-  }, [plan.id, order.id])
+  }, [plan.id, plan.scenario_id, order.id, engineerName])
   const completion = result?.completion ?? null
   const locked = completion !== null || !!stop?.locked || (now !== null && !!stop && now >= minutes(stop.start))
-  const canRate = completion !== null || (!!stop && now !== null && now >= minutes(stop.finish))
+  const canRate = !reviewDisabled && (completion !== null || (!!stop && now !== null && now >= minutes(stop.finish)))
   const change = (work: () => Promise<PlanResponse>) => void onChange?.(work).catch((e: Error) => setError(e.message))
 
   const saveFeedback = async () => {
     setPending(true)
     setError('')
     try {
-      const done: CompletionState = completion ? { completion, feedback: result?.feedback ?? null } : await api.complete(plan.id, order.id, hhmm(now ?? 0))
+      let done: CompletionState
+      if (completion) {
+        done = { completion, feedback: result?.feedback ?? null }
+      } else if (kernel) {
+        await command({ name: 'execution-facts.complete', day_id: plan.scenario_id, at: now, args: { order_id: order.id } })
+        done = await completionState(plan, order.id, engineerName)
+      } else {
+        done = await api.complete(plan.id, order.id, hhmm(now ?? 0))
+      }
       const finished = done.completion
       if (!finished) {
         return
       }
       setResult(done)
-      const feedback = await api.feedback(finished.id, stars, comment)
-      setResult({ completion: finished, feedback })
+      if (kernel) {
+        await command({ name: 'execution-facts.feedback', day_id: plan.scenario_id, at: now, args: { order_id: order.id, stars, comment } })
+        setResult(await completionState(plan, order.id, engineerName))
+        store.invalidate()
+      } else {
+        const feedback = await api.feedback(finished.id, stars, comment)
+        setResult({ completion: finished, feedback })
+      }
       setNotice(t('ui.planning.feedback.saved', { name: finished.engineer_name }))
-      await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.savedNotice'))
+      if (!kernel) {
+        await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.savedNotice'))
+      }
     } catch (e) {
-      setError((e as Error).message)
+      setError(e instanceof KernelError && e.reasons[0] ? tr(e.reasons[0]) : (e as Error).message)
     } finally {
       setPending(false)
     }
@@ -171,14 +209,21 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
     setPending(true)
     setError('')
     try {
-      await api.withdrawFeedback(completion.id)
+      if (kernel) {
+        await command({ name: 'execution-facts.withdraw', day_id: plan.scenario_id, args: { order_id: order.id } })
+        store.invalidate()
+      } else {
+        await api.withdrawFeedback(completion.id)
+      }
       setResult({ completion, feedback: null })
       setStars(5)
       setComment('')
       setNotice(t('ui.planning.feedback.withdrawn'))
-      await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.withdrawn'))
+      if (!kernel) {
+        await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.withdrawn'))
+      }
     } catch (e) {
-      setError((e as Error).message)
+      setError(e instanceof KernelError && e.reasons[0] ? tr(e.reasons[0]) : (e as Error).message)
     } finally {
       setPending(false)
     }
@@ -275,7 +320,7 @@ export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }
           {t(result?.feedback ? 'ui.planning.feedback.update' : 'ui.planning.feedback.save')}
         </button>
         {result?.feedback && (
-          <button type="button" className="danger" disabled={busy || pending} onClick={() => void withdrawFeedback()}>
+          <button type="button" className="danger" disabled={busy || pending || reviewDisabled} onClick={() => void withdrawFeedback()}>
             {t('ui.planning.feedback.withdraw')}
           </button>
         )}

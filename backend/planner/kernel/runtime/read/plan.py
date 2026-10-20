@@ -42,7 +42,7 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PlanView | Rejected:
         metrics=evaluation.metrics,
         instance_hash=plan.instance_id if plan else "",
         edits=edits,
-        undo=_edit_at(edits, move_target(entries, actor, plan_id, facts)),
+        undo=_edit_at(tuple(_edit(entry) for entry in entries), move_target(entries, actor, plan_id, facts)),
         redo=_edit_at(edits, redo_target(entries, actor)),
     )
 

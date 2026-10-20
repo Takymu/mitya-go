@@ -12,6 +12,7 @@ import plugin from '../src/plugins/engineer-link'
 import { setLang } from '../src/i18n/i18n'
 import type { SlotProps } from '../src/slots/types'
 import { qrMatrix } from '../src/plugins/engineer-link/qr'
+import { readUrlState } from '../src/state/url-state'
 import fieldPlugins from './fixtures/kernel/field-events-plugins.json'
 import basePlugins from './fixtures/kernel/plugins.json'
 import reference from './fixtures/qr/segno-reference.json'
@@ -36,7 +37,7 @@ describe('engineer link QR', () => {
 describe('engineer link section', () => {
   const Section = plugin.slots!['engineer-card']!
   const props: SlotProps = { dayId: 'demo', planId: 'p1', planVersion: 1, selection: { orders: [], engineers: ['E09'] }, at: 600, workspace: 'day' }
-  const url = 'http://10.0.0.5:8000/?page=engineer-app.day&engineers=E09#token=issued-token'
+  const url = 'http://10.0.0.5:8000/?page=engineer-app.day&day=demo&engineers=E09#token=issued-token'
   const committed = (link = url): Committed => ({ seq: 1, day_id: 'demo', plan_id: null, version: null, result: { url: link } })
   let root: Root | null = null
   let host: HTMLDivElement
@@ -77,6 +78,8 @@ describe('engineer link section', () => {
     expect(client.command).toHaveBeenCalledTimes(1)
     expect(client.command).toHaveBeenCalledWith({ name: 'engineer-link.issue', day_id: 'demo', args: { engineer_id: 'E09' } })
     expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(readUrlState(new URL(host.querySelector('a')!.href).search).day).toBe(props.dayId)
+    expect(new URL(host.querySelector('a')!.href).hash).toBe('#token=issued-token')
     expect(host.querySelector('.el-qr')?.getAttribute('aria-label')).toBe('QR приложения инженера')
   })
 

@@ -136,7 +136,7 @@ def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Co
 
 
 def _reversing(redo: bool, plan_id: str | None) -> Produce:
-    """Отмена или повтор от имени базы; с plan_id отмена это Ctrl+Z редактора по move_target."""
+    """Отмена или повтор от имени базы; с plan_id Ctrl+Z отменяет правку или принятие по move_target."""
 
     def produce(view: RuntimeView) -> tuple[str, Answer]:
         if not redo and plan_id is None:
@@ -149,7 +149,7 @@ def _reversing(redo: bool, plan_id: str | None) -> Produce:
         kinds = frozenset(kind.cls for kind in view.registry.record_types() if kind.scope == "global")
         statuses = view.registry.statuses.items()
         final = {
-            SELECT, CLOCK, saved.SAVE, saved.LOAD,
+            CLOCK, saved.SAVE, saved.LOAD,
             *(f"{id}.{key}" for id, status in statuses for key in status.manifest.irreversible),
         }
         facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
@@ -260,8 +260,10 @@ def _run(
     if isinstance(answer, Block):
         return Rejected(reasons=(answer.reason,))
     changes, reply = _outcome(answer)
+    selection = _selection_reversal(view, call)
+    selection_reversal = selection is not None
     facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
-    if view.plan is None and any(_key(change)[0] in facts for change in changes):
+    if view.plan is None and not selection_reversal and any(_key(change)[0] in facts for change in changes):
         restored = next(
             (
                 change.record
@@ -280,7 +282,7 @@ def _run(
     events = () if call.name in (UNDO, REDO) else _event_hooks(view, call, "before:event", changes)
     if isinstance(events, Block):
         return Rejected(reasons=(events.reason,))
-    refused = _refused(view, plugin_id, changes)
+    refused = _refused(view, plugin_id, changes, selection_reversal)
     if isinstance(refused, Rejected):
         return refused
     if not changes:
@@ -290,6 +292,8 @@ def _run(
             seq=last, day_id=view.day.day_id, plan_id=call.plan_id, version=version, result=reply.result
         )
         return _remember(runtime.store, call, view.actor, committed, reply.secret)
+    if selection is not None:
+        _selection_layers(view, call, selection)
     return _apply(runtime, call, view, changes, early + events, reply, step, refused)
 
 
@@ -385,14 +389,17 @@ def _valid_data(event: Event) -> bool:
     return True
 
 
-def _refused(view: RuntimeView, plugin_id: str, changes: tuple[Change, ...]) -> Rejected | Evaluation | None:
+def _refused(
+    view: RuntimeView, plugin_id: str, changes: tuple[Change, ...], selection_reversal: bool = False
+) -> Rejected | Evaluation | None:
     """Пределы фактов, владение записями, валидатор и checks; объявленные факты сохраняют конфликты маршрута."""
-    problems = _event_problems(changes) + fact_problems(changes) + _other_plans(changes, view.plan)
+    plans = () if selection_reversal else _other_plans(changes, view.plan)
+    problems = _event_problems(changes) + fact_problems(changes) + plans
     if plugin_id != KERNEL:
         problems += foreign_changes(view.registry, plugin_id, changes, view.store.records(view.day.day_id))
     if problems:
         return Rejected(reasons=problems)
-    if view.plan is None or not changes:
+    if selection_reversal or view.plan is None or not changes:
         return None
     evaluation = view.evaluate(_new_plan(changes, view.plan).routes, changes)
     if evaluation.violations and not _plan_facts(view, changes):
@@ -559,6 +566,13 @@ def reverse(
     if target is None:
         return Block(_nothing(redo, plan_id))
     group = [entry for entry in entries if target in (entry.seq, entry.cause)]
+    original = next((entry for entry in entries if entry.seq == group[0].reverts), None) if redo else group[0]
+    if original is not None and original.action == SELECT and any(
+        _key(change)[0] in (Event, StatusFact)
+        for entry in entries if entry.seq > max(item.seq for item in group)
+        for change in entry.changes
+    ):
+        return Block(message(KERNEL, "undo.no-move"))
     if group[0].action in final:
         return Block(message(KERNEL, "undo.final"))
     if _changed_later(store, entries, group, actor, global_kinds):
@@ -584,6 +598,29 @@ def _target(
     if action == UNDO:
         return move_target(entries, actor, plan_id, plan_facts) if plan_id else undo_target(entries, actor)
     return redo_target(entries, actor) if action == REDO else None
+
+
+def _selection_reversal(view: RuntimeView, call: CommandCall) -> Entry | None:
+    """Отмена или повтор выбора относится ко всему дню, включая оба плана и слои выбора."""
+    if call.name not in (UNDO, REDO):
+        return None
+    entries = {entry.seq: entry for entry in view.store.journal(view.day.day_id)}
+    facts = tuple(kind.cls for kind in view.registry.record_types() if kind.plan_fact)
+    target = _target(tuple(entries.values()), view.actor, call.name, call.plan_id, facts)
+    entry = entries.get(target)
+    if entry is not None and call.name == REDO:
+        entry = entries.get(entry.reverts)
+    return entry if entry is not None and entry.action == SELECT else None
+
+
+def _selection_layers(view: RuntimeView, call: CommandCall, entry: Entry) -> None:
+    """Отмена возвращает применённый слой в черновик; повтор снова переносит его в день."""
+    plan = next(
+        change.record for change in entry.changes
+        if isinstance(change, Put) and isinstance(change.record, Plan) and change.record.status == SELECTED
+    )
+    layer = tuple(change for change in entry.changes if _key(change)[0] is not Plan) if call.name == UNDO else ()
+    view.store.set_layer(plan.id, layer)
 
 
 def _changed_later(

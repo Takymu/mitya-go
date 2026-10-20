@@ -10,6 +10,8 @@ import type { Detour, PathsView } from '../kernel/types'
 import type { Engineer } from '../types'
 import { trailMarkerIcon } from './trailIcons'
 import { trailLayerMarkers } from './trailLayer'
+import type { parkingLayerVisits } from './trailLayer'
+import { parkingIcon, parkingTriedIcon } from './parkingIcon'
 import { isEstimatedDetour } from './trailPaths'
 import { trailStyle } from './trailStyle'
 import type { TripSegment } from './usePublicTrips'
@@ -23,9 +25,10 @@ interface TrailsLayerProps {
   selectedEngineer?: string | null
   onSelectEngineer?: (engineerId: string, point: LatLon) => void
   segments?: Record<string, TripSegment[]>
+  parking?: ReturnType<typeof parkingLayerVisits>
 }
 
-export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selectedEngineer, onSelectEngineer, segments }: TrailsLayerProps) {
+export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selectedEngineer, onSelectEngineer, segments, parking = [] }: TrailsLayerProps) {
   const map = useMap()
   const colors = useMapColors()
   const t = useT()
@@ -47,6 +50,24 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selecte
 
   return (
     <>
+      {parking.map(({ visit, spot, tried, walk, actual }) => (
+        <Fragment key={`parking-${visit.engineer_id}-${visit.order_id}`}>
+          {walk.length > 1 && <Polyline positions={walk} className="parking-walk" pathOptions={{ opacity: opacityOf(visit.engineer_id) }} interactive={false} />}
+          {tried.map((point, index) => (
+            <Marker key={index} position={[point.lat, point.lon]} icon={parkingTriedIcon} opacity={opacityOf(visit.engineer_id)} keyboard={false} interactive={false} />
+          ))}
+          <Marker
+            position={[spot.lat, spot.lon]}
+            icon={parkingIcon}
+            opacity={opacityOf(visit.engineer_id)}
+            keyboard={false}
+            interactive={false}
+            title={t(actual ? 'ui.map.parking.actual' : 'ui.map.parking.planned', { order: visit.order_id })}
+          >
+            <Tooltip direction="top">{t(actual ? 'ui.map.parking.actual' : 'ui.map.parking.planned', { order: visit.order_id })}</Tooltip>
+          </Marker>
+        </Fragment>
+      ))}
       {Object.entries(paths.legs).map(([engineerId, legs]) => {
         if (segments?.[engineerId]) {
           return null

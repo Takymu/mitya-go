@@ -6,5 +6,6 @@
   "workType": "Вид работ",
   "status": "Статус",
   "pending": "Ожидает назначения",
-  "cancelledAt": "Отменена в {time}"
+  "cancelledAt": "Отменена в {time}",
+  "parking": "Парковка: поиск ~{search} мин, пешком {walk} мин"
 }

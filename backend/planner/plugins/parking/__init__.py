@@ -5,11 +5,12 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
-from planner.kernel.api import PluginApi
+from planner.kernel.api import PluginApi, Query, query_spec
 from planner.kernel.manifest import Manifest
 from planner.kernel.settings import DEPLOYER_ONLY
+from planner.kernel.views import NoArgs
 from planner.plugins.parking.records import load_config, load_parkings
-from planner.plugins.parking.systems import CAR, PLUGIN, ParkingModel
+from planner.plugins.parking.systems import CAR, PLUGIN, ParkingModel, ParkingPlan
 
 
 class Settings(BaseModel):
@@ -25,12 +26,13 @@ class Settings(BaseModel):
 MANIFEST = Manifest(
     id=PLUGIN,
     version="1.0.0",
-    contract="1.0",
+    contract="1.1",
     provides=(f"arrival:{CAR}",),
     requires=(f"travel-time:{CAR}",),
     settings=Settings.model_json_schema(),
     fields={"order": {"window_start": {"type": "integer"}, "window_end": {"type": "integer"}}},
     i18n=PLUGIN,
+    queries={"plan": query_spec(NoArgs, ParkingPlan)},
 )
 
 
@@ -41,3 +43,4 @@ def register(api: PluginApi) -> None:
     model = ParkingModel(load_config(api.data_dir / settings.config), parkings)
     api.add("arrival", model, key=CAR)
     api.add("explanations", model.explain)
+    api.add("queries", Query(model.read_plan, NoArgs, ParkingPlan), key="plan")

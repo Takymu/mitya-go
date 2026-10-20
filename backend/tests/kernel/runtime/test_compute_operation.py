@@ -12,6 +12,7 @@ from planner.kernel.changes import Actor, CommandCall, Committed, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Plan, PositionFact, StatusFact
 from planner.kernel.runtime import commands, day, http
+from planner.kernel.runtime.read import answer
 from tests.kernel.runtime import test_end_to_end as end_to_end
 from planner.kernel.settings import Layer
 from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DEPOT, DISPATCHER, PLUGINS, module
@@ -53,7 +54,8 @@ def test_compute_from_scratch_commits_a_new_plan_and_names_it(runtime, client):
     entry = runtime.store.journal(DAY.id)[-1]
     assert state["state"] == "done"
     assert (committed.day_id, committed.version, committed.seq) == (DAY.id, plan.version, entry.seq)
-    assert entry.action == "kernel.commit" and plan.parent_id is None
+    assert entry.action == "kernel.commit" and plan.parent_id is None and plan.status == "draft"
+    assert answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id}).plan is None
     assert plan.name == "План 08:00"
 
 
@@ -77,6 +79,8 @@ def test_compute_from_a_base_plan_takes_the_settings_overrides(runtime, client, 
 
     plan = runtime.store.records(DAY.id).get(Plan, json.loads(state["result"])["plan_id"])
     assert plan.id != selected.id and plan.parent_id == selected.id
+    assert plan.status == "draft"
+    assert answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id}).plan.id == selected.id
     assert plan.params.settings["kernel"]["seed"] == 7 and plan.seed == 7
 
 

@@ -638,8 +638,24 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
 def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bool = False) -> Conflict | None:
     """kernel.basis.stale: после basis чужая запись меняла не только планы и точки (статус, событие, плагин)."""
     later = runtime.store.journal(day_id, basis)
+    undone = {entry.reverts: entry.seq for entry in later if entry.action == "kernel.undo"}
+    redone = {entry.reverts: entry.seq for entry in later if entry.action == "kernel.redo"}
+    selected = {entry.seq for entry in later if entry.action == "kernel.select"}
+    cancelled = {
+        seq for entry in later
+        if entry.action == "kernel.select" and entry.seq in undone and undone[entry.seq] not in redone
+        for seq in (entry.seq, undone[entry.seq])
+    }
+    cancelled.update(
+        seq for entry in later
+        if entry.action == "kernel.undo" and entry.reverts in selected and entry.seq in redone
+        for seq in (entry.seq, redone[entry.seq])
+    )
     own = {entry.seq for entry in later if any(_puts_plan(change, plan_id) for change in entry.changes)}
-    foreign = (entry for entry in later if entry.action != "kernel.save" and own.isdisjoint({entry.seq, entry.cause}))
+    foreign = (
+        entry for entry in later
+        if entry.action != "kernel.save" and (own | cancelled).isdisjoint({entry.seq, entry.cause})
+    )
     plan = runtime.store.records(day_id).get(Plan, plan_id) if plan_id else None
     changed = next((entry for entry in foreign if not _kept(runtime, day_id, plan, entry, selecting)), None)
     if changed is None:
@@ -654,9 +670,28 @@ def _kept(runtime: Runtime, day_id: str, plan: Plan | None, entry: Entry, select
         return True
     if plan is None or not selecting:
         return False
+    if entry.action == "kernel.select" and _same_layer(runtime, day_id, plan, entry):
+        return True
     from planner.kernel.runtime import drift
 
     return plan.origin == drift.ORIGIN and drift.valid(runtime, day_id, plan)
+
+
+def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry) -> bool:
+    """Выбор другого варианта сохраняет основу при совпадающих изменениях черновика, кроме фактов и событий."""
+    records = runtime.store.records(day_id)
+    layer = {
+        (type(change.record), change.record.id) if isinstance(change, Put) else (change.kind, change.id): change
+        for item in _lineage(records, plan) for change in runtime.store.layer(item)
+    }
+    facts = {kind.cls for kind in runtime.registry(plan.params.plugins).record_types() if kind.plan_fact}
+    for change in entry.changes:
+        if _routine(change):
+            continue
+        key = (type(change.record), change.record.id) if isinstance(change, Put) else (change.kind, change.id)
+        if key[0] in {Event, StatusFact, *facts} or layer.get(key) != change:
+            return False
+    return True
 
 
 def _routine(change: Change) -> bool:

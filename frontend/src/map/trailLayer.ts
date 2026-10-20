@@ -4,9 +4,25 @@ import type { Transport } from '../types'
 import { isEstimatedDetour } from './trailPaths'
 import { trailMarkers, trailStyle, type TrailMarkerKind } from './trailStyle'
 import type { TripSegment } from './usePublicTrips'
+import { orderPoint } from '../geo'
+import type { Order } from '../types'
+import { parkingWalk } from './trailPaths'
+import type { ParkingVisit } from './useParking'
 
 export const TRAIL_MARKER_BUDGET = 600
 const MARKERS_PER_LEG = 120
+
+export function parkingLayerVisits(visits: ParkingVisit[], orders: Record<string, Order>, atS: number | null, reached?: Set<string>) {
+  return visits.flatMap((visit) => {
+    const actual = atS !== null
+    if (actual && (!visit.actual || visit.arrive_at_s > atS || (reached && !reached.has(visit.order_id)))) {
+      return []
+    }
+    const spot = actual ? visit.actual!.spot : visit.spot
+    const tried = actual ? visit.actual!.tried.filter((point) => point.lat !== spot.lat || point.lon !== spot.lon) : []
+    return [{ visit, spot, tried, walk: parkingWalk(visit, orderPoint(orders[visit.order_id]), actual), actual }]
+  })
+}
 
 type ShownMarker = Exclude<TrailMarkerKind, 'none'>
 

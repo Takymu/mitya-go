@@ -2,12 +2,24 @@ import { orderPoint, startPoint, type LatLon } from '../geo'
 import type { Detour, PathsView } from '../kernel/types'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, PlanGeometry, Scenario } from '../types'
+import type { ParkingVisit } from './useParking'
 
 const ROAD_SOURCE = 'road'
 const STRAIGHT_POINTS = 2
 
 export interface TrailDetour extends Detour {
   estimated: boolean
+}
+
+export function parkingWalk(visit: ParkingVisit, door: LatLon | null, actual = false): LatLon[] {
+  if (!door) {
+    return []
+  }
+  const spot = actual ? visit.actual?.spot : visit.spot
+  if (!spot || (spot.lat === door[0] && spot.lon === door[1])) {
+    return []
+  }
+  return [[spot.lat, spot.lon], door]
 }
 
 export function isEstimatedDetour(detour: Detour): boolean {

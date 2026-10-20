@@ -6,5 +6,6 @@
   "workType": "Work type",
   "status": "Status",
   "pending": "Awaiting assignment",
-  "cancelledAt": "Cancelled at {time}"
+  "cancelledAt": "Cancelled at {time}",
+  "parking": "Parking: search ~{search} min, walk {walk} min"
 }
