@@ -1,5 +1,8 @@
 import json
+from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 from planner.kernel.api import Nodes
 from planner.kernel.evaluation import Evaluation, Metric, Violation
@@ -267,6 +270,24 @@ def test_frozen_visits_stay_as_they_are_and_the_rest_continues_from_free_at():
     assert evaluation.violations == ()
 
 
+@pytest.mark.parametrize("active_route", [True, False])
+@pytest.mark.parametrize("waiting_min", [0, 15])
+def test_freezing_a_visit_keeps_lunch_out_of_customer_waiting(active_route, waiting_min):
+    orders = (order("a", 1, window=Window(start=825 + waiting_min, end=900)),)
+    spec = route(window=Window(start=770, end=1000), break_rule=BreakRule(earliest=780, latest=780, minutes=45))
+    planned = evaluate({"r1": ("a",)}, instance(orders, (spec,)), NODES, empty_day()).routes["r1"]
+    assert planned.wait_min == waiting_min
+    frozen = replace(planned.visits[0], frozen=True)
+    engineer = EngineerState("r1", free_at=frozen.finish, done=(frozen,), load_min=40, distance_m=5000,
+                             break_span=planned.break_span)
+    remaining = (route(start_node=1),) if active_route else (route("r2"),)
+
+    evaluation = evaluate({"r1": ("a",)}, instance((), remaining), NODES, day(at=frozen.finish, r1=engineer))
+
+    assert evaluation.routes["r1"].wait_min == waiting_min
+    assert evaluation.routes["r1"].break_span == (780, 825)
+
+
 def test_moving_or_dropping_a_frozen_visit_is_a_past_violation_and_the_visit_stays_where_it_was():
     plan = instance((order("b", 2),), (route(start_node=1), route("r2")))
 
@@ -287,6 +308,18 @@ def test_engineer_with_frozen_visits_but_no_route_keeps_them_and_reports_the_cha
 
     assert keys(evaluation) == [("kernel.violation.past", {"engineer_id": "r1", "order_id": "a"})]
     assert evaluation.routes["r1"].visits == (DONE,)
+
+
+def test_route_without_active_spec_ends_at_its_last_frozen_visit():
+    last = Visit("b", 600, 615, 675, 690, 15, 6000, frozen=True)
+    engineer = EngineerState("r1", free_at=690, done=(DONE, last), load_min=70, distance_m=11000, break_span=(630, 675))
+    plan = instance((), (route("r2"),))
+
+    evaluation = evaluate({"r1": ("a", "b")}, plan, NODES, day(at=700, r1=engineer))
+
+    assert evaluation.routes["r1"].end == 690
+    assert evaluation.routes["r1"].visits == (DONE, last)
+    assert evaluation.routes["r1"].break_span == (630, 675)
 
 
 def test_sync_visit_needs_both_crews_with_starts_within_the_gap():
@@ -420,6 +453,20 @@ def test_a_trip_under_way_is_spent_only_up_to_the_moment_of_the_state():
     assert (totals["kernel.time"], totals["kernel.time.spent"], totals["kernel.time.left"]) == (45, 10, 35)
     assert (totals["kernel.distance"], totals["kernel.distance.spent"]) == (15000, 3000)
     assert totals["kernel.distance.left"] == 12000
+
+
+@pytest.mark.parametrize("at,spent_min", [(770, 0), (779, 9), (780, 10), (800, 10), (825, 10), (835, 20), (855, 40), (900, 40)])
+def test_spent_travel_pauses_during_lunch(at, spent_min):
+    frozen = Visit("a", 770, 855, 855, 885, 40, 40000, frozen=True)
+    engineer = EngineerState("r1", free_at=885, done=(frozen,), load_min=70, distance_m=40000, break_span=(780, 825))
+
+    evaluation = evaluate({"r1": ("a",)}, instance((), (route(start_node=1),)), NODES, day(at=at, r1=engineer))
+
+    totals = {metric.key: metric.value for metric in evaluation.metrics}
+    assert totals["kernel.time.spent"] == spent_min
+    assert totals["kernel.distance.spent"] == spent_min * 1000
+    assert totals["kernel.time.left"] == 40 - spent_min
+    assert totals["kernel.distance.left"] == (40 - spent_min) * 1000
 
 
 def test_view_examples_of_a_plan_computed_at_minute_zero_have_nothing_spent():

@@ -80,7 +80,7 @@ def base_metrics(routes: Mapping[str, Route], instance: Instance, state: DayStat
     done = [visit for engineer in engineers for visit in engineer.done]
     cut_m = sum(engineer.distance_m for engineer in engineers) - sum(visit.travel_m for visit in done)
     cut_min = sum(engineer.load_min for engineer in engineers) - sum(visit.travel_min + _work(visit) for visit in done)
-    behind = [_behind(visit, state.at) for visit in done]
+    behind = [_behind(visit, state.at, engineer.break_span) for engineer in engineers for visit in engineer.done]
     distance = sum(route.distance_m for route in used) + cut_m
     travel = sum(route.travel_min for route in used) + cut_min
     spent_m = cut_m + sum(metres for _, metres in behind)
@@ -102,9 +102,16 @@ def _work(visit: Visit) -> int:
     return visit.finish - visit.start
 
 
-def _behind(visit: Visit, at: int) -> tuple[int, int]:
+def _overlap(start: int, end: int, span: tuple[int, int] | None) -> int:
+    if span is None:
+        return 0
+    return max(0, min(end, span[1]) - max(start, span[0]))
+
+
+def _behind(visit: Visit, at: int, span: tuple[int, int] | None) -> tuple[int, int]:
     """Минуты и метры дороги к визиту, пройденные к минуте at; у дороги в пути метры по доле минут."""
-    minutes = min(max(at - visit.depart, 0), visit.travel_min)
+    elapsed = at - visit.depart - _overlap(visit.depart, min(at, visit.arrive), span)
+    minutes = min(max(elapsed, 0), visit.travel_min)
     return minutes, round(visit.travel_m * minutes / visit.travel_min) if visit.travel_min else visit.travel_m
 
 
@@ -174,7 +181,7 @@ class _Inputs:
         past = tuple(_past(engineer_id, order_ids, done, self.frozen))
         ahead = tuple(order_id for order_id in order_ids if order_id not in self.frozen)
         timeline, found = self.upcoming(engineer_id, ahead)
-        return _joined(done, timeline), (*past, *found)
+        return _joined(done, timeline, self.taken(engineer_id)), (*past, *found)
 
     def upcoming(self, engineer_id: str, order_ids: Sequence[str]) -> tuple[Route, tuple[Violation, ...]]:
         """Незамороженная часть маршрута и её нарушения."""
@@ -352,14 +359,20 @@ def _past(
         yield Violation(found, order_id=order_id, engineer_id=engineer_id)
 
 
-def _joined(done: Sequence[Visit], route: Route) -> Route:
+def _joined(done: Sequence[Visit], route: Route, taken: tuple[int, int] | None) -> Route:
+    span = route.break_span or taken
     return replace(
         route,
         visits=(*done, *route.visits),
+        end=max(route.end, max((visit.finish for visit in done), default=0)),
+        break_span=span,
         distance_m=route.distance_m + sum(visit.travel_m for visit in done),
         travel_min=route.travel_min + sum(visit.travel_min for visit in done),
         work_min=route.work_min + sum(visit.finish - visit.start for visit in done),
-        wait_min=route.wait_min + sum(visit.start - visit.arrive for visit in done),
+        wait_min=route.wait_min + sum(
+            max(0, visit.start - visit.arrive - _overlap(visit.arrive, visit.start, span))
+            for visit in done
+        ),
     )
 
 

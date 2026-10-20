@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
+from planner.kernel.vocabulary import MAX_ENGINEERS, MAX_ORDERS
+
 from .timeutil import hhmm_to_min
 
 HHMM = Annotated[str, Field(pattern=r"^\d{1,2}:\d{2}$")]
@@ -258,11 +260,18 @@ class Scenario(Base):
     date: str
     execution_id: str = ""
     office: Point
-    orders: list[Order] = Field(default_factory=list)
-    engineers: list[Engineer] = Field(default_factory=list)
-    events: list[Event] = Field(default_factory=list)
+    orders: list[Order] = Field(default_factory=list, max_length=MAX_ORDERS)
+    engineers: list[Engineer] = Field(default_factory=list, max_length=MAX_ENGINEERS)
+    events: list[Event] = Field(default_factory=list, max_length=MAX_ORDERS)
     waypoints: dict[str, Point] = Field(default_factory=dict)
     meta: ScenarioMeta = Field(default_factory=ScenarioMeta)
+
+    @model_validator(mode="after")
+    def bounded_order_pool(self):
+        event_orders = sum(isinstance(event, (UrgentOrderEvent, NewOrderEvent)) for event in self.events)
+        if len(self.orders) + event_orders > MAX_ORDERS:
+            raise ValueError(f"В сценарии допускается не более {MAX_ORDERS} заявок с учётом событий.")
+        return self
 
     def order(self, order_id: str) -> Order:
         for o in self.orders:
@@ -390,8 +399,8 @@ class Metrics(Base):
 
 class PlanParams(Base):
     objective: Literal["auto", "min_engineers", "min_distance", "balanced", "rating_priority"] = "auto"
-    time_limit_s: int = 20
-    no_improve_s: int = Field(default=6, gt=0)
+    time_limit_s: int = Field(default=20, ge=0, le=600)
+    no_improve_s: int = Field(default=6, gt=0, le=600)
     seed: int = 42
     stability_weight_m: int = 0
     lunch: bool = False

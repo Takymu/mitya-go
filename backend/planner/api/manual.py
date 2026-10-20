@@ -6,13 +6,13 @@ from fastapi import APIRouter, HTTPException
 
 from planner.api import candidates as candidates_module
 from planner.api import lookup
-from planner.api.schemas import ManualRequest, PlanResponse
+from planner.api.schemas import ClockTime, ManualRequest, PlanResponse
 from planner.api.store import PlanRecord, next_plan_id, store
 from planner.core import explain as explain_module
 from planner.core import metrics as metrics_module
 from planner.core import personnel
 from planner.core.execution import locked_ids, manual_starts
-from planner.core.models import HHMM, Plan, ReasonCode, Route, Unassigned
+from planner.core.models import Plan, ReasonCode, Route, Unassigned
 from planner.core.reasons import diagnose, extra_engineers_needed
 from planner.core.validate import Geo, StartState, best_insertion, evaluate, first_blocking_violation
 
@@ -20,7 +20,7 @@ router = APIRouter()
 
 
 @router.get("/api/plans/{plan_id}/candidates/{order_id}")
-def get_candidates(plan_id: str, order_id: str, at_time: HHMM | None = None) -> list[dict]:
+def get_candidates(plan_id: str, order_id: str, at_time: ClockTime | None = None) -> list[dict]:
     """Допустимые перестановки заявки и их влияние на два маршрута."""
     record = lookup.record(plan_id)
     if order_id not in record.geo.orders:
@@ -29,7 +29,7 @@ def get_candidates(plan_id: str, order_id: str, at_time: HHMM | None = None) -> 
 
 
 @router.get("/api/plans/{plan_id}/nearest/{order_id}")
-def get_nearest_window(plan_id: str, order_id: str, at_time: HHMM | None = None) -> dict:
+def get_nearest_window(plan_id: str, order_id: str, at_time: ClockTime | None = None) -> dict:
     """Ближайшее другое окно, которое можно предложить клиенту по неназначенной заявке."""
     record = lookup.record(plan_id)
     if order_id not in record.geo.orders:

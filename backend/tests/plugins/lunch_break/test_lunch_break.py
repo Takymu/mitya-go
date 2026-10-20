@@ -57,6 +57,14 @@ def test_a_lunch_window_that_cannot_hold_the_lunch_is_refused(runtime, lunch):
     assert not isinstance(params(runtime, {"lunch-break": {"window_from": 870, "window_until": 915}}), Block)
 
 
+@pytest.mark.parametrize("half_window", [0, 22])
+def test_a_fallback_window_shorter_than_lunch_is_refused(runtime, half_window):
+    assert isinstance(params(runtime, {"lunch-break": {"half_window": half_window}}), Block)
+    assert rules(view_of(runtime, {"lunch-break": {"half_window": 23}}))["e2"] == BreakRule(
+        earliest=1057, latest=1058, minutes=45
+    )
+
+
 def test_an_order_left_out_only_because_it_takes_the_lunch_says_so(runtime):
     view = view_of(runtime)
 

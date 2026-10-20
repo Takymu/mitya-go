@@ -119,6 +119,10 @@ def load(runtime: Runtime, view: RuntimeView, args: Mapping[str, Any]) -> Commit
             item["at"],
             cause=item.get("cause"),
             reverts=item.get("reverts"),
+            layers={
+                ids[plan_id]: _decode_changes(layer, kinds, day_id, ids)
+                for plan_id, layer in item.get("layers", {}).items()
+            },
         )
     for plan_id, changes in layers.items():
         runtime.store.set_layer(plan_id, changes)
@@ -155,6 +159,7 @@ def _snapshot(runtime: Runtime, day_id: str, plan_id: str, kinds: Mapping[str, t
             "cause": entry.cause,
             "reverts": entry.reverts,
             "changes": _encode_changes(entry.changes, kinds),
+            "layers": {plan_id: _encode_changes(layer, kinds) for plan_id, layer in entry.layers.items()},
         }
         for entry in entries
     ]

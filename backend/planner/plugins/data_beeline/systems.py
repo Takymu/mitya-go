@@ -21,7 +21,7 @@ from planner.kernel.messages import Message, message
 from planner.kernel.records import ORDER_ADDED, Day, Engineer, Event, Order, Point
 from planner.kernel.runtime.day import CLOCK_FIELD
 from planner.kernel.settings import DEPLOYER_ONLY
-from planner.kernel.vocabulary import DAY_MIN, MAX_SEED
+from planner.kernel.vocabulary import DAY_MIN, MAX_ENGINEERS, MAX_ORDERS, MAX_SEED
 from planner.plugins.data_beeline import beeline, crew, geocode
 from planner.plugins.data_beeline.records import DayPresets, DaySource, Preset
 from planner.plugins.data_beeline.scenario import OrderIn, ScenarioIn, engineer_record, order_record, place, preset
@@ -31,7 +31,6 @@ TIMEZONE = "Europe/Moscow"
 DEFAULT_REGION = "vostok"
 DEFAULT_SEED = 42
 CACHE_FILE = "geocode.json"
-MAX_ORDERS = 1000
 R = TypeVar("R")
 
 
@@ -47,7 +46,7 @@ class Settings(BaseModel):
     dadata_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
     yandex_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
     max_orders: int = Field(default=MAX_ORDERS, ge=1, json_schema_extra=DEPLOYER_ONLY)
-    max_engineers: int = Field(default=crew.MAX_ENGINEERS, ge=1, json_schema_extra=DEPLOYER_ONLY)
+    max_engineers: int = Field(default=MAX_ENGINEERS, ge=1, json_schema_extra=DEPLOYER_ONLY)
 
 
 class AddOrderArgs(BaseModel):

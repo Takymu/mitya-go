@@ -132,13 +132,26 @@ def schedule(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
 
 def _scheduled(runtime: Runtime, plan: Plan, params: VariantParams | None = None) -> Evaluation:
     """Оценка как при записи плана, по params или по своим параметрам: записи со слоями на basis, события расчёта."""
-    records = runtime.store.records(plan.day_id, plan.id, plan.basis)
+    changes = plan_changes(runtime, plan, plan.basis)
+    records = runtime.store.records(plan.day_id, plan.id, plan.basis, changes)
     selected = _selected(records)
     planned = {} if selected is None or selected.id == plan.id else schedule(runtime, records, selected).routes
     state = _state(records, planned, plan.planned_from * 60, plan.basis)
     events = tuple(found for found in (records.get(Event, event_id) for event_id in plan.events) if found)
     view = open_view(runtime, KERNEL_ACTOR, state, params or plan.params, plan)
-    return replace(view, events=events).evaluate(plan.routes)
+    return replace(view, events=events, changes=changes).evaluate(plan.routes)
+
+
+def plan_changes(runtime: Runtime, plan: Plan, basis: int) -> tuple[Change, ...]:
+    """Слои предков и плана на basis, включая перенесённые выбором в день."""
+    lineage = _lineage(runtime.store.records(plan.day_id), plan)
+    restored = {
+        plan_id: layer
+        for entry in runtime.store.journal(plan.day_id) if entry.seq > basis
+        for plan_id, layer in entry.layers.items() if plan_id in lineage
+    }
+    changes = tuple(change for plan_id in lineage for change in restored.get(plan_id, ()))
+    return changes + tuple(change for plan_id in lineage for change in runtime.store.layer(plan_id))
 
 
 def redrawn(view: RuntimeView, records: Records) -> DayState:
@@ -208,6 +221,26 @@ def _after_events(view: RuntimeView, entry: Entry, before: HookChanges, events: 
     later = replace(view, day=replace(view.day, basis=entry.seq), changes=(*view.changes, *drafted))
     after = (run_hooks(later, "after:event", Moment("after:event", event=item)) for item in events)
     return (*drafted, *(change for answer in after for change in _flat(answer)))
+
+
+def _stage_events(views: Sequence[RuntimeView], events: Sequence[Event]) -> tuple[tuple[Change, ...], ...] | Block:
+    """События и результаты хуков каждого варианта остаются в черновике до записи всей группы."""
+    records = views[0].store.records(views[0].day.day_id)
+    rewritten = next((item for item in events if records.get(Event, item.id) not in (None, item)), None)
+    if rewritten is not None:
+        return Block(message(KERNEL, "event.taken", event=rewritten.id))
+    drafts = []
+    for view in views:
+        before = _before_events(view, events)
+        if isinstance(before, Block):
+            return before
+        drafted = (*(Put(item) for item in events), *_flat(before))
+        sandbox = replace(view, changes=(*view.changes, *drafted))
+        after = tuple(
+            answer for item in events for answer in run_hooks(sandbox, "after:event", Moment("after:event", event=item))
+        )
+        drafts.append((*drafted, *_flat(after)))
+    return tuple(drafts)
 
 
 def _before_events(view: RuntimeView, events: Sequence[Event]) -> Block | HookChanges:
@@ -342,6 +375,9 @@ def _run_engine(view: RuntimeView, engine_id: str, progress: Progress | None, pr
     routes = validator.admit(solution, instance)
     if isinstance(routes, Message):
         return routes
+    evaluation = view.evaluate(_with_done(view.day, routes))
+    if evaluation.violations:
+        return evaluation.violations[0].message
     return Solved(assembled, solution, engine_id, assembled.notes)
 
 
@@ -461,7 +497,7 @@ def compute(
     report: Report | None = None,
     taken: Callable[[Entry], None] | None = None,
 ) -> Outcome | Block:
-    """Расчёт: take_events пишет только события (запись в taken), хуки в Outcome.changes; ход плагинов в report."""
+    """Расчёт с событиями и хуками в Outcome.changes без записи в день; ход плагинов в report."""
     prepared = _prepared(runtime, (request,), taken)
     if isinstance(prepared, Block):
         return prepared
@@ -521,7 +557,7 @@ def _at_s(request: PlanRequest) -> int:
 def _prepared(
     runtime: Runtime, requests: Sequence[PlanRequest], taken: Callable[[Entry], None] | None = None
 ) -> tuple[Plan | None, tuple[tuple[Change, ...], ...], int] | Block:
-    """План-основа, события один раз (запись в taken) с черновиками хуков каждого варианта и basis после событий."""
+    """План-основа, частные события и черновики хуков каждого варианта на текущем basis."""
     request = requests[0]
     base = _base(runtime, request)
     if isinstance(base, Block):
@@ -531,12 +567,10 @@ def _prepared(
     with QUEUE, runtime.store.transaction():
         state = state_at(runtime, request.day_id, _at_s(request), plan_id=request.base_id)
         views = tuple(_drafting(runtime, item, state, base) for item in requests)
-        answer = _take_events(views, request.events)
+        answer = _stage_events(views, request.events)
         if isinstance(answer, Block):
             return answer
-        if taken is not None:
-            taken(answer[0])
-        return base, answer[1], answer[0].seq
+        return base, answer, state.basis
 
 
 def _drafting(runtime: Runtime, request: PlanRequest, state: DayState, base: Plan | None) -> RuntimeView:
@@ -599,7 +633,13 @@ def _commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | 
         return outcome
     built = _built(runtime, request, outcome)
     admitted = _admitted(runtime, request, built)
-    return admitted if isinstance(admitted, (Block, Conflict)) else _written(runtime, request, built, *admitted)
+    if isinstance(admitted, (Block, Conflict)):
+        return admitted
+    built, = _publish_events(runtime, request, (built,))
+    plan = _written(runtime, request, built, *admitted)
+    runtime.store.save()
+    notify_committed(runtime, (plan,))
+    return plan
 
 
 def _built(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Outcome:
@@ -646,16 +686,36 @@ def _admitted(
     runtime: Runtime, request: PlanRequest, outcome: Outcome
 ) -> tuple[RuntimeView, HookChanges] | Block | Conflict:
     draft = outcome.plan
-    clash = stale(runtime, request.day_id, draft.basis, request.base_id or "")
+    records = runtime.store.records(request.day_id)
+    rewritten = next((item for item in request.events if records.get(Event, item.id) not in (None, item)), None)
+    if rewritten is not None:
+        return Block(message(KERNEL, "event.taken", event=rewritten.id))
+    clash = stale(runtime, request.day_id, draft.basis, request.base_id or "", events=request.events)
     if clash is not None:
         return clash
-    state = state_at(runtime, request.day_id, draft.planned_from * 60)
-    view = open_view(runtime, request.actor, state, request.params, draft)
+    if outcome.evaluation.violations:
+        return Block(outcome.evaluation.violations[0].message)
+    state = state_at(runtime, request.day_id, draft.planned_from * 60, outcome.changes, request.base_id, draft.basis)
+    view = replace(
+        open_view(runtime, request.actor, state, request.params, draft),
+        changes=outcome.changes,
+        layer_id=request.base_id,
+    )
     moment = Moment(
         "before:commit", plan=draft, instance=outcome.instance, solution=outcome.solution, evaluation=outcome.evaluation
     )
     gate = run_hooks(view, "before:commit", moment)
     return gate if isinstance(gate, Block) else (view, gate)
+
+
+def _publish_events(runtime: Runtime, request: PlanRequest, outcomes: Sequence[Outcome]) -> tuple[Outcome, ...]:
+    """События группы записываются один раз; исходный basis и частные входы вариантов сохраняются."""
+    if not request.events:
+        return tuple(outcomes)
+    runtime.store.apply(
+        request.day_id, request.actor, "kernel.event", tuple(map(Put, request.events)), runtime.clock()
+    )
+    return tuple(outcomes)
 
 
 def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: RuntimeView, gate: HookChanges) -> Plan:
@@ -664,10 +724,14 @@ def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: Run
     runtime.store.apply(request.day_id, request.actor, "kernel.commit", (Put(plan),), view.now)
     runtime.store.set_layer(plan_id, (*outcome.changes, *_flat(gate)))
     runtime.store.cache(plan_id, plan.version, outcome.evaluation)
-    runtime.store.save()
-    if runtime.on_plan_commit is not None:
-        runtime.on_plan_commit(runtime, plan)
     return plan
+
+
+def notify_committed(runtime: Runtime, plans: Sequence[Plan]) -> None:
+    """Уведомления о планах после сохранения всей группы и ответа операции, если он есть."""
+    if runtime.on_plan_commit is not None:
+        for plan in plans:
+            runtime.on_plan_commit(runtime, plan)
 
 
 def select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Conflict:
@@ -684,6 +748,9 @@ def _select(runtime: Runtime, actor: Actor, plan_id: str) -> Entry | Block | Con
     if clash is not None:
         return clash
     records = runtime.store.records(plan.day_id)
+    evaluation = schedule(runtime, records, plan)
+    if evaluation.violations:
+        return Block(evaluation.violations[0].message)
     view = open_view(runtime, actor, state_at(runtime, plan.day_id, plan.planned_from * 60), plan.params, plan)
     gate = run_hooks(view, "before:select", Moment("before:select", plan=plan))
     if isinstance(gate, Block):
@@ -706,7 +773,10 @@ def selection_conflict(runtime: Runtime, plan: Plan) -> Conflict | None:
     return None if plan.status == SELECTED else stale(runtime, plan.day_id, plan.basis, plan.id, selecting=True)
 
 
-def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bool = False) -> Conflict | None:
+def stale(
+    runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bool = False,
+    events: Sequence[Event] = (),
+) -> Conflict | None:
     """kernel.basis.stale: после basis чужая запись меняла не только планы и точки (статус, событие, плагин)."""
     later = runtime.store.journal(day_id, basis)
     undone = {entry.reverts: entry.seq for entry in later if entry.action == "kernel.undo"}
@@ -728,33 +798,44 @@ def stale(runtime: Runtime, day_id: str, basis: int, plan_id: str, selecting: bo
         if entry.action != "kernel.save" and (own | cancelled).isdisjoint({entry.seq, entry.cause})
     )
     plan = runtime.store.records(day_id).get(Plan, plan_id) if plan_id else None
-    changed = next((entry for entry in foreign if not _kept(runtime, day_id, plan, entry, selecting)), None)
+    if plan is not None and selecting:
+        events = tuple(change.record for change in plan_changes(runtime, plan, basis)
+                       if isinstance(change, Put) and isinstance(change.record, Event) and change.record.id in plan.events)
+    events = (*events, *runtime.store.records(day_id, basis=basis).all(Event))
+    changed = next((entry for entry in foreign if not _kept(runtime, day_id, plan, entry, selecting, events)), None)
     if changed is None:
         return None
     reason = message(KERNEL, "basis.stale", basis=basis, seq=changed.seq)
     return Conflict(plan_id=plan_id, expected=basis, actual=changed.seq, reason=reason)
 
 
-def _kept(runtime: Runtime, day_id: str, plan: Plan | None, entry: Entry, selecting: bool) -> bool:
+def _kept(
+    runtime: Runtime, day_id: str, plan: Plan | None, entry: Entry, selecting: bool, events: Sequence[Event],
+) -> bool:
     """Обычная запись не старит основу; факты могут сохранить только выбираемый черновик дрейфа."""
     plugins = {plugin for change in entry.changes if isinstance(change, Put) and isinstance(change.record, Plan)
                for plugin in change.record.params.plugins}
     if plan is not None:
         plugins.update(plan.params.plugins)
     metadata = {kind.cls for kind in runtime.registry(tuple(sorted(plugins))).record_types() if not kind.planning_input}
-    if all(_routine(change, metadata) or _title_only(change, entry) for change in entry.changes):
+    if all(_routine(change, metadata) or _title_only(change, entry) or (
+        entry.action == "kernel.event" and isinstance(change, Put) and isinstance(change.record, Event)
+        and change.record in events
+    ) for change in entry.changes):
         return True
     if plan is None or not selecting:
         return False
-    if entry.action == "kernel.select" and _same_layer(runtime, day_id, plan, entry, metadata):
+    if entry.action == "kernel.select" and _same_layer(runtime, day_id, plan, entry, metadata, events):
         return True
     from planner.kernel.runtime import drift
 
     return plan.origin == drift.ORIGIN and drift.valid(runtime, day_id, plan)
 
 
-def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry, metadata: Collection[type]) -> bool:
-    """Выбор другого варианта сохраняет основу при совпадающих изменениях черновика, кроме фактов и событий."""
+def _same_layer(
+    runtime: Runtime, day_id: str, plan: Plan, entry: Entry, metadata: Collection[type], events: Sequence[Event],
+) -> bool:
+    """Выбор другого варианта сохраняет основу при совпадающих изменениях черновика и известных событиях."""
     records = runtime.store.records(day_id)
     layer = {
         (type(change.record), change.record.id) if isinstance(change, Put) else (change.kind, change.id): change
@@ -765,6 +846,8 @@ def _same_layer(runtime: Runtime, day_id: str, plan: Plan, entry: Entry, metadat
         if _routine(change, metadata) or _title_only(change, entry):
             continue
         key = (type(change.record), change.record.id) if isinstance(change, Put) else (change.kind, change.id)
+        if isinstance(change, Put) and isinstance(change.record, Event) and change.record in events:
+            continue
         if key[0] in {Event, StatusFact, *facts} or layer.get(key) != change:
             return False
     return True
@@ -874,7 +957,7 @@ def variant_outcomes(
     cancel_for: Callable[[int], Cancel] | None = None,
     preview: Callable[[PlanRequest, Outcome], None] | None = None,
 ) -> tuple[tuple[PlanRequest, Outcome], ...] | Block:
-    """check_params, события один раз (запись в taken), расчёт каждого варианта; ход i-го из n в report: (i + f) / n."""
+    """check_params, события в черновике, расчёт каждого варианта; ход i-го из n в report: (i + f) / n."""
     problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
     if problems:
         return Block(problems[0])
@@ -921,7 +1004,7 @@ def share(report: Report | None, index: int, count: int) -> Report | None:
 
 
 def commit_variants(
-    runtime: Runtime, calculated: Sequence[tuple[PlanRequest, Outcome]]
+    runtime: Runtime, calculated: Sequence[tuple[PlanRequest, Outcome]], *, persist: bool = True,
 ) -> tuple[Plan, ...] | Block | Conflict:
     """commit вариантов под одной QUEUE: stale и before:commit всех до записи, при отказе любого не пишется ни один."""
     with QUEUE, runtime.store.transaction():
@@ -932,7 +1015,17 @@ def commit_variants(
             if isinstance(found, (Block, Conflict)):
                 return found
             admitted.append((request, built, found))
-        return tuple(_written(runtime, request, outcome, *gate) for request, outcome, gate in admitted)
+        if not admitted:
+            return ()
+        published = _publish_events(runtime, admitted[0][0], tuple(outcome for _, outcome, _ in admitted))
+        plans = tuple(
+            _written(runtime, request, outcome, *gate)
+            for (request, _, gate), outcome in zip(admitted, published, strict=True)
+        )
+        if persist:
+            runtime.store.save()
+            notify_committed(runtime, plans)
+        return plans
 
 
 def recommended(runtime: Runtime, plans: Sequence[Plan]) -> Plan:

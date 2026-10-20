@@ -13,11 +13,10 @@ from planner.kernel.api import PluginApi, View
 from planner.kernel.evaluation import Evaluation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import Param, message
-from planner.kernel.records import ORDER_ADDED, STARTED, Engineer, Event, Order, Route, StatusFact, Visit
+from planner.kernel.records import ORDER_ADDED, STARTED, Engineer, Event, Order, Route, StatusFact, Visit, is_emergency
 from planner.kernel.vocabulary import DAY_MIN
 
 ID = "kpi-industry"
-URGENT = "urgent"
 MINUTE = {"type": "integer"}
 
 
@@ -36,7 +35,7 @@ MANIFEST = Manifest(
     contract="1.1",
     settings=Settings.model_json_schema(),
     fields={
-        "order": {"priority": {"type": "string"}, "window_end": MINUTE, "reported_at": MINUTE},
+        "order": {"priority": {"type": "string"}, "priority_tier": {"type": "integer"}, "window_end": MINUTE, "reported_at": MINUTE},
         "engineer": {"shift_start": MINUTE, "shift_end": MINUTE},
     },
     i18n=ID,
@@ -81,7 +80,7 @@ def _emergencies(
         started[visit.order_id] = min(start, started.get(visit.order_id, start))
     added = {event.data.get("order_id"): event.at for event in view.all(Event) if event.kind == ORDER_ADDED}
     orders = (view.get(Order, order_id) for order_id in (*started, *unassigned))
-    urgent = (order for order in orders if order is not None and order.fields.get("priority") == URGENT)
+    urgent = (order for order in orders if order is not None and is_emergency(order))
     reported = {order.id: _reported(order, added) for order in urgent}
     measured = {order_id: at for order_id, at in reported.items() if at is not None}
     if measured:

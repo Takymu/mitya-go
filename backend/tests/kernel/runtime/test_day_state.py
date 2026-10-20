@@ -40,6 +40,20 @@ def engineer_at(tmp_path, planned, minute, *facts):
     return day_state(records, {"e1": planned}, at_s=minute * 60, basis=1)
 
 
+@pytest.mark.parametrize(
+    ("minute", "free_at", "break_span"),
+    [(779, 779, None), (780, 825, (780, 825)), (790, 825, (780, 825)), (830, 830, (780, 825))],
+    ids=["before-lunch", "lunch-start", "during-lunch", "after-lunch"],
+)
+def test_an_engineer_is_free_only_after_an_already_started_lunch_ends(tmp_path, minute, free_at, break_span):
+    planned = Route("e1", break_span=(780, 825))
+
+    state = engineer_at(tmp_path, planned, minute).engineers["e1"]
+
+    assert state.break_span == break_span
+    assert state.free_at == free_at
+
+
 def stages_of(state):
     return [(visit.order_id, visit.depart, visit.arrive, visit.start, visit.finish) for visit in state.done]
 

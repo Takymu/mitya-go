@@ -175,9 +175,9 @@ def local_time(value: str | float, zone: ZoneInfo) -> datetime | None:
     """Время трекера по часам зоны: ISO без пояса это время зоны, число это секунды эпохи; не прочитано: None."""
     try:
         moment = datetime.fromisoformat(value) if isinstance(value, str) else datetime.fromtimestamp(value, zone)
+        return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
     except (ValueError, OverflowError, OSError):
         return None
-    return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
 
 
 def _fact(event: PositionEvent | StatusEvent, view: View) -> Fact | Block:

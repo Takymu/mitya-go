@@ -31,8 +31,8 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def holds_the_lunch(self) -> Settings:
-        """Окно обеда идёт вперёд и вмещает сам обед."""
-        if self.window_until - self.window_from < self.minutes:
+        """Основное и запасное окна вмещают сам обед."""
+        if self.window_until - self.window_from < self.minutes or 2 * self.half_window < self.minutes:
             raise ValueError("lunch window shorter than lunch")
         return self
 

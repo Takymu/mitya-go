@@ -106,17 +106,17 @@ class TestStale:
         assert saved.status_code == 200, saved.text
         assert stale_notes(plan_view(client, day_id, plan_id)) == stale_notes(before)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="kernel.undo с plan_id и PlanView.undo берут только правки одного плана (changes.move_target), "
-        "без plan_id отмена Put плана даёт kernel.plan.other",
-    )
     def test_undo_takes_back_the_factors_and_the_stale_note(self, demo):
         client, day_id, plan_id = demo
         before = plan_view(client, day_id, plan_id)
         marked = {note["params"]["order"] for note in stale_notes(before)}
         future = (visit for visit in visits(before).values() if visit["depart"] > NOON_S // 60)
-        order_id = next(visit["order_id"] for visit in future if visit["order_id"] not in marked)
+        order_id = next(
+            visit["order_id"]
+            for visit in future
+            if visit["order_id"] not in marked
+            and query(client, "duration-variable.factors", day_id=day_id, plan_id=plan_id, order_id=visit["order_id"]).json()["source"] != "manual"
+        )
         edited = edit(client, day_id, plan_id, order_id, "stale-undo-edit", floor=3, elevator=True)
         offered = plan_view(client, day_id, plan_id)["undo"]
         undone = undo(client, day_id, plan_id, "stale-undo")

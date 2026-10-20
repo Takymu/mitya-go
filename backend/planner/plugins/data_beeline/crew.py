@@ -12,6 +12,7 @@ import yaml
 
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order
+from planner.kernel.vocabulary import MAX_ENGINEERS
 
 PLUGIN = "data-beeline"
 SKILLS = ("local", "connection", "emergency")
@@ -19,7 +20,6 @@ MODES = ("car", "foot", "bike", "public")
 SKILL_SIZES = {"one": 1, "two": 2, "three": 3}
 MAX_ATTEMPTS = 100
 MIN_ENGINEERS = 6
-MAX_ENGINEERS = 200
 
 
 @dataclass(frozen=True)

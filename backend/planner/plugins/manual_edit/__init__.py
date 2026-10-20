@@ -8,7 +8,7 @@ from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Order, Plan, RecordType
+from planner.kernel.records import Order, Plan, RecordType, is_emergency
 from planner.kernel.terms import Allowed, DropPrice
 from planner.plugins.manual_edit.edits import ID, Pin, Settings, move, pin, unassign, unpin
 
@@ -18,7 +18,7 @@ MANIFEST = Manifest(
     contract="1.1",
     uses=("drop-price", "allowed"),
     settings=Settings.model_json_schema(),
-    fields={"order": {"priority": {"type": "string"}}},
+    fields={"order": {"priority": {"type": "string"}, "priority_tier": {"type": "integer"}}},
     i18n=ID,
 )
 
@@ -71,5 +71,5 @@ def _displacing(order_id: str, evaluation: Evaluation, view: View) -> Iterator[s
     taken = dict.fromkeys(visit.order_id for route in holders if route for visit in route.visits)
     for item in taken:
         order = view.get(Order, item)
-        if item not in before and order and order.fields.get("priority") == "urgent":
+        if item not in before and is_emergency(order):
             yield item

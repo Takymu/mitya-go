@@ -81,9 +81,9 @@ def test_a_compute_with_an_event_body_records_the_event_and_names_it_in_the_plan
 
 
 def test_a_compute_writes_its_events_under_the_command_queue(runtime, client, selected, monkeypatch):
-    take_events = day._take_events
+    publish_events = day._publish_events
     owned = []
-    monkeypatch.setattr(day, "_take_events", lambda *args: owned.append(day.QUEUE._is_owned()) or take_events(*args))
+    monkeypatch.setattr(day, "_publish_events", lambda *args: owned.append(day.QUEUE._is_owned()) or publish_events(*args))
 
     state = finished(client, started(client, selected, [CANCEL]))
 

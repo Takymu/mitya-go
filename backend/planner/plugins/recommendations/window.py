@@ -10,10 +10,9 @@ from planner.kernel.api import View
 from planner.kernel.changes import Put
 from planner.kernel.evaluation import Evaluation
 from planner.kernel.messages import Message, message
-from planner.kernel.records import Order, Plan
+from planner.kernel.records import Order, Plan, is_emergency
 
 ID = "recommendations"
-URGENT = "urgent"
 SELECTED = "selected"
 
 Window = tuple[int, int]
@@ -95,7 +94,7 @@ def others(order: Order, windows: Sequence[Window], now: int) -> list[Window]:
     own = order.fields.get("window_start")
     if own is None or order.fields.get("window_end") is None:
         return []
-    earliest = max(now, own if order.fields.get("priority") == URGENT else 0)
+    earliest = max(now, own if is_emergency(order) else 0)
     fitting = (window for window in windows if window[0] != own and window[0] >= earliest)
     return sorted(fitting, key=lambda window: (abs(window[0] - own), window[0] < own))
 

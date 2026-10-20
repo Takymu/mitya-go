@@ -55,6 +55,7 @@ class MemoryStore:
     replies: dict[tuple[Actor | None, str], Committed] = field(default_factory=dict)
     changed: dict[tuple[type, str], tuple[str, int]] = field(default_factory=dict)
     schedules: dict[tuple[str, int], Evaluation] = field(default_factory=dict)
+    layers: dict[str, tuple[Change, ...]] = field(default_factory=dict)
     saved: int = 0
     lock: Any = field(default_factory=threading.RLock, init=False, repr=False, compare=False)
 
@@ -69,7 +70,17 @@ class MemoryStore:
         return self.day_list
 
     def records(self, day_id: str, plan_id: str | None = None, basis: int | None = None, changes=()) -> MemoryRecords:
-        return MemoryRecords({**self.items.get(day_id, {}), **self.shared})
+        items = {**self.items.get(day_id, {}), **self.shared}
+        undo = () if basis is None else tuple(
+            change for entry in reversed(self.journal(day_id, basis)) for change in entry.undo
+        )
+        layer = self.layer(plan_id) if plan_id else ()
+        for change in (*undo, *layer, *changes):
+            if isinstance(change, Put):
+                items[key_of(change)] = change.record
+            else:
+                items.pop(key_of(change), None)
+        return MemoryRecords(items)
 
     def journal(self, day_id: str, since: int = 0) -> tuple[Entry, ...]:
         return tuple(entry for entry in self.entries.get(day_id, []) if entry.seq > since)
@@ -77,7 +88,7 @@ class MemoryStore:
     def last_seq(self, day_id: str) -> int:
         return len(self.entries.get(day_id, []))
 
-    def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None, digest=None, reverts=None):
+    def apply(self, day_id, actor, action, changes, at, cause=None, request_id=None, digest=None, reverts=None, layers=None):
         added = tuple(change.record for change in changes if isinstance(change, Put) and isinstance(change.record, Day))
         gone = {change.id for change in changes if isinstance(change, Delete) and change.kind is Day}
         self.day_list = tuple({day.id: day for day in self.day_list + added if day.id not in gone}.values())
@@ -103,6 +114,7 @@ class MemoryStore:
             request_id=request_id,
             digest=digest,
             reverts=reverts,
+            layers=dict(layers or {}),
         )
         journal.append(entry)
         self.changed |= {key_of(change): (day_id, entry.seq) for change in changes if key_of(change)[0] in self.global_kinds}
@@ -125,6 +137,12 @@ class MemoryStore:
 
     def cached(self, plan_id: str, version: int) -> Evaluation | None:
         return self.schedules.get((plan_id, version))
+
+    def layer(self, plan_id: str) -> tuple[Change, ...]:
+        return self.layers.get(plan_id, ())
+
+    def set_layer(self, plan_id: str, changes: tuple[Change, ...]) -> None:
+        self.layers[plan_id] = tuple(changes)
 
     def _place(self, day_id: str, key: tuple[type, str]) -> dict:
         return self.shared if key[0] in self.global_kinds else self.items.setdefault(day_id, {})

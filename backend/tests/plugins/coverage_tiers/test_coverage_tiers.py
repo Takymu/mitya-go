@@ -158,7 +158,8 @@ def committed(runtime, plugins):
 
 
 def test_add_on_orders_have_their_own_coverage_metric(tmp_path, monkeypatch):
-    runtime = make_runtime(tmp_path, monkeypatch, DEMO_ORDERS, (engineer("e1"),), PLUGINS, extra_toys=(NO_ADDONS,))
+    staff = tuple(engineer(f"e{index}") for index in range(1, 5))
+    runtime = make_runtime(tmp_path, monkeypatch, DEMO_ORDERS, staff, PLUGINS, extra_toys=(NO_ADDONS,))
     a, b = committed(runtime, PLUGINS), committed(runtime, (*PLUGINS, NO_ADDONS.MANIFEST.id))
 
     evaluation = view_of(runtime, plan=a).evaluate(a.routes)

@@ -13,7 +13,7 @@ from functools import cache
 from pathlib import Path
 
 from planner.kernel.messages import message
-from planner.kernel.records import Order
+from planner.kernel.records import Order, is_emergency
 from planner.plugins.data_beeline.address import normalize
 from planner.plugins.data_beeline.scenario import ScenarioIn, present
 
@@ -264,7 +264,7 @@ def parse_datetime(value: str, number: int) -> tuple[str, int]:
 def with_incident_time(order: Order) -> Order:
     """Авария с окном на сутки получает минуту поступления от 10:00 до 20:00 по хешу id, кратную 5."""
     span = order.fields["window_end"] - order.fields["window_start"]
-    if order.fields["priority"] != "urgent" or span < FULL_DAY_WINDOW_MIN:
+    if not is_emergency(order) or span < FULL_DAY_WINDOW_MIN:
         return order
     low, high = INCIDENT_HOURS
     digest = hashlib.sha256(f"{INCIDENT_SEED}|{order.id}".encode()).digest()

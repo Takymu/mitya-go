@@ -307,8 +307,8 @@ def test_required_order_that_cannot_fit_is_reported_not_crashing():
     assert [u.order_id for u in plan.unassigned] == ["LATE"]
 
 
-def test_pinned_order_outweighs_all_unpinned_orders_and_keeps_its_tier():
-    """Закрепление дороже всех незакреплённых вместе; среди закреплений авария дороже ремонта."""
+def test_emergency_outweighs_all_ordinary_pins():
+    """Авария важнее всех обычных закреплений, закрепление важнее обычных работ."""
     connection = make_order("CONN", 2, Skill.CONNECTION).model_copy(update={"priority_tier": 2})
     orders = [
         make_order("EMG", 1, Skill.EMERGENCY, priority=Priority.URGENT),
@@ -319,9 +319,10 @@ def test_pinned_order_outweighs_all_unpinned_orders_and_keeps_its_tier():
     ]
     prices = _drop_prices(orders, ["P-REP", "P-REP2", "P-EMG"])
 
-    assert prices["P-REP"] > prices["EMG"] + prices["CONN"]
+    assert prices["P-REP"] > prices["CONN"]
+    assert prices["EMG"] > prices["P-REP"] + prices["P-REP2"] + prices["CONN"]
     assert prices["P-EMG"] > prices["P-REP"], "закреплённая авария важнее закреплённого ремонта"
-    assert prices["P-REP"] + prices["P-REP2"] > prices["P-EMG"], "два закрепления важнее одного"
+    assert prices["P-EMG"] > prices["P-REP"] + prices["P-REP2"], "авария важнее нескольких закреплений"
 
 
 def test_pins_on_a_large_day_fit_integer_prices():
@@ -332,8 +333,8 @@ def test_pins_on_a_large_day_fit_integer_prices():
     assert prices["O000"] > sum(prices[order.id] for order in orders[20:])
 
 
-def test_best_plan_keeps_more_pins_before_more_emergencies():
-    """Вариант, который потерял закрепление ради аварии, не становится лучшим."""
+def test_best_plan_keeps_more_emergencies_before_more_pins():
+    """Вариант с аварией важнее варианта с обычным закреплением."""
     window = ("10:00", "11:00")
     emergency = make_order("EMG", 1, Skill.EMERGENCY, window, duration=55, priority=Priority.URGENT)
     repair = make_order("REP", 12, Skill.LOCAL, window, duration=55)
@@ -345,4 +346,54 @@ def test_best_plan_keeps_more_pins_before_more_emergencies():
         return Plan(id=order_id, scenario_id=scenario.id, params=PlanParams(required_orders=["REP"]),
                     routes=routes, metrics=metrics.compute(scenario, routes, []))
 
-    assert solver.best_index([plan_with("EMG"), plan_with("REP")]) == 1
+    assert solver.best_index([plan_with("EMG"), plan_with("REP")]) == 0
+    assert solver.best_index([plan_with("REP"), plan_with("EMG")]) == 1
+
+
+@pytest.mark.slow
+def test_pinned_ordinary_order_does_not_displace_emergency():
+    window = ("10:00", "11:20")
+    orders = [
+        make_order("REP", 0, window=window, duration=80),
+        make_order("EMG", 0, Skill.EMERGENCY, window, duration=80, priority=Priority.URGENT),
+    ]
+    engineer = make_engineer("E01", [Skill.LOCAL, Skill.EMERGENCY], shift=window)
+    scenario = make_scenario(orders, [engineer])
+
+    plan = solver.plan(scenario, params=FAST.model_copy(update={"required_orders": ["REP"]}))
+
+    assert plan.assignment == {"EMG": "E01"}
+    assert plan.metrics.urgent_assigned == 1
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("repair_count", [2, 3])
+def test_connection_outweighs_two_repairs_but_not_three(repair_count):
+    window = ("10:00", "11:30")
+    connection = make_order("CONN", 0, Skill.CONNECTION, window, duration=70).model_copy(update={"priority_tier": 2})
+    repairs = [make_order(f"REP{index}", 0, window=window, duration=30) for index in range(repair_count)]
+    engineer = make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION], shift=window)
+    scenario = make_scenario([connection, *repairs], [engineer])
+
+    plan = solver.plan(scenario, params=FAST)
+
+    expected = {"CONN"} if repair_count == 2 else {"REP0", "REP1", "REP2"}
+    assert set(plan.assignment) == expected
+
+
+@pytest.mark.slow
+def test_min_engineers_does_not_trade_an_engineer_for_a_long_drive():
+    orders = [make_order("A", 0), make_order("B", 200)]
+    first = make_engineer("E01")
+    second = make_engineer("E02")
+    second.start = second.start.model_copy(update={"lat": orders[1].lat, "lon": orders[1].lon})
+    scenario = make_scenario(orders, [first, second])
+    geo = Geo(scenario)
+    _, violations = evaluate(geo, {"E01": ["A", "B"], "E02": []})
+    assert not violations
+
+    plan = solver.plan(scenario, geo, FAST)
+
+    assert plan.metrics.assigned == 2
+    assert plan.metrics.engineers_used == 1
+    assert plan.metrics.distance_total_km > 100

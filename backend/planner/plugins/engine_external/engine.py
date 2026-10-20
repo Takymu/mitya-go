@@ -265,30 +265,37 @@ def post(url: str, body: bytes, budget_s: int, margin_s: float, cancel: Cancel, 
         parts.hostname, parts.port, timeout=limit_s
     )
     expired, done = threading.Event(), threading.Event()
+    channel = None
+    response = None
 
     def stopped() -> bool:
         return cancel.is_set() or expired.is_set()
 
-    watchdog = threading.Timer(limit_s, lambda: (expired.set(), shut(connection)))
+    watchdog = threading.Timer(limit_s, lambda: (expired.set(), shut(channel or connection.sock)))
     watchdog.start()
-    on_cancel(cancel, lambda: not done.is_set(), lambda: shut(connection))
+    on_cancel(cancel, lambda: not done.is_set(), lambda: shut(channel or connection.sock))
     connected = False
     try:
         connected = opened(connection, stopped)
         if connected:
+            channel = connection.sock
             connection.request("POST", f"{parts.path.rstrip('/')}/solve", body, {"Content-Type": "application/json"})
             response = connection.getresponse()
             if response.status != HTTPStatus.OK:
                 raise ValueError(message(PLUGIN, "http", status=response.status))
-            feed(response.readline, read, stopped)
+            feed(lambda limit: b"" if stopped() else response.readline(limit), read, stopped)
             if not (stopped() or ended(response)):
                 raise ValueError(message(PLUGIN, "cut"))
+    except TimeoutError:
+        expired.set()
     except (OSError, HTTPException) as error:
         if not stopped():
             raise ValueError(message(PLUGIN, "cut")) from error
     finally:
         done.set()
         watchdog.cancel()
+        if response is not None:
+            response.close()
         if connected:
             connection.close()
     if expired.is_set():
@@ -325,9 +332,8 @@ def ended(response: HTTPResponse) -> bool:
     return response.chunk_left is None if response.chunked else response.length == 0
 
 
-def shut(connection: HTTPConnection) -> None:
+def shut(channel: socket.socket | None) -> None:
     """Закрывает сокет в обе стороны: сервер видит отмену, чтение ответа заканчивается; до connect сокета нет."""
-    channel = connection.sock
     if channel is not None:
         with contextlib.suppress(OSError):
             channel.shutdown(socket.SHUT_RDWR)

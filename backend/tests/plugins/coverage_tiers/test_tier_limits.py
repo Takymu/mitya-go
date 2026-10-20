@@ -120,12 +120,16 @@ def assert_strict(result):
 
 
 def rated(instance, template):
-    """Цена рейтинга каждой пары маршрута и не аварийной заявки, как её даёт плагин rating при этом числе заявок."""
+    """Цены рейтинга пар и непостановки обычных заявок при этом числе заявок."""
     lowest = len(instance.orders) + 2
     priced = {pair.order: dict(pair.price) for pair in template.pairs}
     assert priced == {"connect": {"rating": 5}, "repair": {"rating": 5}}
     return instance.model_copy(
         update={
+            "orders": tuple(
+                spec if spec.id.startswith("burst") else spec.model_copy(update={"drop": {**spec.drop, "rating": lowest}})
+                for spec in instance.orders
+            ),
             "pairs": tuple(
                 PairSpec(route=route.id, order=spec.id, price={"rating": lowest})
                 for route in instance.routes
@@ -164,15 +168,16 @@ def assert_ordered(folded, k):
     total = cost_bound(folded)
     emergency, connection, repair = drops(folded, "burst"), drops(folded, "connect"), drops(folded, "repair")
     coverage_unit = (max(connection) - min(repair)) // 9
-    pin = min(repair) - coverage_unit
-    emergency_unit = min(emergency) - pin
     engineer_price = [sum(spec.fixed.values()) for spec in folded.routes]
     rating_by_order = {}
     for pair in folded.pairs:
         rating_by_order[pair.order] = max(rating_by_order.get(pair.order, 0), sum(pair.price.values()))
-    rating = sum(rating_by_order.values())
+    rating_drop = sum(rating_by_order.values())
+    pin = min(repair) - coverage_unit - max(rating_by_order.values())
+    emergency_unit = min(emergency) - pin
+    rating = 2 * rating_drop
     assert emergency_unit > total - len(emergency) * emergency_unit
-    assert coverage_unit > total - sum(emergency) - sum(connection) - sum(repair)
+    assert coverage_unit > total - sum(emergency) - sum(connection) - sum(repair) + rating_drop
     assert 0 < rating <= min(engineer_price)
     assert pin == k * coverage_unit
 

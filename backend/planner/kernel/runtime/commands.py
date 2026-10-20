@@ -55,6 +55,7 @@ from planner.kernel.runtime.day import (
     PlanRequest,
     commit_variants,
     ensure_baseline,
+    notify_committed,
     params_for,
     plan_text,
     pull_facts,
@@ -75,6 +76,10 @@ MAX_BODY_BYTES = 1024 * 1024
 MAX_PLUGINS = 64
 MAX_EVENTS = 64
 MAX_COMPUTES = 2
+MAX_OPERATIONS = 2
+MAX_COMPLETED_OPERATIONS = 16
+MAX_NOTIFICATIONS = 64
+OPERATION_TTL_S = 15 * 60
 MAX_VARIANTS = 8
 MAX_COMPUTE_S = 600
 DAY_S = DAY_MIN * 60
@@ -196,21 +201,23 @@ def _handled(point: str, name: str, *inputs: Any) -> Produce:
 
 
 def _commit(
-    runtime: Runtime, call: CommandCall, actor: Actor, produce: Produce, step: str = "command"
+    runtime: Runtime, call: CommandCall, actor: Actor, produce: Produce, step: str = "command", writer: Actor | None = None,
+    replay: tuple[CommandCall, Actor] | None = None,
 ) -> Committed | Conflict | Rejected:
     """Порядок исполнения команды из contracts.md для любого источника изменений."""
-    gated = _gated(runtime, call, actor, step)
+    gated = _gated(runtime, call, actor, step, replay)
     if not isinstance(gated, tuple):
         return gated
     view, before = gated
-    return _run(runtime, call, view, produce, before, step)
+    return _run(runtime, call, view, produce, before, step, writer, replay)
 
 
 def _gated(
-    runtime: Runtime, call: CommandCall, actor: Actor, step: str
+    runtime: Runtime, call: CommandCall, actor: Actor, step: str,
+    replay: tuple[CommandCall, Actor] | None = None,
 ) -> tuple[RuntimeView, Groups] | Committed | Conflict | Rejected:
     """Прежний итог, день и план, версия плана, затем хуки before шага в виде команды."""
-    earlier = _replay(runtime.store, call, actor)
+    earlier = _replay(runtime.store, *(replay or (call, actor)))
     if earlier is not None:
         return earlier
     place = _place(runtime.store, call.day_id, call.plan_id)
@@ -267,7 +274,8 @@ def _day_step(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | 
 
 
 def _run(
-    runtime: Runtime, call: CommandCall, view: RuntimeView, produce: Produce, early: Groups, step: str
+    runtime: Runtime, call: CommandCall, view: RuntimeView, produce: Produce, early: Groups, step: str, writer: Actor | None = None,
+    replay: tuple[CommandCall, Actor] | None = None,
 ) -> Committed | Rejected:
     """Обработчик, шаг event и проверки; пустой список изменений без записи и без новой версии."""
     plugin_id, answer = produce(view)
@@ -305,10 +313,11 @@ def _run(
         committed = Committed(
             seq=last, day_id=view.day.day_id, plan_id=call.plan_id, version=version, result=reply.result
         )
-        return _remember(runtime.store, call, view.actor, committed, reply.secret)
+        original, actor = replay or (call, view.actor)
+        return _remember(runtime.store, original, actor, committed, reply.secret)
     if selection is not None:
         _selection_layers(view, call, selection)
-    return _apply(runtime, call, view, changes, early + events, reply, step, refused)
+    return _apply(runtime, call, view, changes, early + events, reply, step, refused, writer, replay)
 
 
 def _apply(
@@ -320,6 +329,8 @@ def _apply(
     reply: Reply,
     step: str,
     schedule: Evaluation | None,
+    writer: Actor | None = None,
+    replay: tuple[CommandCall, Actor] | None = None,
 ) -> Committed:
     """Запись команды с хуками before, расписание новой версии и итог на диск, затем хуки after (не у отмены)."""
     store, day_id = runtime.store, view.day.day_id
@@ -327,7 +338,7 @@ def _apply(
     reverts = _target(store.journal(day_id), view.actor, call.name, call.plan_id, facts) if call.name in (UNDO, REDO) else None
     entry = store.apply(
         day_id,
-        view.actor,
+        writer or view.actor,
         call.name,
         changes,
         runtime.clock(),
@@ -341,7 +352,8 @@ def _apply(
         store.cache(plan.id, plan.version, schedule)
     version = plan.version if plan else None
     committed = Committed(seq=entry.seq, day_id=day_id, plan_id=call.plan_id, version=version, result=reply.result)
-    _remember(store, call, view.actor, committed, reply.secret)
+    original, actor = replay or (call, view.actor)
+    _remember(store, original, actor, committed, reply.secret)
     if reverts is None:
         after = replace(view, plan=plan, day=replace(view.day, basis=entry.seq))
         _journal_groups(runtime, day_id, _late(call, after, step), entry.seq)
@@ -562,6 +574,8 @@ def _new_plan(changes: Sequence[Change], plan: Plan) -> Plan:
 def _moved(store: Store, day_id: str, base: Plan | None, expected_version: int | None) -> Message | None:
     """kernel.conflict, если план-основа в хранилище уже не той версии, которую видел клиент."""
     current = store.records(day_id).get(Plan, base.id) if base else None
+    if base is not None and current is None:
+        return message(KERNEL, "plan.missing", plan=base.id)
     clash = conflict(current, expected_version) if current else None
     return clash.reason if clash else None
 
@@ -705,6 +719,8 @@ def export(runtime: Runtime, name: str, args: Mapping[str, Any], actor: Actor, l
     found = view.registry.named("exporters", name)
     if found is None:
         return Rejected(reasons=(message(KERNEL, "export.unknown", name=name),))
+    if view.plan is None:
+        return Rejected(reasons=(message(KERNEL, "export.plan-missing"),))
     return found.value(replace(view, lang=lang).scoped(found.plugin_id))
 
 
@@ -731,16 +747,29 @@ def resolve_actor(view: RuntimeView, token: str | None, session_id: str) -> Acto
     return first(view.registry, "actor", view.scoped, lambda resolver, scoped: resolver(token, scoped))
 
 
-def intake(runtime: Runtime, name: str, body: bytes, headers: Mapping[str, str], actor: Actor) -> Committed | Rejected:
-    """Тело больше MAX_BODY_BYTES: kernel.body.too-large; обработчик, before:command с его записями в args.changes."""
+def intake(
+    runtime: Runtime, name: str, body: bytes, headers: Mapping[str, str], actor: Actor, day_id: str | None = None
+) -> Committed | Rejected:
+    """Приём в указанный день или единственный текущий день; устройство должно принадлежать этому дню."""
     if len(body) > MAX_BODY_BYTES:
         return Rejected(reasons=(message(KERNEL, "body.too-large", max_mb=MAX_BODY_BYTES // (1024 * 1024)),))
-    day = _today(runtime)
-    if day is None:
-        return Rejected(reasons=(message(KERNEL, "day.missing", day=_date(runtime)),))
-    sent = json.dumps([day.id, name, sorted(headers.items())]).encode() + body
-    request_id = f"intake:{hashlib.sha256(sent).hexdigest()}"
     with _QUEUE, runtime.store.transaction():
+        days = runtime.store.days()
+        if day_id is None and actor.kind != "device":
+            current = _today(runtime)
+            days = (current,) if current is not None else ()
+        elif day_id is None:
+            later = {day.run_of for day in days}
+            days = tuple(day for day in days if day.id not in later and _running(runtime, day, False))
+            if len(days) > 1:
+                return Rejected(reasons=(message(KERNEL, "intake.day-required"),))
+        day = next((day for day in days if day_id in (None, day.id)), None)
+        if day is None:
+            return Rejected(reasons=(message(KERNEL, "day.missing", day=day_id or _date(runtime)),))
+        if day_id is not None and actor.kind == "device" and runtime.store.records(day.id).get(Engineer, actor.subject or "") is None:
+            return Rejected(reasons=(message(KERNEL, "intake.engineer", engineer=actor.subject or "", day=day.id),))
+        sent = json.dumps([day.id, name, sorted(headers.items())]).encode() + body
+        request_id = f"intake:{hashlib.sha256(sent).hexdigest()}"
         earlier = runtime.store.reply(request_id, actor)
         if earlier is not None:
             return earlier
@@ -757,21 +786,28 @@ def _records(answer: Answer) -> list[Any]:
 
 
 def tick(runtime: Runtime, since: Mapping[str, int], runner: Operations | None = None) -> dict[str, int]:
-    """Часы дня: факты выбранного плана до часов дня, затем автопересчёт при дрейфе; новые since."""
+    """Часы дней: факты выбранных планов до часов каждого дня, затем автопересчёты при дрейфе; новые since."""
+    cursors = dict(since)
+    active = []
     with _QUEUE, runtime.store.transaction():
-        day = _today(runtime, clocked=True)
-        plan = _selected(runtime.store, day.id) if day else None
-        if plan is None:
-            return dict(since)
-        start = since.get(day.id, 1 + _last_fact_s(runtime.store.records(day.id)))
-        until = clock_s(runtime, day)
-        if until > start:
-            if pull_facts(_open(runtime, KERNEL_ACTOR, day, plan, start), start, until) is not None:
-                runtime.store.save()
-            since = {**since, day.id: until}
+        later = {day.run_of for day in runtime.store.days()}
+        for day in runtime.store.days():
+            if day.id in later or not _running(runtime, day, clocked=True):
+                continue
+            plan = _selected(runtime.store, day.id)
+            if plan is None:
+                continue
+            start = cursors.get(day.id, 1 + _last_fact_s(runtime.store.records(day.id)))
+            until = clock_s(runtime, day)
+            if until > start:
+                if pull_facts(_open(runtime, KERNEL_ACTOR, day, plan, start), start, until) is not None:
+                    runtime.store.save()
+                cursors[day.id] = until
+            active.append((day, plan, until))
     if runner is not None:
-        _automatic(runtime, runner, day, plan, until)
-    return dict(since)
+        for day, plan, until in active:
+            _automatic(runtime, runner, day, plan, until)
+    return cursors
 
 
 def _automatic(runtime: Runtime, runner: Operations, day: Day, plan: Plan, at_s: int) -> None:
@@ -857,7 +893,7 @@ class Operations(Protocol):
     ) -> Operation | None:
         """Автоматический пересчёт выбранного плана по дрейфу, если позволяют пауза, свободные слоты и ожидающий черновик."""
 
-    def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation:
+    def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation | Rejected:
         """Точка importers с хуками before:import и after:import; без day_id новый день, который не переживёт сбой."""
 
     def get(self, operation_id: str) -> Operation | None:
@@ -899,6 +935,7 @@ class _Runner:
 
     runtime: Runtime
     states: dict[str, Operation] = field(default_factory=dict)
+    completed: dict[str, float] = field(default_factory=dict)
     cancels: dict[str, threading.Event] = field(default_factory=dict)
     compute_progress: dict[str, _ComputeProgress] = field(default_factory=dict)
     done: list[Notification] = field(default_factory=list)
@@ -916,9 +953,16 @@ class _Runner:
 
     def _start(self, call: CommandCall, actor: Actor, note: Message | None = None) -> Operation | Rejected:
         """Запуск под starting; заметка note есть только у автоматического пересчёта и даёт ему Plan.origin drift."""
+        self._prune()
         earlier = self._earlier(call, actor)
         if earlier is not None:
             return earlier
+        if self._busy():
+            with self.state_lock:
+                computes = sum(item.kind == COMPUTE and item.state == "running" for item in self.states.values())
+            if call.name == COMPUTE and computes >= MAX_COMPUTES:
+                return Rejected(reasons=(message(KERNEL, "compute.busy", limit=MAX_COMPUTES),))
+            return Rejected(reasons=(message(KERNEL, "operation.busy", limit=MAX_OPERATIONS),))
         if call.name == COMPUTE:
             layer, events, variants = _plan_layer(call.args)
             before = self._gate(call, actor)
@@ -942,21 +986,25 @@ class _Runner:
 
     def _earlier(self, call: CommandCall, actor: Actor) -> Operation | Rejected | None:
         """Идущая или готовая операция того же отпечатка, итог из хранилища, другой отпечаток kernel.request.reused."""
-        digest, known = self.started.get((actor, call.request_id), ("", ""))
-        operation = self.states.get(known)
-        if operation is not None and operation.state in ("running", "done"):
-            return operation if digest == call.digest() else _reused(call)
-        replayed = _replay(self.runtime.store, call, actor)
-        if not isinstance(replayed, Committed):
-            return replayed
-        note = self._limited(replayed) if call.name == COMPUTE else None
-        done = self._done(Operation(id=uuid.uuid4().hex, kind=call.name, actor=actor), replayed, note)
-        self.states[done.id] = done
-        return self._started(call, actor, done)
+        with self.state_lock:
+            digest, known = self.started.get((actor, call.request_id), ("", ""))
+            operation = self.states.get(known)
+            if operation is not None and operation.state in ("running", "done"):
+                return operation if digest == call.digest() else _reused(call)
+            replayed = _replay(self.runtime.store, call, actor)
+            if not isinstance(replayed, Committed):
+                return replayed
+            note = self._limited(replayed) if call.name == COMPUTE else None
+            done = self._done(Operation(id=uuid.uuid4().hex, kind=call.name, actor=actor), replayed, note)
+            self.states[done.id] = done
+            self.completed[done.id] = time.monotonic()
+            self._prune()
+            return self._started(call, actor, done)
 
     def _started(self, call: CommandCall, actor: Actor, operation: Operation) -> Operation:
         """Операция под request_id и отпечатком лица."""
-        self.started[(actor, call.request_id)] = (call.digest(), operation.id)
+        with self.state_lock:
+            self.started[(actor, call.request_id)] = (call.digest(), operation.id)
         return operation
 
     def start_drift(
@@ -989,8 +1037,16 @@ class _Runner:
             self.automatic_at[day.id] = at_s
             return started
 
-    def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation:
+    def start_import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation | Rejected:
         """Импортёр в фоне с хуками before:import и after:import; без day_id сначала пустой день с новым id."""
+        with self.starting:
+            self._prune()
+            if self._busy():
+                return Rejected(reasons=(message(KERNEL, "operation.busy", limit=MAX_OPERATIONS),))
+            return self._import(key, files, actor, day_id)
+
+    def _import(self, key: str, files: Mapping[str, bytes], actor: Actor, day_id: str | None) -> Operation:
+        """Импорт под starting после проверки свободного места."""
         created = None
         if day_id is None:
             today = datetime.fromisoformat(self.runtime.clock()).date().isoformat()
@@ -1010,17 +1066,40 @@ class _Runner:
     ) -> Operation:
         """Состояние, флаг отмены и поток операции."""
         operation = Operation(id=uuid.uuid4().hex, kind=kind, actor=actor)
-        self.states[operation.id] = operation
-        self.cancels[operation.id] = threading.Event()
+        with self.state_lock:
+            self.states[operation.id] = operation
+            self.cancels[operation.id] = threading.Event()
         threading.Thread(target=self._work, args=(operation, run, created), daemon=True).start()
         return operation
 
     def get(self, operation_id: str) -> Operation | None:
         """Состояние операции или None; секретный итог готовой операции отдаётся один раз."""
-        operation = self.states.get(operation_id)
-        if operation is None or operation.state != "done":
-            return operation
-        return self.secrets.pop(operation_id, operation)
+        with self.state_lock:
+            self._prune()
+            operation = self.states.get(operation_id)
+            if operation is None or operation.state != "done":
+                return operation
+            return self.secrets.pop(operation_id, operation)
+
+    def _busy(self) -> bool:
+        """Общий предел работающих операций, импортов и расчётов без очереди ожидания."""
+        with self.state_lock:
+            return sum(operation.state == "running" for operation in self.states.values()) >= MAX_OPERATIONS
+
+    def _prune(self) -> None:
+        """Удаление завершённых операций по сроку и количеству вместе с отменой, секретами и связями запросов."""
+        with self.state_lock:
+            old = set(sorted(self.completed, key=self.completed.get)[:-MAX_COMPLETED_OPERATIONS])
+            old.update(key for key, at in self.completed.items() if time.monotonic() - at > OPERATION_TTL_S)
+            for key in old:
+                self.states.pop(key, None)
+                self.completed.pop(key, None)
+                self.cancels.pop(key, None)
+                self.secrets.pop(key, None)
+                self.compute_progress.pop(key, None)
+            for key, value in tuple(self.started.items()):
+                if value[1] in old:
+                    self.started.pop(key)
 
     def cancel(self, operation_id: str, variant_index: int | None = None) -> Operation | None:
         """Ставит флаг отмены; итог cancelled запишет поток операции."""
@@ -1044,18 +1123,29 @@ class _Runner:
             ended = operation.model_copy(update={"state": "failed", "message": self._failed(operation.kind)})
         if created is not None and ended.state != "done":
             self._write(created.id, "kernel.day", Delete(Day, created.id))
-        self.states[operation.id] = ended
-        if operation.actor == KERNEL_ACTOR and ended.state != "done":
-            return
-        self.done.append(Notification(id=uuid.uuid4().hex, at=self.runtime.clock(), message=ended.message))
+        with self.state_lock:
+            self.states[operation.id] = ended
+            self.completed[operation.id] = time.monotonic()
+            self._prune()
+            if operation.actor == KERNEL_ACTOR and ended.state != "done":
+                return
+            self.done.append(Notification(id=uuid.uuid4().hex, at=self.runtime.clock(), message=ended.message))
+            del self.done[:-MAX_NOTIFICATIONS]
 
     def _operation(self, call: CommandCall, point: str, inputs: tuple, step: str, operation: Operation) -> Operation:
         """Обработчик точки вне очереди, запись по правилам команды; запись операции без плана от плагина и без плана."""
-        answer = self._answer(operation, call, point, inputs)
+        with _QUEUE, self.runtime.store.transaction():
+            gated = _gated(self.runtime, call, operation.actor, step)
+        if isinstance(gated, Committed):
+            return self._done(operation, gated)
+        if not isinstance(gated, tuple):
+            reason = gated.reason if isinstance(gated, Conflict) else gated.reasons[0]
+            return operation.model_copy(update={"state": "failed", "message": reason})
+        view, _ = gated
+        answer = self._answer(operation, call, point, inputs, view)
         if point != "operations" or not _beside_plan(answer[1]):
             return self._end(operation, call, answer, step)
-        unplanned = _unplanned(self.runtime.store, call)
-        return self._end(operation, unplanned, answer, step, Actor(kind="plugin", id=answer[0]))
+        return self._end(operation, call, answer, step, Actor(kind="plugin", id=answer[0]))
 
     def _compute(
         self,
@@ -1069,15 +1159,10 @@ class _Runner:
     ) -> Operation:
         """kernel.compute: Committed рекомендуемого плана; отмена до записи cancelled, отказ failed, оба без событий."""
         cancel = self.cancels[operation.id]
-        taken: list[Entry] = []
-        written: Committed | Message | None = None
         try:
-            written = self._computed(call, layer, events, variants, before, note, operation, cancel, taken.append)
+            written = self._computed(call, layer, events, variants, before, note, operation, cancel)
         finally:
             self.computing.release()
-            if not isinstance(written, Committed):
-                for entry in taken:
-                    self._write(entry.day_id, entry.action, *entry.undo)
         if isinstance(written, Committed):
             return self._done(operation, written, self._limited(written))
         if cancel.is_set():
@@ -1094,7 +1179,6 @@ class _Runner:
         note: Message | None,
         operation: Operation,
         cancel: threading.Event,
-        taken: Callable[[Entry], None],
     ) -> Committed | Message:
         """Варианты от основы или с нуля, ход в операцию, запись всех с хуками before; итог это рекомендуемый план."""
         actor = operation.actor
@@ -1143,7 +1227,7 @@ class _Runner:
         progress = _ComputeProgress(self, operation.id, tuple(item.settings[KERNEL]["time_limit_s"] for item in params) * plans, params, names)
         self.compute_progress[operation.id] = progress
         try:
-            calculated = variant_outcomes(self.runtime, request, params, cancel, progress.report, taken, progress.observe, names=names, cancel_for=progress.cancel_for, preview=progress.preview)
+            calculated = variant_outcomes(self.runtime, request, params, cancel, progress.report, observe=progress.observe, names=names, cancel_for=progress.cancel_for, preview=progress.preview)
             if isinstance(calculated, Block):
                 return calculated.reason
             if not calculated:
@@ -1171,7 +1255,7 @@ class _Runner:
             moved = _moved(self.runtime.store, day.id, base, call.expected_version)
             if moved is not None:
                 return moved
-            plans = commit_variants(self.runtime, calculated)
+            plans = commit_variants(self.runtime, calculated, persist=False)
             if not isinstance(plans, tuple):
                 return plans.reason
             best = recommended(self.runtime, plans)
@@ -1179,7 +1263,9 @@ class _Runner:
             _journal_groups(self.runtime, day.id, before, seq)
             result = {"plans": [plan.id for plan in plans]}
             committed = Committed(seq=seq, day_id=day.id, plan_id=best.id, version=best.version, result=result)
-            return _remember(self.runtime.store, call, actor, committed)
+            _remember(self.runtime.store, call, actor, committed)
+            notify_committed(self.runtime, plans)
+            return committed
 
     def _variant_params(self, layer: Layer, variants: tuple[Layer, ...]) -> tuple[VariantParams, ...] | Message:
         """params_for слоя plan и слоя каждого варианта поверх него в наборе."""
@@ -1190,13 +1276,8 @@ class _Runner:
             return blocked.reason
         return tuple(in_set(item) for item in found)
 
-    def _answer(self, operation: Operation, call: CommandCall, point: str, inputs: tuple) -> tuple[str, Answer]:
+    def _answer(self, operation: Operation, call: CommandCall, point: str, inputs: tuple, view: RuntimeView) -> tuple[str, Answer]:
         """Ответ обработчика операции с ходом через on_report и отменой через cancel."""
-        place = _place(self.runtime.store, call.day_id, call.plan_id)
-        if isinstance(place, Rejected):
-            return KERNEL, Block(place.reasons[0])
-        day, plan = place
-        view = _open(self.runtime, operation.actor, day, plan, max((call.at or 0) * 60, clock_s(self.runtime, day)))
         found = view.registry.named(point, call.name)
         if found is None:
             return KERNEL, Block(message(KERNEL, "operation.unknown", name=call.name))
@@ -1218,7 +1299,11 @@ class _Runner:
         if isinstance(answer[1], Block):
             return operation.model_copy(update={"state": "failed", "message": answer[1].reason})
         with _QUEUE, self.runtime.store.transaction():
-            outcome = _commit(self.runtime, call, writer or operation.actor, lambda view: answer, step)
+            if self.cancels[operation.id].is_set():
+                return self.states[operation.id].model_copy(update={"state": "cancelled", "message": message(KERNEL, "cancelled")})
+            unplanned = _unplanned(self.runtime.store, call) if writer else call
+            replay = (call, operation.actor) if writer else None
+            outcome = _commit(self.runtime, unplanned, operation.actor, lambda view: answer, step, writer, replay)
         if not isinstance(outcome, Committed):
             return operation.model_copy(update={"state": "failed", "message": self._failed(call.name)})
         return self._done(operation, outcome, secret=isinstance(answer[1], Reply) and answer[1].secret)

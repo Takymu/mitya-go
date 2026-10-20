@@ -103,7 +103,7 @@ def fetch_line(
             if piece is not None:
                 store_shape_leg(pair, OSRM_PROFILE, piece, CACHE_DIR)
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {exc}"
+        return None, f"OSRM: {type(exc).__name__}"
 
     _store_line(points, line)
     return line, None
@@ -171,7 +171,7 @@ def build(
     if not tasks:
         return PlanGeometry(available=False, errors=["в плане нет маршрутов"])
 
-    result = PlanGeometry(available=False, source=url)
+    result = PlanGeometry(available=False, source="osrm")
     with ThreadPoolExecutor(max_workers=6) as pool:
         fetched = dict(
             zip(

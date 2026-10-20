@@ -58,7 +58,7 @@ MANIFEST = Manifest(
     version="1.0.0",
     contract="1.0",
     settings=Settings.model_json_schema(),
-    fields={"order": {"window_start": MINUTE, "window_end": MINUTE, "priority": {"type": "string"}}},
+    fields={"order": {"window_start": MINUTE, "window_end": MINUTE, "priority": {"type": "string"}, "priority_tier": MINUTE}},
     i18n=ID,
     frontend=True,
 )

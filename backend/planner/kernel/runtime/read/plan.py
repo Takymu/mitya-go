@@ -11,7 +11,7 @@ from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Day, DayState, Engineer, Event, Order, Plan, Vehicle
 from planner.kernel.runtime.commands import Rejected, clock_s
-from planner.kernel.runtime.day import SELECTED, apply_events, schedule, state_at
+from planner.kernel.runtime.day import SELECTED, apply_events, plan_changes, schedule, state_at
 from planner.kernel.runtime.store import day_state
 from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
 from planner.kernel.settings import merge_layers
@@ -56,18 +56,22 @@ def open_plan(runtime: Runtime, actor: Actor, day_id: str, plan_id: str | None) 
     selected = next((item for item in records.all(Plan) if item.status == SELECTED), None)
     plan = selected if plan_id is None else records.get(Plan, plan_id)
     if plan is not None:
-        return open_view(runtime, actor, _plan_state(runtime, plan), plan.params, plan)
+        state, changes = _plan_state(runtime, plan)
+        return replace(open_view(runtime, actor, state, plan.params, plan), changes=changes)
     if plan_id is not None:
         return Rejected(reasons=(message(KERNEL, "plan.missing", plan=plan_id),))
     state = state_at(runtime, day_id, clock_s(runtime, day))
     return open_view(runtime, actor, state, merge_layers((runtime.deployer,)))
 
 
-def _plan_state(runtime: Runtime, plan: Plan) -> DayState:
-    """Состояние в planned_from как у day.schedule, без планового расписания: план не замораживает свои визиты."""
-    records = runtime.store.records(plan.day_id, plan.id)
-    basis = max((entry.seq for entry in runtime.store.journal(plan.day_id)), default=0)
-    return apply_events(day_state(records, {}, plan.planned_from * 60, basis), tuple(records.all(Event)))
+def _plan_state(runtime: Runtime, plan: Plan) -> tuple[DayState, tuple[Change, ...]]:
+    """Входы расчёта или последней правки версии с черновыми слоями, перенесёнными выбором в день."""
+    entries = runtime.store.journal(plan.day_id)
+    basis = max((entry.seq for entry in entries if _is_edit(entry, plan.id)), default=plan.basis)
+    changes = plan_changes(runtime, plan, basis)
+    records = runtime.store.records(plan.day_id, plan.id, basis, changes)
+    state = apply_events(day_state(records, {}, plan.planned_from * 60, basis), tuple(records.all(Event)))
+    return state, changes
 
 
 def start_of(view: RuntimeView, engineer: Engineer) -> StartPoint | None:

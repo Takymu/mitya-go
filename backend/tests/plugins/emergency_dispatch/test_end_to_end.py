@@ -17,6 +17,7 @@ from planner.kernel.records import (
     Engineer,
     Event,
     Order,
+    Plan,
     Point,
     PositionFact,
     StatusFact,
@@ -54,15 +55,23 @@ CALL = {"lat": 55.75, "lon": 37.60, "address": "У базы", "window_start": 54
 
 @dataclass(frozen=True)
 class Seeded:
-    """Движок для теста: стартовое решение как есть, остальные заявки в конец самого короткого допустимого маршрута."""
+    """Движок для теста: стартовое решение и допустимые вставки в конец самого короткого разрешённого маршрута."""
 
     def solve(self, instance, progress, view):
-        routes = {spec.id: list(instance.initial.get(spec.id, ())) for spec in instance.routes}
-        placed = {order_id for orders in routes.values() for order_id in orders}
-        for spec in instance.orders:
-            allowed = [orders for key, orders in routes.items() if spec.allowed is None or key in spec.allowed]
-            if spec.id not in placed and allowed:
-                min(allowed, key=len).append(spec.id)
+        routes = {spec.id: [] for spec in instance.routes}
+        done = {key: tuple(visit.order_id for visit in state.done) for key, state in view.day.engineers.items()}
+        seeded = {order_id: key for key, orders in instance.initial.items() for order_id in orders}
+        specs = {spec.id: spec for spec in instance.orders}
+        pending = [specs[order_id] for order_id in seeded if order_id in specs]
+        pending.extend(spec for spec in instance.orders if spec.id not in seeded)
+        for spec in pending:
+            allowed = [key for key in routes if spec.allowed is None or key in spec.allowed]
+            for key in sorted(allowed, key=lambda key: (key != seeded.get(spec.id), len(routes[key]))):
+                trial = {**done, **{route: (*done.get(route, ()), *orders) for route, orders in routes.items()}}
+                trial[key] += (spec.id,)
+                if not view.evaluate(trial).violations:
+                    routes[key].append(spec.id)
+                    break
         return Solution(instance_id=instance.id, routes={key: tuple(orders) for key, orders in routes.items()})
 
 
@@ -163,6 +172,20 @@ def test_the_engine_gets_the_pinned_first_visit_and_a_seed_that_starts_with_it(r
     assert outcome.instance.initial["e1"] == ("SOS", "o3", "o5", "o7")
 
 
+@pytest.mark.parametrize("priority_tier", [1, "1"])
+def test_a_first_tier_order_with_normal_priority_is_dispatched_first(runtime, selected, priority_tier):
+    request = emergency_at(runtime, selected, 560)
+    emergency = replace(SOS, fields={"priority": "normal", "priority_tier": priority_tier})
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(emergency)], CLOCK)
+
+    outcome = day.compute(runtime, request)
+
+    assert {spec.id: spec.first_visit for spec in outcome.instance.routes} == {"e1": "SOS", "e2": None}
+    assert first_open_visit(outcome.evaluation, "e1").order_id == "SOS"
+    assert next(order for order in outcome.instance.orders if order.id == SOS.id).allowed == ("e1",)
+    assert outcome.evaluation.violations == ()
+
+
 def test_an_emergency_taken_by_a_command_is_pinned_in_the_next_calculation(runtime, selected):
     event = Event(id="sos", at=560, kind=ORDER_ADDED, data={"order_id": SOS.id})
     taken = [Put(SOS), Put(event), Put(Dispatch(SOS.id, "e1", 560))]
@@ -187,16 +210,20 @@ def test_a_later_recalculation_does_not_pin_an_earlier_emergency_again(runtime, 
     assert {spec.id: spec.first_visit for spec in later.instance.routes} == {"e1": None, "e2": None}
 
 
-def test_only_the_event_is_journaled_and_the_dispatch_reaches_the_day_at_select(runtime, replanned):
+def test_event_and_plan_are_committed_together_and_dispatch_reaches_the_day_at_select(runtime, replanned):
     request, outcome, written = replanned
+    assert written == ()
+    assert runtime.store.records(DAY.id).get(Event, request.events[0].id) is None
+    since = runtime.store.last_seq(DAY.id)
 
     plan = day.commit(runtime, request, outcome)
+    committed = runtime.store.journal(DAY.id, since)
     before_select = runtime.store.records(DAY.id).get(Dispatch, SOS.id)
     day.select(runtime, DISPATCHER, plan.id)
     records = runtime.store.records(DAY.id)
 
-    assert [(entry.action, [type(change.record) for change in entry.changes]) for entry in written] == [
-        ("kernel.event", [Event])
+    assert [(entry.action, [type(change.record) for change in entry.changes]) for entry in committed] == [
+        ("kernel.event", [Event]), ("kernel.commit", [Plan]),
     ]
     assert before_select is None
     assert records.get(Dispatch, SOS.id) == Dispatch(SOS.id, "e1", 560)
@@ -348,14 +375,17 @@ def test_an_emergency_without_an_order_brings_its_order_to_the_day_only_at_selec
     since = len(runtime.store.journal(DAY.id))
     outcome = day.compute(runtime, request)
     written = runtime.store.journal(DAY.id)[since:]
+    assert written == ()
+    assert runtime.store.records(DAY.id).get(Event, request.events[0].id) is None
 
     plan = day.commit(runtime, request, outcome)
+    committed = runtime.store.journal(DAY.id)[since:]
     before_select = runtime.store.records(DAY.id).get(Order, "SOS-009")
     day.select(runtime, DISPATCHER, plan.id)
     created = runtime.store.records(DAY.id).get(Order, "SOS-009")
 
-    assert [(entry.action, [type(change.record) for change in entry.changes]) for entry in written] == [
-        ("kernel.event", [Event])
+    assert [(entry.action, [type(change.record) for change in entry.changes]) for entry in committed] == [
+        ("kernel.event", [Event]), ("kernel.commit", [Plan]),
     ]
     assert before_select is None
     assert (created.point, created.fields["priority"], created.fields["reported_at"]) == (Point(55.75, 37.60, "У базы"), "urgent", 560)
@@ -533,7 +563,8 @@ def test_the_card_names_the_executor_state_start_and_arrival(tmp_path, monkeypat
     card = read_card(runtime, DISPATCHER, CardArgs(day_id=DAY.id, plan_id=plan.id, order_id="S-U1"))
     [line] = [item.message for item in card.explanations if item.message.key == "emergency-dispatch.executor"]
     route = outcome.evaluation.routes["S-LEAD"].visits
-    emergency, current = (next(visit for visit in route if visit.order_id == name) for name in ("S-U1", "S-A"))
+    emergency = next(visit for visit in route if visit.order_id == "S-U1")
+    current = next((visit for visit in route if visit.order_id == "S-A"), None)
     view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, at * 60, plan_id=plan.id), plan.params, plan)
     texts = [view.text(item.message) for item in card.explanations]
 
@@ -545,7 +576,7 @@ def test_the_card_names_the_executor_state_start_and_arrival(tmp_path, monkeypat
         "start": emergency.start,
         "arrive": emergency.arrive,
     }
-    assert state == "on-the-way" or emergency.start >= current.finish
+    assert state == "on-the-way" or (current is not None and emergency.start >= current.finish)
     assert not [text for text in texts if "гарантир" in text.lower() or "sla" in text.lower()]
 
 

@@ -520,7 +520,8 @@ def test_compute_takes_the_events_and_plans_on_the_state_after_them(opened, asse
     instance, engine_view = engine.calls[0]
     assert [order.id for order in instance.orders] == ["o1"]
     assert engine_view.events == (cancelled,) and engine_view.replanning and engine_view.day.at == 540
-    assert runtime.store.entries[0].changes == (Put(cancelled),)
+    assert runtime.store.entries == []
+    assert Put(cancelled) in outcome.changes
     assert outcome.plan.routes == {"e1": ("o1",)} and outcome.plan.planned_from == 540
     assert MemoryRecords(runtime.store.data).all(Plan) == ()
 

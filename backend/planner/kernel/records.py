@@ -61,6 +61,12 @@ class Order:
     fields: Mapping[str, Any] = field(default_factory=dict)
 
 
+def is_emergency(order: Order | None) -> bool:
+    """Авария по срочному приоритету или первому ярусу заявки."""
+    fields = order.fields if order else {}
+    return fields.get("priority") == "urgent" or fields.get("priority_tier") in (1, "1")
+
+
 @dataclass(frozen=True)
 class Engineer:
     """Инженер; mode это открытая строка вида транспорта, машина берётся из парка по vehicle_id."""
@@ -235,6 +241,11 @@ class EngineerState:
     break_span: tuple[int, int] | None = None
     load_min: int = 0
     distance_m: int = 0
+
+    def __post_init__(self) -> None:
+        """Начатый перерыв заканчивается до следующего выезда или работы инженера."""
+        if self.break_span is not None and self.free_at < self.break_span[1]:
+            object.__setattr__(self, "free_at", self.break_span[1])
 
 
 @dataclass(frozen=True)

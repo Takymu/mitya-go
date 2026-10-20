@@ -111,6 +111,9 @@ def test_a_reserve_engineer_who_leaves_the_day_is_replaced_by_the_next_nearest(r
     request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params(runtime, settings), events=(gone,))
 
     outcome = day.compute(runtime, request)
+    assert runtime.store.records(DAY.id).get(Event, gone.id) is None
+    day.commit(runtime, request, outcome)
+    assert runtime.store.records(DAY.id).get(Event, gone.id) == gone
     view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, 720 * 60), params(runtime, settings), None)
     held = {line.engineer_id for line in view.explain(outcome.evaluation) if line.message.key.endswith(".held")}
 

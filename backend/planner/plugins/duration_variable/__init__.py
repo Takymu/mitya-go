@@ -79,7 +79,7 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Вклады плагина."""
-    api.add("records", RecordType(f"{PLUGIN}.factors", Factors))
+    api.add("records", RecordType(f"{PLUGIN}.factors", Factors, plan_fact=True))
     api.add("duration", duration)
     api.add("queries", Query(scaled_minutes, OrderArgs, int | None), key="scaled")
     api.add("queries", Query(house_factors, OrderArgs, HouseAnswer | None), key="factors")
@@ -155,7 +155,7 @@ def set_factors(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block
     before = length(order, house(order, view)[0], split, view)
     after = length(order, factors or unrecorded(order, view)[0], split, view)
     marked = view.duration(order) == before and after != before
-    return [Put(factors) if factors else Delete(Factors, order_id), *(stale(order_id, view) if marked else [])]
+    return [Put(factors) if factors else Delete(Factors, order_id), *plan_changes(order_id, marked, view)]
 
 
 def edited(order: Order, sent: Mapping[str, Any] | None, view: View) -> Factors | None:
@@ -174,12 +174,15 @@ def known(order: Order, view: View) -> dict[str, Any]:
     return asdict(found) if found else {}
 
 
-def stale(order_id: str, view: View) -> list[Change]:
-    """Заметка duration-variable.stale о заявке в плане команды, если её там ещё нет."""
-    note = message(PLUGIN, "stale", order=order_id)
-    if view.plan is None or note in view.plan.notes:
+def plan_changes(order_id: str, marked: bool, view: View) -> list[Change]:
+    """Связывает правку с планом для отмены и добавляет заметку при изменении длительности."""
+    if view.plan is None:
         return []
-    return [Put(replace(view.plan, notes=(*view.plan.notes, note)))]
+    note = message(PLUGIN, "stale", order=order_id)
+    plan = view.plan
+    if marked and note not in plan.notes:
+        plan = replace(plan, notes=(*plan.notes, note))
+    return [Put(plan)]
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:

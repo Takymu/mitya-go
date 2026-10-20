@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -24,12 +24,27 @@ app = FastAPI(
     description="ЛЦТ 2026, задача №3 «билайн бизнес»",
     version="1.0",
 )
+DEVELOPMENT_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=DEVELOPMENT_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def trusted_browser_origin(request: Request, call_next):
+    origin = request.headers.get("origin")
+    same_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if (
+        request.method not in {"GET", "HEAD", "OPTIONS"}
+        and origin is not None
+        and origin not in (*DEVELOPMENT_ORIGINS, same_origin)
+    ):
+        return JSONResponse(status_code=403, content={"detail": "Этот сайт не может изменять данные диспетчерской."})
+    return await call_next(request)
 
 
 @app.exception_handler(OSError)

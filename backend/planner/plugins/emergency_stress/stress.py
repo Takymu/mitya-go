@@ -12,7 +12,7 @@ from planner.kernel import FROZEN
 from planner.kernel.api import Outcome, View
 from planner.kernel.changes import Block, Change, Put
 from planner.kernel.messages import message
-from planner.kernel.records import ORDER_ADDED, Engineer, Event, Order, Plan
+from planner.kernel.records import ORDER_ADDED, Engineer, Event, Order, Plan, is_emergency
 from planner.kernel.vocabulary import DAY_MIN
 from planner.plugins.emergency_stress.report import Cell, Report, sorted_cells
 
@@ -149,7 +149,7 @@ def synthetic(view: View, moment: int, address: Order, settings: Settings) -> Or
         (
             order
             for order in sorted(view.all(Order), key=lambda item: item.id)
-            if order.fields.get("priority") == "urgent" or order.fields.get("skill") == settings.skill
+            if is_emergency(order) or order.fields.get("skill") == settings.skill
         ),
         None,
     )

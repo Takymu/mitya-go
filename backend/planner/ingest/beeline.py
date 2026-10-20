@@ -15,6 +15,7 @@ from planner.core.models import (
     ScenarioMeta,
 )
 from planner.core.timeutil import min_to_hhmm, parse_ru_datetime
+from planner.kernel.vocabulary import MAX_ORDERS
 from planner.ingest import store
 from planner.ingest.normatives import classify
 from planner.paths import RAW_DIR
@@ -186,6 +187,8 @@ def load_region(
         raise IngestError(f"в файле нет строк заявок: {synthetic_csv}")
 
     idx = _column_indexes(header, synthetic_csv.name)
+    if len(order_rows) > MAX_ORDERS:
+        raise IngestError(f"Число заявок не должно превышать {MAX_ORDERS}.")
     spec = spec or _guess_spec(synthetic_csv, [_cell(row, idx["district"]) for row in order_rows])
     office = Point(address=office_address) if office_address else _region_office(spec, synthetic_csv)
 

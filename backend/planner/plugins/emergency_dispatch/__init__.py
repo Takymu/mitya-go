@@ -34,7 +34,7 @@ MANIFEST = Manifest(
     fields={
         "order": {
             **{name: TEXT for name in ("address", "district", "skill", "work_type", "hd_type", "priority", "event_id")},
-            **{name: WHOLE for name in ("duration_min", "window_start", "window_end", "reported_at")},
+            **{name: WHOLE for name in ("duration_min", "window_start", "window_end", "reported_at", "priority_tier")},
             "geocode_quality": TEXT,
             "reported_live": {"type": "boolean"},
         }

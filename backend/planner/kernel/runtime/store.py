@@ -352,8 +352,9 @@ class _DayIndex:
     """Факты дня по инженерам в порядке at_s и посчитанные по ним маршруты до секунды."""
 
     def __init__(self) -> None:
-        self.positions: dict[str, list[PositionFact]] = {}
-        self.position_distances: dict[str, list[float]] = {}
+        self.positions: dict[str, dict[str, dict[str, PositionFact]]] = {}
+        self.ordered_positions: dict[tuple[str, str], list[PositionFact]] = {}
+        self.position_distances: dict[tuple[str, str], list[float]] = {}
         self.statuses: dict[str, list[StatusFact]] = {}
         self.revisions: dict[str, int] = {}
         self.status_revisions: dict[str, int] = {}
@@ -367,35 +368,55 @@ class _DayIndex:
         for record in state.values():
             if isinstance(record, (PositionFact, StatusFact)):
                 index.add(record)
+        for engineer_id in index.positions:
+            index.tracks(engineer_id)
         return index
 
     def add(self, record: PositionFact | StatusFact) -> None:
-        items = self.positions if isinstance(record, PositionFact) else self.statuses
-        found = items.setdefault(record.engineer_id, [])
+        if isinstance(record, PositionFact):
+            found = self.positions.setdefault(record.engineer_id, {}).setdefault(record.carrier, {})
+            found[record.id] = record
+            key = (record.engineer_id, record.carrier)
+            ordered = self.ordered_positions.get(key)
+            if ordered and record.at_s > ordered[-1].at_s:
+                distances = self.position_distances[key]
+                distances.append(distances[-1] + _haversine_m(ordered[-1].point, record.point))
+                ordered.append(record)
+            else:
+                self.ordered_positions.pop(key, None)
+            self._changed(record.engineer_id, False)
+            return
+        found = self.statuses.setdefault(record.engineer_id, [])
         place = bisect.bisect_right(found, (record.at_s, record.id), key=lambda fact: (fact.at_s, fact.id))
         found.insert(place, record)
-        if isinstance(record, PositionFact):
-            self._recount(record.engineer_id, place)
-        self._changed(record.engineer_id, isinstance(record, StatusFact))
+        self._changed(record.engineer_id, True)
 
     def remove(self, record: PositionFact | StatusFact) -> None:
-        items = self.positions if isinstance(record, PositionFact) else self.statuses
-        found = items.get(record.engineer_id, [])
+        if isinstance(record, PositionFact):
+            found = self.positions.get(record.engineer_id, {}).get(record.carrier, {})
+            found.pop(record.id, None)
+            self.ordered_positions.pop((record.engineer_id, record.carrier), None)
+            self._changed(record.engineer_id, False)
+            return
+        found = self.statuses.get(record.engineer_id, [])
         place = bisect.bisect_left(found, (record.at_s, record.id), key=lambda fact: (fact.at_s, fact.id))
         if place < len(found) and found[place].id == record.id:
             found.pop(place)
-            if isinstance(record, PositionFact):
-                self._recount(record.engineer_id, place)
-        self._changed(record.engineer_id, isinstance(record, StatusFact))
+        self._changed(record.engineer_id, True)
 
-    def _recount(self, engineer_id: str, start: int) -> None:
-        positions = self.positions[engineer_id]
-        distances = self.position_distances.setdefault(engineer_id, [])
-        del distances[start:]
-        for place in range(start, len(positions)):
-            previous = distances[-1] if distances else 0.0
-            leg = _haversine_m(positions[place - 1].point, positions[place].point) if place else 0.0
-            distances.append(previous + leg)
+    def tracks(self, engineer_id: str) -> dict[str, list[PositionFact]]:
+        found = {}
+        for carrier, facts in self.positions.get(engineer_id, {}).items():
+            key = (engineer_id, carrier)
+            if key not in self.ordered_positions:
+                positions = sorted(facts.values(), key=lambda fact: (fact.at_s, fact.id))
+                self.ordered_positions[key] = positions
+                distances = [0.0] if positions else []
+                for previous, current in itertools.pairwise(positions):
+                    distances.append(distances[-1] + _haversine_m(previous.point, current.point))
+                self.position_distances[key] = distances
+            found[carrier] = self.ordered_positions[key]
+        return found
 
     def clear(self) -> None:
         self.routes.clear()
@@ -430,18 +451,21 @@ class _DayIndex:
         return stages
 
     def latest_position(self, engineer_id: str, at_s: int) -> PositionFact | None:
-        facts = self.positions.get(engineer_id, ())
-        end = bisect.bisect_right(facts, at_s, key=lambda fact: fact.at_s)
-        return facts[end - 1] if end else None
+        marks = (
+            facts[end - 1]
+            for facts in self.tracks(engineer_id).values()
+            if (end := bisect.bisect_right(facts, at_s, key=lambda fact: fact.at_s))
+        )
+        return _latest_mark(marks)
 
     def route(self, engineer_id: str, at_s: int) -> Route:
         revision = self.revisions.get(engineer_id, 0)
         cached = self.routes.get(engineer_id)
         if cached is not None and cached[0] == revision and cached[1] == at_s:
             return cached[2]
-        positions = self.positions.get(engineer_id, ())
+        positions = _preferred_track(self.tracks(engineer_id), at_s)
         end = bisect.bisect_right(positions, at_s, key=lambda fact: fact.at_s)
-        distances = self.position_distances.get(engineer_id, ())
+        distances = self.position_distances.get((engineer_id, positions[0].carrier), ()) if positions else ()
         def travel(depart: int, arrive: int) -> int:
             first = bisect.bisect_left(positions, depart, key=lambda fact: fact.at_s)
             last = bisect.bisect_right(positions, arrive, key=lambda fact: fact.at_s)
@@ -997,13 +1021,13 @@ def actual_routes(records: Records, until_s: int) -> Mapping[str, Route]:
             engineer_id: index.route(engineer_id, until_s)
             for engineer_id in index.engineers()
             if any(facts and facts[0].at_s <= until_s for facts in (
-                index.positions.get(engineer_id), index.statuses.get(engineer_id)
+                _preferred_track(index.tracks(engineer_id), until_s), index.statuses.get(engineer_id)
             ))
         })
     statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= until_s), key=lambda fact: fact.at_s)
     positions = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= until_s), key=lambda fact: fact.at_s)
     by_status = _group(statuses)
-    by_position = _group(positions)
+    by_position = _position_tracks(positions, until_s)
     return MappingProxyType({
         engineer_id: _actual_route(engineer_id, by_status.get(engineer_id, ()), by_position.get(engineer_id, ()))
         for engineer_id in sorted(by_status.keys() | by_position.keys())
@@ -1024,6 +1048,29 @@ def _group(facts: Iterable[StatusFact | PositionFact]) -> dict[str, list[Any]]:
     for fact in facts:
         grouped.setdefault(fact.engineer_id, []).append(fact)
     return grouped
+
+
+def _preferred_track(tracks: Mapping[str, Sequence[PositionFact]], at_s: int) -> Sequence[PositionFact]:
+    for carrier in sorted(tracks, key=lambda carrier: (carrier != "person", carrier != "car", carrier)):
+        facts = tracks[carrier]
+        if facts and facts[0].at_s <= at_s:
+            return facts
+    return ()
+
+
+def _latest_mark(facts: Iterable[PositionFact]) -> PositionFact | None:
+    return max(
+        facts,
+        key=lambda fact: (fact.carrier != "car", fact.at_s, fact.carrier == "person", fact.id),
+        default=None,
+    )
+
+
+def _position_tracks(facts: Iterable[PositionFact], at_s: int) -> dict[str, Sequence[PositionFact]]:
+    tracks: dict[str, dict[str, list[PositionFact]]] = {}
+    for fact in facts:
+        tracks.setdefault(fact.engineer_id, {}).setdefault(fact.carrier, []).append(fact)
+    return {engineer: _preferred_track(carriers, at_s) for engineer, carriers in tracks.items()}
 
 
 def _actual_route(engineer_id: str, statuses: list[StatusFact], positions: list[PositionFact]) -> Route:
@@ -1112,7 +1159,7 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
         statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
         latest = {(fact.engineer_id, fact.order_id): fact.status for fact in statuses if fact.status in STAGES}
         marks = sorted((fact for fact in records.all(PositionFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
-        latest_mark = {fact.engineer_id: fact for fact in marks}
+        latest_mark = {engineer: _latest_mark(facts) for engineer, facts in _group(marks).items()}
     engineers: dict[str, EngineerState] = {}
     for engineer in records.all(Engineer):
         own = actual.get(engineer.id, Route(engineer.id))

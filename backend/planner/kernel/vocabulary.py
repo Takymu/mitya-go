@@ -12,6 +12,8 @@ from planner.kernel import FROZEN, KERNEL
 from planner.kernel.messages import Message, message
 
 VOCABULARY_VERSION = 1
+MAX_ORDERS = 1000
+MAX_ENGINEERS = 200
 
 FEATURES = frozenset({
     "order-window",

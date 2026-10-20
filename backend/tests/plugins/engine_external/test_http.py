@@ -33,6 +33,8 @@ class Solver(BaseHTTPRequestHandler):
     def do_POST(self):
         self.close_connection = True
         mode = self.path.strip("/").split("/")[0]
+        closing = mode.endswith("-close")
+        mode = mode.removesuffix("-close")
         instance = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if mode == "broken":
             self.send_response(500)
@@ -41,9 +43,12 @@ class Solver(BaseHTTPRequestHandler):
             return
         self.framed = mode != "unframed"
         self.send_response(200)
+        if closing:
+            self.send_header("Connection", "close")
         if self.framed:
             self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
+        self.server.headers.set()
         if mode == "flood":
             with contextlib.suppress(OSError):
                 self.chunk(b"{" + b"a" * (17 << 20))
@@ -88,6 +93,7 @@ def server():
     running.url = f"http://127.0.0.1:{running.server_port}"
     running.release = threading.Event()
     running.closed = threading.Event()
+    running.headers = threading.Event()
     threading.Thread(target=running.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
     yield running
     running.release.set()
@@ -138,6 +144,55 @@ def test_cancel_in_the_middle_of_a_line_keeps_the_best_line(server):
     solution = HttpEngine().solve(toy(), progress, replace(view(url=f"{server.url}/cut"), cancel=cancel))
 
     assert solution.routes == GREEDY
+
+
+@pytest.mark.parametrize("mode", ["wait", "cut", "stall"])
+def test_cancel_after_connection_close_headers_interrupts_the_body(server, mode):
+    cancel = threading.Event()
+    released = threading.Timer(3, server.release.set)
+    released.start()
+
+    def progress(solution):
+        if solution.routes:
+            cancel.set()
+
+    def cancel_silence():
+        if server.headers.wait(PATIENCE_S):
+            time.sleep(0.1)
+            cancel.set()
+
+    if mode == "stall":
+        threading.Thread(target=cancel_silence, daemon=True).start()
+    started = time.monotonic()
+    settings = replace(view(url=f"{server.url}/{mode}-close"), cancel=cancel)
+    try:
+        if mode == "stall":
+            with pytest.raises(ValueError) as error:
+                HttpEngine().solve(toy(), progress, settings)
+            assert reason(error) == ("engine-external.no-answer", {})
+        else:
+            assert HttpEngine().solve(toy(), progress, settings).routes == GREEDY
+    finally:
+        released.cancel()
+        server.release.set()
+
+    assert time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize("mode", ["wait", "cut", "stall"])
+def test_deadline_after_connection_close_headers_interrupts_the_body(server, mode):
+    released = threading.Timer(3, server.release.set)
+    released.start()
+    started = time.monotonic()
+    try:
+        with pytest.raises(ValueError) as error:
+            solve(f"{server.url}/{mode}-close", time_cap_s=1, exit_margin_s=0)
+    finally:
+        released.cancel()
+        server.release.set()
+
+    assert reason(error) == ("engine-external.timeout", {"seconds": 1})
+    assert time.monotonic() - started < 2.5
 
 
 def test_a_line_cut_by_the_timeout_is_not_a_wrong_answer(server):

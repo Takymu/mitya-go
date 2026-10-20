@@ -8,12 +8,11 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from planner.kernel.api import View
-from planner.kernel.records import ORDER_ADDED, Engineer, Event, Order, Point, Vehicle
+from planner.kernel.records import ORDER_ADDED, Engineer, Event, Order, Point, Vehicle, is_emergency
 from planner.kernel.vocabulary import DAY_MIN
 
 ARRIVAL = (600, 1200)
 EMERGENCY_MIN = 80
-URGENT = "urgent"
 SYNTHETIC = "synthetic-engineers"
 
 
@@ -60,11 +59,6 @@ def whole(reaches: Sequence[float], load: float, share: float) -> int:
         if covered(reaches[servers - 1], servers, load) >= share:
             return servers
     return len(reaches)
-
-
-def is_urgent(order: Order | None) -> bool:
-    """Авария: заявка с приоритетом urgent."""
-    return order is not None and order.fields.get("priority") == URGENT
 
 
 def morning(view: View) -> tuple[Order, ...]:
@@ -174,7 +168,7 @@ def target(view: View, skill: str, target_min: int, share: float, per_day: float
 
 def emergency_min(view: View) -> float:
     """Средняя длительность утренних аварий, без них норматив 80 минут."""
-    minutes = [view.duration(order) for order in morning(view) if is_urgent(order)]
+    minutes = [view.duration(order) for order in morning(view) if is_emergency(order)]
     known = [value for value in minutes if value is not None]
     return _mean(known) if known else EMERGENCY_MIN
 

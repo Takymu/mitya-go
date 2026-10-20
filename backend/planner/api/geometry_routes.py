@@ -42,6 +42,9 @@ def plan_geometry(plan_id: str, engineer_ids: list[str] | None = Query(default=N
 
 @router.post("/api/geometry/legs")
 def geometry_legs(request: LegsRequest) -> dict:
+    total_legs = sum(len(order_ids) for order_ids in request.routes.values())
+    if total_legs > geometry_module.MAX_LEGS:
+        raise HTTPException(422, f"Слишком много переходов: {total_legs}")
     scenario = _legs_scenario(request)
     pairs = geometry_module.sequence_legs(scenario, request.routes)
     wanted = {leg for legs in pairs.values() for leg in legs if leg is not None}

@@ -25,6 +25,7 @@ from planner.kernel.records import (
     StatusFact,
     Vehicle,
     Visit,
+    is_emergency,
 )
 from planner.plugins.emergency_dispatch.order import ID, URGENT_ORDER, created
 
@@ -152,18 +153,13 @@ def emergency_of(event: Event | None, view: View) -> Order | None:
     if event is None or event.kind != ORDER_ADDED:
         return None
     order = view.get(Order, str(event.data.get("order_id")))
-    return order if urgent(order) else None
-
-
-def urgent(order: Order | None) -> bool:
-    """Аварийная ли заявка по полю priority."""
-    return order is not None and order.fields.get("priority") == "urgent"
+    return order if is_emergency(order) else None
 
 
 def live(view: View, order_id: str) -> bool:
     """Авария, пришедшая событием в течение дня, по отметке reported_live."""
     order = view.get(Order, order_id)
-    return urgent(order) and order.fields.get("reported_live") is True
+    return is_emergency(order) and order.fields.get("reported_live") is True
 
 
 def reported(order: Order, event: Event) -> Order:

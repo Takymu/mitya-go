@@ -123,6 +123,23 @@ def test_is_better_follows_lexicographic_objective():
     assert metrics.is_better(fewer_people, shorter), "инженеры важнее пробега"
 
 
+@pytest.mark.parametrize("repair_count", [2, 3])
+def test_is_better_uses_weighted_ordinary_coverage(repair_count):
+    connection = metrics.Metrics(assigned=1, coverage_by_tier={"1": 0, "2": 1, "3": 0})
+    repairs = metrics.Metrics(assigned=repair_count, coverage_by_tier={"1": 0, "2": 0, "3": repair_count})
+
+    assert metrics.is_better(connection, repairs) is (repair_count == 2)
+    assert metrics.is_better(repairs, connection) is (repair_count == 3)
+
+
+def test_equal_weighted_coverage_prefers_fewer_engineers():
+    connections = metrics.Metrics(assigned=2, engineers_used=2, coverage_by_tier={"1": 0, "2": 2, "3": 0})
+    repairs = metrics.Metrics(assigned=5, engineers_used=1, coverage_by_tier={"1": 0, "2": 0, "3": 5})
+
+    assert metrics.is_better(repairs, connections)
+    assert not metrics.is_better(connections, repairs)
+
+
 @pytest.fixture(scope="module")
 def real_scenarios():
     if not all(store.scenario_path(region).is_file() for region in REGIONS):

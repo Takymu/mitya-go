@@ -152,7 +152,8 @@ class Providers:
             response.raise_for_status()
             members = response.json()["response"]["GeoObjectCollection"]["featureMember"]
         except Exception as exc:
-            self.errors.append(f"yandex: {type(exc).__name__}: {exc}")
+            status = f": HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else ""
+            self.errors.append(f"yandex: {type(exc).__name__}{status}")
             return None
         if not members:
             return None

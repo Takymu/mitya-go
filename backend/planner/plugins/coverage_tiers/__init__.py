@@ -13,7 +13,7 @@ from planner.kernel.api import Nodes, PluginApi, Query, View, query_spec
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Order
+from planner.kernel.records import Engineer, Order, is_emergency
 from planner.kernel.terms import DistancePrice, DropPrice, Objective, SoftStart
 from planner.kernel.views import NoArgs
 
@@ -162,4 +162,4 @@ def add_on(order: Order | None) -> bool:
 def tier_of(order: Order | None) -> int:
     """Ярус заявки как в выгрузке: 1 авария, 2 подключение, 3 ремонт и прочее."""
     fields = order.fields if order else {}
-    return 1 if fields.get("priority") == "urgent" else min(int(fields.get("priority_tier") or 3), 3)
+    return 1 if is_emergency(order) else min(int(fields.get("priority_tier") or 3), 3)

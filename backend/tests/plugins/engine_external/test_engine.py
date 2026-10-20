@@ -166,6 +166,35 @@ def test_cancel_stops_the_solver_and_takes_its_best_answer():
     assert solution.routes == {"e1": ("o1", "o2", "o3"), "e2": ()}
 
 
+def test_cancel_drains_stdout_while_the_solver_finishes(tmp_path):
+    script = tmp_path / "solver.py"
+    script.write_text(
+        "import signal\n"
+        "import sys\n"
+        "import time\n"
+        "def finish(*args):\n"
+        "    sys.stdout.write('progress\\n' * (1 << 17) + 'finished\\n')\n"
+        "    sys.stdout.flush()\n"
+        "    raise SystemExit(0)\n"
+        "signal.signal(signal.SIGTERM, finish)\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    cancel = threading.Event()
+    seen = []
+
+    def read(raw):
+        if raw in (b"ready\n", b"finished\n"):
+            seen.append(raw)
+        if raw == b"ready\n":
+            cancel.set()
+
+    engine.run([sys.executable, "-u", str(script)], tmp_path, 2, 0, cancel, read)
+
+    assert seen == [b"ready\n", b"finished\n"]
+
+
 def test_a_solver_that_ignores_cancel_is_killed_after_its_budget():
     started = time.monotonic()
 

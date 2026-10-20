@@ -9,13 +9,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from planner.api import lookup
-from planner.api.schemas import PlanResponse
+from planner.api.schemas import ClockTime, PlanResponse
 from planner.api.store import PlanRecord, next_plan_id, store
 from planner.core import baseline, explain, metrics, personnel, solver
 from planner.core.duration import with_duration
 from planner.core.execution import locked_ids, manual_starts
 from planner.core.home import prepare_starts
-from planner.core.models import HHMM, ObjectFactors
+from planner.core.models import ObjectFactors
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate, best_insertion
 
@@ -23,7 +23,7 @@ router = APIRouter()
 
 
 class CompletionRequest(BaseModel):
-    at_time: HHMM
+    at_time: ClockTime
 
 
 class FeedbackRequest(BaseModel):
@@ -33,19 +33,19 @@ class FeedbackRequest(BaseModel):
 
 class FactorsRequest(BaseModel):
     factors: ObjectFactors
-    at_time: HHMM | None = None
+    at_time: ClockTime | None = None
 
 
 class StartRequest(BaseModel):
     mode: str = Field(pattern="^(existing|office|home)$")
-    at_time: HHMM | None = None
+    at_time: ClockTime | None = None
 
 
 class RecoveryRequest(BaseModel):
     action: Literal["today", "tomorrow"]
     agreed: bool = False
     operation_id: str | None = Field(default=None, max_length=120)
-    at_time: HHMM | None = None
+    at_time: ClockTime | None = None
 
 
 def _active(record):

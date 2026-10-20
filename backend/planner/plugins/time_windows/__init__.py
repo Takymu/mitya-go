@@ -12,7 +12,7 @@ from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import Message, message
-from planner.kernel.records import Engineer, Order, Visit
+from planner.kernel.records import Engineer, Order, Visit, is_emergency
 from planner.kernel.settings import DEPLOYER_ONLY
 from planner.kernel.terms import (
     Constraint,
@@ -90,7 +90,7 @@ def constraints(view: View, nodes: Nodes) -> Iterator[Constraint]:
         order = view.get(Order, order_id)
         window = window_of(order)
         if window is not None:
-            moves = stretched and (waits_priced or not emergency(order))
+            moves = stretched and (waits_priced or not is_emergency(order))
             yield OrderWindow(order_id, window[0], max(window[1], latest) if moves else window[1])
 
 
@@ -102,7 +102,7 @@ def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
     for order_id in nodes.order_node:
         order = view.get(Order, order_id)
         window = window_of(order)
-        if window is not None and not emergency(order):
+        if window is not None and not is_emergency(order):
             yield SoftStart(order_id, "upper", window[1], settings.tier, settings.reschedule_per_min)
 
 
@@ -227,11 +227,6 @@ def rescheduling(view: View) -> bool:
     """Перенос за окно разрешён, идёт пересчёт и движок сборки умеет цену опоздания; иначе окна жёсткие."""
     priced = view.supports is None or "soft-start-upper" in view.supports.features
     return Settings.model_validate(view.settings).reschedule and view.replanning and priced
-
-
-def emergency(order: Order) -> bool:
-    """Авария, как у coverage-tiers: приоритет urgent или первый ярус priority_tier."""
-    return order.fields.get("priority") == "urgent" or order.fields.get("priority_tier") in (1, "1")
 
 
 def shift_of(engineer: Engineer) -> tuple[int, int] | None:

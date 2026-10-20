@@ -43,8 +43,6 @@ logger = logging.getLogger(__name__)
 class PlanningConflict(ValueError):
     """Набор заявок не помещается в целочисленные цены поиска."""
 
-ENGINEER_FIXED_COST = 100_000
-
 URGENT_LATENESS_WEIGHT = 50
 
 LIVE_URGENT_LATENESS_WEIGHT = 1_000
@@ -434,19 +432,25 @@ def _build_model(
         routing, manager, engineers, servable, node_of_order, starts, params, time_callback_indices
     )
     count = len(servable)
-    # Верхняя граница всех младших издержек. Потерю заявки одного яруса
-    # невозможно окупить всеми заявками младших ярусов или экономией пробега.
     arc_bound = int(geo.travel.distance_m().max()) + ZONE_SWITCH_PENALTY_M + params.stability_weight_m
     secondary_bound = ((count + 2 * len(engineers)) * arc_bound
-                       + len(engineers) * ENGINEER_FIXED_COST + HORIZON_MIN * BALANCE_WEIGHT
+                       + HORIZON_MIN * BALANCE_WEIGHT
                        + count * HORIZON_MIN * (RESCHEDULE_WEIGHT + LIVE_URGENT_LATENESS_WEIGHT))
-    other = secondary_bound + 1
-    connection = (count + 1) * other
-    emergency = (count + 1) * connection
-    penalties = {1: emergency, 2: connection, 3: other}
+    engineer_cost = secondary_bound + 1
+    if params.objective == "min_engineers":
+        secondary_bound += len(engineers) * engineer_cost
+    coverage_unit = secondary_bound + 1
+    other = 2 * coverage_unit
+    connection = 5 * coverage_unit
+    penalties = {2: connection, 3: other}
     pinned = set(params.required_orders) & set(node_of_order)
-    penalties[0] = other + sum(penalties[_tier(order)] for order in servable)
-    if (len(pinned) + 1) * penalties[0] > 2 ** 62:
+    penalties[0] = other + sum(penalties[_tier(order)] for order in servable if _tier(order) != 1)
+    penalties[1] = (len(pinned) + 1) * penalties[0]
+    total_bound = secondary_bound + sum(
+        penalties[_tier(order)] + (penalties[0] if order.id in pinned else 0)
+        for order in servable
+    )
+    if total_bound > 2 ** 62:
         raise PlanningConflict("Набор слишком велик для безопасных целочисленных весов. Разделите его по дням или участкам.")
     _add_order_constraints(routing, manager, engineers, servable, node_of_order, pinned, penalties)
     for vehicle, engineer in enumerate(engineers):
@@ -460,7 +464,7 @@ def _build_model(
     if params.objective == "min_engineers":
         for vehicle, engineer in enumerate(engineers):
             already_out = engineer.id in starts and bool(starts[engineer.id].locked_stops)
-            routing.SetFixedCostOfVehicle(0 if already_out else ENGINEER_FIXED_COST, vehicle)
+            routing.SetFixedCostOfVehicle(0 if already_out else engineer_cost, vehicle)
 
     if params.objective == "balanced":
         _add_load_balance(routing, engineers, starts, time_callback_indices)
@@ -625,12 +629,13 @@ def _pins_placed(plan: Plan) -> int:
 
 
 def best_index(attempts: list[Plan]) -> int:
-    """Номер лучшего плана: больше размещённых закреплений, затем is_better; при равенстве раньше в списке."""
+    """Выбирает больше аварий, затем закреплений и is_better; при равенстве первый вариант."""
     best = 0
     for index in range(1, len(attempts)):
         ours, current = attempts[index], attempts[best]
-        pins = _pins_placed(ours) - _pins_placed(current)
-        if pins > 0 or (pins == 0 and metrics_module.is_better(ours.metrics, current.metrics)):
+        ours_priority = (ours.metrics.coverage_by_tier.get("1", ours.metrics.urgent_assigned), _pins_placed(ours))
+        current_priority = (current.metrics.coverage_by_tier.get("1", current.metrics.urgent_assigned), _pins_placed(current))
+        if ours_priority > current_priority or (ours_priority == current_priority and metrics_module.is_better(ours.metrics, current.metrics)):
             best = index
     return best
 

@@ -13,6 +13,7 @@ from planner.api.jobs import jobs
 from planner.api.schemas import (
     VARIANT_KEYS,
     VARIANT_TITLES,
+    EventRequest,
     PlanRequest,
     PlanResponse,
     ReplanResponse,
@@ -159,12 +160,12 @@ def select_plan(plan_id: str, request: Annotated[SelectRequest | None, Body()] =
 
 
 @router.post("/api/plans/{plan_id}/events", response_model=ReplanResponse)
-def apply_event(plan_id: str, event: Annotated[Event, Body()]) -> ReplanResponse:
+def apply_event(plan_id: str, event: Annotated[EventRequest, Body()]) -> ReplanResponse:
     return _apply_event(plan_id, event)
 
 
 @router.post("/api/plans/{plan_id}/events/jobs")
-def apply_event_job(plan_id: str, event: Annotated[Event, Body()]) -> dict[str, str]:
+def apply_event_job(plan_id: str, event: Annotated[EventRequest, Body()]) -> dict[str, str]:
     lookup.record(plan_id)
     return {"job_id": jobs.submit(lambda progress: _apply_event(plan_id, event, progress))}
 

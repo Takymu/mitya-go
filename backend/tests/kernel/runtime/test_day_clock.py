@@ -105,14 +105,14 @@ def clock(at_s, request_id="k1"):
 
 def test_execution_clock_advances_and_freezes_at_its_effective_time(world):
     execute(world.runtime, clock(30000), DISPATCHER)
-    start = replace(clock(30000, "running"), args={"at_s": 30000, "running": True})
+    start = clock(30000, "running").model_copy(update={"args": {"at_s": 30000, "running": True}})
     execute(world.runtime, start, DISPATCHER)
     world.clock = "2026-10-19T08:05:00+03:00"
     current = world.store.records(DAY.id).get(Day, DAY.id)
     assert commands.clock_s(world.runtime, current) == 30300
     refused = execute(world.runtime, clock(30100, "back"), DISPATCHER)
     assert isinstance(refused, Rejected)
-    stop = replace(clock(0, "freeze"), args={"running": False})
+    stop = clock(0, "freeze").model_copy(update={"args": {"running": False}})
     execute(world.runtime, stop, DISPATCHER)
     world.clock = "2026-10-19T08:10:00+03:00"
     current = world.store.records(DAY.id).get(Day, DAY.id)
@@ -122,7 +122,7 @@ def test_execution_clock_advances_and_freezes_at_its_effective_time(world):
 
 def test_execution_clock_stops_at_the_end_of_a_historical_day(world):
     execute(world.runtime, clock(86390), DISPATCHER)
-    start = replace(clock(86390, "running"), args={"at_s": 86390, "running": True})
+    start = clock(86390, "running").model_copy(update={"args": {"at_s": 86390, "running": True}})
     execute(world.runtime, start, DISPATCHER)
     world.clock = "2026-10-20T08:05:00+03:00"
     current = world.store.records(DAY.id).get(Day, DAY.id)

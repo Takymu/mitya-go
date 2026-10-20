@@ -1,4 +1,5 @@
 import sys
+import time
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
@@ -95,6 +96,11 @@ def start_without_e3(engineer, view):
 
 
 MINE = (
+    module(
+        "toy-order-duration",
+        lambda api: api.add("duration", lambda order, view: order.fields["duration_min"]),
+        provides=("duration",),
+    ),
     module("toy-start-without-e3", lambda api: api.add("start-point", start_without_e3), provides=("start-point",)),
     module("toy-reviews", reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, list[Review])}),
     module("toy-odd-reviews", odd_reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, Any)}),
@@ -301,13 +307,34 @@ def cost(evaluation):
     return tuple(evaluation.cost.get(tier, 0) for tier in TIERS)
 
 
+@pytest.mark.parametrize("engineer_id", ["e2", "e3"], ids=["good", "excellent"])
+def test_equal_weighted_coverage_prefers_more_visits_by_the_same_rated_engineer(runtime, monkeypatch, engineer_id):
+    orders = (
+        *(Order(f"c{index}", DEPOT, {"priority_tier": 2, "duration_min": 70}) for index in range(2)),
+        *(Order(f"r{index}", DEPOT, {"priority_tier": 3, "duration_min": 30}) for index in range(5)),
+    )
+    changes = [*(Delete(Order, order.id) for order in ORDERS), *map(Put, orders)]
+    changes.extend(Delete(Engineer, engineer.id) for engineer in ENGINEERS if engineer.id != engineer_id)
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", changes, CLOCK)
+    monkeypatch.setitem(LIMITS, "terms", (RouteWindow(engineer_id, 540, 690),))
+    plugins = tuple("toy-order-duration" if plugin == "toy-duration" else plugin for plugin in PLUGINS)
+    view = view_of(runtime, (*plugins, "coverage-tiers", "toy-limits"), PRIORITY)
+
+    connections = view.evaluate({engineer_id: ("c0", "c1")})
+    repairs = view.evaluate({engineer_id: tuple(f"r{index}" for index in range(5))})
+
+    assert connections.violations == repairs.violations == ()
+    assert connections.cost["coverage"] == repairs.cost["coverage"] == 50
+    assert cost(repairs) < cost(connections)
+
+
 def test_rating_never_outweighs_coverage_of_an_order(runtime):
     view = view_of(runtime, SCORED, PRIORITY)
     rest = ("o1", "o2", "o3")
     lower_takes_it = view.evaluate({"e1": ("o4",), "e3": rest})
     excellent_drops_it = view.evaluate({"e3": rest})
 
-    assert lower_takes_it.cost["rating"] > excellent_drops_it.cost["rating"]
+    assert lower_takes_it.cost["rating"] == excellent_drops_it.cost["rating"]
     assert cost(lower_takes_it) < cost(excellent_drops_it)
 
 
@@ -515,6 +542,24 @@ def test_shown_plan_keeps_its_rating_version(runtime, monkeypatch):
     assert (after.metrics, after.instance_hash) == (before.metrics, before.instance_hash)
     assert tier_rows(runtime, p1) == {("o2", "e2"): {"tier": "excellent", "score": 4.73, "count": 50}}
     assert p1.instance_id != p0.instance_id
+
+
+def test_a_new_draft_reserve_keeps_its_rating_version_after_feedback(runtime, monkeypatch):
+    reserve = Engineer("R-e3-X001", "Резерв", "car")
+    monkeypatch.setitem(REVIEWS, reserve.id, [5] * 20)
+    view = view_of(runtime, DEPLOYED, PRIORITY)
+    outcome = day.make_attempt(view, time.monotonic() + 10)((Put(reserve),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=view.params)
+    plan = day.commit(runtime, request, outcome)
+    before = tier_rows(runtime, plan)
+    monkeypatch.setitem(FEEDBACK, reserve.id, [{"stars": 1, "at": CLOCK}] * 30)
+
+    after = tier_rows(runtime, plan)
+
+    assert before == {("o2", reserve.id): {"tier": "excellent", "score": 4.8, "count": 20}}
+    assert after == before
+    used = runtime.store.records(DAY.id, plan.id).get(Used, plan.id)
+    assert used.ratings[reserve.id] == ("excellent", 4.8, 20)
 
 
 def versions(runtime, settings):

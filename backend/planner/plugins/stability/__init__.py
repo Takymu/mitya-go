@@ -11,12 +11,11 @@ from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import ORDER_ADDED, Event, Order
+from planner.kernel.records import ORDER_ADDED, Event, Order, is_emergency
 from planner.kernel.terms import PairPrice
 
 PLUGIN = "stability"
 TIER = "km"
-URGENT = "urgent"
 
 
 class Settings(BaseModel):
@@ -34,7 +33,7 @@ MANIFEST = Manifest(
     contract="1.0",
     uses=("pair-price",),
     settings=Settings.model_json_schema(),
-    fields={"order": {"priority": {"type": "string"}}},
+    fields={"order": {"priority": {"type": "string"}, "priority_tier": {"type": "integer"}}},
     i18n=PLUGIN,
 )
 
@@ -81,4 +80,4 @@ def quiet(view: View) -> bool:
 def ordinary(view: View, event: Event) -> bool:
     """Заявка события есть в записях и не аварийная."""
     order = view.get(Order, event.data.get("order_id", ""))
-    return order is not None and order.fields.get("priority") != URGENT
+    return order is not None and not is_emergency(order)

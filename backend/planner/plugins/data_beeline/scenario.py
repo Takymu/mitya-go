@@ -17,6 +17,7 @@ from planner.kernel.records import (
     Engineer,
     Order,
     Point,
+    is_emergency,
 )
 from planner.kernel.vocabulary import DAY_MIN
 from planner.plugins.data_beeline.records import Preset
@@ -240,7 +241,7 @@ def preset(event: OrderEventIn | CancelEventIn | EngineerEventIn) -> Preset:
     at = minutes(event.time)
     if isinstance(event, OrderEventIn):
         order = order_record(event.order)
-        urgent = event.type == "urgent_order" or event.order.priority == "urgent"
+        urgent = event.type == "urgent_order" or is_emergency(order)
         return Preset(at, ORDER_ADDED, {"order_id": order.id}, reported_live(order, at) if urgent else order)
     if isinstance(event, CancelEventIn):
         return Preset(at, ORDER_CANCELLED, {"order_id": event.order_id})

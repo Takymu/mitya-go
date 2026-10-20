@@ -156,11 +156,12 @@ def comparison_table(ours: Metrics, baseline: Metrics) -> str:
 
 
 def is_better(ours: Metrics, baseline: Metrics) -> bool:
-    """Сначала покрытие аварий, подключений и прочих работ, затем критерии режима."""
-    def coverage(metrics: Metrics) -> tuple[int, int, int]:
+    """Сначала аварии и взвешенное обычное покрытие, затем критерии режима."""
+    def coverage(metrics: Metrics) -> tuple[int, int]:
         if metrics.coverage_by_tier:
-            return tuple(metrics.coverage_by_tier.get(str(tier), 0) for tier in (1, 2, 3))
-        return metrics.urgent_assigned, 0, metrics.assigned - metrics.urgent_assigned
+            tiers = metrics.coverage_by_tier
+            return tiers.get("1", 0), 5 * tiers.get("2", 0) + 2 * tiers.get("3", 0)
+        return metrics.urgent_assigned, 2 * (metrics.assigned - metrics.urgent_assigned)
     if coverage(ours) != coverage(baseline):
         return coverage(ours) > coverage(baseline)
     if ours.rating_priority and baseline.rating_priority:

@@ -249,16 +249,17 @@ def test_a_failed_save_keeps_hook_entries_of_a_command_already_on_disk(tmp_path,
     assert reopened.records(DAY.id).all(PositionFact) == (PositionFact("e1", 36000, DEPOT),)
 
 
-def test_a_retried_compute_whose_reply_was_not_saved_answers_with_the_saved_plan(
+def test_a_compute_saves_its_plan_and_reply_together_before_a_retry(
     runtime, selected, client, monkeypatch
 ):
     with monkeypatch.context() as broken:
         refuse_saves_after_the_first(broken, runtime.store)
-        failed = computed(client)
+        first = computed(client)
 
     retried = computed(client)
 
-    assert failed["state"] == "failed" and retried["state"] == "done"
+    assert first["state"] == "done" and retried["state"] == "done"
+    assert first["result"] == retried["result"]
     assert plan_ids(client) == {selected.id, json.loads(retried["result"])["plan_id"]}
 
 

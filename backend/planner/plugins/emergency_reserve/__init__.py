@@ -12,14 +12,13 @@ from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Order
+from planner.kernel.records import Order, is_emergency
 from planner.kernel.terms import Allowed, Capacity, Constraint, Demand
 from planner.kernel.vocabulary import DAY_MIN
 from planner.plugins.emergency_reserve.reserve import (
     SYNTHETIC,
     Reserve,
     full,
-    is_urgent,
     partial,
     target,
 )
@@ -52,7 +51,7 @@ MANIFEST = Manifest(
     uses=("allowed", "capacity"),
     settings=Settings.model_json_schema(),
     fields={
-        "order": {"priority": {"type": "string"}},
+        "order": {"priority": {"type": "string"}, "priority_tier": {"type": "integer"}},
         "engineer": {
             "skills": {"type": "array", "items": {"type": "string"}},
             "shift_start": {"type": "integer"},
@@ -86,7 +85,7 @@ def hold(view: View, nodes: Nodes) -> Iterator[Constraint]:
     """Обычные заявки не к целому резерву; у старших обычных работ не больше потолка; аварии открыты всем."""
     found = chosen(view)
     held = {candidate.engineer.id for candidate in found.held}
-    regular = [order_id for order_id in nodes.order_node if not is_urgent(view.get(Order, order_id))]
+    regular = [order_id for order_id in nodes.order_node if not is_emergency(view.get(Order, order_id))]
     if held:
         others = frozenset(nodes.start_node) - held
         yield from (Allowed(order_id, others) for order_id in regular)
@@ -101,7 +100,7 @@ def done(view: View, engineer_id: str) -> int:
     """Минуты обычных работ инженера, уже сделанных к моменту расчёта."""
     state = view.day.engineers.get(engineer_id)
     visits = state.done if state else ()
-    return sum(visit.finish - visit.start for visit in visits if not is_urgent(view.get(Order, visit.order_id)))
+    return sum(visit.finish - visit.start for visit in visits if not is_emergency(view.get(Order, visit.order_id)))
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:

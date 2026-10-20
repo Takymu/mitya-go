@@ -336,6 +336,7 @@ class DemoFlow:
             self.click("Показать правую панель", 'button[aria-label="Показать правую панель"]')
             self.click("Сбросить метки", '[aria-label="Фильтр по меткам"] button')
         self.disclosures()
+        self.browser.click('.job-transfer-trigger[aria-expanded=false]')
         self.wait('!!document.querySelector(".cand-list, .cands .note.bad")', "Kernel candidates did not settle", 30)
         if self.has('.cands .note.bad'):
             raise Skipped("Kernel candidates unavailable: " + self.browser.text('.cands .note.bad'))
@@ -357,6 +358,7 @@ class DemoFlow:
             ids = self.browser.eval("[...document.querySelectorAll('[aria-label^=\"Выбрать заявку \" ]')].map(n => n.getAttribute('aria-label').slice(15)).slice(-12)")
             for order_id in ids:
                 self.open_order(order_id)
+                self.browser.click('.job-transfer-trigger[aria-expanded=false]')
                 if not self.browser.wait_for('!!document.querySelector(".cand-list, .cands .note.bad")', timeout_s=5):
                     continue
                 self.candidate = self.browser.eval("document.querySelector('.cand.ok .cand-name')?.textContent || null")
@@ -519,6 +521,7 @@ class DemoFlow:
         order_ids = self.browser.eval("[...document.querySelectorAll('[aria-label^=\"Выбрать заявку \"]')].map(n => n.getAttribute('aria-label').slice(15))")
         for order_id in order_ids:
             self.open_order(order_id)
+            self.browser.click('.job-transfer-trigger[aria-expanded=false]')
             if not self.browser.wait_for('!!document.querySelector(".cand-list, .cands .note.bad")', timeout_s=5):
                 continue
             self.disclosures()

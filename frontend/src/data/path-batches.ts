@@ -6,6 +6,8 @@ import { queryKey, type DataStore, type Loaded } from './store'
 const BATCH_SIZE = 2
 const CONCURRENT_BATCHES = 2
 const KEPT_SESSIONS = 20
+const RETRY_MS = 35_000
+const RETRIES = 3
 const keptKeys = new WeakMap<DataStore, string[]>()
 
 export type PathPriority = (points: [number, number][]) => boolean
@@ -56,6 +58,42 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
     const routePoints = new Map(current.engineers.map((engineer) => [engineer.id, [engineer.start, ...(plan.routes[engineer.id] ?? []).map((id) => points.get(id))]
       .filter((point) => point != null).map((point): [number, number] => [point.lat, point.lon])]))
     let completed = 0
+    const estimated = new Set<string>()
+    const merge = (data: PathsView, fallback: PathsView, state: Loaded<PathsView>['state']) => {
+      session.value = {
+        state,
+        data: {
+          plan: { id: plan.id, version: plan.version },
+          legs: { ...session.value.data?.legs, ...fallback.legs, ...data.legs },
+          estimated: { ...session.value.data?.estimated, ...fallback.estimated, ...data.estimated },
+          detours: { ...session.value.data?.detours, ...data.detours },
+        },
+        error: null,
+      }
+      store.emit(key)
+    }
+    const note = (data: PathsView, ids: string[]) => {
+      for (const id of ids) {
+        if ((data.estimated[id] ?? [true]).some(Boolean)) estimated.add(id)
+      }
+    }
+    const retry = async (attempt: number) => {
+      if (!estimated.size || attempt > RETRIES || session.cancelled) return
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+      const ids = [...estimated]
+      estimated.clear()
+      for (let index = 0; index < ids.length && !session.cancelled; index += BATCH_SIZE) {
+        const batch = ids.slice(index, index + BATCH_SIZE)
+        const answer = await store.transport.query<PathsView>('kernel.paths', { day_id: dayId, plan_id: plan.id, engineer_ids: batch }).catch(() => null)
+        if (answer?.plan?.id === plan.id && answer.plan.version === plan.version && !session.cancelled) {
+          merge(answer, answer, session.value.state)
+          note(answer, batch)
+        } else {
+          batch.forEach((id) => estimated.add(id))
+        }
+      }
+      return retry(attempt + 1)
+    }
     const worker = async () => {
       while (engineers.length && !session.cancelled) {
         const visible = engineers.filter((id) => session.priority?.(routePoints.get(id) ?? []))
@@ -70,17 +108,8 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
         const fallback = failedPaths(current, ids)
         const data = answer.data?.plan?.id === plan.id && answer.data.plan.version === plan.version ? answer.data : fallback
         completed += ids.length
-        session.value = {
-          state: completed === total ? 'ready' : 'loading',
-          data: {
-            plan: { id: plan.id, version: plan.version },
-            legs: { ...session.value.data?.legs, ...fallback.legs, ...data.legs },
-            estimated: { ...session.value.data?.estimated, ...fallback.estimated, ...data.estimated },
-            detours: { ...session.value.data?.detours, ...data.detours },
-          },
-          error: null,
-        }
-        store.emit(key)
+        merge(data, fallback, completed === total ? 'ready' : 'loading')
+        note(data, ids)
       }
     }
     setTimeout(() => {
@@ -88,7 +117,7 @@ export function usePathBatches(store: DataStore, dayId: string | null, view: Loa
         session.value = { ...session.value, state: 'ready' }
         store.emit(key)
       }
-      void Promise.all(Array.from({ length: CONCURRENT_BATCHES }, worker))
+      void Promise.all(Array.from({ length: CONCURRENT_BATCHES }, worker)).then(() => retry(1))
     }, 0)
   }, [store, dayId, plan, view.data, session, key])
 

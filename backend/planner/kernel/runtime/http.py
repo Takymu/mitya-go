@@ -12,9 +12,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from planner.kernel import KERNEL
+from planner.kernel import FROZEN, KERNEL
 from planner.kernel.api import UPLOAD_NAME
 from planner.kernel.changes import Actor, CommandCall, Committed, Conflict
 from planner.kernel.editor import Notification, Operation
@@ -26,13 +26,24 @@ from planner.kernel.runtime.commands import EMPTY_DAY, MAX_BODY_BYTES, Operation
 from planner.kernel.runtime.loader import Registry, dictionaries
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import VariantParams, merge_layers
+from planner.kernel.vocabulary import DAY_MIN
 
 MEGABYTE = 1024 * 1024
 MAX_UPLOAD_BYTES = 64 * MEGABYTE
 MAX_UPLOAD_TOTAL = 4 * MAX_UPLOAD_BYTES
 MAX_UPLOAD_FILES = 16
 DEVICE = "device"
-MISSING = frozenset({f"{KERNEL}.day.missing", f"{KERNEL}.plan.missing", f"{KERNEL}.export.unknown"})
+MISSING = frozenset({f"{KERNEL}.day.missing", f"{KERNEL}.plan.missing", f"{KERNEL}.export.unknown", f"{KERNEL}.export.plan-missing"})
+
+
+class _QueryRouting(BaseModel):
+    """Общие поля маршрутизации запроса до вызова обработчика плагина или базы."""
+
+    model_config = FROZEN
+
+    day_id: str | None = Field(default=None, min_length=1)
+    plan_id: str | None = Field(default=None, min_length=1)
+    at: int | None = Field(default=None, strict=True, ge=0, lt=DAY_MIN)
 
 
 def router(runtime: Runtime, operations: Operations) -> APIRouter:
@@ -61,8 +72,8 @@ def router(runtime: Runtime, operations: Operations) -> APIRouter:
         return await _on_disk(get_export, runtime, name, args, lang, request)
 
     @api.post("/intake/{name}")
-    async def intake_route(name: str, request: Request):
-        return await post_intake(runtime, name, request)
+    async def intake_route(name: str, request: Request, day_id: str | None = None):
+        return await post_intake(runtime, name, request, day_id)
 
     @api.post("/operations/{name}")
     async def operation_route(name: str, request: Request):
@@ -132,6 +143,10 @@ def post_query(runtime: Runtime, name: str, args: dict[str, Any], request: Reque
     """POST /api/queries/{name}: запрос ядра из read.QUERIES через read.answer, иначе commands.ask."""
     actor = request_actor(runtime, request)
     if name not in read.QUERIES:
+        try:
+            _QueryRouting.model_validate({key: args[key] for key in commands.ROUTING if key in args})
+        except ValidationError as error:
+            raise _invalid(error) from error
         return _answer(commands.ask(runtime, name, args, actor))
     try:
         read.QUERIES[name].args.model_validate(args)
@@ -154,13 +169,13 @@ def _found_or_404(answer: Any) -> Any:
     return answer
 
 
-async def post_intake(runtime: Runtime, name: str, request: Request) -> Committed:
+async def post_intake(runtime: Runtime, name: str, request: Request, day_id: str | None = None) -> Committed:
     """POST /api/intake/{name}: сырое тело до 1 МБ и заголовки устройства в commands.intake; не устройство 401."""
     body = await _body(request)
     actor = request_actor(runtime, request)
     if actor.kind != DEVICE:
         raise HTTPException(status_code=401, detail=jsonable_encoder(message(KERNEL, "actor.unknown")))
-    return _answer(await _on_disk(commands.intake, runtime, name, body, dict(request.headers), actor))
+    return _answer(await _on_disk(commands.intake, runtime, name, body, dict(request.headers), actor, day_id))
 
 
 def post_operation(operations: Operations, name: str, call: CommandCall, request: Request) -> Operation:
@@ -182,7 +197,7 @@ def post_import(
     contents = {name: file.file.read(MAX_UPLOAD_BYTES + 1) for name, file in zip(names, files, strict=True)}
     if any(len(content) > MAX_UPLOAD_BYTES for content in contents.values()):
         raise _too_large(MAX_UPLOAD_BYTES)
-    return operations.start_import(key, contents, actor, day_id)
+    return _answer(operations.start_import(key, contents, actor, day_id))
 
 
 async def _uploads(request: Request) -> list[UploadFile]:

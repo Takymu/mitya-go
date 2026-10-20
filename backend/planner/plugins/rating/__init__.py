@@ -14,13 +14,12 @@ from planner.kernel.changes import Put
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Order, RecordType, Route
-from planner.kernel.terms import Objective, PairPrice
+from planner.kernel.records import Engineer, Order, RecordType, Route, is_emergency
+from planner.kernel.terms import DropPrice, Objective, PairPrice
 from planner.kernel.vocabulary import OrderSpec, RouteSpec
 
 PLUGIN = "rating"
 RATING = "rating"
-URGENT = "urgent"
 DROPPED = ("kernel.tier.plugin", "kernel.engine.dropped")
 
 Tier = Literal["excellent", "good", "lower"]
@@ -109,7 +108,7 @@ MANIFEST = Manifest(
     provides=("rating",),
     optional=("reviews",),
     settings=Settings.model_json_schema(),
-    fields={"order": {"priority": {"type": "string"}}},
+    fields={"order": {"priority": {"type": "string"}, "priority_tier": {"type": "integer"}}},
     queries={
         "engineer": query_spec(EngineerArgs, Rating),
         "tiers": query_spec(NoArgs, dict[str, Tier]),
@@ -152,16 +151,11 @@ def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
         return
     step = len(nodes.order_node) + 1
     price = {"excellent": 0, "good": step, "lower": step + 1}
-    planned = [order_id for order_id in nodes.order_node if not urgent(view.get(Order, order_id))]
+    planned = [order_id for order_id in nodes.order_node if not is_emergency(view.get(Order, order_id))]
+    yield from (DropPrice(order_id, RATING, step + 1) for order_id in planned)
     for engineer_id in nodes.start_node:
         amount = price[rating_of(engineer_id, view).tier]
         yield from (PairPrice(engineer_id, order_id, RATING, amount) for order_id in planned if amount)
-
-
-def urgent(order: Order | None) -> bool:
-    """Авария, как у coverage-tiers: заявка с приоритетом urgent или первого яруса priority_tier."""
-    fields = order.fields if order else {}
-    return fields.get("priority") == URGENT or fields.get("priority_tier") in (1, "1")
 
 
 def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:
@@ -190,7 +184,7 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
     for engineer_id, line in rated.items():
         text = message(PLUGIN, "explain.tier", tier=line.tier, score=round(line.score, 2), count=line.count)
         visits = evaluation.routes[engineer_id].visits
-        planned = (visit.order_id for visit in visits if not urgent(view.get(Order, visit.order_id)))
+        planned = (visit.order_id for visit in visits if not is_emergency(view.get(Order, visit.order_id)))
         yield from (Explanation(text, order_id, engineer_id, PLUGIN) for order_id in planned)
     yield from below_top(evaluation, view, day, rated)
 
@@ -222,7 +216,7 @@ def below_reason(order: OrderSpec, best: list[RouteSpec], evaluation: Evaluation
     shared = set.intersection(*(barriers(order, route) for route in best))
     if common := next((reason for reason in BARRIERS if reason in shared), None):
         return common
-    if urgent(view.get(Order, order.id)):
+    if is_emergency(view.get(Order, order.id)):
         return "emergency"
     return "window" if all(busy(order, evaluation.routes.get(route.id)) for route in best) else None
 
