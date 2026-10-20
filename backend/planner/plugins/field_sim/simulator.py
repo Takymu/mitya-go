@@ -207,29 +207,41 @@ def _at(fact: Fact) -> int:
     return fact.at_s
 
 
-def simulate(crews: Iterable[Crew], settings: Settings, now_s: int = 0, source: str = SOURCE) -> Simulated:
+def simulate(
+    crews: Iterable[Crew],
+    settings: Settings,
+    now_s: int = 0,
+    source: str = SOURCE,
+    forced_not_home: frozenset[str] = frozenset(),
+) -> Simulated:
     """Факты дня по времени (в одну секунду статус раньше отметки) и визиты; шаг начатого визита не раньше now_s."""
     facts: list[Fact] = []
     visits: list[Times] = []
     for crew in crews:
         if crew.legs:
-            found, times = _crew_day(crew, settings, now_s, source)
+            found, times = _crew_day(crew, settings, now_s, source, forced_not_home)
             facts += found
             visits += times
     inside = sorted((fact for fact in facts if fact.at_s < DAY_S), key=_at)
     return Simulated(tuple(inside), tuple(visits))
 
 
-def _crew_day(crew: Crew, settings: Settings, now_s: int, source: str) -> tuple[list[Fact], list[Times]]:
+def _crew_day(
+    crew: Crew,
+    settings: Settings,
+    now_s: int,
+    source: str,
+    forced_not_home: frozenset[str] = frozenset(),
+) -> tuple[list[Fact], list[Times]]:
     rng = random.Random(f"{settings.seed}:{crew.engineer_id}")
     first_s = 60 * crew.legs[0].visit.depart
     visits: list[Times] = []
     free_s = 0
     for leg in crew.legs:
         delay_s = 60 * rng.randint(0, settings.max_delay_min)
-        times = _timing(crew, leg, settings, first_s, free_s, delay_s)
+        times = _timing(crew, leg, settings, first_s, free_s, delay_s, forced_not_home=forced_not_home)
         if leg.reached or times.departure_s < now_s <= times.finish_s:
-            times = _timing(crew, leg, settings, first_s, free_s, delay_s, now_s)
+            times = _timing(crew, leg, settings, first_s, free_s, delay_s, now_s, forced_not_home)
         visits.append(times)
         free_s = times.finish_s
     tracks = _tracks(crew, visits, 60 * settings.walk_min)
@@ -238,7 +250,14 @@ def _crew_day(crew: Crew, settings: Settings, now_s: int, source: str) -> tuple[
 
 
 def _timing(
-    crew: Crew, leg: Leg, settings: Settings, first_s: int, free_s: int, delay_s: int, floor: int = 0
+    crew: Crew,
+    leg: Leg,
+    settings: Settings,
+    first_s: int,
+    free_s: int,
+    delay_s: int,
+    floor: int = 0,
+    forced_not_home: frozenset[str] = frozenset(),
 ) -> Times:
     """Визит со сдвигом от опоздания, задержкой в дороге и ответом клиента; шаги из дня как есть, новые от floor."""
     visit, reached = leg.visit, leg.reached
@@ -247,7 +266,7 @@ def _timing(
     shift = departure - planned_departure
     arrival = reached.get(ARRIVED, max(60 * visit.arrive + shift + delay_s, floor))
     pause = _pause(crew.break_span, planned_departure, 60 * visit.arrive, shift)
-    outcome, accepted_at_s, late_s = _answer(visit.order_id, settings, first_s, 60 * visit.arrive)
+    outcome, accepted_at_s, late_s = _answer(visit.order_id, settings, first_s, 60 * visit.arrive, forced_not_home)
     if outcome == NOT_HOME:
         given_up = max(arrival + 60 * settings.wait_min, floor)
         return Times(crew.engineer_id, visit.order_id, departure, arrival, given_up, given_up, pause, outcome)
@@ -268,8 +287,16 @@ def _timing(
     )
 
 
-def _answer(order_id: str, settings: Settings, earliest_s: int, latest_s: int) -> tuple[str, int | None, int]:
+def _answer(
+    order_id: str,
+    settings: Settings,
+    earliest_s: int,
+    latest_s: int,
+    forced_not_home: frozenset[str] = frozenset(),
+) -> tuple[str, int | None, int]:
     """Ответ клиента по seed заявки: исход, секунда подтверждения и опоздание клиента к началу работы."""
+    if order_id in forced_not_home:
+        return NOT_HOME, None, 0
     rng = random.Random(f"{settings.seed}:{order_id}:answer")
     draw = rng.random()
     if draw < settings.forgot_button:

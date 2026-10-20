@@ -71,6 +71,7 @@
   "group.decision": "Решение",
   "group.problems": "Проблемы плана",
   "group.journal": "Журнал",
+  "add.emergency": "Новая авария",
   "add.title": "Добавить в {time}",
   "decision.keep": "Оставить прежний план",
   "decision.details": "Подробнее",

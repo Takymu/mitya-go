@@ -5,11 +5,13 @@ from pydantic import ValidationError
 from planner.ingest import beeline as legacy_beeline
 from planner.ingest import engineers as legacy_engineers
 from planner.ingest import geocode as legacy_geocode
+from planner.core.timeutil import parse_ru_datetime
 from planner.kernel.changes import Block
 from planner.kernel.evaluation import Evaluation
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order
 from planner.plugins.data_beeline.records import DaySource
+from planner.plugins.data_beeline import beeline
 from planner.plugins.data_beeline.systems import explain_geocode, import_beeline_csv
 
 from tests.kernel.fakes import FakeView
@@ -85,6 +87,72 @@ def test_an_export_leaves_the_duration_to_the_duration_plugins(tmp_path):
 
 def export(*rows, header=HEADER, name="day.csv"):
     return {name: "\n".join((header, *rows)).encode("cp1251")}
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["plugin", "legacy"])
+def test_an_export_with_orders_on_different_dates_is_refused(legacy, tmp_path):
+    files = export(
+        OFFICE_ROW,
+        "1;Ремонт;Повреждение;17.08.2026 10:00;17.08.2026 12:00;Кузьминки;адрес;Новая",
+        "2;Ремонт;Повреждение;18.08.2026 10:00;18.08.2026 12:00;Кузьминки;адрес;Новая",
+        name="vostok.csv",
+    )
+    if legacy:
+        path = tmp_path / "vostok.csv"
+        path.write_bytes(files["vostok.csv"])
+        with pytest.raises(legacy_beeline.IngestError, match="разные даты"):
+            legacy_beeline.load_region(path)
+    else:
+        with pytest.raises(ValueError, match="import.mixed-dates"):
+            beeline.read_export(files, beeline.load_rules(DATA / "config" / "normatives.csv"), {})
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["plugin", "legacy"])
+@pytest.mark.parametrize("cancelled_first", [False, True], ids=["incident-time", "cancelled-row"])
+def test_control_is_attached_before_incident_times_and_cancelled_row_filtering(legacy, cancelled_first, tmp_path):
+    first_status = "Отменена" if cancelled_first else "Новая"
+    rows = (
+        f"1;Глобальная проблема;Авария;17.08.2026 0:01;17.08.2026 23:59;Кузьминки;адрес;{first_status}",
+        "2;Глобальная проблема;Авария;17.08.2026 0:01;17.08.2026 23:59;Кузьминки;адрес;Новая",
+    )
+    control = (
+        "1;Глобальная проблема;Авария;17.08.2026 0:01;17.08.2026 23:59;Кузьминки;адрес;Выполнена;Бригада 1",
+        "2;Глобальная проблема;Авария;17.08.2026 0:01;17.08.2026 23:59;Кузьминки;адрес;Назначена;Бригада 2",
+    )
+    files = {
+        **export(OFFICE_ROW, *rows, name="vostok.csv"),
+        **export(*control, name="control.csv", header=HEADER + ";Бригада"),
+    }
+    if legacy:
+        for name, content in files.items():
+            (tmp_path / name).write_bytes(content)
+        orders = legacy_beeline.load_region(tmp_path / "vostok.csv", tmp_path / "control.csv").orders
+        details = {order.external_id: order.attributes for order in orders}
+        starts = [order.window_start_min for order in orders]
+    else:
+        parsed = beeline.read_export(files, beeline.load_rules(DATA / "config" / "normatives.csv"), {})
+        details = {order.fields["external_id"]: order.fields for order in parsed.orders}
+        starts = [order.fields["window_start"] for order in parsed.orders]
+
+    assert set(details) == ({"2"} if cancelled_first else {"1", "2"})
+    assert details["2"].get("control_status") == "Назначена"
+    assert details["2"].get("control_engineer") == "Бригада 2"
+    if not cancelled_first:
+        assert details["1"].get("control_status") == "Выполнена"
+        assert details["1"].get("control_engineer") == "Бригада 1"
+    assert all(600 <= start <= 1200 for start in starts)
+
+
+@pytest.mark.parametrize("parser", [lambda value: beeline.parse_datetime(value, 1), parse_ru_datetime])
+@pytest.mark.parametrize("day", ["31.02.2026", "29.02.2026", "31.04.2026", "17.08.0000"])
+def test_datetime_parsers_refuse_nonexistent_calendar_dates(parser, day):
+    with pytest.raises(ValueError):
+        parser(f"{day} 10:00")
+
+
+@pytest.mark.parametrize("parser", [lambda value: beeline.parse_datetime(value, 1), parse_ru_datetime])
+def test_datetime_parsers_keep_valid_leap_days(parser):
+    assert parser("29.02.2024 10:00") == ("2024-02-29", 600)
 
 
 def test_a_seed_in_the_settings_gives_another_crew(tmp_path):

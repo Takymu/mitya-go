@@ -8,7 +8,7 @@ from planner.kernel.records import RecordType
 from planner.kernel.views import NoArgs
 from planner.plugins.field_sim.jsonl import record, replay
 from planner.plugins.field_sim.simulator import PLUGIN, Settings
-from planner.plugins.field_sim.systems import FieldSim, Switch, connect, disconnect, driven, enabled
+from planner.plugins.field_sim.systems import FieldSim, NotHome, Switch, connect, disconnect, driven, enabled, not_home
 
 MANIFEST = Manifest(
     id=PLUGIN,
@@ -26,8 +26,10 @@ def register(api: PluginApi) -> None:
     """Источник simulator, переключатель дня, объяснения ответа клиента, повтор и запись дня в JSONL."""
     simulator = FieldSim()
     api.add("records", RecordType(f"{PLUGIN}.switch", Switch))
+    api.add("records", RecordType(f"{PLUGIN}.not-home", NotHome))
     api.add("commands", connect, key="connect")
     api.add("commands", disconnect, key="disconnect")
+    api.add("commands", not_home, key="not-home")
     api.add("queries", Query(driven, NoArgs, list[str]), key="driven")
     api.add("queries", Query(enabled, NoArgs, bool), key="enabled")
     api.add("field-sources", simulator.facts, key="simulator")

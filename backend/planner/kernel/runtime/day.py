@@ -154,7 +154,8 @@ def _state(records: Records, planned: Mapping[str, Route], at_s: int, basis: int
 
 def apply_events(state: DayState, events: Sequence[Event]) -> DayState:
     """Пять видов базы до state.at: pool без заявок из done, unavailable закрывает, delayed сдвигает free_at."""
-    pool = dict.fromkeys(state.pool)
+    arrivals = {event.data.get("order_id") for event in events if event.kind == ORDER_ADDED}
+    pool = dict.fromkeys(order_id for order_id in state.pool if order_id not in arrivals)
     engineers = dict(state.engineers)
     frozen = {visit.order_id for engineer in engineers.values() for visit in engineer.done}
     for event in sorted(events, key=lambda item: item.at):

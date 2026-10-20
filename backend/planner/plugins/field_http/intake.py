@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
+from itertools import pairwise
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -23,6 +24,7 @@ from planner.kernel.records import (
     Day,
     Engineer,
     Order,
+    Plan,
     Point,
     PositionFact,
     StatusFact,
@@ -32,6 +34,7 @@ PLUGIN = "field-http"
 PUSH = f"{PLUGIN}.push"
 TRACKER = f"{PLUGIN}.tracker"
 STATUSES = frozenset({DEPARTED, ARRIVED, STARTED, FINISHED, INTERRUPTED})
+STAGES = (DEPARTED, ARRIVED, STARTED, FINISHED)
 DEFAULT_ZONE = "Europe/Moscow"
 
 Fact = PositionFact | StatusFact
@@ -114,7 +117,8 @@ def push(args: Mapping[str, Any], view: View) -> Reply | Block:
         if isinstance(fact, Block):
             return fact
         found.append(fact)
-    return accepted(found, view)
+    normalized = _statuses(found, view)
+    return normalized if isinstance(normalized, Block) else accepted(normalized, view)
 
 
 def tracker(body: bytes, headers: Mapping[str, str], view: View) -> Reply | Block:
@@ -185,7 +189,54 @@ def _fact(event: PositionEvent | StatusEvent, view: View) -> Fact | Block:
         return Block(message(PLUGIN, "unknown-order", order=event.order_id))
     if event.status not in STATUSES:
         return Block(message(PLUGIN, "bad-status", status=event.status))
+    assigned = any(
+        event.order_id in plan.routes.get(event.engineer_id, ())
+        for plan in view.all(Plan)
+        if plan.status == "selected"
+    )
+    if not assigned:
+        return Block(message(PLUGIN, "not-assigned", engineer=event.engineer_id, order=event.order_id))
     return StatusFact(event.engineer_id, event.order_id, event.status, event.at_s, PUSH)
+
+
+def _statuses(facts: Sequence[Fact], view: View) -> list[Fact] | Block:
+    grouped: dict[tuple[str, str], list[StatusFact]] = {
+        (fact.engineer_id, fact.order_id): [] for fact in facts if isinstance(fact, StatusFact)
+    }
+    for fact in (*view.all(StatusFact), *facts):
+        if isinstance(fact, StatusFact) and (fact.engineer_id, fact.order_id) in grouped:
+            grouped[(fact.engineer_id, fact.order_id)].append(fact)
+    canonical: dict[str, StatusFact] = {}
+    for (engineer_id, order_id), statuses in grouped.items():
+        for attempt in _attempts(statuses):
+            terminals = [fact for fact in attempt if fact.status in (FINISHED, INTERRUPTED)]
+            if terminals:
+                terminal = next((fact for fact in terminals if view.get(StatusFact, fact.id)), terminals[0])
+                for fact in attempt:
+                    if fact.status == terminal.status:
+                        canonical[fact.id] = terminal
+                    elif fact.status in (FINISHED, INTERRUPTED) or fact.at_s > terminal.at_s:
+                        return Block(message(PLUGIN, "visit-closed", engineer=engineer_id, order=order_id))
+            ordered = sorted(
+                (canonical.get(fact.id, fact) for fact in attempt if fact.status in STAGES),
+                key=lambda fact: STAGES.index(fact.status),
+            )
+            if any(before.at_s > after.at_s for before, after in pairwise(ordered)):
+                return Block(message(PLUGIN, "stage-order", engineer=engineer_id, order=order_id))
+    return [canonical.get(fact.id, fact) if isinstance(fact, StatusFact) else fact for fact in facts]
+
+
+def _attempts(statuses: Sequence[StatusFact]) -> list[list[StatusFact]]:
+    attempts: list[list[StatusFact]] = [[]]
+    terminal = None
+    for fact in sorted(statuses, key=lambda fact: fact.at_s):
+        if terminal and terminal.status == INTERRUPTED and fact.status == DEPARTED and fact.at_s > terminal.at_s:
+            attempts.append([])
+            terminal = None
+        attempts[-1].append(fact)
+        if terminal is None and fact.status in (FINISHED, INTERRUPTED):
+            terminal = fact
+    return attempts
 
 
 def _carriers(device: str, view: View) -> list[tuple[str, str]]:

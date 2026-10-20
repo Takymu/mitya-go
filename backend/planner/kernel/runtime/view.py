@@ -13,7 +13,7 @@ from typing import Any, TypeVar
 from pydantic import TypeAdapter, ValidationError
 
 from planner.kernel import KERNEL
-from planner.kernel.api import Arrival, Cancel, Line, Outcome, Query, StartPoint, View
+from planner.kernel.api import Arrival, Cancel, EstimatedLine, Line, Outcome, Query, StartPoint, View
 from planner.kernel.changes import Actor, Block, Change, Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, Param, message
@@ -137,17 +137,18 @@ class RuntimeView:
         return self.traced(mode, points)[0]
 
     def traced(self, mode: str, points: Sequence[Point]) -> tuple[tuple[Line, ...], tuple[bool, ...]]:
-        """Линии path и признак оценки по отрезкам: True там, где поставщик молчит и линия прямая."""
+        """Линии path и признак оценки по отрезкам с сохранением происхождения геометрии поставщика."""
         places = tuple(points)
         legs = tuple(zip(places, places[1:]))
         lines = loader.first(
             self.registry, "travel-time", self.scoped, lambda provider, view: provider.path(places, view), key=mode
         )
         drawn = (*(lines or ()), *(None,) * len(legs))[: len(legs)]
+        resolved = tuple(line.points if isinstance(line, EstimatedLine) else line for line in drawn)
         straight = tuple(((start.lat, start.lon), (end.lat, end.lon)) for start, end in legs)
         return (
-            tuple(line if line is not None else plain for line, plain in zip(drawn, straight)),
-            tuple(line is None for line in drawn),
+            tuple(line if line is not None else plain for line, plain in zip(resolved, straight)),
+            tuple(line is None or isinstance(line, EstimatedLine) for line in drawn),
         )
 
     def arrival(self, mode: str, point: Point, at: int, seed: int) -> Arrival:

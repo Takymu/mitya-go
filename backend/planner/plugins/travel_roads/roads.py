@@ -20,7 +20,7 @@ import numpy as np
 from planner.kernel.api import Cancel, Line, View
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Point
-from planner.kernel.route_geometry import cached_shape_leg, osrm_get, payload_legs, store_shape_leg
+from planner.kernel.route_geometry import SERVER_WORKERS, cached_shape_leg, osrm_get, payload_legs, store_shape_leg
 from planner.kernel.vocabulary import TravelMatrix
 
 PLUGIN = "travel-roads"
@@ -45,6 +45,7 @@ CAR_SEGMENTS = ((3.0, 18.0), (10.0, 28.0), (30.0, 45.0), (math.inf, 65.0))
 Place = tuple[float, float]
 
 logger = logging.getLogger(__name__)
+_fetch_slots = threading.BoundedSemaphore(SERVER_WORKERS)
 
 
 class Roads:
@@ -145,7 +146,11 @@ class Roads:
         server = self.osrm_url or PUBLIC_OSRM
         pairs = list(itertools.pairwise(places))
         files = [self.cache_dir / "leg" / f"{cache_key(server, leg)}.json" for leg in pairs]
-        lines = [cached_shape_leg(pair, CAR, self.cache_dir, self.shipped_dir) or line_of(read_json(file)) for pair, file in zip(pairs, files)]
+        keys = [None if server == PUBLIC_OSRM else file.stem for file in files]
+        lines = [
+            cached_shape_leg(pair, CAR, self.cache_dir, self.shipped_dir, key=key) or line_of(read_json(file))
+            for pair, file, key in zip(pairs, files, keys)
+        ]
         for run in gaps(lines):
             span = places[run[0] : run[-1] + 2]
             params = {"overview": "full", "geometries": "geojson", "steps": "true", "continue_straight": "false"}
@@ -157,7 +162,7 @@ class Roads:
             for index, leg in zip(run, fetched_legs):
                 if leg is not None:
                     lines[index] = leg
-                    store_shape_leg(pairs[index], CAR, leg, self.cache_dir)
+                    store_shape_leg(pairs[index], CAR, leg, self.cache_dir, key=keys[index])
         return lines
 
 
@@ -193,8 +198,20 @@ def speeds(segments: Sequence[tuple[float, float]]) -> tuple[str, ...]:
 
 def fetched(url: str, params: dict[str, str], timeout_s: float, cancel: Cancel) -> httpx.Response | Exception | None:
     """Ответ или ошибка httpx.get из фонового потока; отмена расчёта даёт None, не дожидаясь ответа."""
-    answer: list[httpx.Response | Exception] = []
-    worker = threading.Thread(target=lambda: answer.append(get(url, params, timeout_s)), daemon=True)
+    while not cancel.is_set():
+        if _fetch_slots.acquire(timeout=CANCEL_POLL_S):
+            break
+    else:
+        return None
+    answer: list[httpx.Response | Exception | None] = []
+
+    def fetch() -> None:
+        try:
+            answer.append(get(url, params, timeout_s, cancel))
+        finally:
+            _fetch_slots.release()
+
+    worker = threading.Thread(target=fetch, daemon=True)
     worker.start()
     while worker.is_alive():
         if cancel.is_set():
@@ -203,10 +220,10 @@ def fetched(url: str, params: dict[str, str], timeout_s: float, cancel: Cancel) 
     return answer[0]
 
 
-def get(url: str, params: dict[str, str], timeout_s: float) -> httpx.Response | Exception:
+def get(url: str, params: dict[str, str], timeout_s: float, cancel: Cancel) -> httpx.Response | Exception | None:
     """httpx.get, исключение возвращается значением."""
     try:
-        return osrm_get(url, params, timeout_s)
+        return osrm_get(url, params, timeout_s, cancel)
     except Exception as exc:
         return exc
 

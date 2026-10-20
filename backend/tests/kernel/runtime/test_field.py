@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from planner.kernel import KERNEL
 from planner.kernel.changes import Put
 from planner.kernel.messages import message
@@ -39,6 +41,8 @@ def test_marks_are_in_time_order_per_engineer_with_since_and_limit(runtime):
         PositionFact("e1", 30660, Point(55.72, 37.62)),
     )
 
+    record(runtime, replace(toys.DAY, fields={"clock_s": 30720}))
+
     view = field_at(runtime)
     filtered = field_at(runtime, since_s=30630)
     limited = field_at(runtime, limit_per_engineer=2)
@@ -47,8 +51,8 @@ def test_marks_are_in_time_order_per_engineer_with_since_and_limit(runtime):
     assert [mark.t_s for mark in view.engineers["e2"].marks] == [30630]
     assert view.engineers["e1"].last_mark_s == 30720 and view.engineers["e2"].last_mark_s == 30630
     assert [mark.t_s for mark in filtered.engineers["e1"].marks] == [30660, 30720]
-    assert filtered.engineers["e2"].marks == () and filtered.engineers["e2"].last_mark_s is None
-    assert [mark.t_s for mark in limited.engineers["e1"].marks] == [30600, 30660]
+    assert filtered.engineers["e2"].marks == () and filtered.engineers["e2"].last_mark_s == 30630
+    assert [mark.t_s for mark in limited.engineers["e1"].marks] == [30660, 30720]
 
 
 def test_latest_status_comes_from_facts_only_even_when_the_plan_says_onsite(runtime, selected):
@@ -58,6 +62,8 @@ def test_latest_status_comes_from_facts_only_even_when_the_plan_says_onsite(runt
         StatusFact("e1", "o1", "arrived", 545 * 60),
         StatusFact("e1", "o1", "started", 550 * 60),
     )
+
+    record(runtime, replace(toys.DAY, fields={"clock_s": 550 * 60}))
 
     facts = field_at(runtime)
     planned = day_at(runtime, 550)
@@ -92,3 +98,41 @@ def test_an_interrupted_visit_is_not_finished(runtime):
     visit = day_at(runtime, 560).actual["e2"].visits[0]
 
     assert visit.order_id == "o2" and visit.finished is False
+
+
+def test_field_hides_future_positions_and_statuses_before_selecting_the_latest(runtime):
+    record(
+        runtime,
+        replace(toys.DAY, fields={"clock_s": 9 * 3600}),
+        PositionFact("e1", 8 * 3600, Point(55.71, 37.61)),
+        PositionFact("e1", 18 * 3600, Point(55.72, 37.62)),
+        StatusFact("e1", "o1", "started", 8 * 3600),
+        StatusFact("e1", "o1", "finished", 18 * 3600),
+    )
+
+    engineer = field_at(runtime).engineers["e1"]
+
+    assert [mark.t_s for mark in engineer.marks] == [8 * 3600]
+    assert engineer.last_mark_s == 8 * 3600
+    assert engineer.status.status == "started"
+    assert engineer.status.t_s == 8 * 3600
+
+
+def test_live_field_keeps_the_latest_window_and_last_seen_without_returned_marks(runtime):
+    record(
+        runtime,
+        replace(toys.DAY, fields={"clock_s": 600}),
+        *(PositionFact("e1", at_s, Point(55.71, 37.61)) for at_s in range(1, 602)),
+    )
+
+    live = field_at(runtime).engineers["e1"]
+    empty = field_at(runtime, since_s=600).engineers["e1"]
+    hidden = field_at(runtime, limit_per_engineer=0).engineers["e1"]
+    page = field_at(runtime, since_s=100, limit_per_engineer=2).engineers["e1"]
+
+    assert len(live.marks) == 500
+    assert (live.marks[0].t_s, live.marks[-1].t_s, live.last_mark_s) == (101, 600, 600)
+    assert empty.marks == hidden.marks == ()
+    assert empty.last_mark_s == hidden.last_mark_s == 600
+    assert [mark.t_s for mark in page.marks] == [101, 102]
+    assert page.last_mark_s == 600

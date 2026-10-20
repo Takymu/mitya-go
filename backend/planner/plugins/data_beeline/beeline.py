@@ -8,6 +8,7 @@ import io
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 
@@ -140,14 +141,20 @@ def read_export(files: Mapping[str, bytes], rules: Sequence[Rule], known: Mappin
     missing = next((key for key in REQUIRED if index[key] is None), None)
     if missing:
         raise ValueError(message(PLUGIN, "import.no-column", column=COLUMNS[missing], file=name))
-    order_rows = [row for row in order_rows if cell(row, index["status"]).casefold() != CANCELLED_STATUS]
     region = guess_region(name, [cell(row, index["district"]) for row in order_rows], known)
     if not office and region.id not in known:
         raise ValueError(message(PLUGIN, "import.no-office", file=name))
     parsed = [parse_order(row, index, region, number, rules) for number, row in enumerate(order_rows, start=1)]
     date = next((day for _, day in parsed if day), "")
-    orders = tuple(with_incident_time(order) for order, _ in parsed)
+    if any(day != date for _, day in parsed):
+        raise ValueError(message(PLUGIN, "import.mixed-dates", file=name))
+    orders = tuple(order for order, _ in parsed)
     orders, matched = with_control(orders, *rest[0]) if rest else (orders, None)
+    orders = tuple(
+        with_incident_time(order)
+        for order, row in zip(orders, order_rows, strict=True)
+        if cell(row, index["status"]).casefold() != CANCELLED_STATUS
+    )
     return Export(
         region=region,
         date=date,
@@ -245,9 +252,13 @@ def parse_datetime(value: str, number: int) -> tuple[str, int]:
     """'17.08.2026 0:01' в ('2026-08-17', 1); иначе отказ с номером строки."""
     found = DATETIME.match(value.strip())
     day, month, year, hours, minutes = (int(part) for part in found.groups()) if found else (0, 0, 0, 0, 0)
-    if not (found and 1 <= month <= 12 and 1 <= day <= 31 and hours <= 23 and minutes <= 59):
+    if not found:
         raise ValueError(message(PLUGIN, "import.bad-time", row=number))
-    return f"{year:04d}-{month:02d}-{day:02d}", hours * 60 + minutes
+    try:
+        parsed = datetime(year, month, day, hours, minutes)
+    except ValueError as error:
+        raise ValueError(message(PLUGIN, "import.bad-time", row=number)) from error
+    return parsed.date().isoformat(), hours * 60 + minutes
 
 
 def with_incident_time(order: Order) -> Order:

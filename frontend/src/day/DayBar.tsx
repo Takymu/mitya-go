@@ -47,7 +47,7 @@ export function DayBar() {
       if (!panels.right.open) panels.toggle('right')
     }
   }
-  useEmergencyTool(mode === 'simulation')
+  useEmergencyTool(true)
 
   const reset = async () => {
     if (pending) {

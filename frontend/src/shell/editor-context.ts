@@ -17,6 +17,7 @@ import type { RecomputeMode } from '../data/useKernelPlanning'
 import type { useComparedPlans } from '../useComparedPlans'
 import type { useLiveRun } from '../useLiveRun'
 import type { useMapInteraction } from '../useMapInteraction'
+import type { useEventApply } from '../useEventApply'
 import type { usePlanChanges } from '../usePlanChanges'
 import type { WorkspaceView } from '../useWorkspaceView'
 import type { PanelLayout } from './usePanelLayout'
@@ -119,6 +120,7 @@ export interface EditorContextValue {
 
   sim: Simulation
   simTouched: boolean
+  applyEvent: ReturnType<typeof useEventApply>
   review: EventReview | null
   openReviewDetails: () => void
   openRecovery: (() => void) | null

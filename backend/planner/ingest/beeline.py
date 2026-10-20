@@ -186,7 +186,6 @@ def load_region(
         raise IngestError(f"в файле нет строк заявок: {synthetic_csv}")
 
     idx = _column_indexes(header, synthetic_csv.name)
-    order_rows = [row for row in order_rows if _cell(row, idx["status"]).casefold() != CANCELLED_STATUS]
     spec = spec or _guess_spec(synthetic_csv, [_cell(row, idx["district"]) for row in order_rows])
     office = Point(address=office_address) if office_address else _region_office(spec, synthetic_csv)
 
@@ -194,6 +193,8 @@ def load_region(
     date: str | None = None
     for number, row in enumerate(order_rows, start=1):
         order, order_date = _parse_order(row, idx, spec, number, synthetic_csv.name)
+        if date is not None and order_date != date:
+            raise IngestError(f"в файле разные даты заявок: {synthetic_csv.name}")
         date = date or order_date
         orders.append(order)
 
@@ -206,9 +207,14 @@ def load_region(
         meta=ScenarioMeta(source="beeline", notes=f"синтетика: {synthetic_csv.name}"),
     )
 
-    assign_incident_times(scenario)
     if control_csv is not None:
         attach_control(scenario, control_csv)
+    scenario.orders = [
+        order
+        for order, row in zip(scenario.orders, order_rows, strict=True)
+        if _cell(row, idx["status"]).casefold() != CANCELLED_STATUS
+    ]
+    assign_incident_times(scenario)
     return scenario
 
 

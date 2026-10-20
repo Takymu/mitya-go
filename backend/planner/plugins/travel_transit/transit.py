@@ -13,7 +13,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
-from planner.kernel.api import Line, View
+from planner.kernel.api import EstimatedLine, Line, View
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Point
 from planner.kernel.route_geometry import MAX_WAYPOINTS, osrm_route_shape
@@ -136,12 +136,16 @@ class Transit:
         np.fill_diagonal(minutes, 0)
         return TravelMatrix(time_min=minutes.tolist(), distance_m=np.rint(km * 1000.0).astype(np.int64).tolist())
 
-    def path(self, points: Sequence[Point], view: View) -> tuple[Line | None, ...]:
+    def path(self, points: Sequence[Point], view: View) -> tuple[Line | EstimatedLine | None, ...]:
         """Линия каждого отрезка через участки поездки; отрезок вне сети None, база рисует его прямой."""
-        return tuple(
-            None if legs is None else tuple(point for leg in legs for point in leg.path)
-            for legs in self.legs(coords_of(points), view)
-        )
+        lines: list[Line | EstimatedLine | None] = []
+        for legs in self.legs(coords_of(points), view):
+            if legs is None:
+                lines.append(None)
+                continue
+            line = tuple(point for leg in legs for point in leg.path)
+            lines.append(EstimatedLine(line) if any(leg.path_source == "estimated" for leg in legs) else line)
+        return tuple(lines)
 
     def trip(self, args: Mapping[str, Any], view: View) -> TripAnswer:
         """Запрос trip: участки каждого отрезка с линией, цветом и подписью и подпись источников данных."""

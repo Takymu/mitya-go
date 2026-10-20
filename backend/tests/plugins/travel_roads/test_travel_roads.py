@@ -1,12 +1,14 @@
 import threading
 import time
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from planner.core.models import Transport
 from planner.core.travel import PROFILES, OsrmTravel, TravelModel
 from planner.kernel.api import Arrival
+from planner.kernel import route_geometry
 from planner.kernel.messages import message
 from planner.kernel.records import Point
 from planner.kernel.runtime import commands
@@ -160,6 +162,50 @@ def test_a_cancelled_calculation_stops_waiting_for_a_hanging_osrm(tmp_path, monk
     assert matrix.distance_m == rows(TravelModel([(order.point.lat, order.point.lon) for order in ORDERS]).distance_m())
 
 
+def test_cancelled_requests_cannot_accumulate_background_workers(monkeypatch):
+    server = Hanging()
+    workers = []
+    thread = threading.Thread
+
+    def start_worker(**kwargs):
+        worker = thread(**kwargs)
+        workers.append(worker)
+        return worker
+
+    monkeypatch.setattr(httpx, "get", server)
+    monkeypatch.setattr(roads, "threading", SimpleNamespace(Thread=start_worker))
+    try:
+        for _ in range(route_geometry.SERVER_WORKERS + 4):
+            cancel = threading.Event()
+            timer = threading.Timer(0.03, cancel.set)
+            timer.start()
+            assert roads.fetched("https://cancel-backlog.test/route", {}, 2, cancel) is None
+            timer.join()
+        assert len(workers) <= route_geometry.SERVER_WORKERS
+    finally:
+        server.release.set()
+        for worker in workers:
+            worker.join(2)
+
+
+def test_cancellation_while_waiting_for_a_server_slot_sends_no_obsolete_request(monkeypatch):
+    slots = threading.BoundedSemaphore(1)
+    slots.acquire()
+    monkeypatch.setitem(route_geometry._server_slots, "cancel-slot.test", slots)
+    calls = []
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: calls.append(args) or httpx.Response(200))
+    cancel = threading.Event()
+    timer = threading.Timer(0.03, cancel.set)
+    timer.start()
+    try:
+        assert roads.fetched("https://cancel-slot.test/route", {}, 2, cancel) is None
+    finally:
+        timer.join()
+        slots.release()
+    time.sleep(0.15)
+    assert calls == []
+
+
 def test_a_single_point_needs_no_table_and_leaves_no_note(tmp_path, monkeypatch):
     server = FakeOsrm()
     monkeypatch.setattr(httpx, "get", server)
@@ -283,18 +329,38 @@ def test_a_malformed_osrm_reply_is_neither_used_nor_cached(tmp_path, monkeypatch
     ]
 
 
-def test_distances_keep_server_identity_and_map_lines_reuse_the_profile_endpoints(tmp_path, monkeypatch):
+def test_distances_and_map_lines_keep_server_identity(tmp_path, monkeypatch):
     server = FakeOsrm()
     monkeypatch.setattr(httpx, "get", server)
     places = [order.point for order in ORDERS]
 
-    for name in ("a", "b"):
+    for name in ("a", "b", "a"):
         settings = {"travel-roads": {"osrm_url": f"http://{name}.osrm.test"}}
         runtime = make_runtime(tmp_path / name, monkeypatch, settings, cache_dir=tmp_path / "cache")
-        view_of(runtime).travel("car", places)
-        view_of(runtime).path("car", places[:2])
+        try:
+            view_of(runtime).travel("car", places)
+            view_of(runtime).path("car", places[:2])
+        finally:
+            runtime.store.close()
 
-    assert [url.split("/")[2] for url in server.urls] == ["a.osrm.test"] * 2 + ["b.osrm.test"]
+    assert [url.split("/")[2] for url in server.urls] == ["a.osrm.test"] * 2 + ["b.osrm.test"] * 2
+
+
+def test_custom_osrm_ignores_unscoped_supplied_car_geometry(tmp_path, monkeypatch):
+    server = FakeOsrm()
+    monkeypatch.setattr(httpx, "get", server)
+    points = [order.point for order in ORDERS[:2]]
+    pair = tuple((point.lat, point.lon) for point in points)
+    shipped = tmp_path / "data" / "cache" / "shapes"
+    path = route_geometry.shape_leg_path(shipped, pair, "car")
+    path.parent.mkdir(parents=True)
+    path.write_text("[[55.76,37.6],[55.765,37.8],[55.77,37.6]]")
+    runtime = make_runtime(tmp_path, monkeypatch, ROADS)
+
+    lines = view_of(runtime).path("car", points)
+
+    assert len(server.urls) == 1
+    assert rounded(lines) == [[(55.76, 37.6), (55.765, 37.6), (55.77, 37.6)]]
 
 
 def test_a_route_longer_than_osrm_accepts_is_still_drawn_along_the_roads(tmp_path, monkeypatch):

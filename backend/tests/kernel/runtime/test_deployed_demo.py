@@ -196,17 +196,24 @@ def test_the_default_plan_of_the_demo_day_keeps_every_soft_bound(demo):
 
 
 def test_the_field_query_returns_the_posted_marks_and_status_of_the_demo_day():
+    planned = plan_of("field-flow")
     client = TestClient(app, headers={"X-Session": "field-flow"})
-    imported = client.post("/api/imports/data-beeline.scenario-json", files=[("files", ("demo", b""))])
-    day_id = json.loads(finished(client, imported.json())["result"])["day_id"]
-    shown = query(client, "kernel.day", day_id=day_id).json()
-    engineer_id, order_id = next(iter(shown["engineers"])), shown["pool"][0]
+    plan = planned["plan"]
+    day_id, plan_id = plan["day_id"], plan["id"]
+    selected = command(
+        client, "kernel.select", f"select-{plan_id}", day_id=day_id, plan_id=plan_id, expected_version=plan["version"]
+    )
+    assert selected.status_code == 200, selected.text
+    engineer_id, route = next((engineer, route) for engineer, route in plan["routes"].items() if route)
+    order_id = route[0]
     events = [
         {"type": "position", "engineer_id": engineer_id, "at_s": 9 * 3600, "lat": 55.75, "lon": 37.6},
         {"type": "position", "engineer_id": engineer_id, "at_s": 9 * 3600 + 60, "lat": 55.76, "lon": 37.61},
         {"type": "status", "engineer_id": engineer_id, "order_id": order_id, "status": "departed", "at_s": 9 * 3600 + 30},
     ]
     posted = command(client, "field-http.push", f"push-{day_id}", day_id=day_id, args={"events": events})
+    clock = command(client, "kernel.clock", f"field-clock-{day_id}", day_id=day_id, args={"at_s": 9 * 3600 + 60})
+    assert clock.status_code == 200, clock.text
 
     found = query(client, "kernel.field", day_id=day_id)
     filtered = query(client, "kernel.field", day_id=day_id, since_s=9 * 3600).json()

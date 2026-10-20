@@ -48,6 +48,13 @@ UPLOAD_NAME = re.compile(r"[^\W_][\w .()-]{0,127}")
 
 
 @dataclass(frozen=True)
+class EstimatedLine:
+    """Линия пути, содержащая оценённую геометрию."""
+
+    points: Line
+
+
+@dataclass(frozen=True)
 class StartPoint:
     """Ответ поставщика start-point: откуда инженер выезжает и с какой минуты готов."""
 
@@ -214,7 +221,7 @@ class TravelProvider(Protocol):
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix | None: ...
 
-    def path(self, points: Sequence[Point], view: View) -> Sequence[Line | None] | None: ...
+    def path(self, points: Sequence[Point], view: View) -> Sequence[Line | EstimatedLine | None] | None: ...
 
 
 class DurationProvider(Protocol):

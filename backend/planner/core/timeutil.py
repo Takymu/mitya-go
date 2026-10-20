@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 _HHMM = re.compile(r"^(\d{1,2}):(\d{2})$")
 _DT = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})$")
@@ -32,11 +33,13 @@ def parse_ru_datetime(value: str) -> tuple[str, int]:
     if not m:
         raise ValueError(f"не дата-время dd.mm.yyyy HH:MM: {value!r}")
     day, month, year, hours, minutes = (int(g) for g in m.groups())
-    if not (1 <= month <= 12 and 1 <= day <= 31):
-        raise ValueError(f"недопустимая дата: {value!r}")
+    try:
+        parsed = date(year, month, day)
+    except ValueError as error:
+        raise ValueError(f"недопустимая дата: {value!r}") from error
     if minutes > 59 or hours > 23:
         raise ValueError(f"недопустимое время: {value!r}")
-    return f"{year:04d}-{month:02d}-{day:02d}", hours * 60 + minutes
+    return parsed.isoformat(), hours * 60 + minutes
 
 
 def fmt_minutes(value: int) -> str:

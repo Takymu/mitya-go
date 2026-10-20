@@ -1,7 +1,8 @@
-import type { DayNode, FieldStatus, EngineerView, Message, OrderView, PlanTree, Route, Visit, VisitChange, Window } from '../../kernel/types'
+import type { DayNode, FieldStatus as KernelFieldStatus, EngineerView, Message, OrderView, PlanTree, Route, Visit, VisitChange, Window } from '../../kernel/types'
 
 export const STAGES = ['departed', 'arrived', 'finished'] as const
 export type Stage = (typeof STAGES)[number]
+export type PushStatus = Stage | 'interrupted'
 
 export type MarkState = 'sending' | 'sent' | 'failed'
 
@@ -20,6 +21,7 @@ export interface DayRow {
   order: OrderView | null
   marks: OrderMarks
   finished: boolean
+  interrupted: boolean
 }
 
 export type StepState = 'done' | 'next' | 'later' | 'sending' | 'failed'
@@ -41,11 +43,19 @@ export interface RouteChange {
 }
 
 const SECONDS_PER_MINUTE = 60
+const EMPTY_ORDERS: ReadonlySet<string> = new Set()
 const MINUTES_PER_HOUR = 60
 const CLOCK_TIME = /^(\d{1,2}):(\d{2})$/
 export const DAY_SECONDS = 86_400
 
-export function dayRows(route: Route | undefined, orders: OrderView[], actual: Route | undefined, marks: Marks, status: FieldStatus | null = null): DayRow[] {
+export function dayRows(
+  route: Route | undefined,
+  orders: OrderView[],
+  actual: Route | undefined,
+  marks: Marks,
+  status: KernelFieldStatus | null = null,
+  interruptedOrders: ReadonlySet<string> = EMPTY_ORDERS,
+): DayRow[] {
   if (route === undefined) {
     return []
   }
@@ -57,6 +67,7 @@ export function dayRows(route: Route | undefined, orders: OrderView[], actual: R
     const own = { ...marks[visit.order_id] }
     const completed = finished.get(visit.order_id)
     const stage = completed !== undefined ? 'finished' : status?.order_id === visit.order_id ? status.status : null
+    const interrupted = !visit.finished && (interruptedOrders.has(visit.order_id) || stage === 'interrupted')
     const confirmed = STAGES.findIndex((step) => step === stage || (step === 'arrived' && stage === 'started'))
     for (let index = 0; index <= confirmed; index += 1) {
       const step = STAGES[index]
@@ -68,12 +79,12 @@ export function dayRows(route: Route | undefined, orders: OrderView[], actual: R
       const atS = minutes === null ? (status?.t_s ?? 0) : minutes[index] * SECONDS_PER_MINUTE
       own[step] = { atS, requestId: 'field', state: 'sent' }
     }
-    return { visit, order: byId.get(visit.order_id) ?? null, marks: own, finished: own.finished?.state === 'sent' }
+    return { visit, order: byId.get(visit.order_id) ?? null, marks: own, finished: own.finished?.state === 'sent', interrupted }
   })
 }
 
 export function currentIndex(rows: DayRow[]): number {
-  return rows.findIndex((row) => !row.finished)
+  return rows.findIndex((row) => !row.finished && !row.interrupted)
 }
 
 export function steps(row: DayRow): Step[] {

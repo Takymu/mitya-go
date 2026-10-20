@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date as calendar_date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from planner.kernel.records import (
     ENGINEER_DELAYED,
@@ -165,6 +166,13 @@ class ScenarioIn(BaseModel):
     engineers: list[EngineerIn] = []
     events: list[Annotated[OrderEventIn | CancelEventIn | EngineerEventIn, Field(discriminator="type")]] = []
     meta: MetaIn = MetaIn()
+
+    @field_validator("date")
+    @classmethod
+    def _calendar_date(cls, value: str) -> str:
+        if "." in value:
+            return datetime.strptime(value, "%d.%m.%Y").date().isoformat()
+        return calendar_date.fromisoformat(value).isoformat()
 
 
 def order_record(order: OrderIn) -> Order:

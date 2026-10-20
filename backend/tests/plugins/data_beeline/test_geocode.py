@@ -177,6 +177,21 @@ def test_a_cached_point_far_from_the_office_and_district_is_not_trusted(requests
     assert order.fields["geocode_quality"] == "district" and order.point.lat < 56
 
 
+def test_an_online_correction_replaces_a_rejected_cache_entry_for_offline_imports(requests, tmp_path):
+    path = tmp_path / "geocode.json"
+    geocode.save_cache(path, {ADDRESS: geocode.Located(56.35, 37.52, "exact", "dadata")})
+    requests.answers["suggestions.dadata.ru"] = dadata(NEAR)
+
+    corrected = the_order(import_beeline_csv(DATA, tmp_path, FILES, online({"dadata_key": DADATA_KEY})))
+    requests.seen.clear()
+    offline = the_order(import_beeline_csv(DATA, tmp_path, FILES, VIEW))
+
+    assert corrected.fields["geocode_quality"] == "exact"
+    assert offline.point == corrected.point
+    assert offline.fields["geocode_quality"] == "exact"
+    assert requests.seen == []
+
+
 def test_an_import_asks_the_network_for_at_most_max_lookups_addresses(requests, tmp_path, monkeypatch):
     monkeypatch.setattr(geocode, "MAX_LOOKUPS", 1)
     requests.answers["suggestions.dadata.ru"] = dadata(NEAR)

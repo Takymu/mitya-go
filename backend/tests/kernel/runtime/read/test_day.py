@@ -191,3 +191,18 @@ def test_the_view_waits_for_a_command_to_cache_the_schedule_of_its_new_plan_vers
 
     assert (view.plan.version, occupation(view)["e1"]) == (version.version, ("idle", "o1", 550))
     assert runtime.store.cached(selected.id, version.version) is edited
+
+
+@pytest.mark.parametrize("minute", [600, 610])
+def test_current_occupation_uses_the_fact_adjusted_active_visit(runtime, selected, minute):
+    record(
+        runtime,
+        StatusFact("e1", "o1", "departed", 590 * 60),
+        StatusFact("e1", "o1", "arrived", 600 * 60),
+        StatusFact("e1", "o1", "started", 600 * 60),
+    )
+
+    engineer = day_at(runtime, minute).engineers["e1"]
+
+    assert engineer.state.done[0].finish == 630
+    assert (engineer.status, engineer.order_id, engineer.until) == ("onsite", "o1", 630)

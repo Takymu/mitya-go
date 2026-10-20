@@ -23,7 +23,7 @@ Second = Annotated[int, Field(ge=0, lt=DAY_S)]
 
 
 class PositionLine(BaseModel):
-    """Строка отметки положения: человек или машина инженера."""
+    """Строка отметки положения: человек, машина или точка аварийного выезда."""
 
     model_config = FROZEN
 
@@ -32,7 +32,7 @@ class PositionLine(BaseModel):
     at_s: Second
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    carrier: Literal["person", "car"] = "person"
+    carrier: Literal["person", "car", "emergency-dispatch"] = "person"
     source: str = ""
 
 

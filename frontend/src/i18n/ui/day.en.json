@@ -71,6 +71,7 @@
   "group.decision": "Decision",
   "group.problems": "Plan problems",
   "group.journal": "Log",
+  "add.emergency": "New emergency",
   "add.title": "Add at {time}",
   "decision.keep": "Keep the previous plan",
   "decision.details": "Details",

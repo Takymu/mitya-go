@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import secrets
@@ -46,12 +47,14 @@ class Settings(BaseModel):
 
 @dataclass(frozen=True)
 class DeviceLink:
-    """Привязка устройства к инженеру id: хеш токена вместо токена, id устройства и момент выдачи."""
+    """Привязка устройства к инженеру дня: составной id, хеш токена, устройство и момент выдачи."""
 
     id: str
     device_id: str
     token_sha256: str
     issued_at: str
+    day_id: str = ""
+    engineer_id: str = ""
 
 
 class Link(BaseModel):
@@ -103,10 +106,12 @@ def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
     if not base.startswith(("http://", "https://")):
         return Block(message(PLUGIN, "link-base.missing"))
     device_id = secrets.token_hex(8)
-    token = token_for(secret, engineer_id, device_id)
+    identity = link_id(view.day.day_id, engineer_id)
+    token = token_for(secret, identity, device_id)
     url = f"{base}/?page={PAGE}&day={quote(view.day.day_id, safe='')}&engineers={quote(engineer_id, safe='')}#token={token}"
     shown = Link(engineer_id=engineer_id, url=url, issued_at=view.now)
-    return Reply((Put(DeviceLink(engineer_id, device_id, sha256(token), view.now)),), shown.model_dump(), secret=True)
+    link = DeviceLink(identity, device_id, sha256(token), view.now, view.day.day_id, engineer_id)
+    return Reply((Put(link),), shown.model_dump(), secret=True)
 
 
 def valid_origin(value: Any) -> bool:
@@ -131,12 +136,20 @@ def valid_origin(value: Any) -> bool:
 def revoke(args: Mapping[str, Any], view: View) -> list[Change]:
     """Снимает привязку инженера: его токен больше не действует; без привязки ничего не меняет."""
     engineer_id = str(args.get("engineer_id", ""))
-    return [Delete(DeviceLink, engineer_id)] if view.get(DeviceLink, engineer_id) else []
+    identity = link_id(view.day.day_id, engineer_id)
+    return [Delete(DeviceLink, identity)] if view.get(DeviceLink, identity) else []
+
+
+def link_id(day_id: str, engineer_id: str) -> str:
+    """Однозначный ключ привязки инженера к дню."""
+    return json.dumps([day_id, engineer_id], ensure_ascii=False, separators=(",", ":"))
 
 
 def me(args: Mapping[str, Any], view: View) -> Me:
     """Инженер устройства из токена запроса."""
     if view.actor.kind != DEVICE or view.actor.subject is None:
+        raise ValueError(message(PLUGIN, "token.missing"))
+    if view.day.day_id and not still_linked(view.actor, view):
         raise ValueError(message(PLUGIN, "token.missing"))
     return Me(engineer_id=view.actor.subject)
 
@@ -146,7 +159,7 @@ def presence(args: Mapping[str, Any], view: View) -> list[Presence]:
     now = view.day.at_s
     facts = [fact for kind in (PositionFact, StatusFact) for fact in view.all(kind) if fact.at_s <= now]
     last = {fact.engineer_id: fact for fact in sorted(facts, key=lambda fact: fact.at_s)}
-    linked = {item.id for item in view.all(DeviceLink)}
+    linked = {item.engineer_id for item in view.all(DeviceLink) if item.day_id == view.day.day_id}
     window_s = Settings.model_validate(view.settings).online_after_s
     engineers = sorted(engineer.id for engineer in view.all(Engineer))
     return [presence_of(engineer, engineer in linked, last.get(engineer), now, window_s) for engineer in engineers]
@@ -187,9 +200,11 @@ def resolve_device(folder: Path, token: str, view: View) -> Actor | None:
     secret = secret_of(Settings.model_validate(view.settings), folder) if found else None
     if found is None or secret is None:
         return None
+    if not found.day_id or not found.engineer_id or found.id != link_id(found.day_id, found.engineer_id):
+        return None
     if not hmac.compare_digest(token_for(secret, found.id, found.device_id).encode(), token.encode()):
         return None
-    return Actor(kind=DEVICE, id=found.device_id, subject=found.id)
+    return Actor(kind=DEVICE, id=found.device_id, subject=found.engineer_id)
 
 
 def own_engineer_only(moment: Moment, view: View) -> Block | None:
@@ -213,7 +228,7 @@ def own_engineer_only(moment: Moment, view: View) -> Block | None:
 
 def still_linked(actor: Actor, view: View) -> bool:
     """Привязка инженера устройства та же, по которой база впустила запрос: её не сняли и не выдали заново."""
-    found = view.get(DeviceLink, actor.subject or "")
+    found = view.get(DeviceLink, link_id(view.day.day_id, actor.subject or ""))
     return found is not None and found.device_id == actor.id
 
 
@@ -314,9 +329,9 @@ def written(path: Path, secret: bytes) -> None:
         raise
 
 
-def token_for(secret: bytes, engineer_id: str, device_id: str) -> str:
-    """Токен устройства: HMAC-SHA256 секрета по инженеру и устройству."""
-    return hmac.new(secret, f"{engineer_id}:{device_id}".encode(), hashlib.sha256).hexdigest()
+def token_for(secret: bytes, identity: str, device_id: str) -> str:
+    """Токен устройства: HMAC-SHA256 секрета по дню, инженеру и устройству."""
+    return hmac.new(secret, f"{identity}:{device_id}".encode(), hashlib.sha256).hexdigest()
 
 
 def sha256(token: str) -> str:

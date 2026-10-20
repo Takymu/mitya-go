@@ -15,6 +15,7 @@ import { dayAlerts, type AlertTarget } from './alerts'
 import { useDayMode } from './day-mode'
 import { DecisionCard, DriftCard } from './DecisionCard'
 import { useDayDrift, type DayDrift } from './drift'
+import { useRealDay } from './use-real-day'
 import { EMERGENCY_TOOL, setEmergencyTool } from './emergency-tool'
 import './day.css'
 
@@ -157,8 +158,65 @@ function AddEvent() {
   )
 }
 
+export function RealDayEmergency() {
+  const { view, sim, applyEvent } = useEditor()
+  const real = useRealDay()
+  const t = useT()
+  const emergency = useActiveTool()?.id === EMERGENCY_TOOL
+  const { simView, workspacePlan, workspaceScenario } = view
+  const { form, setForm, setPicked } = simView
+  const clock = real.day === null ? null : real.day.clock_s / 60
+
+  const close = () => {
+    setEmergencyTool(false)
+    setForm(null)
+    setPicked(null)
+  }
+
+  return (
+    <section className="dy-add" aria-label={t('ui.day.add.emergency')}>
+      <h3 className="dy-group-title">{t('ui.day.add.emergency')}</h3>
+      <div className="dy-kinds">
+        <button
+          type="button"
+          className={`ghost small ${form === 'urgent_order' ? 'active' : ''}`}
+          aria-pressed={emergency}
+          disabled={clock === null || sim.busy}
+          onClick={() => {
+            if (form === 'urgent_order') {
+              close()
+              return
+            }
+            setEmergencyTool(!emergency)
+          }}
+        >
+          {eventKindTitle('urgent_order')}
+          <kbd className="dy-key">E</kbd>
+        </button>
+      </div>
+      {form === 'urgent_order' && clock !== null && workspacePlan && workspaceScenario && (
+        <SimulationEventForm
+          key={form}
+          kind={form}
+          plan={workspacePlan}
+          scenario={workspaceScenario}
+          clock={clock}
+          states={simView.states}
+          picked={simView.picked}
+          busy={sim.busy}
+          onCancel={close}
+          onAdd={(event) => {
+            close()
+            void applyEvent(event).catch(() => undefined)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
 function ExecutionPanel({ drift }: { drift: DayDrift }) {
-  const { kernelDayId, activePlanId, scenario, selection, selectEngineer, openRecovery } = useEditor()
+  const { kernelDayId, activePlanId, scenario, selection, selectEngineer, openRecovery, review } = useEditor()
   const t = useT()
   const presence = usePresence(kernelDayId, null)
   const feed = useDayFeed(drift)
@@ -167,7 +225,13 @@ function ExecutionPanel({ drift }: { drift: DayDrift }) {
 
   return (
     <div className="dy-panel">
-      {drift.drift && drift.open && <DriftCard drift={drift.drift} dayId={kernelDayId} currentPlanId={activePlanId} onAccept={() => void drift.accept()} onDismiss={drift.dismiss} />}
+      {drift.drift && drift.open ? (
+        <DriftCard drift={drift.drift} dayId={kernelDayId} currentPlanId={activePlanId} onAccept={() => void drift.accept()} onDismiss={drift.dismiss} />
+      ) : review && feed?.decision ? (
+        <DecisionCard review={review} alert={feed.decision} onPick={feed.pick} />
+      ) : (
+        <RealDayEmergency />
+      )}
       <section className="dy-group" aria-label={t('ui.day.execution.title')}>
         <h3 className="dy-group-title">{presence === null ? t('ui.day.execution.title') : t('ui.day.execution.online', { online, total: people.length })}</h3>
         {presence instanceof Error && <p className="dy-alert-text">{t('ui.day.execution.failed')}</p>}

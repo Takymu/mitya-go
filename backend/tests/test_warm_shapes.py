@@ -1,9 +1,11 @@
+import json
 from dataclasses import replace
 from queue import Queue
 from types import SimpleNamespace
 
 from planner import warm_shapes
 from planner.kernel.records import Plan
+from planner.kernel.route_geometry import cached_shape_leg, shape_leg_path
 from planner.kernel.settings import VariantParams
 
 
@@ -122,3 +124,38 @@ def test_warm_exports_shapes_for_every_catalog_day(monkeypatch, tmp_path):
         result["missing_legs"],
     ) == (2, 2, 4, 0)
     assert result["bytes"] == (tmp_path / "output" / "foot" / "leg.json").stat().st_size
+
+
+def test_warm_exports_required_supplied_shapes_without_unrelated_legs(monkeypatch, tmp_path):
+    runtime = SimpleNamespace(store=SimpleNamespace(close=lambda: None))
+    source = tmp_path / "scenario.json"
+    source.write_text("{}")
+    shipped = tmp_path / "shipped"
+    points = ((55.0, 37.0), (55.1, 37.1))
+    supplied = shape_leg_path(shipped, points, "foot")
+    supplied.parent.mkdir(parents=True)
+    supplied.write_text("[[55.0,37.0],[55.05,37.06],[55.1,37.1]]")
+    (supplied.parent / "unrelated.json").write_text("[[56.0,38.0],[56.1,38.1]]")
+    monkeypatch.setattr(warm_shapes, "builtin_files", lambda folder: {"demo": source})
+    caches = []
+
+    def load(root):
+        caches.append(root / "cache" / "travel-basic")
+        return runtime
+
+    def trace(runtime, plan):
+        line = cached_shape_leg(points, "foot", caches[0], shipped)
+        return 1, int(line is None)
+
+    plan = Plan(id="p", day_id="demo", version=1, params=VariantParams(), routes={})
+    monkeypatch.setattr(warm_shapes, "_runtime", load)
+    monkeypatch.setattr(warm_shapes, "_plans", lambda *args: (plan,))
+    monkeypatch.setattr(warm_shapes, "_trace", trace)
+
+    result = warm_shapes.warm(tmp_path / "output", None, 20)
+
+    assert result["missing_legs"] == 0
+    exported = shape_leg_path(tmp_path / "output", points, "foot")
+    assert exported.is_file()
+    assert json.loads(exported.read_text()) == json.loads(supplied.read_text())
+    assert list((tmp_path / "output").rglob("*.json")) == [exported]

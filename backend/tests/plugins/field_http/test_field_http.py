@@ -1,6 +1,7 @@
 """Плагин field-http: пакет фактов с телефона командой и отметки трекера через intake, проверка и повторы."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from planner.kernel.changes import Actor, Block, CommandCall, Committed, Reply
@@ -13,6 +14,7 @@ from planner.kernel.records import (
     Point,
     PositionFact,
     StatusFact,
+    VariantParams,
     Vehicle,
 )
 from planner.kernel.runtime import commands
@@ -37,6 +39,7 @@ RECORDS = (
     Engineer("e3", "Сидоров", "foot"),
     Vehicle("v1", "car"),
     Order("o1", Point(55.76, 37.60)),
+    Plan("p1", "d1", 1, {"e1": ("o1",)}, VariantParams(), status="selected"),
 )
 
 
@@ -67,6 +70,25 @@ def test_a_phone_batch_becomes_facts_with_the_push_source():
     ]
 
 
+@pytest.mark.parametrize("status", ["departed", "arrived", "started", "finished", "interrupted"])
+def test_status_requires_assignment_in_the_selected_plan(status):
+    selected = replace(RECORDS[-1], routes={"e2": ("o1",)})
+    draft = replace(RECORDS[-1], id="draft", status="draft")
+    view = FakeView(records=(*RECORDS[:-1], selected, draft), day=empty_day("d1"))
+
+    assert push({"events": [{**ARRIVED, "status": status}]}, view) == Block(
+        message("field-http", "not-assigned", engineer="e1", order="o1")
+    )
+
+
+def test_status_without_a_selected_plan_is_refused():
+    view = FakeView(records=RECORDS[:-1], day=empty_day("d1"))
+
+    assert push({"events": [ARRIVED]}, view) == Block(
+        message("field-http", "not-assigned", engineer="e1", order="o1")
+    )
+
+
 def test_repeats_inside_the_batch_and_facts_already_in_the_day_are_duplicates():
     known = StatusFact("e1", "o1", "arrived", 36060, "field-http.push")
 
@@ -74,6 +96,103 @@ def test_repeats_inside_the_batch_and_facts_already_in_the_day_are_duplicates():
 
     assert answer.result == {"accepted": 2, "duplicates": 2}
     assert [fact.id for fact in facts(answer)] == ["e1:person:36000", "e1:car:36000"]
+
+
+@pytest.mark.parametrize("status", ["finished", "interrupted"])
+@pytest.mark.parametrize("offset", [-1, 1])
+def test_a_repeated_terminal_status_with_another_time_is_a_duplicate(status, offset):
+    known = StatusFact("e1", "o1", status, 36600, "field-http.push")
+    event = {**ARRIVED, "status": status, "at_s": known.at_s + offset}
+
+    answer = push({"events": [event]}, field_view(known))
+
+    assert answer.result == {"accepted": 0, "duplicates": 1}
+    assert facts(answer) == []
+
+
+def test_a_batch_with_two_finishes_writes_one_terminal_fact():
+    finish = {**ARRIVED, "status": "finished", "at_s": 36600}
+
+    answer = push({"events": [finish, {**finish, "at_s": 36601}]}, field_view())
+
+    assert answer.result == {"accepted": 1, "duplicates": 1}
+    assert [fact.at_s for fact in facts(answer)] == [36600]
+
+
+@pytest.mark.parametrize("status", ["departed", "arrived", "started", "interrupted"])
+@pytest.mark.parametrize("stored", [False, True])
+def test_stages_after_a_finished_visit_are_refused(status, stored):
+    finish = {**ARRIVED, "status": "finished", "at_s": 36600}
+    stage = {**ARRIVED, "status": status, "at_s": 36601}
+    view = field_view(StatusFact("e1", "o1", "finished", 36600)) if stored else field_view()
+    events = [stage] if stored else [finish, stage]
+
+    assert push({"events": events}, view) == Block(
+        message("field-http", "visit-closed", engineer="e1", order="o1")
+    )
+
+
+def test_an_interrupted_visit_restarts_only_with_a_new_departure():
+    interrupted = StatusFact("e1", "o1", "interrupted", 36600)
+    finish = {**ARRIVED, "status": "finished", "at_s": 37000}
+    depart = {**ARRIVED, "status": "departed", "at_s": 36700}
+
+    assert push({"events": [finish]}, field_view(interrupted)) == Block(
+        message("field-http", "visit-closed", engineer="e1", order="o1")
+    )
+    answer = push({"events": [finish, depart]}, field_view(interrupted))
+    assert answer.result == {"accepted": 2, "duplicates": 0}
+
+
+@pytest.mark.parametrize("stored", [None, "arrived", "started"])
+def test_stages_must_be_chronological_across_stored_facts_and_the_batch(stored):
+    arrive = {**ARRIVED, "at_s": 33600}
+    start = {**ARRIVED, "status": "started", "at_s": 33000}
+    finish = {**ARRIVED, "status": "finished", "at_s": 34800}
+    events = [event for event in (start, arrive, finish) if event["status"] != stored]
+    known = [StatusFact("e1", "o1", stored, 33600 if stored == "arrived" else 33000)] if stored else []
+
+    assert push({"events": events}, field_view(*known)) == Block(
+        message("field-http", "stage-order", engineer="e1", order="o1")
+    )
+
+
+def test_a_later_duplicate_stage_cannot_reverse_chronology():
+    known = StatusFact("e1", "o1", "started", 33600)
+    arrivals = [{**ARRIVED, "at_s": at_s} for at_s in (33000, 34200)]
+
+    assert push({"events": arrivals}, field_view(known)) == Block(
+        message("field-http", "stage-order", engineer="e1", order="o1")
+    )
+
+
+@pytest.mark.parametrize("stored_finish", [False, True])
+def test_valid_stages_can_be_delivered_out_of_order(stored_finish):
+    stages = [
+        {**ARRIVED, "status": status, "at_s": at_s}
+        for status, at_s in (("finished", 34800), ("started", 34200), ("arrived", 33600), ("departed", 33000))
+    ]
+    view = field_view(StatusFact("e1", "o1", "finished", 34800)) if stored_finish else field_view()
+    events = stages[1:] if stored_finish else stages
+
+    answer = push({"events": events}, view)
+
+    assert answer.result == {"accepted": len(events), "duplicates": 0}
+
+
+def test_a_new_attempt_does_not_compare_stages_with_the_interrupted_attempt():
+    known = (
+        StatusFact("e1", "o1", "arrived", 33000),
+        StatusFact("e1", "o1", "interrupted", 33600),
+    )
+    stages = [
+        {**ARRIVED, "status": status, "at_s": at_s}
+        for status, at_s in (("departed", 34200), ("started", 34800), ("finished", 35400))
+    ]
+
+    answer = push({"events": stages}, field_view(*known))
+
+    assert answer.result == {"accepted": 3, "duplicates": 0}
 
 
 @pytest.mark.parametrize(
@@ -189,7 +308,9 @@ def phone_call(request_id, *events):
 
 
 def test_a_phone_batch_goes_into_the_day_through_a_command_and_a_repeat_adds_nothing(runtime):
-    status = {**ARRIVED, "order_id": "o1"}
+    plan = selected_plan(runtime)
+    engineer_id = next(engineer for engineer, route in plan.routes.items() if "o1" in route)
+    status = {**ARRIVED, "engineer_id": engineer_id, "order_id": "o1"}
 
     first = commands.execute(runtime, phone_call("r1", PHONE, status), DISPATCHER)
     again = commands.execute(runtime, phone_call("r2", PHONE, status), DISPATCHER)
@@ -197,7 +318,7 @@ def test_a_phone_batch_goes_into_the_day_through_a_command_and_a_repeat_adds_not
     assert isinstance(first, Committed) and first.result == {"accepted": 2, "duplicates": 0}
     assert again.result == {"accepted": 0, "duplicates": 2}
     records = runtime.store.records(DAY.id)
-    assert [fact.id for fact in records.all(StatusFact)] == ["e1:o1:arrived:36060"]
+    assert [fact.id for fact in records.all(StatusFact)] == [f"{engineer_id}:o1:arrived:36060"]
     assert [fact.id for fact in records.all(PositionFact)] == ["e1:person:36000"]
 
 

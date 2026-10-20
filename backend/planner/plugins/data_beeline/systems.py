@@ -31,11 +31,12 @@ TIMEZONE = "Europe/Moscow"
 DEFAULT_REGION = "vostok"
 DEFAULT_SEED = 42
 CACHE_FILE = "geocode.json"
+MAX_ORDERS = 1000
 R = TypeVar("R")
 
 
 class Settings(BaseModel):
-    """seed состава для выгрузки без инженеров; геокодеры по сети и их ключи задаёт только деплойер."""
+    """seed состава для выгрузки без инженеров; геокодеры, их ключи и пределы размера дня (docs/data.md) задаёт только деплойер."""
 
     model_config = FROZEN
 
@@ -45,6 +46,8 @@ class Settings(BaseModel):
     )
     dadata_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
     yandex_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
+    max_orders: int = Field(default=MAX_ORDERS, ge=1, json_schema_extra=DEPLOYER_ONLY)
+    max_engineers: int = Field(default=crew.MAX_ENGINEERS, ge=1, json_schema_extra=DEPLOYER_ONLY)
 
 
 class AddOrderArgs(BaseModel):
@@ -110,7 +113,7 @@ def builtin_days(data_dir: Path, args: Mapping[str, Any], view: View) -> list[di
 
 
 def resize_crew(data_dir: Path, args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
-    """Новый синтетический состав из count бригад вместо прежнего; вне минимума участка и MAX_ENGINEERS это отказ."""
+    """Новый синтетический состав из count бригад вместо прежнего; вне минимума участка и max_engineers деплойера это отказ."""
     source = attached(view, DaySource)
     region = source.region if source else DEFAULT_REGION
     config = crew.load_config(data_dir / "config" / "engineers.yaml", region)
@@ -118,8 +121,9 @@ def resize_crew(data_dir: Path, args: Mapping[str, Any], view: View) -> Sequence
     count, seed = args.get("count"), args.get("seed")
     if not isinstance(count, int) or count < minimum:
         return Block(message(PLUGIN, "crew.too-small", min=minimum, cars=config.min_cars))
-    if count > crew.MAX_ENGINEERS:
-        return Block(message(PLUGIN, "crew.too-large", max=crew.MAX_ENGINEERS))
+    maximum = Settings.model_validate(view.settings).max_engineers
+    if count > maximum:
+        return Block(message(PLUGIN, "crew.too-large", max=maximum))
     if not isinstance(seed, int):
         seed = (source.generator_seed if source else None) or DEFAULT_SEED
     orders = sorted(view.all(Order), key=lambda order: order.id)
@@ -194,6 +198,8 @@ def scenario_changes(data_dir: Path, files: Mapping[str, bytes], view: View) -> 
     if not content and name not in builtin:
         raise ValueError(message(PLUGIN, "import.empty-file", file=name))
     scenario = ScenarioIn.model_validate_json(content or builtin[name].read_bytes())
+    added = sum(event.type in ("urgent_order", "new_order") for event in scenario.events)
+    check_counts(len(scenario.orders) + added, len(scenario.engineers), view)
     source = DaySource(
         id=view.day.day_id,
         source="scenario-json" if content else "builtin",
@@ -224,6 +230,7 @@ def export_changes(data_dir: Path, cache_dir: Path, files: Mapping[str, bytes], 
         if region.id in builtin
     }
     export = beeline.read_export(files, beeline.load_rules(data_dir / "config" / "normatives.csv"), known)
+    check_counts(len(export.orders), 0, view)
     settings = Settings.model_validate(view.settings)
     office, orders = geocoded(export, data_dir, cache_dir, settings, view)
     config = crew.load_config(data_dir / "config" / "engineers.yaml", export.region.id)
@@ -260,7 +267,7 @@ def geocoded(
         found = geocode.locate(address, district, {**known, **learned}, districts, online, office)
         if found is None:
             raise ValueError(message(PLUGIN, "import.geocode-failed", address=address))
-        if address.strip() not in known and found.quality != "district":
+        if known.get(address.strip()) != found and found.quality != "district":
             learned[address.strip()] = found
         return found
 
@@ -302,6 +309,7 @@ def day_changes(
 ) -> list[Change]:
     """День с офисом и поясом, заявки, инженеры, источник и заготовки; id с ":" или повтор id это отказ."""
     added = [preset.order for preset in presets if preset.order]
+    check_counts(len(orders) + len(added), len(engineers), view)
     colon = next((record.id for record in (*orders, *engineers, *added) if ":" in record.id), None)
     if colon:
         raise ValueError(message(PLUGIN, "import.bad-id", id=colon))
@@ -318,6 +326,15 @@ def day_changes(
     )
     crew_of_day = staffed(engineers, source.workforce)
     return [Put(day), *map(Put, orders), *map(Put, crew_of_day), Put(source), Put(DayPresets(day.id, presets))]
+
+
+def check_counts(orders: int, engineers: int, view: View) -> None:
+    """Пределы размера дня из настроек деплойера до геокодирования, публикации и расчёта матриц."""
+    settings = Settings.model_validate(view.settings)
+    if orders > settings.max_orders:
+        raise ValueError(message(PLUGIN, "import.too-many-orders", max=settings.max_orders))
+    if engineers > settings.max_engineers:
+        raise ValueError(message(PLUGIN, "crew.too-large", max=settings.max_engineers))
 
 
 def repeated(ids: Iterable[str]) -> str | None:

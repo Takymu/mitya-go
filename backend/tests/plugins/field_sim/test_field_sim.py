@@ -25,11 +25,12 @@ from planner.kernel.records import (
     Visit,
 )
 from planner.kernel.runtime import commands, day
+from planner.kernel.runtime.commands import Rejected
 from planner.kernel.runtime.view import RuntimeView
 from planner.plugins.field_sim import jsonl
 from planner.plugins.field_sim.jsonl import replay
 from planner.plugins.field_sim.simulator import Settings, Times
-from planner.plugins.engineer_link.systems import DeviceLink
+from planner.plugins.engineer_link.systems import DeviceLink, link_id
 from planner.plugins.field_sim.systems import answer_text, crews
 
 from tests.kernel.fakes import FakeView
@@ -417,7 +418,7 @@ def engineers_in(entry):
 
 
 def link_e1(runtime):
-    device = DeviceLink("e1", "phone-1", "0" * 64, "2026-10-19T07:00:00+03:00")
+    device = DeviceLink(link_id(DAY.id, "e1"), "phone-1", "0" * 64, "2026-10-19T07:00:00+03:00", DAY.id, "e1")
     runtime.store.apply(DAY.id, DISPATCHER, "engineer-link.issue", [Put(device)], "2026-10-19T07:00:00+03:00")
 
 
@@ -430,6 +431,16 @@ def selected(runtime, plan):
     return runtime.store.records(DAY.id).get(Plan, plan.id)
 
 
+def force_not_home(runtime, order_id, off=False):
+    args = {"order_id": order_id, **({"off": True} if off else {})}
+    call = CommandCall(name="field-sim.not-home", day_id=DAY.id, request_id=f"not-home:{order_id}:{off}", args=args)
+    return commands.execute(runtime, call, DISPATCHER)
+
+
+def not_home_facts(facts, order_id):
+    return [fact for fact in facts if isinstance(fact, StatusFact) and fact.order_id == order_id]
+
+
 def test_the_simulator_never_moves_an_engineer_with_an_issued_link(tmp_path, monkeypatch):
     runtime = make_runtime(tmp_path, monkeypatch, LINKED)
     plan = selected_plan(runtime, ON)
@@ -439,6 +450,58 @@ def test_the_simulator_never_moves_an_engineer_with_an_issued_link(tmp_path, mon
 
     assert found == {"e2"}
     assert commands.ask(runtime, "field-sim.driven", {"day_id": DAY.id}, DISPATCHER) == ["e2"]
+
+
+def test_a_forced_customer_absence_interrupts_one_visit_and_the_others_stay(runtime):
+    settings = {"field-sim": {**ON["field-sim"], "not_home": 0, "forgot_button": 0, "forgot_visit": 0}}
+    plan = selected_plan(runtime, settings)
+    chosen = first_visit(runtime, plan)
+    others = [order for engineer, orders in plan.routes.items() for order in orders if order != chosen.order_id]
+
+    committed = force_not_home(runtime, chosen.order_id)
+    facts = facts_of(day.pull_facts(view_at(runtime, plan, 0), 0, EVENING))
+
+    assert committed.result is not None
+    assert [(fact.status, fact.at_s) for fact in not_home_facts(facts, chosen.order_id)] == [
+        ("departed", 60 * chosen.depart),
+        ("arrived", 60 * chosen.arrive),
+        ("interrupted", 60 * (chosen.arrive + 10)),
+    ]
+    assert sorted((fact.order_id, fact.status) for fact in facts if isinstance(fact, StatusFact) and fact.order_id in others) == sorted(
+        (order, step) for order in others for step in STEPS
+    )
+    assert customer_lines(runtime, plan, EVENING)[chosen.order_id] == (
+        "Клиента нет дома: инженер подождал 10 мин, визит прерван"
+    )
+
+
+def test_forcing_an_unknown_order_is_refused(runtime):
+    call = CommandCall(
+        name="field-sim.not-home",
+        day_id=DAY.id,
+        request_id="not-home:missing",
+        args={"order_id": "missing"},
+    )
+
+    refused = commands.execute(runtime, call, DISPATCHER)
+
+    assert refused == Rejected(reasons=(message("field-sim", "not-home.unknown", order="missing"),))
+
+
+def test_clearing_the_forced_absence_returns_the_day_to_the_seed(runtime):
+    settings = {"field-sim": {**ON["field-sim"], "not_home": 0, "forgot_button": 0, "forgot_visit": 0}}
+    plan = selected_plan(runtime, settings)
+    chosen = first_visit(runtime, plan)
+    force_not_home(runtime, chosen.order_id)
+    force_not_home(runtime, chosen.order_id, off=True)
+    facts = facts_of(day.pull_facts(view_at(runtime, plan, 0), 0, EVENING))
+
+    assert "interrupted" not in [fact.status for fact in not_home_facts(facts, chosen.order_id)]
+    assert sorted((fact.order_id, fact.status) for fact in facts if isinstance(fact, StatusFact)) == every_step_all(plan)
+
+
+def every_step_all(plan):
+    return sorted((order, step) for orders in plan.routes.values() for order in orders for step in STEPS)
 
 
 def test_the_day_switch_connects_and_disconnects_the_unlinked_engineers(tmp_path, monkeypatch):
@@ -462,7 +525,7 @@ def test_enabled_state_survives_when_every_engineer_has_a_phone_link(tmp_path, m
     runtime = make_runtime(tmp_path, monkeypatch, LINKED)
     plan = selected_plan(runtime)
     for engineer_id in plan.routes:
-        device = DeviceLink(engineer_id, f"phone-{engineer_id}", "0" * 64, "2026-10-19T07:00:00+03:00")
+        device = DeviceLink(link_id(DAY.id, engineer_id), f"phone-{engineer_id}", "0" * 64, "2026-10-19T07:00:00+03:00", DAY.id, engineer_id)
         runtime.store.apply(DAY.id, DISPATCHER, "engineer-link.issue", [Put(device)], "2026-10-19T07:00:00+03:00")
 
     switch(runtime, "connect")
@@ -473,3 +536,31 @@ def test_enabled_state_survives_when_every_engineer_has_a_phone_link(tmp_path, m
     switch(runtime, "disconnect")
 
     assert commands.ask(runtime, "field-sim.enabled", {"day_id": DAY.id}, DISPATCHER) is False
+
+
+def test_reconnecting_after_the_cached_finish_rebuilds_unrecorded_stages(runtime):
+    plan = selected_plan(runtime, ON)
+    visit = first_visit(runtime, plan)
+    working = visit.start * 60 + 60
+    resumed = visit.finish * 60 + 60
+    day.pull_facts(view_at(runtime, plan, 0), 0, working)
+    before = tuple(runtime.store.records(DAY.id).all(StatusFact))
+
+    switch(runtime, "disconnect")
+    assert day.pull_facts(view_at(runtime, selected(runtime, plan), working), working, resumed) is None
+    switch(runtime, "connect")
+    day.pull_facts(view_at(runtime, selected(runtime, plan), resumed), resumed, EVENING)
+
+    facts = runtime.store.records(DAY.id).all(StatusFact)
+    assert steps_of(runtime, "e1") == every_step(plan, "e1")
+    assert all(fact in facts for fact in before)
+    finished = next(fact for fact in facts if fact.order_id == visit.order_id and fact.status == FINISHED)
+    assert finished.at_s >= resumed
+
+
+def test_emergency_dispatch_positions_keep_their_carrier_when_recorded_and_replayed():
+    fact = PositionFact("e1", 600, Point(55.7, 37.6), "emergency-dispatch", "emergency-dispatch")
+
+    recorded = jsonl.record(known_day(fact))
+
+    assert replay({recorded.filename: recorded.content}, known_day()) == [Put(fact)]

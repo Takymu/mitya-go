@@ -5,7 +5,7 @@ import { addressWithoutCity } from '../../derive'
 import { useT } from '../../i18n/I18nProvider'
 import { formatDate, formatDuration, formatKm } from '../../i18n/format'
 import type { DayView, EngineerView, Message, Plan, PlanView, Window } from '../../kernel/types'
-import { canPress, currentIndex, dayRows, lateMinutes, routeChanges, shiftOf, stampFor, steps, type DayRow, type RouteChange, type Stage, type Step } from './engineer-day'
+import { canPress, currentIndex, dayRows, lateMinutes, routeChanges, shiftOf, stampFor, steps, type DayRow, type Mark, type RouteChange, type Stage, type Step } from './engineer-day'
 import { createMarkStore, isTokenRejected, pushFieldEvents, sendPosition, statusEvent } from './field'
 import { ReviewNotices, ReviewScore, type DayReview } from './EngineerFeedback'
 
@@ -47,8 +47,10 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied, onNext
     [dayId, engineer.id, store, token, onDenied],
   )
   const marked = useSyncExternalStore(marks.subscribe, marks.marks, marks.marks)
+  const away = useSyncExternalStore(marks.subscribe, marks.away, marks.away)
+  const interrupted = useMemo(() => new Set(Object.entries(away).filter(([, mark]) => mark.state === 'sent').map(([orderId]) => orderId)), [away])
   const clockS = day?.clock_s ?? null
-  const rows = dayRows(view.routes[engineer.id], view.orders, day?.actual[engineer.id], marked, field.data?.engineers[engineer.id]?.status)
+  const rows = dayRows(view.routes[engineer.id], view.orders, day?.actual[engineer.id], marked, field.data?.engineers[engineer.id]?.status, interrupted)
   const current = currentIndex(rows)
   const changes = useRouteChanges(plan, engineer.id)
   const added = new Set(changes.filter((change) => change.kind === 'added').map((change) => change.orderId))
@@ -76,6 +78,13 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied, onNext
     void marks.press(row.visit.order_id, stage, atS)
   }
 
+  function interrupt() {
+    if (atS === null || row === null || !ready) {
+      return
+    }
+    void marks.interrupt(row.visit.order_id, atS)
+  }
+
   return (
     <>
       {navigating && row !== null ? (
@@ -97,7 +106,7 @@ export function EngineerDay({ view, plan, day, engineer, token, onDenied, onNext
         <ChangeNotice key={plan.id} plan={plan} engineerId={engineer.id} changes={changes} view={view} day={day} />
         <DayList rows={rows} current={current} added={added} reviews={reviews.data ?? []} />
       </div>}
-      {row !== null && <StepBar steps={steps(row)} ready={ready} onNavigate={navigating || row.order?.point == null ? undefined : () => setNavigating(true)} navigatorButton={navigatorButton} onPress={press} />}
+      {row !== null && <StepBar key={row.visit.order_id} steps={steps(row)} ready={ready} onNavigate={navigating || row.order?.point == null ? undefined : () => setNavigating(true)} navigatorButton={navigatorButton} onPress={press} away={away[row.visit.order_id]} onInterrupt={interrupt} />}
     </>
   )
 }
@@ -289,6 +298,7 @@ function DayList({ rows, current, added, reviews }: { rows: DayRow[]; current: n
             </span>
             {row.finished && <span className="ea-row-state">{t('ui.engineer-app.row-done', { at: finishMinute(row) })}</span>}
             {row.finished && reviews.filter((review) => review.order_id === row.visit.order_id).map((review) => <ReviewScore key={review.order_id} review={review} />)}
+            {row.interrupted && <span className="ea-row-state ea-row-state-interrupted">{t('ui.engineer-app.row-interrupted')}</span>}
           </li>
         ))}
       </ol>
@@ -299,6 +309,9 @@ function DayList({ rows, current, added, reviews }: { rows: DayRow[]; current: n
 function rowClass(row: DayRow, isCurrent: boolean): string {
   if (isCurrent) {
     return 'ea-row ea-row-current'
+  }
+  if (row.interrupted) {
+    return 'ea-row ea-row-interrupted'
   }
 
   return row.finished ? 'ea-row ea-row-done' : 'ea-row'
@@ -322,10 +335,13 @@ interface StepBarProps {
   onNavigate?: () => void
   navigatorButton: React.RefObject<HTMLButtonElement>
   onPress: (stage: Stage) => void
+  away: Mark | undefined
+  onInterrupt: () => void
 }
 
-function StepBar({ steps: shown, ready, onNavigate, navigatorButton, onPress }: StepBarProps) {
+export function StepBar({ steps: shown, ready, onNavigate, navigatorButton, onPress, away, onInterrupt }: StepBarProps) {
   const t = useT()
+  const [confirming, setConfirming] = useState(false)
   const active = shown.find((step) => step.state !== 'done')
   if (active === undefined) {
     return null
@@ -368,6 +384,38 @@ function StepBar({ steps: shown, ready, onNavigate, navigatorButton, onPress }: 
             {t('ui.engineer-app.navigator')}
           </button>
         )}
+        <div className="ea-away">
+          {confirming ? (
+            <div className="ea-confirm" role="group" aria-label={t('ui.engineer-app.away-confirm')}>
+              <p>{t('ui.engineer-app.away-confirm')}</p>
+              <button
+                type="button"
+                className="ea-danger"
+                autoFocus
+                disabled={!ready || away?.state === 'sending' || active.state === 'sending'}
+                onClick={() => {
+                  setConfirming(false)
+                  onInterrupt()
+                }}
+              >
+                {away?.state === 'sending' ? t('ui.engineer-app.sending') : t('ui.engineer-app.away-yes')}
+              </button>
+              <button type="button" className="ea-secondary" onClick={() => setConfirming(false)}>
+                {t('ui.common.cancel')}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="ea-danger ea-away-open"
+              disabled={!ready || away?.state === 'sending' || away?.state === 'sent' || active.state === 'sending'}
+              onClick={() => setConfirming(true)}
+            >
+              {away?.state === 'failed' ? t('ui.engineer-app.retry') : t('ui.engineer-app.away')}
+            </button>
+          )}
+          {away?.state === 'failed' && <p className="ea-failed" role="alert">{t('ui.engineer-app.away-failed')}</p>}
+        </div>
       </div>
     </footer>
   )

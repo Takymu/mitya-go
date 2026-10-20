@@ -58,6 +58,7 @@ def _view(runtime: Runtime, args: DayArgs) -> DayView | Rejected:
     selected = next((plan for plan in records.all(Plan) if plan.status == day.SELECTED), None)
     planned = {} if selected is None else day.schedule(runtime, records, selected).routes
     state = day.state_at(runtime, args.day_id, at_s)
+    actual = _actual(records, at_s)
     events = tuple(sorted((item for item in records.all(Event) if item.at * 60 <= at_s), key=lambda item: item.at))
     later = {item.data["order_id"] for item in records.all(Event) if item.kind == ORDER_ADDED and item.at * 60 > at_s}
     pending = drift.pending(runtime, args.day_id, selected.id) if selected else None
@@ -70,10 +71,16 @@ def _view(runtime: Runtime, args: DayArgs) -> DayView | Rejected:
         plan=PlanRef(id=selected.id, version=selected.version) if selected else None,
         pool=tuple(order_id for order_id in state.pool if order_id not in later),
         engineers={
-            engineer_id: _now(engineer, planned.get(engineer_id, Route(engineer_id)), events, at_s)
+            engineer_id: _now(
+                engineer,
+                planned.get(engineer_id, Route(engineer_id)),
+                actual.get(engineer_id, Route(engineer_id)),
+                events,
+                at_s,
+            )
             for engineer_id, engineer in state.engineers.items()
         },
-        actual=_actual(records, at_s),
+        actual=actual,
         events=events,
         drift=DriftView(plan=PlanRef(id=pending.id, version=pending.version), reason=reason)
         if pending and reason
@@ -81,8 +88,11 @@ def _view(runtime: Runtime, args: DayArgs) -> DayView | Rejected:
     )
 
 
-def _now(engineer: EngineerState, route: Route, events: Sequence[Event], at_s: int) -> EngineerNow:
-    """Занятие по плановому маршруту; его заменяет _away, кроме работы на объекте, начатой не позже ухода."""
+def _now(engineer: EngineerState, route: Route, actual: Route, events: Sequence[Event], at_s: int) -> EngineerNow:
+    """Занятие по фактам и оставшемуся плану; уход не прерывает уже начатую работу на объекте."""
+    reached = {visit.order_id for visit in (*actual.visits, *engineer.done)}
+    remaining = tuple(visit for visit in route.visits if visit.order_id not in reached)
+    route = replace(route, visits=(*engineer.done, *remaining))
     status, order_id, until = _occupation(route.visits, at_s)
     away = _away(engineer, route, events, at_s)
     onsite_from = [visit.start for visit in route.visits if status == "onsite" and visit.order_id == order_id]

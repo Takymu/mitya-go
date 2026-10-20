@@ -54,6 +54,7 @@ def test_the_same_short_code_in_two_directories_keeps_reviews_apart(runtime):
         name="execution-facts.feedback",
         args={"order_id": ORDER, "stars": 5},
         day_id=vostok,
+        at=600,
         request_id="r1",
     )
     committed = commands.execute(runtime, call, Actor(kind="session", id="s1"))

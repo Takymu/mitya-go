@@ -184,6 +184,24 @@ def test_events_change_the_pool_and_engineer_availability():
     assert MORNING.pool == ("o1", "o2") and not MORNING.engineers["e2"].closed
 
 
+@pytest.mark.parametrize(("minute", "pool"), [(600, ("o1",)), (840, ("o1", "o2")), (900, ("o1", "o2"))])
+def test_a_stored_order_enters_the_pool_only_when_its_arrival_is_due(minute, pool):
+    arrival = event("order-added", at=840, order_id="o2")
+    state = replace(MORNING, at=minute, at_s=minute * 60)
+
+    assert day.apply_events(state, (arrival,)).pool == pool
+
+
+def test_an_arrival_does_not_restore_a_finished_or_later_cancelled_order():
+    arrival = event("order-added", at=540, order_id="o2")
+    cancelled = event("order-cancelled", at=560, order_id="o2")
+    engineer = replace(MORNING.engineers["e1"], done=(Visit("o2", 480, 500, 500, 530, frozen=True),))
+    state = replace(MORNING, pool=("o1",), engineers={"e1": engineer})
+
+    assert day.apply_events(state, (arrival,)).pool == ("o1",)
+    assert day.apply_events(MORNING, (cancelled, arrival)).pool == ("o1",)
+
+
 def hook(plugin_id, name, answer):
     return contribution(plugin_id, name, lambda moment, view: answer(moment, view) if callable(answer) else answer)
 

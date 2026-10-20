@@ -6,6 +6,8 @@
   "import.bad-csv": "Файл «{file}» не разобран как таблица CSV",
   "import.no-column": "В файле «{file}» нет колонки «{column}»",
   "import.no-orders": "В файле «{file}» нет строк заявок",
+  "import.mixed-dates": "В файле «{file}» заявки на разные даты",
+  "import.too-many-orders": "В дне может быть не больше {max} заявок, включая заготовки событий",
   "import.no-office": "В файле «{file}» нет строки с адресом офиса",
   "import.window-crosses-day": "Окно заявки в строке {row} переходит на другие сутки",
   "import.window-reversed": "Окно заявки в строке {row} кончается раньше, чем начинается",

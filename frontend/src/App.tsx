@@ -436,6 +436,7 @@ export default function App() {
     cursor,
     sim,
     simTouched,
+    applyEvent,
     review,
     openReviewDetails: () => eventReview.setDetails(true),
     openRecovery: recoveryAvailable ? () => {

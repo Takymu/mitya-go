@@ -330,7 +330,7 @@ def test_feedback_replacement_and_failed_save_leave_one_actual_visit(tmp_path, m
     store.apply(DAY.id, DISPATCHER, "facts", (Put(DAY), Put(done)), CLOCK)
     store.save()
     view = SimpleNamespace(
-        day=SimpleNamespace(day_id=DAY.id),
+        day=SimpleNamespace(day_id=DAY.id, at_s=done.at_s),
         now=CLOCK,
         all=lambda kind: store.records(DAY.id).all(kind),
         get=lambda kind, id: store.records(DAY.id).get(kind, id),

@@ -17,7 +17,7 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from planner.kernel.changes import Actor, CommandCall, Put
+from planner.kernel.changes import Actor, CommandCall, Committed, Put
 from planner.kernel.records import Day, Engineer, Plan, Point, PositionFact, StatusFact
 from planner.kernel.runtime import commands, http, loader
 from planner.kernel.runtime.store import open_store
@@ -118,6 +118,35 @@ def issued(client, engineer_id):
 
 def token_of(link):
     return link["url"].split("#token=")[1]
+
+
+def test_links_for_the_same_engineer_are_isolated_by_day(runtime):
+    other = Day(id="d2", date=DAY.date)
+    dispatcher = Actor("session", "dispatcher")
+    runtime.store.apply(other.id, dispatcher, "kernel.import", [Put(other), *map(Put, ENGINEERS)], CLOCK)
+
+    def execute(day_id, name, actor=dispatcher, **args):
+        call = CommandCall(name=name, day_id=day_id, args=args, request_id=uuid.uuid4().hex)
+        return commands.execute(runtime, call, actor)
+
+    def resolve(token):
+        view = commands._query_view(runtime, {}, dispatcher)
+        return commands.resolve_actor(view, token, "")
+
+    first = execute(DAY.id, "engineer-link.issue", engineer_id="e1")
+    token = token_of(first.result)
+    assert commands.ask(runtime, "engineer-link.presence", {"day_id": other.id}, dispatcher)[0]["linked"] is False
+    second = execute(other.id, "engineer-link.issue", engineer_id="e1")
+    own, foreign = resolve(token), resolve(token_of(second.result))
+    assert own is not None and foreign is not None
+    assert own.subject == foreign.subject == "e1"
+    assert isinstance(execute(DAY.id, "field-http.push", own, events=[position("e1", NOW_S)]), Committed)
+    denied = execute(other.id, "field-http.push", own, events=[position("e1", NOW_S)])
+    assert [reason.key for reason in denied.reasons] == ["engineer-link.token.missing"]
+    assert runtime.store.records(other.id).all(PositionFact) == ()
+    execute(other.id, "engineer-link.revoke", engineer_id="e1")
+    assert resolve(token) == own
+    assert resolve(token_of(second.result)) is None
 
 
 def test_the_issued_link_opens_the_engineer_page_and_its_token_names_the_engineer(client, runtime):

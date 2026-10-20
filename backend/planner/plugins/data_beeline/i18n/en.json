@@ -6,6 +6,8 @@
   "import.bad-csv": "The file \"{file}\" could not be read as a CSV table",
   "import.no-column": "The file \"{file}\" has no \"{column}\" column",
   "import.no-orders": "The file \"{file}\" has no order rows",
+  "import.mixed-dates": "The file \"{file}\" contains orders for different dates",
+  "import.too-many-orders": "A day can contain at most {max} orders, including event presets",
   "import.no-office": "The file \"{file}\" has no office address row",
   "import.window-crosses-day": "The order window in row {row} runs into the next day",
   "import.window-reversed": "The order window in row {row} ends before it starts",

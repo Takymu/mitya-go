@@ -220,18 +220,18 @@ class Network:
             builder.edge(int(second), int(first), float(minutes))
 
     def _graph(self, xyz: np.ndarray, near: list[list[int]]) -> csr_matrix:
-        """Граф сети с точками запроса в конце, пешие связи точек с остановками рядом."""
+        """Граф сети с отдельными входами и выходами точек запроса, без пересадок через эти точки."""
         start, end, minutes = self.edges
         point = np.repeat(np.arange(len(near)) + self.size, [len(n) for n in near])
         walk = np.concatenate([np.asarray(n, dtype=int) for n in near] + [np.empty(0, dtype=int)])
         walk_km = np.linalg.norm(xyz[point - self.size] - self.walk_xyz[walk], axis=1)
         link = np.maximum(walk_minutes(walk_km), MIN_EDGE_MIN)
         nodes = self.walk_nodes[walk]
-        size = self.size + len(near)
+        size = self.size + 2 * len(near)
         return csr_matrix(
             (
                 np.concatenate([minutes, link, link]),
-                (np.concatenate([start, point, nodes]), np.concatenate([end, nodes, point])),
+                (np.concatenate([start, point, nodes]), np.concatenate([end, nodes, point + len(near)])),
             ),
             shape=(size, size),
         )
@@ -244,7 +244,8 @@ class Network:
         """Минуты между точками (минимум из транспорта и пути пешком) и покрытие каждой точки."""
         xyz, near = self._access(points)
         graph = self._graph(xyz, near)
-        by_graph = _shortest(graph, np.arange(len(near)) + self.size)
+        sources = np.arange(len(near)) + self.size
+        by_graph = _shortest(graph, sources, sources + len(near))
         result = np.minimum(by_graph, walk_minutes(haversine_matrix(points)))
         np.fill_diagonal(result, 0.0)
         return result, np.array([bool(n) for n in near], dtype=bool)
@@ -255,7 +256,7 @@ class Network:
         if not all(near):
             return None
         graph = self._graph(xyz, near)
-        source, target = self.size, self.size + 1
+        source, target = self.size, self.size + 3
         distance, previous = dijkstra(graph, indices=source, return_predecessors=True)
         on_foot = float(walk_minutes(haversine_km(*origin, *destination)))
         if on_foot <= distance[target]:
@@ -263,7 +264,7 @@ class Network:
         chain = [target]
         while chain[-1] != source:
             chain.append(int(previous[chain[-1]]))
-        coords = np.vstack([np.c_[self.lat, self.lon], [origin, destination]])
+        coords = np.vstack([np.c_[self.lat, self.lon], [origin, destination] * 2])
         return self._legs(graph, chain[::-1], coords)
 
     def _legs(self, graph: csr_matrix, chain: list[int], coords: np.ndarray) -> list[Leg]:
@@ -318,13 +319,13 @@ def _rows(graph: csr_matrix, batch: np.ndarray, targets: np.ndarray) -> np.ndarr
     return dijkstra(graph, indices=batch)[:, targets]
 
 
-def _shortest(graph: csr_matrix, sources: np.ndarray) -> np.ndarray:
+def _shortest(graph: csr_matrix, sources: np.ndarray, targets: np.ndarray) -> np.ndarray:
     """Кратчайшие пути между точками; много точек считаются в нескольких процессах."""
     batches = np.array_split(sources, max(1, -(-len(sources) // SOURCES_PER_BATCH)))
     if len(sources) < PARALLEL_FROM_POINTS or WORKERS < 2:
-        return np.vstack([_rows(graph, batch, sources) for batch in batches])
+        return np.vstack([_rows(graph, batch, targets) for batch in batches])
     with ProcessPoolExecutor(WORKERS, mp_context=get_context("spawn")) as pool:
-        return np.vstack(list(pool.map(_rows, repeat(graph), batches, repeat(sources))))
+        return np.vstack(list(pool.map(_rows, repeat(graph), batches, repeat(targets))))
 
 
 def _cheapest(edges: list[tuple[int, int, float]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

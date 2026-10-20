@@ -174,6 +174,20 @@ def stage2_demo_with(path, value):
     return json.dumps(scenario).encode()
 
 
+@pytest.mark.parametrize("value", ["2026-02-31", "2026-02-29", "2026-04-31", "not-a-date"])
+def test_scenario_dates_must_exist_in_the_calendar(value):
+    answer = import_scenario_json(DATA, {"day.json": stage2_demo_with(("date",), value)}, VIEW)
+
+    assert answer == Block(message("data-beeline", "import.bad-json", detail="date"))
+
+
+@pytest.mark.parametrize("value", ["17.08.2026", "2026-08-17"])
+def test_scenario_dates_are_normalized_to_iso(value):
+    changes = import_scenario_json(DATA, {"day.json": stage2_demo_with(("date",), value)}, VIEW)
+
+    assert puts(changes, Day)["d1"].date == "2026-08-17"
+
+
 @pytest.mark.parametrize(
     ("path", "value", "detail"),
     [

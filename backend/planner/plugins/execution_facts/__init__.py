@@ -241,8 +241,15 @@ def _today(view: View) -> date:
 
 
 def finished(order_id: str, view: View) -> StatusFact | None:
-    """Факт finished по заявке."""
-    return next((fact for fact in view.all(StatusFact) if fact.order_id == order_id and fact.status == FINISHED), None)
+    """Факт finished по заявке не позже часов дня."""
+    return next(
+        (
+            fact
+            for fact in view.all(StatusFact)
+            if fact.order_id == order_id and fact.status == FINISHED and fact.at_s <= view.day.at_s
+        ),
+        None,
+    )
 
 
 def _visit(order_id: str, view: View) -> tuple[str, Visit | None]:
@@ -266,7 +273,11 @@ def _assigned(order_id: str, view: View) -> bool:
 
 def _attempt(engineer_id: str, order_id: str, view: View) -> dict[str, int]:
     """Секунды фактов текущей попытки визита по статусу: после последнего interrupted."""
-    own = [fact for fact in view.all(StatusFact) if (fact.engineer_id, fact.order_id) == (engineer_id, order_id)]
+    own = [
+        fact
+        for fact in view.all(StatusFact)
+        if (fact.engineer_id, fact.order_id) == (engineer_id, order_id) and fact.at_s <= view.day.at_s
+    ]
     since = max((fact.at_s for fact in own if fact.status == INTERRUPTED), default=-1)
     return {fact.status: fact.at_s for fact in own if fact.at_s > since}
 

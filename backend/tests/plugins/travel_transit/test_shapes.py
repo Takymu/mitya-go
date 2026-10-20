@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from planner.kernel.records import Point
+from planner.kernel.runtime import day
 from planner.plugins.travel_transit import network
 from planner.plugins.travel_transit.network import Leg
 from planner.plugins.travel_transit.transit import Transit, trip_legs
@@ -111,6 +112,39 @@ def test_failed_or_offline_shapes_remain_estimated(tmp_path, monkeypatch, failur
     assert trip_legs(drawn)[0].estimated is True
     assert trip_legs(drawn)[0].path_source == "estimated"
     assert len(calls) == (0 if failure == "offline" else 1)
+
+
+@pytest.mark.parametrize("mode", ["walk", "bus", "tram"])
+def test_estimated_paths_keep_their_provenance_through_runtime_and_warming(tmp_path, monkeypatch, mode):
+    from planner import warm_shapes
+
+    runtime = make_runtime(tmp_path, monkeypatch, {"external_shapes": True})
+    leg = Leg(mode, 7.0, [A, M, D])
+    monkeypatch.setattr(network.Network, "trip", lambda self, origin, target: [leg])
+    monkeypatch.setattr(
+        "planner.plugins.travel_transit.transit.osrm_route_shape", lambda *args: None
+    )
+    view = view_of(runtime)
+
+    lines, flags = view.traced("public", [Point(*A), Point(*D)])
+
+    assert lines == (tuple(leg.path),)
+    assert flags == (True,)
+    request = day.PlanRequest(day_id=view.day.day_id, actor=view.actor, params=view.params)
+    plan = day.commit(runtime, request, computed(runtime))
+    count, missing = warm_shapes._trace(runtime, plan)
+    assert count > 0 and missing == count
+
+
+def test_confirmed_paths_remain_confirmed_through_runtime(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    leg = Leg("metro", 7.0, [A, M, D], path_source="line")
+    monkeypatch.setattr(network, "load", lambda folder: SimpleNamespace(trip=lambda origin, target: [leg]))
+
+    lines, flags = view_of(runtime).traced("public", [Point(*A), Point(*D)])
+
+    assert lines == (tuple(leg.path),)
+    assert flags == (False,)
 
 
 def test_long_legs_route_all_waypoints_in_overlapping_batches_and_use_disk_cache(tmp_path, monkeypatch):

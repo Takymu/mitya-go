@@ -57,6 +57,35 @@ def test_point_without_stop_nearby_is_not_covered(tiny):
     assert covered.tolist() == [True, True, True, True, True, False]
 
 
+def test_query_points_cannot_connect_disconnected_lines():
+    coords = [at(0), at(8), at(10), at(18)]
+    metro = {
+        "lines": {"1": ["Первая", "#ff0000"], "2": ["Вторая", "#00ff00"]},
+        "stations": [[str(index), str(index), *point] for index, point in enumerate(coords)],
+        "patterns": [
+            {
+                "line": str(index + 1),
+                "speed_kmh": 36.0,
+                "stations": [start, start + 1],
+                "dist_m": [0, 8000],
+                "shape": coords[start : start + 2],
+            }
+            for index, start in enumerate((0, 2))
+        ],
+        "transfers": [],
+    }
+    graph = network.Network(metro, {"stops": [], "patterns": []})
+    origin, destination = coords[0], coords[-1]
+    pair, _ = graph.minutes([origin, destination])
+
+    expanded, covered = graph.minutes([origin, destination, at(9)])
+    legs = graph.trip(origin, destination)
+
+    assert covered.tolist() == [True, True, True]
+    assert expanded[:2, :2] == pytest.approx(pair)
+    assert expanded[0, 1] == pytest.approx(sum(leg.minutes + leg.wait_min for leg in legs))
+
+
 def test_trip_legs_follow_shape_and_stops_and_add_up(tiny):
     legs = tiny.trip(A, D)
 

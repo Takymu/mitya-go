@@ -1,4 +1,4 @@
-"""Разбор адресов выгрузки Билайна в вид, понятный геокодерам, перенос ingest/address.py без изменений."""
+"""Разбор адресов выгрузки Билайна в вид, понятный геокодерам, перенос ingest/address.py."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def _strip_city(text: str) -> tuple[str, str, str, str]:
 _HOUSE_RE = re.compile(
     r"(?:^|[,\s])д\.?\s*"
     r"(?P<number>[0-9]+(?:/[0-9]+)?)"
-    r"(?P<letter>[а-яё](?![0-9]))?",
+    r"(?P<letter>[а-яё](?!\s*[0-9]))?",
     re.IGNORECASE,
 )
 _HOUSE_KORPUS_ONLY_RE = re.compile(r"(?:^|[,\s])д\.?\s*(к\s*[0-9]+[а-яё]?)", re.IGNORECASE)
@@ -120,11 +120,11 @@ def _extract_house(text: str) -> tuple[str, str]:
         house_parts.append(re.sub(r"\s+", "", m.group(1)).lower())
 
     tail = text[cut_end:]
-    korpus = re.match(r"\s*к(?:орп)?\.?\s*([0-9]+[а-яё]?)", tail, re.IGNORECASE)
+    korpus = re.match(r"\s*,?\s*к(?:орп(?:ус)?)?\.?\s*([0-9]+[а-яё]?)", tail, re.IGNORECASE)
     if korpus:
         house_parts.append("к" + korpus.group(1).lower())
         tail = tail[korpus.end() :]
-    building = re.match(r"\s*,?\s*стр\.?\s*([0-9]+[а-яё]?)", tail, re.IGNORECASE)
+    building = re.match(r"\s*,?\s*с(?:тр)?\.?\s*([0-9]+[а-яё]?)", tail, re.IGNORECASE)
     if building:
         house_parts.append("с" + building.group(1).lower())
 

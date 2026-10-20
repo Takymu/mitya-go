@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import httpx
 import numpy as np
 
-from planner.kernel.api import Line
+from planner.kernel.api import Cancel, Line
 
 OSRM_PROFILE = "driving"
 MAX_WAYPOINTS = 25
@@ -42,32 +42,35 @@ def osrm_cache_key(points: list[tuple[float, float]], profile: str = OSRM_PROFIL
     return hashlib.sha256(f"{profile}|{payload}".encode()).hexdigest()[:16]
 
 
-def shape_leg_path(folder: Path, points: Sequence[Place], profile: str) -> Path:
+def shape_leg_path(folder: Path, points: Sequence[Place], profile: str, key: str | None = None) -> Path:
     """Файл отрезка по профилю и направленным концам с округлением около метра."""
     mode = "car" if profile == OSRM_PROFILE else profile
-    key = "_".join(f"{lat:.5f},{lon:.5f}" for lat, lon in points)
+    key = key or "_".join(f"{lat:.5f},{lon:.5f}" for lat, lon in points)
     return folder / mode / f"{key}.json"
 
 
 def cached_shape_leg(
-    points: Sequence[Place], profile: str, cache_dir: Path, shipped_dir: Path | None = None
+    points: Sequence[Place], profile: str, cache_dir: Path, shipped_dir: Path | None = None,
+    *, key: str | None = None,
 ) -> Line | None:
     """Отрезок сначала из поставленного кэша, затем из рабочего кэша процесса."""
     folders = (shipped_dir, cache_dir / "shapes") if shipped_dir is not None else (cache_dir / "shapes",)
     for folder in folders:
-        path = shape_leg_path(folder, points, profile)
+        path = shape_leg_path(folder, points, profile, key)
         try:
             line = _route_shape(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
         if line is not None:
+            if folder == shipped_dir:
+                store_shape_leg(points, profile, line, cache_dir, key=key)
             return line
     return None
 
 
-def store_shape_leg(points: Sequence[Place], profile: str, line: Line, cache_dir: Path) -> None:
+def store_shape_leg(points: Sequence[Place], profile: str, line: Line, cache_dir: Path, *, key: str | None = None) -> None:
     """Сохраняет отрезок только в явно указанный рабочий кэш."""
-    path = shape_leg_path(cache_dir / "shapes", points, profile)
+    path = shape_leg_path(cache_dir / "shapes", points, profile, key)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(line), encoding="utf-8")
@@ -75,17 +78,24 @@ def store_shape_leg(points: Sequence[Place], profile: str, line: Line, cache_dir
         logger.warning("геометрия не сохранена в кэш %s: %s", path, exc)
 
 
-def osrm_get(url: str, params: dict[str, str], timeout: float) -> httpx.Response:
+def osrm_get(url: str, params: dict[str, str], timeout: float, cancel: Cancel | None = None) -> httpx.Response | None:
     """Не более SERVER_WORKERS запросов к серверу; после 429 общая пауза и две повторные попытки."""
     server = urlsplit(url).netloc
     with _server_lock:
         slots = _server_slots.setdefault(server, threading.BoundedSemaphore(SERVER_WORKERS))
-    with slots:
+    while not slots.acquire(timeout=0.1):
+        if cancel is not None and cancel.is_set():
+            return None
+    try:
         for attempt in range(REQUEST_RETRIES + 1):
-            with _server_lock:
-                delay = _server_retry_at.get(server, 0.0) - time.monotonic()
-            if delay > 0:
-                time.sleep(delay)
+            while True:
+                if cancel is not None and cancel.is_set():
+                    return None
+                with _server_lock:
+                    delay = _server_retry_at.get(server, 0.0) - time.monotonic()
+                if delay <= 0:
+                    break
+                time.sleep(min(delay, 0.1) if cancel is not None else delay)
             response = httpx.get(url, params=params, timeout=timeout)
             if getattr(response, "status_code", 200) != 429:
                 return response
@@ -97,6 +107,8 @@ def osrm_get(url: str, params: dict[str, str], timeout: float) -> httpx.Response
             with _server_lock:
                 _server_retry_at[server] = max(_server_retry_at.get(server, 0.0), time.monotonic() + delay)
         return response
+    finally:
+        slots.release()
 
 
 def route_payload(points: Sequence[Place], base_url: str, timeout: float) -> dict:

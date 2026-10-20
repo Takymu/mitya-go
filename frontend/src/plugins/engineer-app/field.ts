@@ -1,45 +1,61 @@
 import { KernelError, requestId } from '../../kernel/client'
 import type { Message } from '../../kernel/types'
-import { DAY_SECONDS, STAGES, type Mark, type Marks, type OrderMarks, type Stage } from './engineer-day'
+import { DAY_SECONDS, STAGES, type Mark, type Marks, type OrderMarks, type PushStatus, type Stage } from './engineer-day'
 
 export interface FieldEvent {
   type: 'status' | 'position'
   engineer_id: string
   at_s: number
   order_id?: string
-  status?: Stage
+  status?: PushStatus
   lat?: number
   lon?: number
   carrier?: 'person'
 }
 
-export type SendStage = (orderId: string, stage: Stage, atS: number, requestId: string) => Promise<void>
+export type SendStage = (orderId: string, stage: PushStatus, atS: number, requestId: string) => Promise<void>
+
+export type AwayMarks = Record<string, Mark>
 
 export interface MarkStore {
   marks(): Marks
+  away(): AwayMarks
   subscribe(listener: () => void): () => void
   press(orderId: string, stage: Stage, atS: number): Promise<void>
+  interrupt(orderId: string, atS: number): Promise<void>
 }
 
 const PUSH = 'field-http.push'
 const TOKEN = /^[0-9a-f]{64}$/
 const TOKEN_KEY = 'engineer-app.token.'
 const MARKS_KEY = 'engineer-app.marks.'
+const AWAY_KEY = 'engineer-app.away.'
 const SESSION = `engineer-app-${requestId()}`
 const UNAUTHORIZED = 401
 const TOKEN_REASON = 'engineer-link.token.'
 
 export function createMarkStore(key: string, send: SendStage): MarkStore {
   let marks = loadMarks(key)
+  let away = loadAway(key)
   const listeners = new Set<() => void>()
+
+  function changed() {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
 
   function put(orderId: string, stage: Stage, mark: Mark) {
     const own: OrderMarks = { ...marks[orderId], [stage]: mark }
     marks = { ...marks, [orderId]: own }
     saveMarks(key, marks)
-    for (const listener of listeners) {
-      listener()
-    }
+    changed()
+  }
+
+  function putAway(orderId: string, mark: Mark) {
+    away = { ...away, [orderId]: mark }
+    saveAway(key, away)
+    changed()
   }
 
   async function press(orderId: string, stage: Stage, atS: number) {
@@ -63,8 +79,27 @@ export function createMarkStore(key: string, send: SendStage): MarkStore {
     put(orderId, stage, { ...mark, state: 'sent' })
   }
 
+  async function interrupt(orderId: string, atS: number) {
+    const known = away[orderId]
+    if (known !== undefined && known.state !== 'failed') {
+      return
+    }
+    const mark: Mark = known ?? { atS, requestId: requestId(), state: 'sending' }
+
+    putAway(orderId, { ...mark, state: 'sending' })
+    try {
+      await send(orderId, 'interrupted', mark.atS, mark.requestId)
+    } catch (error) {
+      putAway(orderId, { ...mark, state: 'failed', reason: error instanceof KernelError ? (error.reasons[0] ?? null) : null })
+      return
+    }
+
+    putAway(orderId, { ...mark, state: 'sent' })
+  }
+
   return {
     marks: () => marks,
+    away: () => away,
     subscribe(listener) {
       listeners.add(listener)
       return () => {
@@ -72,10 +107,11 @@ export function createMarkStore(key: string, send: SendStage): MarkStore {
       }
     },
     press,
+    interrupt,
   }
 }
 
-export function statusEvent(engineerId: string, orderId: string, stage: Stage, atS: number): FieldEvent {
+export function statusEvent(engineerId: string, orderId: string, stage: PushStatus, atS: number): FieldEvent {
   return { type: 'status', engineer_id: engineerId, order_id: orderId, status: stage, at_s: atS }
 }
 
@@ -225,6 +261,37 @@ function unsent(marks: Marks): Marks {
   }
 
   return loaded
+}
+
+function loadAway(key: string): AwayMarks {
+  const text = read(AWAY_KEY + key)
+  if (text === null) {
+    return {}
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return {}
+  }
+  if (!isRecord(parsed)) {
+    return {}
+  }
+
+  const loaded: AwayMarks = {}
+  for (const [orderId, mark] of Object.entries(parsed)) {
+    if (!isRecord(mark) || typeof mark.atS !== 'number' || typeof mark.requestId !== 'string') {
+      continue
+    }
+    loaded[orderId] = { atS: mark.atS, requestId: mark.requestId, state: mark.state === 'sent' ? 'sent' : 'failed' }
+  }
+
+  return loaded
+}
+
+function saveAway(key: string, marks: AwayMarks) {
+  store(AWAY_KEY + key, JSON.stringify(marks))
 }
 
 function isStage(value: string): value is Stage {

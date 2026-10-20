@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from planner.kernel.api import View
-from planner.kernel.changes import Put
+from planner.kernel.changes import Block, Change, Delete, Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import (
@@ -52,16 +52,36 @@ class Switch:
 
     id: str
     enabled: bool
+    revision: int = 0
+
+
+@dataclass(frozen=True)
+class NotHome:
+    """Заявка дня, у которой ответ клиента насильно "нет дома", для съёмки и проверок; id это id заявки."""
+
+    id: str
 
 
 def connect(args: Mapping[str, Any], view: View) -> list[Put]:
     """Включает имитацию GPS в дне для инженеров без выданной ссылки."""
-    return [Put(Switch(SWITCH, True))]
+    previous = view.get(Switch, SWITCH)
+    return [Put(Switch(SWITCH, True, previous.revision + 1 if previous else 1))]
 
 
 def disconnect(args: Mapping[str, Any], view: View) -> list[Put]:
     """Выключает имитацию GPS в дне."""
-    return [Put(Switch(SWITCH, False))]
+    previous = view.get(Switch, SWITCH)
+    return [Put(Switch(SWITCH, False, previous.revision if previous else 0))]
+
+
+def not_home(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Заставляет визит закончиться отказом клиента; off снимает запись, без неё ничего не меняет."""
+    order_id = str(args.get("order_id", ""))
+    if view.get(Order, order_id) is None:
+        return Block(message(PLUGIN, "not-home.unknown", order=order_id))
+    if args.get("off") is True:
+        return [Delete(NotHome, order_id)] if view.get(NotHome, order_id) else []
+    return [Put(NotHome(order_id))]
 
 
 def driven(args: Mapping[str, Any], view: View) -> list[str]:
@@ -121,14 +141,25 @@ class FieldSim:
                 while len(self.days) >= KEPT_DAYS:
                     self.days.pop(next(iter(self.days)))
                 schedule = view.evaluate(view.plan.routes, only=())
-                self.days[key] = simulate(crews(view, schedule, settings.seed, key[-1]), settings, now_s)
+                skipped = linked(view)
+                forced = forced_not_home(view)
+                self.days[key] = simulate(
+                    crews(view, schedule, settings.seed, skipped), settings, now_s, forced_not_home=forced
+                )
             return self.days[key]
 
 
 def _key(view: View, settings: Settings) -> tuple | None:
-    """День, план, версия, настройки симуляции и инженеры со ссылкой; выключен или плана нет: None."""
+    """День, план, версия, настройки, переключатель, инженеры со ссылкой и принудительные отказы; выключен или плана нет: None."""
     plan = view.plan
-    return (plan.day_id, plan.id, plan.version, settings, linked(view)) if settings.enabled and plan else None
+    if not settings.enabled or plan is None:
+        return None
+    return (plan.day_id, plan.id, plan.version, settings, view.get(Switch, SWITCH), linked(view), forced_not_home(view))
+
+
+def forced_not_home(view: View) -> frozenset[str]:
+    """Заявки дня с записью NotHome: их визит симулятор заканчивает отказом клиента."""
+    return frozenset(record.id for record in view.all(NotHome))
 
 
 def answer_text(times: Times, now_s: int, settings: Settings) -> Message:

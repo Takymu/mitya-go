@@ -158,7 +158,7 @@ def test_a_review_is_kept_for_the_engineer_who_did_the_work_with_the_day_run(run
     assert runtime.store.records(DAY.id).all(Feedback) == (
         Feedback("d1:o1", "e1", "vostok:e1", "o1", 5, "Всё быстро", "d1", CLOCK),
     )
-    assert ask(runtime, "execution-facts.completion", {"order_id": "o1"}) == {
+    assert ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 600}) == {
         "completion": {
             "engineer_id": "e1",
             "order_id": "o1",
@@ -185,7 +185,7 @@ def test_a_review_can_be_withdrawn_without_removing_completion(runtime):
 
     run(runtime, "execution-facts.withdraw", {"order_id": "o1"}, at=600, with_plan=False)
 
-    result = ask(runtime, "execution-facts.completion", {"order_id": "o1"})
+    result = ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 600})
     assert result["completion"] is not None
     assert result["feedback"] is None
     assert all(review["order_id"] != "o1" for review in reviews(runtime, "e1"))
@@ -227,6 +227,46 @@ def test_only_confirmed_work_can_be_reviewed(runtime):
     assert ask(runtime, "execution-facts.completion", {"order_id": "o1"}) == {"completion": None, "feedback": None}
 
 
+def test_a_future_finish_is_visible_only_when_the_day_clock_reaches_it(runtime):
+    finish = StatusFact("e1", "o1", "finished", 1080 * 60 + 1, "field")
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.facts", [Put(finish)], CLOCK)
+
+    before = ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 1080})
+    after = ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 1081})
+
+    assert before == {"completion": None, "feedback": None}
+    assert after["completion"]["at_s"] == finish.at_s
+
+
+@pytest.mark.parametrize("action", ["complete", "feedback"])
+def test_a_future_finish_does_not_confirm_work_or_allow_a_review(runtime, action):
+    finish = StatusFact("e1", "o1", "finished", 1080 * 60, "field")
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.facts", [Put(finish)], CLOCK)
+
+    if action == "complete":
+        assert complete(runtime, "o1", 560).reasons == (message("execution-facts", "not-finished", finish=573),)
+    else:
+        assert feedback(runtime).reasons == (message("execution-facts", "not-completed"),)
+    assert runtime.store.records(DAY.id).all(Feedback) == ()
+
+
+@pytest.mark.parametrize("status", ["departed", "arrived", "started", "interrupted"])
+def test_confirmation_ignores_future_stages_of_the_attempt(runtime, status):
+    field = [
+        Put(StatusFact("e1", "o1", "departed", 540 * 60, "field")),
+        Put(StatusFact("e1", "o1", "arrived", 545 * 60, "field")),
+        Put(StatusFact("e1", "o1", status, 1080 * 60, "field")),
+    ]
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.facts", field, CLOCK)
+
+    complete(runtime, "o1", 600)
+
+    assert [(fact.status, fact.at_s) for fact in facts(runtime) if fact.source == "execution-facts"] == [
+        ("started", 545 * 60),
+        ("finished", 575 * 60),
+    ]
+
+
 def test_a_confirmation_someone_else_has_reviewed_is_not_undone(runtime):
     complete(runtime, "o1", 600)
     args = {"order_id": "o1", "stars": 1, "comment": "Опоздал"}
@@ -235,7 +275,7 @@ def test_a_confirmation_someone_else_has_reviewed_is_not_undone(runtime):
     undone = run(runtime, UNDO, {}, with_plan=False)
 
     assert undone.reasons == (message("kernel", "undo.changed"),)
-    assert ask(runtime, "execution-facts.completion", {"order_id": "o1"})["completion"] is not None
+    assert ask(runtime, "execution-facts.completion", {"order_id": "o1", "at": 600})["completion"] is not None
 
 
 def reviews(runtime, engineer_id, day_id=DAY.id):
