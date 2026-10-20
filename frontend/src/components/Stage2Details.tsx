@@ -2,20 +2,15 @@ import { useEffect, useState } from 'react'
 
 import { api } from '../api'
 import { useT } from '../i18n/I18nProvider'
+import { query } from '../kernel/client'
 import { hhmm, minutes } from '../time'
 import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
+import { EngineerReviews, type Review } from './EngineerReviews'
 import './Stage2Details.css'
 
 export type ChangePlan = (work: () => Promise<PlanResponse>, notice?: string) => Promise<void>
 
 type RatingTier = 'excellent' | 'good' | 'lower'
-
-interface Review {
-  completion_id: string
-  order_id: string
-  stars: number
-  comment: string
-}
 
 interface EngineerRating {
   score: number
@@ -61,27 +56,25 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    api
-      .rating(plan.id, engineer.id)
+    setRating(null)
+    setError('')
+    const request = plan.params.travel_model === 'kernel'
+      ? query<EngineerRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
+      : api.rating(plan.id, engineer.id)
+    request
       .then((data: EngineerRating) => active && setRating(data))
       .catch((e: Error) => active && setError(e.message))
     return () => {
       active = false
     }
-  }, [plan.id, engineer.id])
+  }, [plan.id, plan.scenario_id, plan.params.travel_model, engineer.id])
   const startMode = START_MODES.find((mode) => mode === engineer.start_mode) ?? 'existing'
 
   return (
     <div className="stage2-details">
-      <b>
+      <EngineerReviews key={`${plan.id}:${engineer.id}`} reviews={rating?.reviews ?? null} error={error}>
         <RatingLine score={rating?.score ?? engineer.rating_score ?? 0} count={rating?.count ?? engineer.rating_count ?? 0} tier={rating?.tier ?? engineer.rating_tier} />
-      </b>
-      {rating?.reviews.map((review) => (
-        <p key={review.completion_id}>
-          {t('ui.planning.rating.review', { stars: review.stars, order: review.order_id })}
-          {review.comment && ` · ${review.comment}`}
-        </p>
-      ))}
+      </EngineerReviews>
       <label className="field">
         <span className="field-label">{t('ui.planning.start.label')}</span>
         <select

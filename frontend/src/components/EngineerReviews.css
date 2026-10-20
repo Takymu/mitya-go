@@ -1,0 +1,10 @@
+.engineer-reviews { margin-block-end: var(--space-4); }
+.engineer-reviews > summary { min-block-size: var(--row-l); padding-block: var(--space-2); color: var(--signal); overflow-wrap: anywhere; }
+.engineer-reviews > summary:hover, .engineer-reviews > summary:active { color: var(--signal-ink); background: var(--signal-soft); }
+.engineer-reviews-list > li { padding-block: var(--space-4); border-block-start: var(--line-1) solid var(--line-soft); content-visibility: auto; overflow-wrap: anywhere; }
+.engineer-reviews-list dl { margin-block: var(--space-3); }
+.engineer-reviews-list dl > div { display: grid; grid-template-columns: var(--col-s) minmax(0, 1fr); gap: var(--space-3); }
+.engineer-reviews-list dt { color: var(--muted); }
+.engineer-reviews-list dd { margin: 0; }
+.engineer-reviews-list blockquote { margin: var(--space-3) 0 0; white-space: pre-wrap; }
+.engineer-reviews-list .engineer-review-label { margin: var(--space-3) 0 0; color: var(--muted); }

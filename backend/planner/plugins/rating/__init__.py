@@ -314,7 +314,7 @@ def rating_of(engineer_id: str, view: View) -> Rating:
         score=round(score, 6),
         tier=tier,
         source="feedback" if feedback else "synthetic" if history else "none",
-        reviews=tuple([*feedback, *reversed(history)][:5]),
+        reviews=tuple([*feedback, *reversed(history)]),
     )
 
 

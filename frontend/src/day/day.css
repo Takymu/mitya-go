@@ -1,3 +1,4 @@
+.dy-bar > .sim-bar { flex: 1; }
 .dy-mode { align-self: center; background: var(--surface); }
 .dy-mode button { padding: var(--space-2) var(--space-4); }
 

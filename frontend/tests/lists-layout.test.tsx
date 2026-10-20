@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const listsCss = readFileSync('src/lists/lists.css', 'utf8')
+const engineerListCss = readFileSync('src/lists/EngineerList.css', 'utf8')
 const tokensCss = readFileSync('src/theme/tokens.css', 'utf8')
 
 import { kernelOf } from '../src/kernel/useKernel'
@@ -14,6 +15,7 @@ import type { PluginStatus } from '../src/kernel/types'
 import { inspectedItem } from '../src/inspector/inspector-tabs'
 import { setDayMode } from '../src/day/day-mode'
 import { ListsPanel } from '../src/lists/ListsPanel'
+import { EngineerRoute } from '../src/lists/EngineerList'
 import { listTabs, nextTab } from '../src/lists/lists-view'
 import { OrdersTable, visibleOrders } from '../src/lists/OrdersTable'
 import { EditorContext, type EditorContextValue, type Workspace } from '../src/shell/editor-context'
@@ -221,6 +223,32 @@ function dragEnd(target: Element) {
 }
 
 describe('lists layout', () => {
+  it('keeps engineer route stop buttons at least 24 pixels tall', () => {
+    const style = document.createElement('style')
+    style.textContent = engineerListCss
+    document.head.append(style)
+    try {
+      const box = mount(
+        <EngineerRoute
+          route={plan.routes[0]}
+          color="black"
+          orders={Object.fromEntries(scenario.orders.map((order) => [order.id, order]))}
+          selectedOrder={null}
+          onSelectOrder={() => undefined}
+        />,
+      )
+      const stops = [...box.querySelectorAll<HTMLButtonElement>('button.stop')]
+      expect(stops).toHaveLength(plan.routes[0].stops.length)
+      expect(stops.length).toBeGreaterThan(0)
+      for (const stop of stops) {
+        expect(getComputedStyle(stop).minHeight).toBe('var(--row-l)')
+      }
+      expect(tokensCss.match(/--row-l:\s*(\d+px)/)?.[1]).toBe('24px')
+    } finally {
+      style.remove()
+    }
+  })
+
   it('opens the lists by default on tall screens and keeps them collapsed on low ones', () => {
     for (const width of [1920, 1366, 1280]) {
       expect(defaultPanel('bottom', 'planning', width, 1080).open).toBe(true)

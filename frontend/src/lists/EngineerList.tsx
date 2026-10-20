@@ -1,13 +1,16 @@
+import { useEffect, useState } from 'react'
+
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { matchesFilter, toggled, type EngineerFilter } from '../engineer-filter'
 import { ordersById, placeLabel } from '../derive'
 import { formatDuration, formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
+import { query as kernelQuery } from '../kernel/client'
 import { SKILL_SHORT, TRANSPORT_RU } from '../labels'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { startPlaces, type LatLon } from '../geo'
-import type { Engineer, Order, Plan, Route, Scenario, Skill, Transport } from '../types'
+import type { CandidateRating, Engineer, Order, Plan, Route, Scenario, Skill, Transport } from '../types'
 import { LockIcon } from '../components/common'
 import { MiniSchedule } from '../components/MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from '../components/PlaceCard'
@@ -133,10 +136,34 @@ export function listedEngineers(
     .filter((place) => place.engineers.length > 0)
 }
 
-function RatingShort({ engineer }: { engineer: Engineer }) {
+function RatingShort({ engineer, plan }: { engineer: Engineer; plan: Plan | null }) {
   const t = useT()
-  const count = engineer.rating_count ?? 0
-  const rating = count === 0 ? t('ui.planning.rating.none') : t('ui.planning.rating.short', { score: ratingScore(engineer.rating_score ?? 0), count })
+  const [computed, setComputed] = useState<CandidateRating | null>(null)
+  const kernel = plan?.params?.travel_model === 'kernel'
+  useEffect(() => {
+    if (!kernel || !plan) {
+      return
+    }
+    let active = true
+    setComputed(null)
+    void kernelQuery<CandidateRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
+      .then((rating) => active && setComputed(rating))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [kernel, plan?.id, plan?.scenario_id, engineer.id])
+  if (kernel && !computed) {
+    return null
+  }
+  const count = kernel ? computed!.count : engineer.rating_count ?? 0
+  const score = kernel ? computed!.score : engineer.rating_score ?? 0
+  const tier = kernel ? computed!.tier : undefined
+  const rating = count === 0
+    ? t('ui.planning.rating.none')
+    : tier
+      ? t('ui.planning.rating.line', { score: ratingScore(score), count, tier: t(`ui.planning.rating.tier.${tier}`) })
+      : t('ui.planning.rating.short', { score: ratingScore(score), count })
 
   return <span>{engineer.reserve ? t('ui.planning.engineers.reserve', { rating }) : rating}</span>
 }
@@ -200,7 +227,7 @@ export function EngineerList({
             </span>
             <span className="eng-kind">
               <TransportIcon transport={engineer.transport} />
-              <RatingShort engineer={engineer} />
+              <RatingShort key={plan?.id} engineer={engineer} plan={plan} />
               <TagChips tags={engineerRowTags(engineer, tagIndex)} className="eng-row-tags" />
             </span>
           </span>

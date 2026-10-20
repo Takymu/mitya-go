@@ -9,6 +9,7 @@ from planner.kernel.manifest import Manifest
 from planner.kernel.records import RecordType
 from planner.plugins.data_beeline.records import DayPresets, DaySource
 from planner.plugins.data_beeline.systems import (
+    CLOCK_FIELD,
     PLUGIN,
     Settings,
     builtin_days,
@@ -60,7 +61,7 @@ FIELDS = {
         "workforce_id": TEXT,
         "start_modes": {"type": "array", "items": TEXT},
     },
-    "day": {"office": PLACE, "timezone": TEXT},
+    "day": {"office": PLACE, "timezone": TEXT, CLOCK_FIELD: WHOLE},
 }
 
 MANIFEST = Manifest(

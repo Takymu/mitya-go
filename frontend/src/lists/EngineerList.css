@@ -39,6 +39,7 @@
 .eng-facts { font-size: var(--font-s); color: var(--muted); margin-bottom: var(--space-2); }
 .stops li { margin: 0; }
 .stop {
+  min-height: var(--row-l);
   width: 100%;
   display: grid;
   grid-template-columns: var(--marker-l) 40px calc(var(--space-7) * 2) minmax(0, 1fr) auto auto; /* ds-allow-hardcode: time column has no column token at 40px */

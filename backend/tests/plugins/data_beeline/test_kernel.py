@@ -8,6 +8,7 @@ from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Event, Order
 from planner.kernel.runtime import commands, day, loader
 from planner.kernel.runtime.commands import Rejected
+from planner.kernel.runtime.day import CLOCK_FIELD
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.settings import Layer
@@ -84,6 +85,25 @@ def test_a_builtin_demo_imported_through_the_kernel_keeps_its_date_and_section(r
     [today] = runtime.store.days()
     assert done.state == "done", done.message
     assert (today.date, today.folder) == ("2026-08-17", "Восток")
+
+
+@pytest.mark.parametrize(
+    ("importer", "files"),
+    [
+        ("scenario-json", {"demo": b""}),
+        ("scenario-json", {"uploaded.json": (DATA / "scenarios" / "demo.json").read_bytes()}),
+        ("beeline-csv", export_files("vostok")),
+    ],
+    ids=["builtin", "uploaded-json", "csv"],
+)
+def test_imported_day_starts_at_zero(runtime, importer, files):
+    runner = commands.operations(runtime)
+
+    done = finished(runner, runner.start_import(f"data-beeline.{importer}", files, DISPATCHER, None).id)
+
+    assert done.state == "done", done.message
+    [today] = runtime.store.days()
+    assert today.fields[CLOCK_FIELD] == 0
 
 
 def call(runtime, name, args, day_id):

@@ -175,7 +175,7 @@ def test_the_engineer_card_gets_the_rating_from_the_reviews_and_the_prior(runtim
         "score": 4.4,
         "tier": "good",
         "source": "synthetic",
-        "reviews": [{"stars": 4, "comment": "", "at": None}] * 5,
+        "reviews": [{"stars": 4, "comment": "", "at": None}] * 10 + [{"stars": 5, "comment": "", "at": None}] * 10,
     }
 
 
@@ -192,7 +192,7 @@ def test_the_engineer_card_shows_the_latest_client_reviews_first_then_the_histor
 
     answer = view_of(runtime).query("rating", "engineer", {"engineer_id": "e1"})
 
-    assert [review["comment"] for review in answer["reviews"]] == ["сегодня", "вчера", "позавчера", "", ""]
+    assert [review["comment"] for review in answer["reviews"]] == ["сегодня", "вчера", "позавчера", *[""] * 5]
 
 
 def test_the_engineer_card_names_where_the_rating_comes_from(runtime, monkeypatch):

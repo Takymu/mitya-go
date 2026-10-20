@@ -18,6 +18,7 @@ from planner.kernel.changes import Block, Change, Delete, Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Day, Engineer, Event, Order, Point
+from planner.kernel.runtime.day import CLOCK_FIELD
 from planner.kernel.settings import DEPLOYER_ONLY
 from planner.kernel.vocabulary import MAX_SEED
 from planner.plugins.data_beeline import beeline, crew, geocode
@@ -257,7 +258,7 @@ def day_changes(
         date=source.date,
         folder=region_name(source.region),
         title=today.title or title,
-        fields={**today.fields, "office": dict(office), "timezone": TIMEZONE},
+        fields={**today.fields, "office": dict(office), "timezone": TIMEZONE, CLOCK_FIELD: 0},
     )
     crew_of_day = staffed(engineers, source.workforce)
     return [Put(day), *map(Put, orders), *map(Put, crew_of_day), Put(source), Put(DayPresets(day.id, presets))]

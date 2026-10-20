@@ -1,9 +1,11 @@
 import { SimulationBar } from '../components/Simulation'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
+import { hhmm } from '../time'
 import { hasFieldEvents, setDayMode, useDayMode, type DayMode } from './day-mode'
 import { useEmergencyTool } from './emergency-tool'
 import { moveRadio } from './roving'
+import { useRealDay } from './use-real-day'
 import './day.css'
 
 const MODES: DayMode[] = ['simulation', 'execution']
@@ -11,7 +13,12 @@ const MODES: DayMode[] = ['simulation', 'execution']
 export function DayBar() {
   const { sim, review, actions, kernel, kernelDay } = useEditor()
   const dayMode = useDayMode(kernel)
+  const real = useRealDay()
+  const t = useT()
   const mode = kernelDay ? dayMode : 'simulation'
+  const executionDisabled = !kernelDay || !hasFieldEvents(kernel)
+    ? t('ui.day.field.unavailable')
+    : sim.busy ? t('ui.day.alert.rebuilding') : null
   useEmergencyTool(mode === 'simulation')
 
   const reset = () => {
@@ -26,15 +33,27 @@ export function DayBar() {
     }
     setDayMode(next)
   }
-  const lead = kernelDay && hasFieldEvents(kernel) ? <ModeSwitch mode={mode} onChange={switchMode} /> : null
+  const lead = <ModeSwitch mode={mode} executionDisabled={executionDisabled} onChange={switchMode} />
 
-  if (mode === 'execution') {
-    return <div className="sim-bar">{lead}</div>
-  }
-  return <SimulationBar sim={sim} onReset={reset} lead={lead} />
+  return (
+    <div className="sim-bar dy-bar">
+      {lead}
+      {mode === 'execution' ? (
+        <div className="sim-controls" role="status">
+          {real.state === 'ready' && real.day !== null ? (
+            <>
+              <span>{t('ui.day.execution.clock')}</span>
+              <div className="sim-clock" aria-label={t('ui.day.execution.clock')}>{hhmm(Math.floor(real.day.clock_s / 60))}</div>
+              <span>{t('ui.shell.lists.field')}</span>
+            </>
+          ) : t(real.state === 'error' ? 'ui.day.field.unavailable' : 'ui.day.field.loading')}
+        </div>
+      ) : <SimulationBar sim={sim} onReset={reset} />}
+    </div>
+  )
 }
 
-function ModeSwitch({ mode, onChange }: { mode: DayMode; onChange: (mode: DayMode) => void }) {
+function ModeSwitch({ mode, executionDisabled, onChange }: { mode: DayMode; executionDisabled: string | null; onChange: (mode: DayMode) => void }) {
   const t = useT()
 
   return (
@@ -45,10 +64,12 @@ function ModeSwitch({ mode, onChange }: { mode: DayMode; onChange: (mode: DayMod
           type="button"
           role="radio"
           aria-checked={mode === option}
+          disabled={option === 'execution' && executionDisabled !== null}
+          title={option === 'execution' ? executionDisabled ?? undefined : undefined}
           tabIndex={mode === option ? 0 : -1}
           className={mode === option ? 'on' : ''}
           onClick={() => onChange(option)}
-          onKeyDown={(event) => moveRadio(event, MODES, mode, onChange)}
+          onKeyDown={(event) => moveRadio(event, executionDisabled === null ? MODES : ['simulation'], mode, onChange)}
         >
           {t(`ui.day.mode.${option}`)}
         </button>

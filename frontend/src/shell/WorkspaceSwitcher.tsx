@@ -1,4 +1,5 @@
 import { useCommand } from '../commands/registry'
+import { useDayMode, type DayMode } from '../day/day-mode'
 import { useT } from '../i18n/I18nProvider'
 import type { Translator } from '../i18n/i18n'
 import { hhmm } from '../time'
@@ -20,10 +21,11 @@ export function WorkspaceSwitcher() {
 }
 
 function WorkspaceTab({ workspace, editor, t }: { workspace: Workspace; editor: EditorContextValue; t: Translator }) {
+  const mode = useDayMode(editor.kernel)
   const title = t(`ui.shell.workspace.${workspace}`)
   const enabled = workspace === 'planning' || editor.plan !== null
   const active = editor.workspace === workspace
-  const status = workspaceStatus(workspace, editor, t)
+  const status = workspaceStatus(workspace, editor, t, editor.kernelDay ? mode : 'simulation')
   useCommand({ id: `workspace.${workspace}`, title, hotkey: HOTKEYS[workspace], enabled, run: () => editor.setWorkspace(workspace) })
 
   return (
@@ -45,13 +47,16 @@ function WorkspaceTab({ workspace, editor, t }: { workspace: Workspace; editor: 
   )
 }
 
-export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContextValue, 'plan' | 'review' | 'sim' | 'simTouched'>, t: Translator): { text: string; alert: boolean } {
+export function workspaceStatus(workspace: Workspace, editor: Pick<EditorContextValue, 'plan' | 'review' | 'sim' | 'simTouched'>, t: Translator, mode: DayMode = 'simulation'): { text: string; alert: boolean } {
   if (workspace === 'planning' && editor.plan !== null) {
     const { assigned, orders_total } = editor.plan.metrics
     return { text: t('ui.shell.status.assigned', { assigned, total: orders_total }), alert: false }
   }
   if (workspace === 'day' && editor.review !== null) {
     return { text: t('ui.shell.status.decision'), alert: true }
+  }
+  if (workspace === 'day' && mode === 'execution') {
+    return { text: t('ui.day.mode.execution'), alert: false }
   }
   if (workspace === 'day' && editor.simTouched) {
     const time = hhmm(Math.floor(editor.sim.clock))
