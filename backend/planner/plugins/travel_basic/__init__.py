@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from planner.kernel.settings import DEPLOYER_ONLY
 
 from planner.kernel import FROZEN
 from planner.kernel.api import Line, PluginApi, View
@@ -27,11 +29,12 @@ FACTORS = np.array([factor for _, factor in DETOUR_CALIBRATION])
 
 
 class Settings(BaseModel):
-    """Внешняя геометрия пеших и велосипедных маршрутов только для карты."""
+    """Внешняя геометрия пеших и велосипедных маршрутов только для карты; shape_urls: свой сервер линий по виду (только деплойер)."""
 
     model_config = FROZEN
 
     external_shapes: bool = True
+    shape_urls: dict[str, str] = Field(default={}, json_schema_extra=DEPLOYER_ONLY)
 
 
 @dataclass(frozen=True)
@@ -55,10 +58,11 @@ class Profile:
         """Пешая и велосипедная геометрия для карты; без ответа база рисует оценочную прямую."""
         if self.mode not in ("foot", "bike") or self.cache_dir is None:
             return None
-        if not Settings.model_validate(view.settings).external_shapes:
+        settings = Settings.model_validate(view.settings)
+        if not settings.external_shapes:
             return None
         places = [(point.lat, point.lon) for point in points]
-        return osrm_route_legs(places, self.mode, self.cache_dir, shipped_dir=self.shipped_dir)
+        return osrm_route_legs(places, self.mode, self.cache_dir, shipped_dir=self.shipped_dir, base_url=settings.shape_urls.get(self.mode))
 
     def minutes(self, distance_km: float) -> float:
         """Минуты на distance_km: надбавка и участки пути со своей скоростью."""

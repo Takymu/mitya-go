@@ -12,11 +12,12 @@ from planner.plugins.travel_roads.roads import CAR, PLUGIN, Roads, describe
 
 
 class Settings(BaseModel):
-    """Адрес OSRM (только деплойер); пусто: матрица по прямой с поправкой, линии карты от публичного OSRM."""
+    """Адрес OSRM (только деплойер); пусто: матрица по прямой с поправкой; shape_url: сервер только для линий карты, пусто: публичный OSRM."""
 
     model_config = FROZEN
 
     osrm_url: str = Field(default="", json_schema_extra=DEPLOYER_ONLY)
+    shape_url: str = Field(default="", json_schema_extra=DEPLOYER_ONLY)
 
 
 MANIFEST = Manifest(
@@ -32,5 +33,6 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Поставщик travel-time:car с адресом OSRM из настроек и кэшем ответов в папке плагина, запрос справки describe."""
-    api.add("travel-time", Roads(Settings.model_validate(api.settings).osrm_url, api.cache_dir, api.data_dir / "cache" / "shapes"), key=CAR)
+    settings = Settings.model_validate(api.settings)
+    api.add("travel-time", Roads(settings.osrm_url, api.cache_dir, api.data_dir / "cache" / "shapes", settings.shape_url), key=CAR)
     api.add("queries", describe, key="describe")

@@ -4,6 +4,12 @@
 
 Адрес локального сервиса: `http://127.0.0.1:8000`, схема FastAPI: `/docs`. Источник маршрутов ядра: [runtime/http.py](../backend/planner/kernel/runtime/http.py), команд: [runtime/commands.py](../backend/planner/kernel/runtime/commands.py), моделей: [changes.py](../backend/planner/kernel/changes.py) и [views.py](../backend/planner/kernel/views.py). Имена плагинных обработчиков образуются из `id` плагина и ключа регистрации `api.add(...)`.
 
+Дев-сервер интерфейса (`npm run dev`, порт 5173) направляет запросы `/api` на `http://127.0.0.1:8000`. Если сервис запущен на другом порту (`serve --port N`), адрес передают переменной `VITE_API_TARGET`, иначе интерфейс молча работает с тем сервисом, который занимает порт 8000:
+
+```bash
+VITE_API_TARGET=http://127.0.0.1:8001 npm --prefix frontend run dev -- --port 5174
+```
+
 ## Общие правила
 
 Для диспетчера `X-Session` задаёт автора команд и область повторов и отмены. Без Bearer-токена сервер создаёт лицо `session`; это демонстрационная сессия, а не вход с проверкой пароля. `Authorization: Bearer <token>` разрешается через поставщика `actor`, в штатном составе через `engineer-link`.

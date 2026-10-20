@@ -181,10 +181,10 @@ def osrm_route_legs(
 
 
 def osrm_route_shape(
-    points: list[tuple[float, float]], profile: str, cache_dir: Path, shipped_dir: Path | None = None
+    points: list[tuple[float, float]], profile: str, cache_dir: Path, shipped_dir: Path | None = None, base_url: str | None = None
 ) -> Line | None:
     """Целая линия из повторно используемых отрезков; ошибка любого отрезка даёт None."""
-    lines = osrm_route_legs(points, profile, cache_dir, shipped_dir=shipped_dir)
+    lines = osrm_route_legs(points, profile, cache_dir, shipped_dir=shipped_dir, base_url=base_url)
     if not lines or any(line is None for line in lines):
         return None
     return tuple(point for index, line in enumerate(lines) for point in (line if index == 0 else line[1:]))

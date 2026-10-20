@@ -51,8 +51,9 @@ _fetch_slots = threading.BoundedSemaphore(SERVER_WORKERS)
 class Roads:
     """Поставщик travel-time:car; после сбоя сети OSRM не спрашивается COOLDOWN_S секунд."""
 
-    def __init__(self, osrm_url: str, cache_dir: Path, shipped_dir: Path | None = None) -> None:
+    def __init__(self, osrm_url: str, cache_dir: Path, shipped_dir: Path | None = None, shape_url: str = "") -> None:
         self.osrm_url = osrm_url.rstrip("/")
+        self.shape_url = shape_url.rstrip("/")
         self.cache_dir = cache_dir
         self.shipped_dir = shipped_dir
         self.down_until = 0.0
@@ -143,7 +144,7 @@ class Roads:
     def path(self, points: Sequence[Point], view: View) -> Sequence[Line | None] | None:
         """Линии отрезков [широта, долгота] из кэша по отрезку, недостающие от OSRM; без линии None, база рисует прямую."""
         places = [(point.lat, point.lon) for point in points]
-        server = self.osrm_url or PUBLIC_OSRM
+        server = self.osrm_url or self.shape_url or PUBLIC_OSRM
         pairs = list(itertools.pairwise(places))
         files = [self.cache_dir / "leg" / f"{cache_key(server, leg)}.json" for leg in pairs]
         keys = [None if server == PUBLIC_OSRM else file.stem for file in files]
