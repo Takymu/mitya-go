@@ -367,7 +367,7 @@ export function kpiFromPlan(plan: Plan, scenario: Scenario): KpiView {
     engineersUsed: m.engineers_used,
     engineersTotal: m.engineers_total,
     km: m.distance_total_km,
-    rescheduled: m.rescheduled,
+    rescheduled: m.rescheduled ?? 0,
     tiers: tierCoverage(scenario, assignedOrderIds(plan)),
     response: m.response_measured
       ? { median: m.response_median_min, max: m.response_max_min, over: m.response_over_norm, measured: m.response_measured }

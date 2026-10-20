@@ -15,7 +15,7 @@ export function trayLevel(metrics: Metrics, events: SimEvent[]): TrayLevel {
   if (unservedEmergencies(metrics, events) > 0) {
     return 'problem'
   }
-  if (metrics.assigned < metrics.orders_total || metrics.rescheduled > 0) {
+  if (metrics.assigned < metrics.orders_total || (metrics.rescheduled ?? 0) > 0) {
     return 'attention'
   }
 

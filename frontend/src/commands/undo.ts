@@ -7,20 +7,41 @@ interface UndoCommandInput {
   routeUndo: () => Promise<void>
   routeEnabled: boolean
   busy: boolean
+  review?: boolean
+  kernelOwned?: boolean
+  kernelReady?: boolean
+  kernelAvailable?: boolean
+  kernelUndo?: () => Promise<unknown>
 }
 
-export function useUndoCommand({ tags, routeUndo, routeEnabled, busy }: UndoCommandInput): void {
+export function useUndoCommand({
+  tags,
+  routeUndo,
+  routeEnabled,
+  busy,
+  review = false,
+  kernelOwned = tags.enabled,
+  kernelReady = tags.enabled,
+  kernelAvailable = tags.enabled,
+  kernelUndo = tags.undo,
+}: UndoCommandInput): void {
   const t = useT()
-  const kernel = tags.enabled
+  const enabled = review
+    ? false
+    : kernelOwned
+      ? kernelReady && kernelAvailable && !busy && !tags.pending
+      : routeEnabled && !busy
 
   useCommand({
     id: 'plan.undo',
     title: t('ui.file.undo'),
     hotkey: 'Ctrl+KeyZ',
-    enabled: !busy && !tags.pending && (kernel || routeEnabled),
+    enabled,
     run: () => {
-      if (kernel) {
-        void tags.undo()
+      if (kernelOwned) {
+        if (kernelReady) {
+          void kernelUndo()
+        }
         return
       }
       void routeUndo()

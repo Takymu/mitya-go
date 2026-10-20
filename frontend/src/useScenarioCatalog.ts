@@ -11,7 +11,9 @@ interface RunningUpload {
   jobId: string | null
 }
 
-export function useScenarioCatalog(onError: (message: string | null) => void) {
+export function useScenarioCatalog(onError: (message: string | null) => void, isKnown?: (id: string) => boolean) {
+  const known = useRef(isKnown)
+  known.current = isKnown
   const [scenarios, setScenarios] = useState<ScenarioBrief[]>([])
   const [scenarioId, setScenarioId] = useState(DEFAULT_SCENARIO)
   const [scenarioVersion, setScenarioVersion] = useState(0)
@@ -24,7 +26,7 @@ export function useScenarioCatalog(onError: (message: string | null) => void) {
       .scenarios()
       .then((list) => {
         setScenarios(list)
-        setScenarioId((current) => (list.length && !list.some((s) => s.id === current) ? list[0].id : current))
+        setScenarioId((current) => (list.length && !list.some((s) => s.id === current) && !known.current?.(current) ? list[0].id : current))
       })
       .catch((e) => onError((e as Error).message))
   }, [onError])

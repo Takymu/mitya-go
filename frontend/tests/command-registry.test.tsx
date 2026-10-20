@@ -7,6 +7,7 @@ interface Press {
   code: string
   key: string
   ctrlKey?: boolean
+  metaKey?: boolean
   shiftKey?: boolean
   target?: { tagName: string; type?: string; isContentEditable?: boolean }
 }
@@ -19,13 +20,13 @@ function register(command: Command): () => void {
   return unregister
 }
 
-function press({ code, key, ctrlKey = false, shiftKey = false, target = { tagName: 'BODY' } }: Press): Event {
+function press({ code, key, ctrlKey = false, metaKey = false, shiftKey = false, target = { tagName: 'BODY' } }: Press): Event {
   const event = new Event('keydown', { cancelable: true })
   Object.defineProperties(event, {
     code: { value: code },
     key: { value: key },
     ctrlKey: { value: ctrlKey },
-    metaKey: { value: false },
+    metaKey: { value: metaKey },
     altKey: { value: false },
     shiftKey: { value: shiftKey },
     target: { value: target },
@@ -79,16 +80,63 @@ describe('command hotkeys', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
-  it('leave text editing shortcuts to the browser inside a text field', () => {
+  it('ctrl z in a text field does not run plan undo', () => {
     const undo = vi.fn()
-    register({ id: 'file.undo', title: 'Отменить', hotkey: 'Ctrl+KeyZ', run: undo })
-    register({ id: 'file.redo', title: 'Повторить', hotkey: 'Ctrl+Shift+KeyZ', run: undo })
+    register({ id: 'plan.undo', title: 'Отменить перенос', hotkey: 'Ctrl+KeyZ', run: undo })
+    const fields = [
+      { tagName: 'INPUT', type: 'text' },
+      { tagName: 'TEXTAREA' },
+      { tagName: 'SELECT' },
+      { tagName: 'DIV', isContentEditable: true },
+    ]
 
-    const typed = press({ code: 'KeyZ', key: 'я', ctrlKey: true, target: { tagName: 'INPUT', type: 'search' } })
-    press({ code: 'KeyZ', key: 'Я', ctrlKey: true, shiftKey: true, target: { tagName: 'TEXTAREA' } })
+    const events = fields.flatMap((target) => [
+      press({ code: 'KeyZ', key: 'я', ctrlKey: true, target }),
+      press({ code: 'KeyZ', key: 'z', metaKey: true, target }),
+    ])
+    const plain = press({ code: 'KeyZ', key: 'z', metaKey: true })
+
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(events.every((event) => !event.defaultPrevented)).toBe(true)
+    expect(plain.defaultPrevented).toBe(true)
+  })
+
+  it('leave every text editing shortcut to the browser inside a text field', () => {
+    const undo = vi.fn()
+    for (const code of ['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ']) {
+      register({ id: `file.${code}`, title: code, hotkey: `Ctrl+${code}`, run: undo })
+    }
+    const field = { tagName: 'INPUT', type: 'search' }
+
+    const events = ['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ'].flatMap((code) => [
+      press({ code, key: code.slice(-1).toLowerCase(), ctrlKey: true, target: field }),
+      press({ code, key: code.slice(-1), metaKey: true, target: field }),
+    ])
 
     expect(undo).not.toHaveBeenCalled()
-    expect(typed.defaultPrevented).toBe(false)
+    expect(events.every((event) => !event.defaultPrevented)).toBe(true)
+  })
+
+  it('keep Esc and other Ctrl or Cmd shortcuts inside every text field', () => {
+    const close = vi.fn()
+    const save = vi.fn()
+    register({ id: 'dialog.close', title: 'Закрыть', hotkey: 'Escape', run: close })
+    register({ id: 'file.save', title: 'Сохранить', hotkey: 'Ctrl+KeyS', run: save })
+    const fields = [
+      { tagName: 'INPUT', type: 'text' },
+      { tagName: 'TEXTAREA' },
+      { tagName: 'SELECT' },
+      { tagName: 'DIV', isContentEditable: true },
+    ]
+
+    for (const target of fields) {
+      press({ code: 'Escape', key: 'Escape', target })
+      press({ code: 'KeyS', key: 'ы', ctrlKey: true, target })
+      press({ code: 'KeyS', key: 's', metaKey: true, target })
+    }
+
+    expect(close).toHaveBeenCalledTimes(fields.length)
+    expect(save).toHaveBeenCalledTimes(fields.length * 2)
   })
 
   it('give the key to the command registered last', () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { api } from '../api'
 import { usePlanTree } from '../data/hooks'
+import { useLastCompute } from '../data/last-compute'
 import type { Translator } from '../i18n/i18n'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor, type EditorContextValue } from '../shell/editor-context'
@@ -37,9 +38,11 @@ export function useProjects(): Projects {
   const { dayId, plan, actions, setHoverPlan, live, job } = editor
   const { setPeekKey } = live
   const tree = usePlanTree()
+  const last = useLastCompute()
   const [saved, refreshSaved] = useSavedPlans(editor)
   const recent = recentIds.use()
   const runEnded = job === null
+  const kernelRun = last?.state === 'running' && last.dayId === dayId ? last : null
 
   useEffect(() => {
     if (runEnded) {
@@ -47,9 +50,21 @@ export function useProjects(): Projects {
     }
   }, [runEnded, setPeekKey])
 
-  const kernelProjects = useMemo(() => (tree.state === 'ready' && tree.data ? fromKernelTree(tree.data) : []), [tree.state, tree.data])
+  const kernelProjects = useMemo(() => {
+    const projects = tree.state === 'ready' && tree.data ? fromKernelTree(tree.data) : []
+    if (kernelRun === null) {
+      return projects
+    }
+    return projects.map((project) =>
+      project.id === dayId
+        ? { ...project, plans: [...project.plans, { ...planRow(`${RUN_PREFIX}kernel`, t('ui.tree.plan.running'), 'draft', null), running: true, progress: kernelRun.progress }] }
+        : project,
+    )
+  }, [tree.state, tree.data, kernelRun, dayId, t])
   const fromKernel = kernelProjects.some((project) => project.id === dayId)
-  const projects = fromKernel ? kernelProjects : stageOneProjects(editor, saved, t)
+  const legacyProjects = stageOneProjects(editor, saved, t)
+  const kernelIds = new Set(kernelProjects.map((project) => project.id))
+  const projects = kernelProjects.length > 0 ? [...kernelProjects, ...legacyProjects.filter((project) => !kernelIds.has(project.id))] : legacyProjects
 
   const open = (item: TreePlan) => {
     if (item.running) {
@@ -74,7 +89,7 @@ export function useProjects(): Projects {
 
   const hover = (item: TreePlan | null) => {
     if (item?.running) {
-      setPeekKey(item.id.slice(RUN_PREFIX.length))
+      setPeekKey(item.id.startsWith(RUN_PREFIX) ? item.id.slice(RUN_PREFIX.length) : null)
       return
     }
     setPeekKey(null)
@@ -181,19 +196,25 @@ function currentPlans({ plan, variants, mine, job, simTouched }: EditorContextVa
     rows.push(planRow(plan.id, name, statusOf(plan.id), summaryOf(plan.metrics)))
   }
   if (job?.kind === 'plan') {
-    rows.push(...runningRows(job.expected, job.byVariant, t))
+    rows.push(...runningRows(job.expected, job.byVariant, job.budgetS, t))
   }
 
   return rows
 }
 
-function runningRows(expected: string[], progress: NonNullable<EditorContextValue['job']>['byVariant'], t: Translator): TreePlan[] {
+function runningRows(
+  expected: string[],
+  progress: NonNullable<EditorContextValue['job']>['byVariant'],
+  budgetS: number,
+  t: Translator,
+): TreePlan[] {
   const keys = expected.length > 0 ? expected : [Object.keys(progress)[0] ?? '']
 
   return keys.map((key) => {
     const step = progress[key]
     const summary = step ? { emergencies: null, emergencyTotal: null, placed: step.assigned, total: step.total, engineers: step.engineers_used, km: step.distance_km } : null
-    return { ...planRow(`${RUN_PREFIX}${key}`, variantTitle(t, key, t('ui.tree.plan.running')), 'draft', summary), running: true }
+    const share = step ? Math.min(step.elapsed_s / Math.max(budgetS, 1), 1) : 0
+    return { ...planRow(`${RUN_PREFIX}${key}`, variantTitle(t, key, t('ui.tree.plan.running')), 'draft', summary), running: true, progress: share }
   })
 }
 

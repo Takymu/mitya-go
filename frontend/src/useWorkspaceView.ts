@@ -11,6 +11,7 @@ import { currentKpi } from './plan-session'
 import type { Simulation } from './sim'
 import { hhmm } from './time'
 import type { MapMode, Plan, PlanGeometry, RunningJob, Tab } from './types'
+import type { KernelDisplay } from './data/kernel-display'
 import type { useLiveRun } from './useLiveRun'
 import type { useMapInteraction } from './useMapInteraction'
 import type { PlanState } from './usePlanState'
@@ -36,6 +37,7 @@ interface WorkspaceViewInput {
   sim: Simulation
   simTouched: boolean
   editing: boolean
+  display: KernelDisplay | null
 }
 
 export function useWorkspaceView({
@@ -55,6 +57,7 @@ export function useWorkspaceView({
   sim,
   simTouched,
   editing,
+  display,
 }: WorkspaceViewInput) {
   const { preview, plan, scenario } = state
   const { hovered, hoveredRoutes } = previews
@@ -71,9 +74,9 @@ export function useWorkspaceView({
   }, [liveRoutes, hoveredRoutes, map.candidate, job?.kind, scenarioId, params.engineerCount, plan?.id])
   const shownRoutes = liveRoutes ?? hoveredRoutes
   const roadLegs = useRoadLegs(legScope, shownRoutes ?? map.candidate?.routes ?? null)
-  const displayPlan = reviewPlan ?? hovered ?? plan
+  const displayPlan = display?.plan ?? reviewPlan ?? hovered ?? plan
 
-  const mapScenario = review?.scenario ?? scenario ?? preview
+  const mapScenario = display?.scenario ?? review?.scenario ?? scenario ?? preview
   const busy = job !== null || sim.busy || editing
   const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
   const simMode = tab === 'map' && activeMapMode === 'sim'
@@ -82,7 +85,7 @@ export function useWorkspaceView({
     () => (workspaceScenario ? colorResolver(map.colorMode, workspaceScenario) : () => ''),
     [map.colorMode, workspaceScenario],
   )
-  const workspacePlan = simMode ? reviewPlan ?? plan : displayPlan
+  const workspacePlan = display?.plan ?? (simMode ? reviewPlan ?? plan : displayPlan)
   const dimmedEngineers = useMemo(
     () => dimmedEngineerIds(workspaceScenario?.engineers ?? [], map.engineerFilter),
     [workspaceScenario, map.engineerFilter],
@@ -93,14 +96,14 @@ export function useWorkspaceView({
     ? { states: simView.states, clock: sim.clock, group: simView.group, onClearGroup: () => simView.setStatusFilter(null) }
     : null
 
-  const kpiView = currentKpi(live.liveProgress, displayPlan, review?.scenario ?? scenario ?? preview)
+  const kpiView = currentKpi(live.liveProgress, displayPlan, mapScenario)
   const kpiBefore = (review?.record ?? last)?.diff.metrics_before ?? null
 
   const now = simTouched ? sim.clock : null
   const nowLabel = `симуляция ${hhmm(Math.floor(sim.clock))}`
 
   return {
-    roadsFor,
+    roadsFor: display ? () => display.geometry : roadsFor,
     shownRoutes,
     roadLegs,
     displayPlan,

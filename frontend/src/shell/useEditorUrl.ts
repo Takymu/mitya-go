@@ -18,6 +18,7 @@ export interface EditorUrlTarget {
 
 export interface EditorUrlInput extends EditorUrlTarget {
   days: { id: string }[]
+  daysReady?: boolean
   dayId: string
   setDay: (id: string) => void
   planId: string | null
@@ -30,11 +31,11 @@ export function useEditorUrl(input: EditorUrlInput): void {
   const latest = useRef(input)
   const [restored, setRestored] = useState(false)
   latest.current = input
-  const { days, dayId, planId, selection, at } = input
+  const { days, daysReady = true, dayId, planId, selection, at } = input
 
   useEffect(() => {
     const want = pending.current
-    const step = want === null ? null : restoreStep(want, days, dayId)
+    const step = want === null ? null : restoreStep(want, days, dayId, daysReady)
     if (step === null) {
       return
     }
@@ -45,7 +46,7 @@ export function useEditorUrl(input: EditorUrlInput): void {
 
     pending.current = null
     void applyRestore(step, latest.current).then(() => setRestored(true))
-  }, [days, dayId])
+  }, [days, daysReady, dayId])
 
   useEffect(() => {
     if (!restored) {
@@ -55,12 +56,17 @@ export function useEditorUrl(input: EditorUrlInput): void {
   }, [restored, dayId, planId, selection, at])
 }
 
-export function restoreStep(url: UrlState, days: { id: string }[], dayId: string): RestoreStep | null {
+export function restoreStep(url: UrlState, days: { id: string }[], dayId: string, ready = true): RestoreStep | null {
   if (days.length === 0) {
     return null
   }
-  if (url.day !== null && url.day !== dayId && days.some((day) => day.id === url.day)) {
-    return { kind: 'day', day: url.day }
+  if (url.day !== null && url.day !== dayId) {
+    if (days.some((day) => day.id === url.day)) {
+      return { kind: 'day', day: url.day }
+    }
+    if (!ready) {
+      return null
+    }
   }
 
   return { kind: 'open', plan: url.plan, selection: url.selection, at: url.at }

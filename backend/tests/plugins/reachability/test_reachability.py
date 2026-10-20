@@ -113,6 +113,7 @@ def test_each_engineer_gets_the_cheapest_insertion_and_the_donor_saving(runtime)
         "arrive": 544,
         "start": 544,
         "added_m": 1065,
+        "added_min": 33,
         "donor_removed_m": 1138,
         "total_delta_m": -73,
         "shifted": [
@@ -122,14 +123,54 @@ def test_each_engineer_gets_the_cheapest_insertion_and_the_donor_saving(runtime)
         "preview": {"e2": ["o1", "o3"], "e1": ["o2"]},
         "rating": None,
     }
-    assert (own["engineer_id"], own["total_delta_m"], own["shifted"], own["preview"]) == (
+    assert (own["engineer_id"], own["total_delta_m"], own["added_min"], own["shifted"], own["preview"]) == (
         "e1",
         0,
+        33,
         [],
         {"e1": ["o1", "o2"]},
     )
-    assert (blocked["engineer_id"], blocked["feasible"], blocked["donor_removed_m"]) == ("e3", False, 1138)
+    assert (blocked["engineer_id"], blocked["feasible"], blocked["added_min"], blocked["donor_removed_m"]) == (
+        "e3",
+        False,
+        None,
+        1138,
+    )
     assert blocked["reason"] == dumped(message("kernel", "violation.allowed", order_id="o1", engineer_id="e3"))
+
+
+def test_an_insertion_into_a_slack_route_adds_the_extra_travel_and_the_visit(runtime):
+    rows = {row["engineer_id"]: row for row in ask(runtime, "candidates", order_id="o1")}
+
+    assert rows["e2"]["added_min"] == 33
+
+
+def test_an_insertion_that_only_fills_waiting_time_adds_less(tmp_path, monkeypatch):
+    waited = tuple(
+        Order(order.id, order.point, {"window": [600, 700]}) if order.id == "o2" else order
+        for order in ORDERS
+    )
+    runtime = make_runtime(tmp_path, monkeypatch, waited)
+
+    rows = {row["engineer_id"]: row for row in ask(runtime, "candidates", order_id="o3")}
+
+    assert rows["e1"]["added_min"] == 11
+
+
+def test_an_idle_engineer_counts_the_working_span_of_his_first_route(tmp_path, monkeypatch):
+    added = Order("o5", Point(55.76, 37.62), {"engineers": ["e3"]})
+    runtime = make_runtime(tmp_path, monkeypatch, (*ORDERS, added), ROUTES)
+
+    rows = {row["engineer_id"]: row for row in ask(runtime, "candidates", order_id="o5")}
+
+    assert rows["e3"]["feasible"]
+    assert rows["e3"]["added_min"] == 34
+
+
+def test_an_infeasible_insertion_has_no_time_delta(runtime):
+    rows = {row["engineer_id"]: row for row in ask(runtime, "candidates", order_id="o1")}
+
+    assert rows["e3"]["added_min"] is None
 
 
 def late(order_id, start, late_min):

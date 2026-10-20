@@ -2,6 +2,7 @@ import { useCallback, useContext, useSyncExternalStore } from 'react'
 import { requestId, type CommandInput } from '../kernel/client'
 import type { Committed, Message, Operation } from '../kernel/types'
 import { DataContext } from './hooks'
+import { rememberCompute } from './last-compute'
 import { isLost, messageOf, type DataStore } from './store'
 
 export const COMPUTE = 'kernel.compute'
@@ -14,6 +15,7 @@ export interface ComputeStatus {
   progress: number | null
   message: Message | null
   planId: string | null
+  dayId?: string | null
 }
 
 export interface Compute extends ComputeStatus {
@@ -42,8 +44,9 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
   let lostStart: string | null = null
 
   function show(next: ComputeStatus) {
-    status = next
+    status = { ...next, dayId: next.dayId ?? params.day_id ?? null }
     store.emit(key)
+    rememberCompute(status)
   }
 
   function follow(operation: Operation) {

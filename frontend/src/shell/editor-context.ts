@@ -12,6 +12,7 @@ import type { CursorStates } from '../map/useCursorStates'
 import type { Simulation } from '../sim'
 import type { Workspace } from '../slots/types'
 import type { MineVariant, Plan, RunningJob, SavedPlan, Scenario, ScenarioBrief, UploadProgress, Variant } from '../types'
+import type { Compute } from '../data/useCompute'
 import type { useComparedPlans } from '../useComparedPlans'
 import type { useLiveRun } from '../useLiveRun'
 import type { useMapInteraction } from '../useMapInteraction'
@@ -126,6 +127,9 @@ export interface EditorContextValue {
   live: ReturnType<typeof useLiveRun>
   compared: ReturnType<typeof useComparedPlans>
   required: Set<string>
+  compute: Compute
+  kernelPlanId: string | null
+  kernelDay: boolean
 }
 
 export const EditorContext = createContext<EditorContextValue | null>(null)

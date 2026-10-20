@@ -535,6 +535,23 @@ def test_commit_writes_a_new_plan_with_its_history_layer_and_schedule(opened):
     assert runtime.store.cached(committed.id, committed.version) == PLANNED
 
 
+def test_before_commit_hook_sees_the_committed_plan_id(opened):
+    clone = Engineer(id="clone-1", name="Clone", mode="car")
+    seen = []
+
+    def note(moment, view):
+        seen.append(moment.plan)
+        return [Put(clone)]
+
+    runtime = runtime_with(reg=registry(hooks=(hook("toy-id", "before:commit", note),)))
+    request = day.PlanRequest(day_id="d1", actor=KERNEL_ACTOR, params=VariantParams())
+
+    committed = day.commit(runtime, request, draft_outcome())
+
+    assert seen == [committed]
+    assert runtime.store.layer(committed.id) == (Put(clone),)
+
+
 def test_a_before_commit_block_writes_nothing(opened):
     stop = Block(message("guard", "stop"))
     runtime = runtime_with(reg=registry(hooks=(hook("guard", "before:commit", stop),)))

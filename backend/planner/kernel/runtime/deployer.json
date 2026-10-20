@@ -28,6 +28,7 @@
     "engine-ortools",
     "engine-external",
     "emergency-dispatch",
+    "emergency-stress",
     "engineer-link",
     "field-http",
     "field-sim",

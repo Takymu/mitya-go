@@ -93,7 +93,7 @@ export interface DayNode {
   plans: PlanRow[]
 }
 
-/** День в секунду T: инженеры, пул, фактическое расписание и события; плановое в PlanView плана plan. */
+/** День в секунду T: инженеры, пул, фактическое расписание, события и ожидающий черновик автопересчёта. */
 export interface DayView {
   day_id: string
   at_s: number
@@ -104,6 +104,7 @@ export interface DayView {
   engineers: Record<string, EngineerNow>
   actual: Record<string, Route>
   events: Event[]
+  drift: DriftView | null
 }
 
 /** Объезд: инженера сорвали с пути в секунду at_s в точке point, line это пройденный путь до неё. */
@@ -111,6 +112,12 @@ export interface Detour {
   at_s: number
   point: Point
   line: [number, number][]
+}
+
+/** Ожидающий ответа автоматический черновик плана и причина пересчёта. */
+export interface DriftView {
+  plan: PlanRef
+  reason: Message
 }
 
 /** Правка из журнала дня: номер записи, время ISO, кто, имя команды (оно же ключ подписи) и что она отменяет. */
@@ -170,6 +177,42 @@ export interface Explanation {
   topic: string
 }
 
+/** Аргументы kernel.field: день, секунда since_s и предел отметок на инженера. */
+export interface FieldArgs {
+  day_id: string
+  since_s?: number | null
+  limit_per_engineer?: number
+}
+
+/** Факты с поля по инженеру: отметки GPS в порядке времени, последний статус и секунда последней отметки. */
+export interface FieldEngineer {
+  engineer_id: string
+  marks: FieldMark[]
+  status: FieldStatus | null
+  last_mark_s: number | null
+}
+
+/** Отметка GPS инженера: секунда дня и координаты. */
+export interface FieldMark {
+  t_s: number
+  lat: number
+  lon: number
+  accuracy_m: number | null
+  speed_kmh: number | null
+}
+
+/** Последний факт статуса визита: статус, заявка и секунда дня. */
+export interface FieldStatus {
+  status: string
+  order_id: string
+  t_s: number
+}
+
+/** Факты с поля дня по инженерам: отметки GPS и последний факт статуса, без планового расписания. */
+export interface FieldView {
+  engineers: Record<string, FieldEngineer>
+}
+
 /** Лента потока: заявки, которые в A у инженера source, а в B у target; None значит не поставлены. */
 export interface Flow {
   source: string | null
@@ -192,6 +235,8 @@ export interface KernelSettings {
   time_limit_s: number
   no_improve_s: number
   seed: number
+  drift_min: number
+  drift_cooldown_min: number
 }
 
 /** Пределы движка; None значит без предела, у total и цен предел int64; prices задаёт предел цены пункта. */
@@ -452,6 +497,7 @@ export interface Visit {
   travel_min: number
   travel_m: number
   frozen: boolean
+  finished: boolean
 }
 
 /** Изменение заявки от A к B с визитами обоих планов: передача, сдвиг от порога, постановка, снятие, порядок. */
@@ -473,6 +519,7 @@ export interface Window {
 export interface KernelQueries {
   "kernel.plan": { args: PlanArgs; result: PlanView }
   "kernel.day": { args: DayArgs; result: DayView }
+  "kernel.field": { args: FieldArgs; result: FieldView }
   "kernel.tree": { args: NoArgs; result: PlanTree }
   "kernel.compare": { args: CompareArgs; result: CompareView }
   "kernel.paths": { args: PlanArgs; result: PathsView }

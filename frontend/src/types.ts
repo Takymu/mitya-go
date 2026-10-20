@@ -136,10 +136,10 @@ export interface Metrics {
   travel_min_total: number
   work_min_total: number
   wait_min_total: number
-  utilization_by_engineer: Record<string, number>
+  utilization_by_engineer: Record<string, number> | null
   extra_engineers_needed: number
-  late_risk: number
-  rescheduled: number
+  late_risk: number | null
+  rescheduled: number | null
   response_measured: number
   response_median_min: number
   response_max_min: number
@@ -379,7 +379,7 @@ export interface ReplanResponse {
 export interface Matched {
   execution_time?: string | null
   optimized: Plan
-  baseline: Plan
+  baseline: Plan | null
   control: ControlReference
   scenario: Scenario
 }

@@ -38,7 +38,8 @@ export function sideOf(id: string, currentId: string, proposal: Side | null, byI
   if (matched === undefined) {
     return null
   }
-  return { plan: id === BASELINE ? matched.baseline : matched.optimized, scenario: matched.scenario }
+  const plan = id === BASELINE ? matched.baseline : matched.optimized
+  return plan === null ? null : { plan, scenario: matched.scenario }
 }
 
 export function comparedSides({ current, proposal, analysisPair, byId }: SidesSource): ComparedSides | null {

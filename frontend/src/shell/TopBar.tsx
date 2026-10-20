@@ -4,6 +4,7 @@ import { useT } from '../i18n/I18nProvider'
 import { inspectedItem } from '../inspector/inspector-tabs'
 import { ContextChip } from './ContextChip'
 import { useEditor } from './editor-context'
+import { UndoButton } from './UndoButton'
 import type { Side } from './usePanelLayout'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
@@ -19,6 +20,7 @@ export function TopBar() {
         <FileMenu />
         <PanelToggle side="left" />
         <ContextChip />
+        <UndoButton />
       </div>
       <WorkspaceSwitcher />
       <div className="sh-top-right">

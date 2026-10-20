@@ -192,7 +192,8 @@
         "finish": 964,
         "travel_min": 14,
         "travel_m": 6850,
-        "frozen": false
+        "frozen": false,
+        "finished": false
       }
     },
     {
@@ -208,7 +209,8 @@
         "finish": 1150,
         "travel_min": 23,
         "travel_m": 11382,
-        "frozen": false
+        "frozen": false,
+        "finished": false
       },
       "after": {
         "order_id": "V-002",
@@ -218,7 +220,8 @@
         "finish": 1150,
         "travel_min": 20,
         "travel_m": 10241,
-        "frozen": false
+        "frozen": false,
+        "finished": false
       }
     },
     {
@@ -234,7 +237,8 @@
         "finish": 1181,
         "travel_min": 1,
         "travel_m": 713,
-        "frozen": false
+        "frozen": false,
+        "finished": false
       },
       "after": {
         "order_id": "V-038",
@@ -244,7 +248,8 @@
         "finish": 1110,
         "travel_min": 22,
         "travel_m": 11040,
-        "frozen": false
+        "frozen": false,
+        "finished": false
       }
     }
   ],

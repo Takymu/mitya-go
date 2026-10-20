@@ -95,6 +95,7 @@ export function FileMenu() {
   const pickFile = () => file.current?.click()
   const openProjects = () => dialogs.openDialog('projects')
   const openSettings = () => dialogs.openDialog('settings')
+  const undoLabel = undoCommand?.title ?? t('ui.file.undo')
   const undo = () => {
     if (undoCommand === undefined) {
       void actions.undo()
@@ -260,7 +261,7 @@ export function FileMenu() {
             <kbd>Ctrl+Shift+S</kbd>
           </button>
           <button type="button" role="menuitem" {...hoverPlain} disabled={!canUndo || busy} onClick={() => pick(undo)}>
-            {undoCommand?.title ?? t('ui.file.undo')}
+            {undoLabel}
             <kbd>Ctrl+Z</kbd>
           </button>
           <hr />

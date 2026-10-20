@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from planner.kernel import KERNEL
 from planner.kernel.changes import Actor
@@ -12,18 +12,21 @@ from planner.kernel.records import (
     ENGINEER_DELAYED,
     ENGINEER_UNAVAILABLE,
     EVENT_DATA,
+    FINISHED,
+    INTERRUPTED,
     ORDER_ADDED,
     Day,
     EngineerState,
     Event,
     Plan,
     Route,
+    StatusFact,
     Visit,
 )
-from planner.kernel.runtime import day, store
+from planner.kernel.runtime import day, drift, store
 from planner.kernel.runtime.commands import Rejected, clock_s
 from planner.kernel.runtime.view import Runtime
-from planner.kernel.views import DayArgs, DayView, EngineerNow, EngineerStatus, PlanRef
+from planner.kernel.views import DayArgs, DayView, DriftView, EngineerNow, EngineerStatus, PlanRef
 
 Occupation = tuple[EngineerStatus, str | None, int | None]
 AWAY_KINDS = (ENGINEER_UNAVAILABLE, ENGINEER_DELAYED)
@@ -57,6 +60,8 @@ def _view(runtime: Runtime, args: DayArgs) -> DayView | Rejected:
     state = day.state_at(runtime, args.day_id, at_s)
     events = tuple(sorted((item for item in records.all(Event) if item.at * 60 <= at_s), key=lambda item: item.at))
     later = {item.data["order_id"] for item in records.all(Event) if item.kind == ORDER_ADDED and item.at * 60 > at_s}
+    pending = drift.pending(runtime, args.day_id, selected.id) if selected else None
+    reason = drift.reason(pending) if pending else None
     return DayView(
         day_id=args.day_id,
         at_s=at_s,
@@ -68,8 +73,11 @@ def _view(runtime: Runtime, args: DayArgs) -> DayView | Rejected:
             engineer_id: _now(engineer, planned.get(engineer_id, Route(engineer_id)), events, at_s)
             for engineer_id, engineer in state.engineers.items()
         },
-        actual=dict(store.actual_routes(records, at_s)),
+        actual=_actual(records, at_s),
         events=events,
+        drift=DriftView(plan=PlanRef(id=pending.id, version=pending.version), reason=reason)
+        if pending and reason
+        else None,
     )
 
 
@@ -107,6 +115,49 @@ def _delay(spans: Sequence[tuple[int, int]], at_s: int) -> Away | None:
             since = start
         until = max(until, end)
     return Away("delayed", until, since) if since is not None and at_s < until * 60 else None
+
+
+def _actual(records: store.Records, at_s: int) -> dict[str, Route]:
+    """Фактические маршруты с finished у визитов: true только у попытки с фактом finished."""
+    routes = store.actual_routes(records, at_s)
+    flags = _finished(records, at_s)
+    return {
+        engineer_id: _with_finished(route, flags.get(engineer_id, ()))
+        for engineer_id, route in routes.items()
+    }
+
+
+def _finished(records: store.Records, at_s: int) -> dict[str, tuple[bool, ...]]:
+    """Попытки визитов по инженерам в порядке фактических маршрутов и признак finished у каждой."""
+    grouped: dict[str, list[StatusFact]] = {}
+    statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
+    for fact in statuses:
+        grouped.setdefault(fact.engineer_id, []).append(fact)
+    return {engineer_id: tuple(_is_finished(attempt) for attempt in _attempts(facts)) for engineer_id, facts in grouped.items()}
+
+
+def _attempts(statuses: list[StatusFact]) -> list[list[StatusFact]]:
+    """Попытки визита по заявке: закрытая фактом finished или interrupted и открытая, по времени начала."""
+    running: dict[str, list[StatusFact]] = {}
+    closed: list[list[StatusFact]] = []
+    for fact in statuses:
+        running.setdefault(fact.order_id, []).append(fact)
+        if fact.status in (FINISHED, INTERRUPTED):
+            closed.append(running.pop(fact.order_id))
+    return sorted(closed + list(running.values()), key=lambda attempt: attempt[0].at_s)
+
+
+def _is_finished(attempt: list[StatusFact]) -> bool:
+    """Попытка закрыта фактом finished, а не interrupted или открыта."""
+    return attempt[-1].status == FINISHED
+
+
+def _with_finished(route: Route, flags: Sequence[bool]) -> Route:
+    """Маршрут с finished у визита по признаку одноимённой попытки."""
+    visits = tuple(
+        replace(visit, finished=index < len(flags) and flags[index]) for index, visit in enumerate(route.visits)
+    )
+    return replace(route, visits=visits)
 
 
 def _occupation(visits: Sequence[Visit], at_s: int) -> Occupation:

@@ -41,6 +41,35 @@
 .sh-icon[aria-pressed='true'], .sh-icon[aria-expanded='true'] { color: var(--ink); }
 .sh-icon .glyph { width: calc(var(--space-5) + var(--space-1)); height: calc(var(--space-5) + var(--space-1)); }
 
+.sh-undo { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.sh-undo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-7);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-s);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sh-undo-button:hover:not(:disabled) { background: var(--surface-2); }
+.sh-undo-button:disabled { color: var(--faint); cursor: default; }
+.sh-undo-button .glyph { width: var(--space-5); height: var(--space-5); }
+.sh-undo-reason {
+  min-width: 0;
+  max-width: calc(var(--space-7) * 8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-xs);
+  color: var(--warn);
+}
+
 .sh-chip-box { position: relative; min-width: 0; margin-left: var(--space-3); }
 .sh-chip {
   display: flex;

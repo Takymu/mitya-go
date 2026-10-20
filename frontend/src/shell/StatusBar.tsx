@@ -1,20 +1,71 @@
 import { StatusTray } from '../analysis/StatusTray'
 import { StopGlyph, useElapsed } from '../components/common'
+import { useLastCompute } from '../data/last-compute'
+import type { ComputeStatus } from '../data/useCompute'
+import type { Message } from '../kernel/types'
 import { useT } from '../i18n/I18nProvider'
 import type { RunningJob } from '../types'
 import { useEditor, type Upload } from './editor-context'
 
 export function StatusBar() {
-  const { job, uploading } = useEditor()
+  const { job, uploading, compute } = useEditor()
+  const last = useLastCompute()
+  const running = job === null && last?.state === 'running' ? last : null
+  const finished = job === null && uploading === null && running === null ? finishedCompute(last) : null
 
   return (
     <footer className="sh-status">
       <div className="sh-status-left">
         {job && <RunProgress job={job} />}
         {!job && uploading && <UploadProgressLine upload={uploading} />}
+        {running && <ComputeProgress compute={running} onCancel={compute.cancel} />}
+        {finished && <FinishedRun compute={finished} />}
       </div>
       <StatusTray />
     </footer>
+  )
+}
+
+const READY: Message = { key: 'ui.shell.run.ready', params: {} }
+const OPERATION_DONE = 'kernel.operation.done'
+
+export function finishedCompute(compute: ComputeStatus | null): ComputeStatus | null {
+  if (compute === null || compute.state === 'idle' || compute.state === 'running') {
+    return null
+  }
+  if (compute.state === 'done') {
+    return { ...compute, message: compute.message === null || compute.message.key === OPERATION_DONE ? READY : compute.message }
+  }
+
+  return compute.message === null ? null : compute
+}
+
+function FinishedRun({ compute }: { compute: ComputeStatus }) {
+  const t = useT()
+
+  return (
+    <div className="sh-run" role="status">
+      <b>{t(compute.message!)}</b>
+    </div>
+  )
+}
+
+function ComputeProgress({ compute, onCancel }: { compute: ComputeStatus; onCancel: () => void }) {
+  const t = useT()
+  const percent = compute.progress === null ? 0 : Math.round(compute.progress * 100)
+  const stop = t('ui.shell.run.stop')
+
+  return (
+    <div className="sh-run">
+      <span className="sh-run-bar" aria-hidden>
+        <i style={{ width: `${percent}%` }} />
+      </span>
+      <b role="status">{t('ui.shell.run.plan')}</b>
+      <span>{t('ui.shell.run.percent', { percent })}</span>
+      <button type="button" className="sh-run-stop" aria-label={stop} title={stop} onClick={onCancel}>
+        <StopGlyph />
+      </button>
+    </div>
   )
 }
 

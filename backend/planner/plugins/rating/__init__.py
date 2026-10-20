@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from planner.kernel import FROZEN
-from planner.kernel.api import Nodes, PluginApi, Query, View, query_spec
+from planner.kernel.api import Moment, Nodes, PluginApi, Query, View, query_spec
+from planner.kernel.changes import Put
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Order, Route
+from planner.kernel.records import Engineer, Order, RecordType, Route
 from planner.kernel.terms import Objective, PairPrice
 from planner.kernel.vocabulary import OrderSpec, RouteSpec
 
@@ -69,6 +71,23 @@ class Rating(BaseModel):
     reviews: tuple[Review, ...] = ()
 
 
+@dataclass(frozen=True)
+class Used:
+    """Версия рейтинга записанного плана: id плана и класс, балл и число оценок каждого инженера дня."""
+
+    id: str
+    ratings: Mapping[str, tuple[Tier, float, int]]
+
+
+@dataclass(frozen=True)
+class Shown:
+    """Класс, балл и число оценок инженера в объяснении плана."""
+
+    tier: Tier
+    score: float
+    count: int
+
+
 class NoArgs(BaseModel):
     """Запрос без аргументов."""
 
@@ -98,11 +117,28 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Вклады плагина."""
+    api.add("records", RecordType(f"{PLUGIN}.used", Used))
+    api.on("before:commit", remember)
     api.add("objective", objective)
     api.add("metrics", metrics)
     api.add("explanations", explain)
     api.add("queries", Query(engineer_rating, EngineerArgs, Rating), key="engineer")
     api.add("queries", Query(tiers, NoArgs, dict[str, Tier]), key="tiers")
+
+
+def remember(moment: Moment, view: View) -> list[Put] | None:
+    """before:commit при приоритете качества: версия рейтинга всех инженеров дня записью Used с id плана."""
+    plan = moment.plan
+    if plan is None or not steered(view):
+        return None
+    return [
+        Put(
+            Used(
+                plan.id,
+                {engineer_id: (line.tier, line.score, line.count) for engineer_id, line in ratings(view).items()},
+            )
+        )
+    ]
 
 
 def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
@@ -144,7 +180,7 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
     """При приоритете качества у каждой поставленной заявки, кроме аварии, строка с классом её инженера."""
     if not steered(view):
         return
-    day = ratings(view)
+    day = shown(view)
     rated = routed(evaluation, view, day)
     for engineer_id, line in rated.items():
         text = message(PLUGIN, "explain.tier", tier=line.tier, score=round(line.score, 2), count=line.count)
@@ -155,7 +191,7 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
 
 
 def below_top(
-    evaluation: Evaluation, view: View, day: Mapping[str, Rating], rated: Mapping[str, Rating]
+    evaluation: Evaluation, view: View, day: Mapping[str, Rating | Shown], rated: Mapping[str, Rating | Shown]
 ) -> Iterator[Explanation]:
     """У заявки инженера ниже верхнего класса работающих в расчёте инженеров дня строка причины по данным экземпляра."""
     instance = view.instance()
@@ -229,7 +265,7 @@ def steered(view: View) -> bool:
     return prioritised(view) and RATING in view.kernel.tiers and not dropped
 
 
-def routed(evaluation: Evaluation, view: View, known: Mapping[str, Rating]) -> dict[str, Rating]:
+def routed(evaluation: Evaluation, view: View, known: Mapping[str, Rating | Shown]) -> dict[str, Rating | Shown]:
     """Рейтинг инженера каждого маршрута с визитами из known или по отзывам, если его нет в записях вида."""
     return {
         engineer_id: known.get(engineer_id) or rating_of(engineer_id, view)
@@ -243,6 +279,14 @@ def ratings(view: View) -> dict[str, Rating]:
     if not view.provided("reviews"):
         return {}
     return {engineer.id: rating_of(engineer.id, view) for engineer in view.all(Engineer)}
+
+
+def shown(view: View) -> dict[str, Shown | Rating]:
+    """Рейтинг записанного плана из Used, иначе живой рейтинг инженеров дня."""
+    used = view.get(Used, view.plan.id) if view.plan else None
+    if used is None:
+        return ratings(view)
+    return {engineer_id: Shown(*line) for engineer_id, line in used.ratings.items()}
 
 
 def rating_of(engineer_id: str, view: View) -> Rating:

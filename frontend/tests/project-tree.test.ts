@@ -168,6 +168,37 @@ describe('kernel tree', () => {
     ])
     expect(demo?.plans[1].summary).toEqual({ emergencies: 1, emergencyTotal: null, placed: 10, total: null, engineers: 3, km: 69.61 })
     expect(demo?.plans[1].engine).toBe('engine-ortools 1.0.0')
+    expect(demo?.plans[1].notes).toHaveLength(1)
+  })
+
+  it('marks only the recommended plan of a variants group', () => {
+    const plans = fromKernelTree(fixture('kernel.tree')).flatMap((project) => project.plans)
+
+    expect(plans.filter((item) => item.recommended).map((item) => item.id)).toEqual(['p-0201'])
+  })
+
+  it('names an unnamed plan by its creation time', () => {
+    const tree = fixture('kernel.tree')
+    const row = tree.folders[0].days[0].plans[0]
+    row.plan.name = ''
+    row.plan.planned_from = 432
+
+    expect(fromKernelTree(tree)[0].plans[0].name).toBe('План 07:12')
+  })
+
+  it('distinguishes plans computed in the same minute', () => {
+    const tree = fixture('kernel.tree')
+    const day = tree.folders[0].days[0]
+    const first = day.plans[0]
+    const second = structuredClone(first)
+    first.plan.name = ''
+    first.plan.planned_from = 600
+    second.plan.name = ''
+    second.plan.planned_from = 600
+    second.plan.id = 'p-0199'
+    day.plans = [first, second]
+
+    expect(fromKernelTree(tree)[0].plans.map((plan) => plan.name)).toEqual(['План 10:00', 'План 10:00 (2)'])
   })
 
   it('treats an unknown plan status as a draft', () => {

@@ -52,16 +52,17 @@ def router() -> APIRouter:
     except Exception:
         LOG.exception("kernel runtime did not start, kernel routes are off")
         return APIRouter()
-    threading.Thread(target=day_clock, args=(built,), name="kernel-day-clock", daemon=True).start()
-    return http.router(built, commands.operations(built))
+    runner = commands.operations(built)
+    threading.Thread(target=day_clock, args=(built, runner), name="kernel-day-clock", daemon=True).start()
+    return http.router(built, runner)
 
 
-def day_clock(built: Runtime) -> None:
-    """Каждые TICK_S секунд commands.tick: факты с поля до часов дня; сбой идёт в журнал процесса, часы идут дальше."""
+def day_clock(built: Runtime, runner: commands.Operations) -> None:
+    """Каждые TICK_S секунд commands.tick: факты и автопересчёт; сбой идёт в журнал, часы идут дальше."""
     since: dict[str, int] = {}
     while True:
         time.sleep(TICK_S)
         try:
-            since = commands.tick(built, since)
+            since = commands.tick(built, since, runner)
         except Exception:
             LOG.exception("day clock tick failed")

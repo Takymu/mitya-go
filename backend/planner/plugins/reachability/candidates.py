@@ -61,6 +61,7 @@ class Candidate(BaseModel):
     arrive: int | None = None
     start: int | None = None
     added_m: int | None = None
+    added_min: int | None = None
     donor_removed_m: int = 0
     total_delta_m: int | None = None
     shifted: tuple[Shift, ...] = ()
@@ -174,9 +175,10 @@ def cheapest(instance: Instance, engineer_id: str, order_id: str, route: Sequenc
 
 
 def placed(engineer_id: str, position: int, sequence: tuple[str, ...], after: Evaluation, move: Move) -> Candidate:
-    """Допустимая вставка: времена заявки, прирост и экономия пробега, сдвинутые визиты и порядок обоих маршрутов."""
+    """Допустимая вставка: времена заявки, прирост пробега и минут, сдвинутые визиты и порядок обоих маршрутов."""
     visit = next(visit for visit in visits(after, engineer_id) if visit.order_id == move.order_id)
     added = distance(after, engineer_id) - distance(move.base, engineer_id)
+    minutes = added_minutes(move.base, after, engineer_id)
     touched = [route for route in dict.fromkeys((move.donor, engineer_id)) if route]
     was = {visit.order_id: visit.start for route in touched for visit in visits(move.before, route)}
     preview = {engineer_id: sequence}
@@ -189,6 +191,7 @@ def placed(engineer_id: str, position: int, sequence: tuple[str, ...], after: Ev
         arrive=visit.arrive,
         start=visit.start,
         added_m=added,
+        added_min=minutes,
         donor_removed_m=move.removed_m,
         total_delta_m=added - move.removed_m,
         shifted=tuple(
@@ -229,3 +232,16 @@ def distance(evaluation: Evaluation, engineer_id: str | None) -> int:
     """Пробег маршрута инженера в метрах, 0 без маршрута."""
     route = evaluation.routes.get(engineer_id) if engineer_id else None
     return route.distance_m if route else 0
+
+
+def end(evaluation: Evaluation, engineer_id: str) -> int:
+    """Минута конца маршрута инженера в оценке, 0 без маршрута."""
+    route = evaluation.routes.get(engineer_id)
+    return route.end if route else 0
+
+
+def added_minutes(base: Evaluation, after: Evaluation, engineer_id: str) -> int:
+    """Прирост рабочих минут: от конца прежнего маршрута, а у пустого прежнего это промежуток нового от выезда."""
+    if visits(base, engineer_id):
+        return end(after, engineer_id) - end(base, engineer_id)
+    return end(after, engineer_id) - visits(after, engineer_id)[0].depart

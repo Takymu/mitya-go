@@ -2,14 +2,15 @@ import json
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import cache
 
 from planner.kernel.changes import Block, Committed, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Event, Plan, PositionFact
 from planner.kernel.runtime import loader
-from planner.kernel.runtime.day import KERNEL_ACTOR
+from planner.kernel.runtime.commands import operations, tick
+from planner.kernel.runtime.day import KERNEL_ACTOR, PlanRequest, commit, compute, select
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.settings import Layer
@@ -17,6 +18,7 @@ from planner.kernel.terms import DropPrice
 from planner.kernel.vocabulary import Solution, Supports
 
 from tests.kernel.runtime import test_end_to_end as end_to_end
+from tests.kernel.runtime.test_auto_replan import drafts, settle, wait_for_drafts
 from tests.kernel.runtime.test_compute_operation import serve
 from tests.kernel.runtime.test_end_to_end import (
     CLOCK,
@@ -30,6 +32,8 @@ from tests.kernel.runtime.test_end_to_end import (
     module,
 )
 from tests.kernel.runtime.test_search_limit import SLOW_PLUGINS, searching  # noqa: F401
+from tests.plugins.coverage_tiers.kernel import TOY_ENGINE, TOY_PROVIDERS, engineer, make_runtime, order
+from tests.plugins.coverage_tiers.kernel import params as fleet_params
 
 runtime = end_to_end.runtime
 selected = end_to_end.selected
@@ -305,3 +309,179 @@ def test_variants_off_the_layer_schema_are_422(runtime):
     )
 
     assert response.status_code == 422
+
+
+def fleet_runtime(tmp_path, monkeypatch, extra=(), count=3, placed=3):
+    plugins = (*TOY_PROVIDERS, "fleet-size", TOY_ENGINE, *(plugin.MANIFEST.id for plugin in extra))
+    orders = (order("o1", 1_000), order("o2", 2_000), order("o3", 3_000))[:placed]
+    engineers = tuple(engineer(f"e{index}") for index in range(1, count + 1))
+    return make_runtime(tmp_path, monkeypatch, orders, engineers, plugins, extra_toys=extra)
+
+
+def used(plan):
+    return sum(bool(orders) for orders in plan.routes.values())
+
+
+def test_neighbours_add_x_minus_one_and_x_plus_one_to_the_group(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    client = serve(runtime)
+
+    state = finished(client, {"settings": {"fleet-size": {"engineers": 2}}})
+
+    committed, plans = plans_of(runtime, state)
+    middle, fewer = plans[:2]
+    assert [used(plan) for plan in plans] == [2, 1, 3]
+    assert [plan.name for plan in plans] == ["План 08:00", "Меньше инженеров", "Больше инженеров"]
+    assert len({plan.group_id for plan in plans}) == 1
+    assert [plan.parent_id for plan in plans[1:]] == [middle.id, middle.id]
+    assert committed.plan_id == fewer.id
+    assert tree_rows(client) == {plan.id: plan.id == fewer.id for plan in plans}
+
+
+def test_neighbours_recommend_x_minus_one_on_the_default_path_at_the_same_coverage(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    client = serve(runtime)
+
+    committed, plans = plans_of(runtime, finished(client, {}))
+
+    assert [used(plan) for plan in plans] == [3, 2]
+    assert [sum(map(len, plan.routes.values())) for plan in plans] == [3, 3]
+    assert [plan.name for plan in plans] == ["План 08:00", "Меньше инженеров"]
+    assert committed.plan_id == plans[1].id
+
+
+def test_neighbours_keep_x_recommended_on_a_tie(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch, placed=1)
+    client = serve(runtime)
+
+    committed, plans = plans_of(runtime, finished(client, {}))
+
+    assert [plan.routes for plan in plans[1:]] == [plans[0].routes]
+    assert committed.plan_id == plans[0].id
+    assert tree_rows(client) == {plan.id: plan.id == plans[0].id for plan in plans}
+
+
+def test_a_failed_neighbour_keeps_x_with_a_note(tmp_path, monkeypatch):
+    calls = []
+
+    def refuse_second(attempt, view):
+        calls.append(1)
+        return Block(message("toy-gate", "no")) if len(calls) == 2 else attempt()
+
+    gate = module("toy-gate", lambda api: api.add("strategy", refuse_second))
+    monkeypatch.setitem(sys.modules, gate.__name__, gate)
+    runtime = fleet_runtime(tmp_path, monkeypatch, extra=(gate,))
+
+    state = finished(serve(runtime), {"settings": {"fleet-size": {"engineers": 2}}})
+
+    _, plans = plans_of(runtime, state)
+    assert state["state"] == "done" and [used(plan) for plan in plans] == [2, 3]
+    assert message("kernel", "neighbour.skipped", engineers=1) in plans[0].notes
+
+
+def test_neighbours_count_in_the_compute_budget(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    journal = runtime.store.journal(DAY.id)
+    settings = {"kernel": {"time_limit_s": 250}, "fleet-size": {"engineers": 2}}
+
+    state = finished(serve(runtime), {"settings": settings})
+
+    assert (state["state"], state["message"]["key"]) == ("failed", "kernel.compute.budget")
+    assert runtime.store.journal(DAY.id) == journal
+
+
+def test_an_automatic_replan_computes_no_neighbours(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    request = PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=fleet_params(runtime, {}))
+    plan = commit(runtime, request, compute(runtime, request))
+    select(runtime, DISPATCHER, plan.id)
+    stored = runtime.store.records(DAY.id).get(Plan, plan.id)
+    stale = message("duration-variable", "stale", order="o1")
+    marked = replace(stored, version=stored.version + 1, notes=(*stored.notes, stale))
+    runtime.store.apply(DAY.id, DISPATCHER, "toy-edit.mark", [Put(marked)], CLOCK)
+    runner = operations(runtime)
+
+    tick(runtime, {}, runner)
+    wait_for_drafts(runtime)
+    settle(runner)
+
+    assert len(drafts(runtime)) == 1
+    assert len(list(runtime.store.records(DAY.id).all(Plan))) == 2
+
+
+def test_neighbours_skip_x_minus_one_at_one_engineer(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    client = serve(runtime)
+
+    committed, plans = plans_of(runtime, finished(client, {"settings": {"fleet-size": {"engineers": 1}}}))
+
+    assert [used(plan) for plan in plans] == [1, 2]
+    assert committed.plan_id == plans[0].id
+
+
+def test_neighbours_skip_x_plus_one_at_every_open_engineer(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch)
+    client = serve(runtime)
+
+    committed, plans = plans_of(runtime, finished(client, {"settings": {"fleet-size": {"engineers": 3}}}))
+
+    assert [used(plan) for plan in plans] == [3, 2]
+    assert committed.plan_id == plans[1].id
+
+
+def test_neighbours_leave_a_single_plan_when_no_neighbour_fits(tmp_path, monkeypatch):
+    runtime = fleet_runtime(tmp_path, monkeypatch, count=1)
+    client = serve(runtime)
+
+    committed, plans = plans_of(runtime, finished(client, {"settings": {"fleet-size": {"engineers": 1}}}))
+
+    assert [plan.id for plan in plans] == [committed.plan_id]
+    assert tree_rows(client) == {committed.plan_id: False}
+
+
+def test_a_cancel_between_neighbours_writes_no_plan(tmp_path, monkeypatch):
+    calls = []
+    second = threading.Event()
+
+    def wait_on_second(attempt, view):
+        calls.append(1)
+        if len(calls) == 2:
+            second.set()
+            while not view.cancel.is_set():
+                time.sleep(0.001)
+        return attempt()
+
+    waiting = module("toy-wait", lambda api: api.add("strategy", wait_on_second))
+    monkeypatch.setitem(sys.modules, waiting.__name__, waiting)
+    runtime = fleet_runtime(tmp_path, monkeypatch, extra=(waiting,))
+    client = serve(runtime)
+    journal = runtime.store.journal(DAY.id)
+
+    def cancel(operation_id):
+        second.wait(5)
+        client.post(f"/api/operations/{operation_id}/cancel")
+
+    args = {"settings": {"fleet-size": {"engineers": 2}}}
+    state = states(client, started(client, args), while_running=cancel)[-1]
+
+    assert state["state"] == "cancelled" and len(calls) == 2
+    assert runtime.store.journal(DAY.id) == journal
+    assert not list(runtime.store.records(DAY.id).all(Plan))
+
+
+def test_neighbours_report_progress_up_to_one(tmp_path, monkeypatch):
+    def paced(attempt, view):
+        view.report(0.5)
+        time.sleep(0.05)
+        return attempt()
+
+    pacing = module("toy-paced", lambda api: api.add("strategy", paced))
+    monkeypatch.setitem(sys.modules, pacing.__name__, pacing)
+    client = serve(fleet_runtime(tmp_path, monkeypatch, extra=(pacing,)))
+
+    seen = states(client, started(client, {"settings": {"fleet-size": {"engineers": 2}}}), seconds=10)
+
+    progress = [state["progress"] or 0 for state in seen]
+    assert seen[-1]["state"] == "done"
+    assert any(0.3 < value < 0.9 for value in progress)
+    assert progress == sorted(progress) and progress[-1] == 1

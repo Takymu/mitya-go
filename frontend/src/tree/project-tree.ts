@@ -1,4 +1,6 @@
-import type { Metric, PlanRow, PlanTree } from '../kernel/types'
+import { tr } from '../i18n/i18n'
+import type { Message, Metric, PlanRow, PlanTree } from '../kernel/types'
+import { hhmm } from '../time'
 import type { TreeFilter } from './tree-settings'
 
 export const PLAN_STATUSES = ['draft', 'selected', 'executing', 'done'] as const
@@ -24,6 +26,9 @@ export interface TreePlan {
   running: boolean
   summary: PlanSummary | null
   engine: string | null
+  notes?: Message[]
+  progress?: number | null
+  recommended?: boolean
   kind: 'plan' | 'saved' | 'baseline'
 }
 
@@ -131,26 +136,61 @@ export function knownZoneFilter(filter: TreeFilter, projects: TreeProject[]): Tr
   return { ...filter, zone: null }
 }
 
+export function kernelDayIds(tree: PlanTree | null): Set<string> {
+  const ids = new Set<string>()
+  for (const folder of tree?.folders ?? []) {
+    for (const node of folder.days) {
+      ids.add(node.day.id)
+    }
+  }
+  return ids
+}
+
+export function kernelPlanDay(tree: PlanTree | null, planId: string | null): string | null {
+  if (planId === null) {
+    return null
+  }
+  for (const folder of tree?.folders ?? []) {
+    for (const node of folder.days) {
+      if (node.plans.some((row) => row.plan.id === planId)) {
+        return node.day.id
+      }
+    }
+  }
+  return null
+}
+
 export function fromKernelTree(tree: PlanTree): TreeProject[] {
   const projects: TreeProject[] = []
   for (const folder of tree.folders) {
     for (const { day, plans } of folder.days) {
-      projects.push({ id: day.id, title: day.title, date: day.date, zone: day.folder, zoneTitle: day.folder, plans: plans.map(kernelPlan) })
+      projects.push({ id: day.id, title: day.title, date: day.date, zone: day.folder, zoneTitle: day.folder, plans: distinctNames(plans.map(kernelPlan)) })
     }
   }
 
   return projects
 }
 
-function kernelPlan({ plan, metrics }: PlanRow): TreePlan {
+function distinctNames(plans: TreePlan[]): TreePlan[] {
+  const counts = new Map<string, number>()
+  return plans.map((plan) => {
+    const seen = (counts.get(plan.name) ?? 0) + 1
+    counts.set(plan.name, seen)
+    return seen === 1 ? plan : { ...plan, name: `${plan.name} (${seen})` }
+  })
+}
+
+function kernelPlan({ plan, metrics, recommended }: PlanRow): TreePlan {
   return {
     id: plan.id,
-    name: plan.name,
+    name: plan.name.trim() || tr('ui.tree.plan.unnamed', { time: hhmm(plan.planned_from) }),
     status: PLAN_STATUSES.find((status) => status === plan.status) ?? 'draft',
     baseline: plan.origin === 'baseline',
     running: false,
     summary: kernelSummary(metrics),
     engine: plan.engine || null,
+    notes: plan.notes,
+    recommended,
     kind: 'plan',
   }
 }
@@ -163,7 +203,7 @@ function kernelSummary(metrics: Metric[]): PlanSummary | null {
   const meters = value('kernel.distance')
 
   return {
-    emergencies: value('coverage-tiers.emergencies'),
+    emergencies: value('coverage-tiers.emergency') ?? value('coverage-tiers.emergencies'),
     emergencyTotal: null,
     placed: value('kernel.placed'),
     total: null,

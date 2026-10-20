@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+
+import { DEFAULT_PARAMS, type PlanParamsUi } from '../src/components/PlanControl'
+import { kernelComputeArgs } from '../src/data/useKernelPlanning'
+import { fixture } from '../src/data/fixture-transport'
+
+const BASE = fixture('kernel.plan').plan.params
+
+function params(patch: Partial<PlanParamsUi> = {}): PlanParamsUi {
+  return { ...DEFAULT_PARAMS, ...patch }
+}
+
+describe('kernel compute parameters', () => {
+  it('maps the planning form time limit and search stop to the kernel layer', () => {
+    const args = kernelComputeArgs(params({ timeLimit: 35 }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+
+    expect(args.settings.kernel.time_limit_s).toBe(35)
+    expect(args.settings.kernel.no_improve_s).toBe(11)
+    expect(args.settings.kernel.engine).toBe('engine-ortools')
+    expect(args.plugins).toContain('engine-ortools')
+  })
+
+  it('switches the lunch, duration and start plugins with the form', () => {
+    const office = kernelComputeArgs(params({ lunch: true, variableDuration: true, startMode: 'office' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(office.plugins).toContain('lunch-break')
+    expect(office.plugins).toContain('duration-variable')
+    expect(office.plugins).toContain('start-office')
+    expect(office.plugins).not.toContain('start-home')
+    expect(office.settings['start-office'].mode).toBe('office')
+
+    const home = kernelComputeArgs(params({ startMode: 'home' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(home.plugins).toContain('start-home')
+    expect(home.plugins).not.toContain('start-office')
+    expect(home.settings['start-home']).toMatchObject({ everyone: true, engineers: [] })
+
+    const plain = kernelComputeArgs(params(), BASE) as { plugins: string[] }
+    expect(plain.plugins).not.toContain('lunch-break')
+  })
+
+  it('sets the engineer count and the rating priority of the form', () => {
+    const args = kernelComputeArgs(params({ engineerCount: 9, objective: 'rating_priority' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+
+    expect(args.plugins).toContain('fleet-size')
+    expect(args.settings['fleet-size'].engineers).toBe(9)
+    expect(args.settings.rating.priority).toBe(true)
+  })
+
+  it('maps each objective to its own kernel plugins and settings', () => {
+    const auto = kernelComputeArgs(params({ objective: 'auto' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(auto.plugins).toContain('fleet-size')
+    expect(auto.settings['fleet-size']).toMatchObject({ min_engineers: true, engineers: null })
+    expect(auto.plugins).not.toContain('load-balance')
+
+    const distance = kernelComputeArgs(params({ objective: 'min_distance' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(distance.plugins).not.toContain('fleet-size')
+    expect(distance.plugins).not.toContain('load-balance')
+
+    const balanced = kernelComputeArgs(params({ objective: 'balanced' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(balanced.plugins).toContain('load-balance')
+    expect(balanced.plugins).not.toContain('fleet-size')
+
+    const rating = kernelComputeArgs(params({ objective: 'rating_priority' }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+    expect(rating.plugins).toContain('rating')
+    expect(rating.settings.rating.priority).toBe(true)
+    expect(rating.plugins).not.toContain('fleet-size')
+  })
+
+  it('keeps the engineer count free for min_engineers even after the slider was used', () => {
+    const args = kernelComputeArgs(params({ objective: 'min_engineers', engineerCount: 9 }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
+
+    expect(args.plugins).toContain('fleet-size')
+    expect(args.settings['fleet-size']).toMatchObject({ min_engineers: true, engineers: null })
+  })
+
+  it('keeps the source start plugins when the form keeps the input start places', () => {
+    const base = { ...BASE, plugins: [...BASE.plugins, 'start-office', 'start-home'] }
+    const args = kernelComputeArgs(params({ startMode: 'existing' }), base) as { plugins: string[] }
+
+    expect(args.plugins).toContain('start-office')
+    expect(args.plugins).toContain('start-home')
+  })
+})

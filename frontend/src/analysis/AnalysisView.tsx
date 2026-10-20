@@ -43,6 +43,8 @@ export function AnalysisView() {
   const options = planOptions(t, { plan, variants, mine, proposal: proposal?.plan ?? null }, pair)
   const a = sideOf(pair.a, currentId, proposal, compared.byId)
   const b = sideOf(pair.b, currentId, proposal, compared.byId)
+  const current = compared.byId[currentId]
+  const baselineMissing = (pair.a === BASELINE || pair.b === BASELINE) && current !== undefined && current.baseline === null
 
   return (
     <div className="an-view">
@@ -71,6 +73,7 @@ export function AnalysisView() {
               <Slot name="analysis" />
             </div>
           </SlotContextProvider>
+
           {scheduleOpen ? (
             <section className="an-schedule">
               <VariantSchedule
@@ -92,6 +95,8 @@ export function AnalysisView() {
           )}
           <section className="an-chain" />
         </>
+      ) : baselineMissing ? (
+        <p className="small muted">{t('ui.analysis.baseline.none')}</p>
       ) : (
         <div className="an-loading" role="status" aria-label={t('ui.analysis.loading')}>
           <span className="spinner lg" />
@@ -133,8 +138,8 @@ function PlanAlert({ metrics, events }: { metrics: Plan['metrics']; events: SimE
   if (unplaced > 0) {
     parts.push(t('ui.analysis.alert.orders', { count: unplaced }))
   }
-  if (metrics.rescheduled > 0) {
-    parts.push(t('ui.analysis.tray.rescheduled', { count: metrics.rescheduled }))
+  if ((metrics.rescheduled ?? 0) > 0) {
+    parts.push(t('ui.analysis.tray.rescheduled', { count: metrics.rescheduled ?? 0 }))
   }
 
   return <p className={`an-alert ${level}`}>{parts.join(' · ')}</p>

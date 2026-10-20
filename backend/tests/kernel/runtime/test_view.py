@@ -522,8 +522,8 @@ def test_replan_runs_the_day_calculation_on_a_copy(monkeypatch):
     calls = []
     blocked = Block(message(KERNEL, "cancelled"))
 
-    def replan(view, events, changes=()):
-        calls.append((view, tuple(events), tuple(changes)))
+    def replan(view, events, changes=(), time_limit_s=None):
+        calls.append((view, tuple(events), tuple(changes), time_limit_s))
         return blocked
 
     monkeypatch.setattr(day, "replan", replan)
@@ -531,8 +531,8 @@ def test_replan_runs_the_day_calculation_on_a_copy(monkeypatch):
     event = Event(id="ev1", at=600, kind="order-cancelled", data={"order_id": "o1"})
     clone = Put(Engineer(id="e2", name="Иванов 2", mode="car"))
 
-    assert view.replan([event], [clone]) == blocked
-    assert calls == [(view, (event,), (clone,))]
+    assert view.replan([event], [clone], time_limit_s=3) == blocked
+    assert calls == [(view, (event,), (clone,), 3)]
 
 
 def test_explain_joins_every_plugin_in_config_order_with_its_own_view():

@@ -23,6 +23,7 @@
   "run.elapsed": "{elapsed} of {budget} s",
   "run.assigned": "{assigned}/{total} orders",
   "run.stop": "Stop planning",
+  "run.ready": "Plan is ready",
   "upload.loading": "Uploading file",
   "upload.geocode": "Finding addresses: {done} of {total}",
   "upload.stop": "Stop upload",
@@ -36,6 +37,9 @@
   "dock.schedule": "Schedule",
   "dock.resize": "Map and bottom panel height",
   "tray.open": "Open analysis",
+  "undo.move": "Undo move",
+  "undo.hint": "{action} · {time} (Ctrl+Z)",
+  "undo.shortcut": "{action} (Ctrl+Z)",
   "undo.nothing": "Nothing to undo.",
   "undo.clock": "Undo is available only at the time of the last move, {time}.",
   "edit.stale": "Another plan is open. The change stayed in the previous plan.",
@@ -87,5 +91,6 @@
   "tags.add": "Add",
   "tags.suggestions": "Tags of the day",
   "tags.error": "The tags could not be changed",
-  "tags.priority.normal": "normal"
+  "tags.priority.normal": "normal",
+  "run.percent": "{percent}%"
 }

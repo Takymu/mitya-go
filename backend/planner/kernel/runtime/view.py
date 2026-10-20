@@ -186,11 +186,13 @@ class RuntimeView:
         evaluation = validator.evaluate(routes, assembled.instance, assembled.nodes, draft.day, only, previous)
         return validator.with_plugins(evaluation, self.registry, draft.scoped)
 
-    def replan(self, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
-        """day.replan: расчёт на копии дня без записи, состояние копии в минуту первого события."""
+    def replan(
+        self, events: Sequence[Event], changes: Sequence[Change] = (), time_limit_s: int | None = None
+    ) -> Outcome | Block:
+        """day.replan: расчёт на копии дня без записи, состояние копии в минуту первого события, свой бюджет секунд."""
         from planner.kernel.runtime import day
 
-        return day.replan(self, events, changes)
+        return day.replan(self, events, changes, time_limit_s)
 
     def explain(self, evaluation: Evaluation) -> tuple[Explanation, ...]:
         """Точка explanations по правилу collect, каждому плагину свой вид."""

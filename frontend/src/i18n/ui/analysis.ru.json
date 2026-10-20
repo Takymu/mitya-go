@@ -1,7 +1,9 @@
 {
   "error.load": "Сравнение не построено: {reason}",
   "loading": "Загружаем планы",
+  "baseline.none": "Сравнивать не с чем: у этого дня нет базового плана",
   "tray.orders": "заявки {assigned}/{total}",
+  "tray.emergencies": "аварии {assigned}/{total}",
   "tray.engineers": "инженеры {used}/{total}",
   "tray.orders.full": "Заявки в плане: {assigned} из {total}",
   "tray.urgent.full": "Аварии в плане: {assigned} из {total}",

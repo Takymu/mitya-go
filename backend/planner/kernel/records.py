@@ -118,6 +118,7 @@ class Visit:
     travel_min: int = 0
     travel_m: int = 0
     frozen: bool = False
+    finished: bool = False
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,8 @@ class PositionFact:
     point: Point
     carrier: str = "person"
     source: str = ""
+    accuracy_m: float | None = None
+    speed_kmh: float | None = None
 
     def __post_init__(self) -> None:
         _check_id_parts(self.engineer_id, self.carrier)

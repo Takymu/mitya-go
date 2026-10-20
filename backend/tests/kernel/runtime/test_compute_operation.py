@@ -54,6 +54,7 @@ def test_compute_from_scratch_commits_a_new_plan_and_names_it(runtime, client):
     assert state["state"] == "done"
     assert (committed.day_id, committed.version, committed.seq) == (DAY.id, plan.version, entry.seq)
     assert entry.action == "kernel.commit" and plan.parent_id is None
+    assert plan.name == "План 08:00"
 
 
 def test_the_before_command_answers_of_a_compute_are_written_with_its_plan(runtime, monkeypatch):

@@ -8,8 +8,10 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from types import MappingProxyType
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
@@ -39,7 +41,7 @@ from planner.kernel.records import (
 from planner.kernel.runtime import assembly, loader, store, validator
 from planner.kernel.runtime.assembly import Assembled
 from planner.kernel.runtime.store import Records
-from planner.kernel.runtime.view import Runtime, RuntimeView, open_view, replanning
+from planner.kernel.runtime.view import Runtime, RuntimeView, open_view, render, replanning
 from planner.kernel.settings import GUARDING, KernelSettings, Layer, VariantParams, merge_layers
 from planner.kernel.vocabulary import Instance, Solution, solution_problem
 
@@ -54,6 +56,11 @@ RUN_KINDS = (Day, Plan, Event, PositionFact, StatusFact)
 EVENT_STEPS = ("kernel.select", "before:event", "after:event")
 CLOCK_FIELD = "clock_s"
 QUEUE = threading.RLock()
+FLEET = "fleet-size"
+FLEET_COUNT = "engineers"
+MOSCOW = ZoneInfo("Europe/Moscow")
+NAME_LANG = "ru"
+DRIFT_ORIGIN = "drift"
 
 
 @dataclass(frozen=True)
@@ -68,6 +75,8 @@ class PlanRequest:
     group_id: str | None = None
     origin: str = "engine"
     at_s: int | None = None
+    notes: tuple[Message, ...] = ()
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -519,8 +528,51 @@ def commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | B
 
 
 def _commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | Block | Conflict:
-    admitted = _admitted(runtime, request, outcome)
-    return admitted if isinstance(admitted, (Block, Conflict)) else _written(runtime, request, outcome, *admitted)
+    if not isinstance(outcome, Outcome):
+        return outcome
+    built = _built(runtime, request, outcome)
+    admitted = _admitted(runtime, request, built)
+    return admitted if isinstance(admitted, (Block, Conflict)) else _written(runtime, request, built, *admitted)
+
+
+def _built(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Outcome:
+    """Расчёт с планом в том виде, в каком он будет записан, до хуков before:commit; уже выбранный id сохраняется."""
+    draft = outcome.plan
+    plan_id = draft.id or uuid.uuid4().hex
+    plan = replace(
+        draft,
+        id=plan_id,
+        day_id=request.day_id,
+        name=request.name or draft.name or plan_name(runtime, request),
+        params=request.params,
+        parent_id=request.base_id,
+        group_id=request.group_id or plan_id,
+        origin=request.origin,
+        events=tuple(item.id for item in request.events),
+        notes=(*draft.notes, *(note for note in request.notes if note not in draft.notes)),
+    )
+    return replace(outcome, plan=plan)
+
+
+def plan_name(runtime: Runtime, request: PlanRequest) -> str:
+    """Название нового плана по времени создания в Москве: обычный расчёт или автоматический пересчёт."""
+    at = creation_minute(runtime)
+    if request.origin == DRIFT_ORIGIN:
+        return plan_text(runtime, request.params, message(KERNEL, "plan.name-drift", at=at))
+    return plan_text(runtime, request.params, message(KERNEL, "plan.name", at=at))
+
+
+def plan_text(runtime: Runtime, params: VariantParams, note: Message) -> str:
+    """Перевод названия плана на русский по словарю ядра; нет ключа: сам ключ."""
+    namespace, _, key = note.key.partition(".")
+    template = loader.dictionaries(runtime.registry(params.plugins), NAME_LANG).get(namespace, {}).get(key)
+    return render(template, note.params, NAME_LANG) if template is not None else note.key
+
+
+def creation_minute(runtime: Runtime) -> int:
+    """Минуты от полуночи момента runtime.clock в Москве."""
+    now = datetime.fromisoformat(runtime.clock()).astimezone(MOSCOW)
+    return now.hour * 60 + now.minute
 
 
 def _admitted(
@@ -540,18 +592,8 @@ def _admitted(
 
 
 def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: RuntimeView, gate: HookChanges) -> Plan:
-    draft = outcome.plan
-    plan_id = uuid.uuid4().hex
-    plan = replace(
-        draft,
-        id=plan_id,
-        day_id=request.day_id,
-        params=request.params,
-        parent_id=request.base_id,
-        group_id=request.group_id or plan_id,
-        origin=request.origin,
-        events=tuple(item.id for item in request.events),
-    )
+    plan = outcome.plan
+    plan_id = plan.id
     runtime.store.apply(request.day_id, request.actor, "kernel.commit", (Put(plan),), view.now)
     runtime.store.set_layer(plan_id, (*outcome.changes, *_flat(gate)))
     runtime.store.cache(plan_id, plan.version, outcome.evaluation)
@@ -696,14 +738,15 @@ def variant_outcomes(
     base, drafts, basis = prepared
     calculated: list[tuple[PlanRequest, Outcome]] = []
     for index, (variant, drafted) in enumerate(zip(requests, drafts, strict=True)):
-        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, _share(report, index, len(requests)))
+        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, share(report, index, len(requests)))
         if isinstance(outcome, Block):
             return outcome
         calculated.append((variant, outcome))
     return tuple(calculated)
 
 
-def _share(report: Report | None, index: int, count: int) -> Report | None:
+def share(report: Report | None, index: int, count: int) -> Report | None:
+    """Доля хода index-го из count планов в общем ходе report."""
     if report is None:
         return None
     return lambda fraction, note=None: report((index + fraction) / count, note)
@@ -714,19 +757,29 @@ def commit_variants(
 ) -> tuple[Plan, ...] | Block | Conflict:
     """commit вариантов под одной QUEUE: stale и before:commit всех до записи, при отказе любого не пишется ни один."""
     with QUEUE:
-        admitted: list[tuple[RuntimeView, HookChanges]] = []
+        admitted: list[tuple[PlanRequest, Outcome, tuple[RuntimeView, HookChanges]]] = []
         for request, outcome in calculated:
-            found = _admitted(runtime, request, outcome)
+            built = _built(runtime, request, outcome)
+            found = _admitted(runtime, request, built)
             if isinstance(found, (Block, Conflict)):
                 return found
-            admitted.append(found)
-        pairs = zip(calculated, admitted, strict=True)
-        return tuple(_written(runtime, request, outcome, *gate) for (request, outcome), gate in pairs)
+            admitted.append((request, built, found))
+        return tuple(_written(runtime, request, outcome, *gate) for request, outcome, gate in admitted)
 
 
 def recommended(runtime: Runtime, plans: Sequence[Plan]) -> Plan:
-    """Рекомендуемый план группы: минимум цены валидатора по ярусам в шкале параметров первого плана (Р11)."""
-    return min(plans, key=lambda plan: _tiered_cost(runtime, plan, plans[0].params))
+    """Рекомендуемый план группы: минимум цены валидатора по ярусам в строгой шкале параметров первого плана (Р11)."""
+    scale = _strict(plans[0].params)
+    return min(plans, key=lambda plan: _tiered_cost(runtime, plan, scale))
+
+
+def _strict(params: VariantParams) -> VariantParams:
+    """Шкала сравнения с ярусом инженеров: fleet-size без заданного числа инженеров и с ценой каждого выведенного."""
+    fleet = params.settings.get(FLEET, {})
+    if FLEET not in params.plugins or (fleet.get(FLEET_COUNT) is None and fleet.get("min_engineers", True)):
+        return params
+    strict = {key: value for key, value in fleet.items() if key != FLEET_COUNT} | {"min_engineers": True}
+    return params.model_copy(update={"settings": {**params.settings, FLEET: strict}})
 
 
 def _tiered_cost(runtime: Runtime, plan: Plan, scale: VariantParams) -> tuple[int, ...]:
@@ -741,8 +794,10 @@ def _prices(params: VariantParams) -> tuple[tuple[str, ...], dict[str, dict[str,
     return params.plugins, {namespace: values for namespace, values in params.settings.items() if namespace != KERNEL}
 
 
-def replan(view: RuntimeView, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
-    """view.replan для П39: compute на копии дня с changes, состояние копии в минуту первого события, без записи."""
+def replan(
+    view: RuntimeView, events: Sequence[Event], changes: Sequence[Change] = (), time_limit_s: int | None = None
+) -> Outcome | Block:
+    """view.replan для П39: compute на копии дня с changes, состояние в минуту первого события, бюджет time_limit_s."""
     before = _before_events(view, events)
     if isinstance(before, Block):
         return before
@@ -756,8 +811,13 @@ def replan(view: RuntimeView, events: Sequence[Event], changes: Sequence[Change]
     selected = _selected(records)
     cached = view.store.cached(selected.id, selected.version) if selected else None
     at = min((item.at for item in events), default=view.day.at)
-    sandbox = replace(sandbox, day=_state(records, cached.routes if cached else {}, at * 60, view.day.basis))
-    return run_strategy(sandbox, make_attempt(sandbox, time.monotonic() + sandbox.kernel.time_limit_s))
+    limit = time_limit_s or view.kernel.time_limit_s
+    sandbox = replace(
+        sandbox,
+        day=_state(records, cached.routes if cached else {}, at * 60, view.day.basis),
+        kernel=view.kernel.model_copy(update={"time_limit_s": limit}),
+    )
+    return run_strategy(sandbox, make_attempt(sandbox, time.monotonic() + limit))
 
 
 def _flat(answers: HookChanges) -> tuple[Change, ...]:

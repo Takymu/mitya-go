@@ -6,7 +6,7 @@ import type { Change, Metrics, Plan } from './types'
 
 export type DiffKey = 'assigned' | 'engineers' | 'distance' | 'late' | 'moved'
 
-export const metricValue = (m: Metrics, key: DiffKey): number =>
+export const metricValue = (m: Metrics, key: DiffKey): number | null =>
   ({
     assigned: m.assigned,
     engineers: m.engineers_used,
@@ -70,7 +70,11 @@ function movedPhrase(delta: number, coverageHeld: boolean): Verdict {
 }
 
 export function verdictAgainst(m: Metrics, reference: Metrics): Verdict {
-  const delta = (key: DiffKey) => metricValue(m, key) - metricValue(reference, key)
+  const delta = (key: DiffKey) => {
+    const after = metricValue(m, key)
+    const before = metricValue(reference, key)
+    return after === null || before === null ? 0 : after - before
+  }
   const coverageHeld = delta('assigned') >= 0
   const objectiveHeld = coverageHeld && delta('engineers') <= 0
   const parts: Verdict[] = []

@@ -466,7 +466,8 @@
           "finish": 670,
           "travel_min": 17,
           "travel_m": 8642,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-045",
@@ -476,7 +477,8 @@
           "finish": 750,
           "travel_min": 3,
           "travel_m": 1427,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-047",
@@ -486,7 +488,8 @@
           "finish": 870,
           "travel_min": 14,
           "travel_m": 6841,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "SOS-1407",
@@ -496,7 +499,8 @@
           "finish": 964,
           "travel_min": 14,
           "travel_m": 6850,
-          "frozen": false
+          "frozen": false,
+          "finished": false
         }
       ],
       "end": 964,
@@ -517,7 +521,8 @@
           "finish": 790,
           "travel_min": 17,
           "travel_m": 8660,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-013",
@@ -527,7 +532,8 @@
           "finish": 910,
           "travel_min": 17,
           "travel_m": 8483,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-002",
@@ -537,7 +543,8 @@
           "finish": 1150,
           "travel_min": 20,
           "travel_m": 10241,
-          "frozen": false
+          "frozen": false,
+          "finished": false
         }
       ],
       "end": 1150,
@@ -558,7 +565,8 @@
           "finish": 790,
           "travel_min": 8,
           "travel_m": 3850,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-008",
@@ -568,7 +576,8 @@
           "finish": 1030,
           "travel_min": 7,
           "travel_m": 3576,
-          "frozen": true
+          "frozen": true,
+          "finished": false
         },
         {
           "order_id": "V-038",
@@ -578,7 +587,8 @@
           "finish": 1110,
           "travel_min": 22,
           "travel_m": 11040,
-          "frozen": false
+          "frozen": false,
+          "finished": false
         }
       ],
       "end": 1110,

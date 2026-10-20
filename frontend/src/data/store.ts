@@ -18,6 +18,8 @@ export interface DataStore {
   read<N extends QueryName>(name: N, args: QueryArgs<N>): Loaded<QueryResult<N>>
   load<N extends QueryName>(name: N, args: QueryArgs<N>): Promise<Loaded<QueryResult<N>>>
   invalidate(): void
+  revision(): number
+  subscribeRevision(listener: () => void): () => void
   session<T>(key: string, create: () => T): T
   subscribe(key: string, listener: () => void): () => void
   emit(key: string): void
@@ -45,9 +47,18 @@ export function createDataStore(transport: Transport = kernelTransport): DataSto
   const entries = new Map<string, Entry>()
   const sessions = new Map<string, unknown>()
   const listeners = new Map<string, Set<() => void>>()
+  const revisions = new Set<() => void>()
+  let revision = 0
 
   function emit(key: string) {
     for (const listener of listeners.get(key) ?? []) {
+      listener()
+    }
+  }
+
+  function bump() {
+    revision += 1
+    for (const listener of revisions) {
       listener()
     }
   }
@@ -122,6 +133,16 @@ export function createDataStore(transport: Transport = kernelTransport): DataSto
         if (listeners.get(key)?.size) {
           request(key, entry)
         }
+      }
+      bump()
+    },
+    revision() {
+      return revision
+    },
+    subscribeRevision(listener) {
+      revisions.add(listener)
+      return () => {
+        revisions.delete(listener)
       }
     },
     session<T>(key: string, create: () => T): T {

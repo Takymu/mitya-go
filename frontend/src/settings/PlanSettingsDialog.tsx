@@ -41,7 +41,7 @@ export function PlanSettingsDialog() {
 }
 
 function PlanSettings({ folder }: { folder: string | null }) {
-  const { days, dayId, params, setParams, plan, simTouched, busy, kernel, actions, dialogs } = useEditor()
+  const { days, dayId, params, setParams, plan, simTouched, busy, kernel, kernelDay, actions, dialogs } = useEditor()
   const t = useT()
   const view = useSettingsView()
   const saved = folder === null ? null : FOLDERS?.folderPreset(folder) ?? null
@@ -111,7 +111,7 @@ function PlanSettings({ folder }: { folder: string | null }) {
     <Modal title={t('ui.settings.plan.title')} onClose={dialogs.close} className="st-plan" footer={footer}>
       <section className="st-group" aria-labelledby="st-plan-calc">
         <h3 id="st-plan-calc">{t('ui.settings.plan.calc')}</h3>
-        <PlanParamsFields brief={brief} params={draft} onParams={setDraft} />
+        <PlanParamsFields brief={brief} params={draft} onParams={setDraft} kernel={kernelDay} />
       </section>
       {variant !== null && kernelSchema !== undefined && (
         <VariantSections

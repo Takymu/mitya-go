@@ -253,7 +253,11 @@ def day_changes(
         raise ValueError(message(PLUGIN, "import.duplicate-id", id=twin))
     today = view.get(Day, view.day.day_id)
     day = replace(
-        today, title=today.title or title, fields={**today.fields, "office": dict(office), "timezone": TIMEZONE}
+        today,
+        date=source.date,
+        folder=region_name(source.region),
+        title=today.title or title,
+        fields={**today.fields, "office": dict(office), "timezone": TIMEZONE},
     )
     crew_of_day = staffed(engineers, source.workforce)
     return [Put(day), *map(Put, orders), *map(Put, crew_of_day), Put(source), Put(DayPresets(day.id, presets))]
@@ -296,6 +300,11 @@ def config_region(scenario_id: str) -> str:
     """Участок справочника бригад для сценария; для чужого набора это DEFAULT_REGION."""
     region = re.sub(r"-\d+$", "", scenario_id)
     return region if region in {item.id for item in beeline.REGIONS} else DEFAULT_REGION
+
+
+def region_name(region_id: str) -> str | None:
+    """Название участка справочника по id; у чужого id папки нет."""
+    return next((region.name for region in beeline.REGIONS if region.id == region_id), None)
 
 
 def first_file(files: Mapping[str, bytes]) -> tuple[str, bytes]:

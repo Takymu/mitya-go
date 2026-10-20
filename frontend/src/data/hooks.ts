@@ -14,6 +14,10 @@ export function usePlanView(planId: string | null): Loaded<PlanView> {
   return useQuery('kernel.plan', day === null ? NO_DAY : { day_id: day, plan_id: planId })
 }
 
+export function useKernelPlan(dayId: string | null, planId: string | null): Loaded<PlanView> {
+  return useQuery('kernel.plan', dayId === null ? NO_DAY : { day_id: dayId, plan_id: planId })
+}
+
 export function useDayView(dayId: string | null, atSecond: number | null): Loaded<DayView> {
   return useQuery('kernel.day', dayId === null ? NO_DAY : { day_id: dayId, at_s: atSecond })
 }
@@ -29,6 +33,10 @@ export function useCompare(a: string | null, b: string | null): Loaded<CompareVi
 export function usePaths(planId: string | null): Loaded<PathsView> {
   const [{ day }] = useUrlState()
   return useQuery('kernel.paths', day === null ? NO_DAY : { day_id: day, plan_id: planId })
+}
+
+export function useKernelPaths(dayId: string | null, planId: string | null): Loaded<PathsView> {
+  return useQuery('kernel.paths', dayId === null ? NO_DAY : { day_id: dayId, plan_id: planId })
 }
 
 export function useCard(target: Omit<CardArgs, 'day_id'>): Loaded<CardView> {

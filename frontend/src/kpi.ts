@@ -19,7 +19,7 @@ export function emergencyRatio(measured: number, overNorm: number): Ratio | null
 }
 
 export function startedWithMargin(m: Metrics): Ratio | null {
-  return ratio(m.assigned - m.late_risk, m.assigned)
+  return m.late_risk === null ? null : ratio(m.assigned - m.late_risk, m.assigned)
 }
 
 export interface LoadRange {
@@ -37,6 +37,9 @@ export function ordersPerEngineer(m: Metrics): number | null {
 }
 
 export function loadRange(m: Metrics): LoadRange | null {
+  if (m.utilization_by_engineer === null) {
+    return null
+  }
   const loads = Object.values(m.utilization_by_engineer)
   if (!loads.length) {
     return null

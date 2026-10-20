@@ -94,7 +94,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (inField && !withCtrl && event.code !== 'Escape') {
     return
   }
-  if (inField && TEXT_EDITING_CODES.has(event.code)) {
+  if (inField && withCtrl && TEXT_EDITING_CODES.has(event.code)) {
     return
   }
 

@@ -73,11 +73,12 @@ export function PlanControl({ brief, params, busy, onPlan }: PlanControlProps) {
   )
 }
 
-export function PlanParamsFields({ brief, params, onParams }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'>) {
+export function PlanParamsFields({ brief, params, onParams, kernel = false }: Pick<PlanControlProps, 'brief' | 'params' | 'onParams'> & { kernel?: boolean }) {
   const t = useT()
   const set = (patch: Partial<PlanParamsUi>) => onParams({ ...params, ...patch })
-  const balance = balancePhaseS(params.objective)
+  const balance = kernel ? 0 : balancePhaseS(params.objective)
   const reserve = params.objective === 'rating_priority'
+  const fixedEngineers = reserve || (kernel && params.objective === 'min_engineers')
 
   return (
     <div className="pc-fields">
@@ -105,7 +106,7 @@ export function PlanParamsFields({ brief, params, onParams }: Pick<PlanControlPr
         </span>
         <input
           type="range"
-          disabled={reserve}
+          disabled={fixedEngineers}
           min={brief?.engineers_min ?? ENGINEERS_MIN}
           max={ENGINEERS_MAX}
           value={params.engineerCount ?? brief?.engineers ?? ENGINEERS_FALLBACK}
@@ -130,10 +131,12 @@ export function PlanParamsFields({ brief, params, onParams }: Pick<PlanControlPr
         <input type="checkbox" checked={params.lunch} onChange={(e) => set({ lunch: e.target.checked })} />
         {t('ui.settings.params.lunch')}
       </label>
-      <label className="check">
-        <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
-        {t('ui.settings.params.reschedule')}
-      </label>
+      {!kernel && (
+        <label className="check">
+          <input type="checkbox" checked={params.allowReschedule} onChange={(e) => set({ allowReschedule: e.target.checked })} />
+          {t('ui.settings.params.reschedule')}
+        </label>
+      )}
     </div>
   )
 }

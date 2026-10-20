@@ -62,7 +62,11 @@ def test_a_builtin_day_imported_through_the_kernel_is_planned_and_takes_a_preset
     )
 
     assert done.state == "done", done.message
-    assert (today.date, today.title) == ("2026-10-19", "Второй этап · аварии и восстановление заявок")
+    assert (today.date, today.folder, today.title) == (
+        "2026-08-18",
+        "Восток",
+        "Второй этап · аварии и восстановление заявок",
+    )
     assert {order.id for order in records.all(Order)} == {"S-A", "S-B", "S-C"}
     assert {engineer.id for engineer in records.all(Engineer)} == {"S-LEAD", "S-CONNECT"}
     assert records.get(DaySource, today.id).date == "2026-08-18"
@@ -70,6 +74,16 @@ def test_a_builtin_day_imported_through_the_kernel_is_planned_and_takes_a_preset
     assert isinstance(fired, Committed)
     assert runtime.store.records(today.id).get(Event, "data-beeline.preset-0").data == {"order_id": "S-U1"}
     assert runtime.store.records(today.id).get(Order, "S-U1") is not None
+
+
+def test_a_builtin_demo_imported_through_the_kernel_keeps_its_date_and_section(runtime):
+    runner = commands.operations(runtime)
+
+    done = finished(runner, runner.start_import("data-beeline.scenario-json", {"demo": b""}, DISPATCHER, None).id)
+
+    [today] = runtime.store.days()
+    assert done.state == "done", done.message
+    assert (today.date, today.folder) == ("2026-08-17", "Восток")
 
 
 def call(runtime, name, args, day_id):

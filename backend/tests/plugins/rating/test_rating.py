@@ -16,7 +16,7 @@ from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, Capacity, Demand, DropPrice, OrderWindow, RouteWindow, SoftStart
 from planner.kernel.vocabulary import Solution, Supports
-from planner.plugins.rating import DROPPED
+from planner.plugins.rating import DROPPED, Used
 
 from tests.kernel.runtime.test_end_to_end import CLOCK, DEPOT, DISPATCHER, READY_AT, TOYS, module
 
@@ -440,6 +440,58 @@ def test_the_order_card_names_the_class_only_when_the_kernel_kept_the_quality_pr
     assert explained(view, outcome.evaluation) == (
         set() if noted else {("o1", "e1"), ("o2", "e3"), ("o3", "e3"), ("o4", "e3")}
     )
+
+
+def tier_rows(runtime, plan):
+    card = read.answer(runtime, DISPATCHER, "kernel.card", {"day_id": DAY.id, "plan_id": plan.id, "order_id": "o2"})
+    return {
+        (line.order_id, line.engineer_id): line.message.params
+        for line in card.explanations
+        if line.message.key == "rating.explain.tier"
+    }
+
+
+def test_shown_plan_keeps_its_rating_version(runtime, monkeypatch):
+    plugins = (
+        *(("toy-start-without-e3" if plugin == "toy-start" else plugin) for plugin in PLUGINS),
+        "toy-cheapest",
+    )
+    params = day.params_for(runtime, (Layer(name="plan", plugins=plugins, settings=PRIORITY),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params)
+    p0 = day.commit(runtime, request, day.compute(runtime, request))
+    before = read.answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": p0.id})
+    old = tier_rows(runtime, p0)
+    monkeypatch.setitem(
+        FEEDBACK, "e2", [{"stars": 5, "at": f"2026-10-{index + 1:02d}T12:00:00+03:00"} for index in range(30)]
+    )
+
+    after = read.answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": p0.id})
+    p1 = day.commit(runtime, request, day.compute(runtime, request))
+
+    assert old == {("o2", "e2"): {"tier": "good", "score": 4.4, "count": 20}}
+    assert tier_rows(runtime, p0) == old
+    assert (after.metrics, after.instance_hash) == (before.metrics, before.instance_hash)
+    assert tier_rows(runtime, p1) == {("o2", "e2"): {"tier": "excellent", "score": 4.73, "count": 50}}
+    assert p1.instance_id != p0.instance_id
+
+
+def versions(runtime, settings):
+    plugins = (
+        *(("toy-start-without-e3" if plugin == "toy-start" else plugin) for plugin in PLUGINS),
+        "toy-cheapest",
+    )
+    params = day.params_for(runtime, (Layer(name="plan", plugins=plugins, settings=settings),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params)
+    plan = day.commit(runtime, request, day.compute(runtime, request))
+    puts = (change.record for change in runtime.store.layer(plan.id) if isinstance(change, Put))
+    return plan.id, [record.id for record in puts if isinstance(record, Used)]
+
+
+def test_only_a_plan_with_the_quality_priority_keeps_its_rating_version(runtime):
+    steered_id, steered = versions(runtime, PRIORITY)
+    _, plain = versions(runtime, {})
+
+    assert (steered, plain) == ([steered_id], [])
 
 
 def test_metrics_count_unrated_share_and_reviews_used(runtime, monkeypatch):

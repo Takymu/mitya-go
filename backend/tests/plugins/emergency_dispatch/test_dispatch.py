@@ -24,6 +24,7 @@ from planner.kernel.records import (
     Visit,
 )
 from planner.kernel.runtime import loader
+from planner.kernel.runtime.store import open_store
 from planner.kernel.settings import VariantParams
 from planner.kernel.terms import FirstVisit
 from planner.paths import DATA_DIR
@@ -326,7 +327,9 @@ def executor_day(tmp_path, monkeypatch, rated):
     plugins = (*runtime.deployer.plugins, RATED.MANIFEST.id, "rating")
     deployer = runtime.deployer.model_copy(update={"plugins": plugins})
     registry = cache(lambda chosen: loader.load(chosen, deployer, DATA_DIR, tmp_path / "cache"))
-    return replace(runtime, deployer=deployer, registry=registry), presets
+    runtime.store.save()
+    store = open_store(tmp_path / "store", registry(plugins).record_types())
+    return replace(runtime, store=store, deployer=deployer, registry=registry), presets
 
 
 @pytest.mark.parametrize(("rated", "chosen"), [(True, "EX-C"), (False, "EX-B")], ids=["rating", "no-rating"])

@@ -184,3 +184,28 @@ def test_the_default_plan_of_the_demo_day_keeps_every_soft_bound(demo):
     plan = query(client, "kernel.plan", day_id=day_id, plan_id=plan_id).json()["plan"]
 
     assert [note for note in plan["notes"] if note["key"] == "kernel.soft.dropped"] == []
+
+
+def test_the_field_query_returns_the_posted_marks_and_status_of_the_demo_day():
+    client = TestClient(app, headers={"X-Session": "field-flow"})
+    imported = client.post("/api/imports/data-beeline.scenario-json", files=[("files", ("demo", b""))])
+    day_id = json.loads(finished(client, imported.json())["result"])["day_id"]
+    shown = query(client, "kernel.day", day_id=day_id).json()
+    engineer_id, order_id = next(iter(shown["engineers"])), shown["pool"][0]
+    events = [
+        {"type": "position", "engineer_id": engineer_id, "at_s": 9 * 3600, "lat": 55.75, "lon": 37.6},
+        {"type": "position", "engineer_id": engineer_id, "at_s": 9 * 3600 + 60, "lat": 55.76, "lon": 37.61},
+        {"type": "status", "engineer_id": engineer_id, "order_id": order_id, "status": "departed", "at_s": 9 * 3600 + 30},
+    ]
+    posted = command(client, "field-http.push", f"push-{day_id}", day_id=day_id, args={"events": events})
+
+    found = query(client, "kernel.field", day_id=day_id)
+    filtered = query(client, "kernel.field", day_id=day_id, since_s=9 * 3600).json()
+
+    assert posted.status_code == 200, posted.text
+    assert found.status_code == 200, found.text
+    marks = found.json()["engineers"][engineer_id]
+    assert [mark["t_s"] for mark in marks["marks"]] == [9 * 3600, 9 * 3600 + 60]
+    assert marks["status"] == {"status": "departed", "order_id": order_id, "t_s": 9 * 3600 + 30}
+    assert marks["last_mark_s"] == 9 * 3600 + 60
+    assert [mark["t_s"] for mark in filtered["engineers"][engineer_id]["marks"]] == [9 * 3600 + 60]

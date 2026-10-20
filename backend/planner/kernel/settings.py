@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
-from planner.kernel.vocabulary import MAX_SEED
+from planner.kernel.vocabulary import DAY_MIN, MAX_SEED
 
 LAYERS = ("default", "deployer", "folder", "plan", "personal")
 GUARDING = ("default", "deployer")
@@ -52,6 +52,8 @@ class KernelSettings(BaseModel):
     time_limit_s: int = Field(default=20, ge=1, le=600)
     no_improve_s: int = Field(default=6, ge=1, le=600)
     seed: int = Field(default=42, ge=0, le=MAX_SEED)
+    drift_min: int = Field(default=15, ge=1, le=DAY_MIN, json_schema_extra=DEPLOYER_ONLY)
+    drift_cooldown_min: int = Field(default=10, ge=0, le=DAY_MIN, json_schema_extra=DEPLOYER_ONLY)
 
 
 def schema_defaults(schema: Mapping[str, Any]) -> dict[str, Any]:

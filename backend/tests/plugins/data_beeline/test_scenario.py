@@ -122,7 +122,7 @@ def test_the_demo_day_keeps_the_office_the_source_and_the_presets():
     [source] = puts(changes, DaySource).values()
     [presets] = puts(changes, DayPresets).values()
 
-    assert day.id == "d1" and day.date == "2026-10-19" and day.title == legacy.name
+    assert day.id == "d1" and day.date == "2026-08-17" and day.folder == "Восток" and day.title == legacy.name
     assert day.fields["office"] == {
         "lat": legacy.office.lat,
         "lon": legacy.office.lon,

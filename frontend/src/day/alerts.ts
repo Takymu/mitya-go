@@ -91,12 +91,13 @@ function planAlerts(plan: Plan, scenario: Scenario): DayAlert[] {
       target: { kind: 'order', id: rest[0].order_id },
     })
   }
-  if (plan.metrics.late_risk > 0) {
+  const lateRisk = plan.metrics.late_risk
+  if (lateRisk !== null && lateRisk > 0) {
     alerts.push({
       id: 'late',
       tone: 'warn',
       title: tr('ui.day.alert.late'),
-      text: tr('ui.day.alert.orders', { count: plan.metrics.late_risk }),
+      text: tr('ui.day.alert.orders', { count: lateRisk }),
       target: late[0] ? { kind: 'order', id: late[0].order_id } : undefined,
     })
   }

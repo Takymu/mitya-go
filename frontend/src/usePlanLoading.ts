@@ -16,6 +16,7 @@ import type { useVariantPreviews } from './useVariantPreviews'
 
 interface PlanLoadingInput {
   state: PlanState
+  enabled: boolean
   catalog: ReturnType<typeof useScenarioCatalog>
   params: PlanParamsUi
   setParams: Dispatch<SetStateAction<PlanParamsUi>>
@@ -31,6 +32,7 @@ interface PlanLoadingInput {
 
 export function usePlanLoading({
   state,
+  enabled,
   catalog,
   params,
   setParams,
@@ -72,14 +74,16 @@ export function usePlanLoading({
     map.clearMap()
     setParams((p) => ({ ...p, engineerCount: null }))
     let cancelled = false
-    api
-      .scenario(scenarioId)
-      .then((s) => !cancelled && setPreview(s))
-      .catch((e) => !cancelled && setError((e as Error).message))
+    if (enabled) {
+      api
+        .scenario(scenarioId)
+        .then((s) => !cancelled && setPreview(s))
+        .catch((e) => !cancelled && setError((e as Error).message))
+    }
     return () => {
       cancelled = true
     }
-  }, [scenarioId, catalog.scenarioVersion, cancelPlan, clearPlanState, setVariantPlans, resetRoads, map.clearMap])
+  }, [enabled, scenarioId, catalog.scenarioVersion, cancelPlan, clearPlanState, setVariantPlans, resetRoads, map.clearMap])
 
   const showPlan = useCallback(
     (response: PlanResponse) => {
@@ -112,6 +116,9 @@ export function usePlanLoading({
   )
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let cancelled = false
     api.currentPlan(scenarioId).then((response) => {
       if (cancelled || !response || planRef.current) return
@@ -121,7 +128,7 @@ export function usePlanLoading({
       }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [scenarioId, catalog.scenarioVersion, accept])
+  }, [enabled, scenarioId, catalog.scenarioVersion, accept])
 
   const stoppedRef = useRef(false)
   useEffect(() => {

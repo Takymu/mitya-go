@@ -2,6 +2,7 @@ import { KernelError } from '../kernel/client'
 import cardView from '../kernel/fixtures/card-view.json'
 import compareView from '../kernel/fixtures/compare-view.json'
 import dayView from '../kernel/fixtures/day-view.json'
+import fieldView from '../kernel/fixtures/field-view.json'
 import pathsView from '../kernel/fixtures/paths-view.json'
 import planTree from '../kernel/fixtures/plan-tree.json'
 import planView from '../kernel/fixtures/plan-view.json'
@@ -33,6 +34,7 @@ const FIXTURES = {
   'kernel.paths': pathsView,
   'kernel.card': cardView,
   'kernel.settings': settingsView,
+  'kernel.field': fieldView,
 } satisfies { [N in QueryName]: Wire<QueryResult<N>> }
 
 const ACTOR: Actor = { kind: 'session', id: 'fixtures', subject: null }

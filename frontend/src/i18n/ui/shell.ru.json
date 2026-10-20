@@ -23,6 +23,7 @@
   "run.elapsed": "{elapsed} из {budget} с",
   "run.assigned": "{assigned}/{total} заявок",
   "run.stop": "Остановить расчёт",
+  "run.ready": "План готов",
   "upload.loading": "Загружаем файл",
   "upload.geocode": "Ищем адреса: {done} из {total}",
   "upload.stop": "Остановить загрузку",
@@ -36,6 +37,9 @@
   "dock.schedule": "Расписание",
   "dock.resize": "Высота карты и нижней панели",
   "tray.open": "Открыть анализ",
+  "undo.move": "Отменить перенос",
+  "undo.hint": "{action} · {time} (Ctrl+Z)",
+  "undo.shortcut": "{action} (Ctrl+Z)",
   "undo.nothing": "Отменять нечего.",
   "undo.clock": "Отмена доступна только в момент последнего переноса, {time}.",
   "edit.stale": "Открыт другой план. Изменение осталось в прежнем плане.",
@@ -87,5 +91,6 @@
   "tags.add": "Добавить",
   "tags.suggestions": "Метки дня",
   "tags.error": "Не удалось изменить метки",
-  "tags.priority.normal": "обычная"
+  "tags.priority.normal": "обычная",
+  "run.percent": "{percent} %"
 }

@@ -1,7 +1,9 @@
 {
   "error.load": "Comparison not built: {reason}",
   "loading": "Loading plans",
+  "baseline.none": "Nothing to compare with: this day has no base plan",
   "tray.orders": "orders {assigned}/{total}",
+  "tray.emergencies": "emergencies {assigned}/{total}",
   "tray.engineers": "engineers {used}/{total}",
   "tray.orders.full": "Orders in plan: {assigned} of {total}",
   "tray.urgent.full": "Emergencies in plan: {assigned} of {total}",

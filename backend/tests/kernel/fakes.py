@@ -82,8 +82,10 @@ class FakeView:
     ) -> Evaluation:
         return self._serve("evaluate", routes, changes, only)
 
-    def replan(self, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:
-        return self._serve("replan", events, changes)
+    def replan(
+        self, events: Sequence[Event], changes: Sequence[Change] = (), time_limit_s: int | None = None
+    ) -> Outcome | Block:
+        return self._serve("replan", events, changes, time_limit_s)
 
     def explain(self, evaluation: Evaluation) -> tuple[Explanation, ...]:
         return self._serve("explain", evaluation)

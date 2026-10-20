@@ -66,6 +66,16 @@ class CompareArgs(BaseModel):
     shift_min: int = Field(default=SHIFT_MIN, ge=0, le=DAY_MIN)
 
 
+class FieldArgs(BaseModel):
+    """Аргументы kernel.field: день, секунда since_s и предел отметок на инженера."""
+
+    model_config = FROZEN
+
+    day_id: str = Field(min_length=1)
+    since_s: int | None = Field(default=None, ge=0, lt=DAY_MIN * 60)
+    limit_per_engineer: int = Field(default=500, ge=0, le=10_000)
+
+
 class PlanRef(BaseModel):
     """План и версия, по которой посчитан ответ."""
 
@@ -73,6 +83,47 @@ class PlanRef(BaseModel):
 
     id: str
     version: int
+
+
+class FieldMark(BaseModel):
+    """Отметка GPS инженера: секунда дня и координаты."""
+
+    model_config = FROZEN
+
+    t_s: int
+    lat: float
+    lon: float
+    accuracy_m: float | None = None
+    speed_kmh: float | None = None
+
+
+class FieldStatus(BaseModel):
+    """Последний факт статуса визита: статус, заявка и секунда дня."""
+
+    model_config = FROZEN
+
+    status: str
+    order_id: str
+    t_s: int
+
+
+class FieldEngineer(BaseModel):
+    """Факты с поля по инженеру: отметки GPS в порядке времени, последний статус и секунда последней отметки."""
+
+    model_config = FROZEN
+
+    engineer_id: str
+    marks: tuple[FieldMark, ...]
+    status: FieldStatus | None
+    last_mark_s: int | None
+
+
+class FieldView(BaseModel):
+    """Факты с поля дня по инженерам: отметки GPS и последний факт статуса, без планового расписания."""
+
+    model_config = FROZEN
+
+    engineers: dict[str, FieldEngineer]
 
 
 class OrderView(BaseModel):
@@ -153,8 +204,17 @@ class EngineerNow(BaseModel):
     state: EngineerState
 
 
+class DriftView(BaseModel):
+    """Ожидающий ответа автоматический черновик плана и причина пересчёта."""
+
+    model_config = FROZEN
+
+    plan: PlanRef
+    reason: Message
+
+
 class DayView(BaseModel):
-    """День в секунду T: инженеры, пул, фактическое расписание и события; плановое в PlanView плана plan."""
+    """День в секунду T: инженеры, пул, фактическое расписание, события и ожидающий черновик автопересчёта."""
 
     model_config = FROZEN
 
@@ -167,6 +227,7 @@ class DayView(BaseModel):
     engineers: dict[str, EngineerNow]
     actual: dict[str, Route]
     events: tuple[Event, ...]
+    drift: DriftView | None = None
 
 
 class PlanRow(BaseModel):

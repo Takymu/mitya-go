@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from planner.kernel.changes import Actor
 from planner.kernel.runtime.commands import Rejected
-from planner.kernel.runtime.read import card, compare, day, paths, plan, settings, tree
+from planner.kernel.runtime.read import card, compare, day, field, paths, plan, settings, tree
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.views import (
     CardArgs,
@@ -20,6 +20,8 @@ from planner.kernel.views import (
     CompareView,
     DayArgs,
     DayView,
+    FieldArgs,
+    FieldView,
     NoArgs,
     PathsView,
     PlanArgs,
@@ -41,6 +43,7 @@ class ReadQuery:
 QUERIES: Mapping[str, ReadQuery] = MappingProxyType({
     "kernel.plan": ReadQuery(PlanArgs, PlanView, plan.read),
     "kernel.day": ReadQuery(DayArgs, DayView, day.read),
+    "kernel.field": ReadQuery(FieldArgs, FieldView, field.read),
     "kernel.tree": ReadQuery(NoArgs, PlanTree, tree.read),
     "kernel.compare": ReadQuery(CompareArgs, CompareView, compare.read),
     "kernel.paths": ReadQuery(PlanArgs, PathsView, paths.read),
