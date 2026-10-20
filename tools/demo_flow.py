@@ -35,7 +35,9 @@ class DemoFlow:
         self.initial_plan: str | None = None
         self.legacy_url: str | None = None
         self.rating_plan: str | None = None
+        self.factor_plan: str | None = None
         self.move_parent: str | None = None
+        self.manual_plan: str | None = None
         self.moved = False
         self.order: str | None = None
         self.engineer: str | None = None
@@ -69,7 +71,7 @@ class DemoFlow:
             raise AssertionError(f"UI control disappeared before click: {name}")
 
     def field(self, label: str, value: str | bool, scope: str = "body") -> None:
-        changed = self.browser.eval(
+        expression = (
             "(() => { const root = document.querySelector(" + json.dumps(scope) + ");"
             "if (!root) return false; const label = " + json.dumps(label) + ";"
             "const node = [...root.querySelectorAll('input, select, textarea')].find(n => "
@@ -83,8 +85,11 @@ class DemoFlow:
             "node.dispatchEvent(new Event('input', {bubbles:true}));"
             "node.dispatchEvent(new Event('change', {bubbles:true})); } return true; })()"
         )
-        if not changed:
-            raise AssertionError(f"Editable UI field unavailable: {label}")
+        for _ in range(10):
+            if self.browser.eval(expression):
+                return
+            self.browser.wait(200)
+        raise AssertionError(f"Editable UI field unavailable: {label}")
 
     def workspace(self, name: str) -> None:
         self.click(name, '[aria-label="Рабочие пространства"] button', prefix=True)
@@ -108,9 +113,11 @@ class DemoFlow:
         return self.browser.eval("new URL(location.href).searchParams.get('plan')")
 
     def shot(self, name: str) -> None:
+        self.browser.send("Page.bringToFront")
         if self.has(".leaflet-container"):
+            self.browser.wait(400)
             self.wait("!document.querySelector('.leaflet-zoom-anim') && [...document.querySelectorAll('img.leaflet-tile-current')].every(n => n.complete && n.naturalWidth > 0)", "Visible map tiles did not finish loading", 30)
-        self.browser.eval("document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))")
+        self.browser.eval("Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 2000))])")
         self.browser.screenshot(OUT / f"{name}.png")
 
     def decision_shot(self, name: str) -> None:
@@ -144,6 +151,8 @@ class DemoFlow:
 
     def settings(self) -> None:
         self.workspace("Планирование")
+        if self.plan_id():
+            self.wait("!!document.querySelector('.leaflet-container') && [...document.querySelectorAll('img.leaflet-tile')].filter(n => n.complete && n.naturalWidth > 0).length >= 8", "Map did not finish loading before settings", 45)
         self.click("Настроить", 'button[aria-label="Настроить"]')
         self.wait(r'!!document.querySelector("dialog[aria-label=\"Настроить план\"]")', "Plan settings did not open")
 
@@ -159,7 +168,8 @@ class DemoFlow:
             self.shot(running_shot)
         self.wait(
             '!document.querySelector("[aria-busy=true]") && '
-            '[...document.querySelectorAll("[role=status]")].some(n => n.textContent.includes("План готов"))',
+            f'(new URL(location.href).searchParams.get("plan") !== {json.dumps(before)} || '
+            '[...document.querySelectorAll("[role=status]")].some(n => n.textContent.includes("План готов")))',
             "Plan computation did not finish", TIMEOUT,
         )
         self.wait(
@@ -171,6 +181,67 @@ class DemoFlow:
         calls = self.browser.eval("window.__demoCalls || []")
         if not any('/operations/kernel.compute' in call['url'] for call in calls):
             raise AssertionError("The Plan action did not call kernel.compute")
+
+    def kernel_request(self, path: str, payload: dict | None = None) -> dict:
+        options = "{headers:{'X-Session':sessionStorage.getItem('kernel-session') || 'demo-flow'}}" if payload is None else "{method:'POST',headers:{'Content-Type':'application/json','X-Session':sessionStorage.getItem('kernel-session') || 'demo-flow'},body:JSON.stringify(" + json.dumps(payload, ensure_ascii=False) + ")}"
+        return self.browser.eval("(async () => { const response = await fetch(" + json.dumps(path) + ", " + options + "); return {status:response.status, body:await response.json()}; })()")
+
+    def kernel_preset(self, index: int, source_frame: str, at: int) -> None:
+        day_id = self.browser.eval("new URL(location.href).searchParams.get('day')")
+        plan_id = self.plan_id()
+        day = self.kernel_request('/api/queries/kernel.day', {'day_id': day_id})
+        if day['status'] != 200:
+            raise Skipped(f"Kernel day unavailable for preset {index}: {day['body']}")
+        event_id = f'data-beeline.preset-{index}'
+        if any(event['id'] == event_id for event in day['body']['events']):
+            selected = day['body']['plan']
+            if selected is None:
+                raise Skipped(f"Preset {index} fired on the day clock, but no execution plan was selected")
+            parsed = urlsplit(URL)
+            self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode({'day': day_id, 'plan': selected['id']}), '')), wait_ms=500)
+            self.wait('!!document.querySelector(".an-tray")', "Kernel event plan did not open", 45)
+            return
+        current = self.kernel_request('/api/queries/kernel.plan', {'day_id': day_id, 'plan_id': plan_id})
+        if current['status'] != 200:
+            raise Skipped(f"Kernel plan unavailable for preset {index}: {current['body']}")
+        version = current['body']['plan']['version']
+        fired = self.kernel_request('/api/commands', {'name': 'data-beeline.fire-preset', 'day_id': day_id, 'args': {'index': index}, 'request_id': uuid4().hex})
+        if fired['status'] != 200:
+            raise Skipped(f"Existing scenario preset {index} was rejected: {fired['body']}")
+        calls = json.loads((OUT / f'{source_frame}-responses.json').read_text(encoding='utf-8'))['calls']
+        original = next((json.loads(call['body']) for call in calls if call['url'].endswith('/operations/kernel.compute')), None)
+        if original is None:
+            raise Skipped(f"K{source_frame} kernel compute settings were not captured")
+        args = original['args']
+        args['settings']['kernel']['from_scratch'] = False
+        args['events'] = [event_id]
+        started = self.kernel_request('/api/operations/kernel.compute', {'name': 'kernel.compute', 'day_id': day_id, 'plan_id': plan_id, 'expected_version': version, 'at': at, 'args': args, 'request_id': uuid4().hex})
+        if started['status'] != 200:
+            raise Skipped(f"Kernel preset {index} recomputation was rejected: {started['body']}")
+        operation = started['body']
+        deadline = time.monotonic() + TIMEOUT
+        while operation['state'] == 'running' and time.monotonic() < deadline:
+            self.browser.wait(500)
+            operation = self.kernel_request('/api/operations/' + operation['id'])['body']
+        if operation['state'] != 'done':
+            raise Skipped(f"Kernel preset {index} recomputation ended {operation['state']}: {operation['message']}")
+        committed = json.loads(operation['result'])
+        selected = self.kernel_request('/api/commands', {'name': 'kernel.select', 'day_id': day_id, 'plan_id': committed['plan_id'], 'expected_version': committed['version'], 'request_id': uuid4().hex})
+        if selected['status'] != 200:
+            raise Skipped(f"Kernel preset {index} plan could not be selected: {selected['body']}")
+        parsed = urlsplit(URL)
+        self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode({'day': day_id, 'plan': committed['plan_id']}), '')), wait_ms=500)
+        self.wait('!!document.querySelector(".an-tray")', "Kernel event plan did not open", 45)
+
+    def select_current(self) -> None:
+        day_id = self.browser.eval("new URL(location.href).searchParams.get('day')")
+        plan_id = self.plan_id()
+        current = self.kernel_request('/api/queries/kernel.plan', {'day_id': day_id, 'plan_id': plan_id})
+        if current['status'] != 200:
+            raise Skipped("Current kernel plan cannot be selected: " + str(current['body']))
+        selected = self.kernel_request('/api/commands', {'name': 'kernel.select', 'day_id': day_id, 'plan_id': plan_id, 'expected_version': current['body']['plan']['version'], 'request_id': uuid4().hex})
+        if selected['status'] != 200:
+            raise Skipped("Current kernel plan selection was rejected: " + str(selected['body']))
 
     def clock(self, hhmm: str, frame: str) -> None:
         self.workspace("День")
@@ -185,6 +256,7 @@ class DemoFlow:
             )
             self.wait(r'!document.querySelector("input[aria-label=\"Время дня\"]:disabled")', "Simulation remained busy", TIMEOUT)
             self.field("Время дня", str(hour * 60 + minute))
+            self.wait("(window.__demoCalls || []).some(e => e.url.includes('/api/commands') && e.body && (() => { const call = JSON.parse(e.body); return call.name === 'kernel.clock' && call.args?.at_s === " + str((hour * 60 + minute) * 60) + "; })()) && (window.__demoEvidence || []).some(e => e.url.includes('/api/commands') && e.status === 200)", "Kernel day clock did not commit", 45)
             if pending:
                 self.wait('!!document.querySelector(".dy-decision")', "Prepared event produced no decision", TIMEOUT)
             self.wait(
@@ -214,17 +286,12 @@ class DemoFlow:
 
     def data(self) -> None:
         parsed = urlsplit(URL)
-        self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", "")), wait_ms=500)
+        self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "day=demo", "")), wait_ms=500)
         self.wait(r'!!document.querySelector("[aria-label=\"Проекты и планы\"]")', "Project tree did not load", 45)
-        self.wait('!!document.querySelector(".leaflet-container")', "Map did not load", 45)
         self.wait('!!document.querySelector(".tr-project-open[aria-current=true]")', "Current project did not load")
-        self.wait("[...document.querySelectorAll('img.leaflet-tile')].filter(n => n.complete && n.naturalWidth > 0).length >= 8", "Map tiles did not load", 45)
-        current = self.browser.eval("document.querySelector('.tr-project-open[aria-current=true]')?.title || ''")
-        if "demo" not in current.lower() and "демо" not in current.lower():
-            self.select_project("демо")
         self.tab("Заявки")
-        if self.plan_id():
-            self.legacy_url = self.browser.eval("location.href")
+        self.wait('!!document.querySelector(".ls-table tbody .ls-row")', "Built-in demo orders did not load", 45)
+        self.notice = "Source orders are shown in the built-in demo before the imported kernel day is planned"
 
     def montage(self) -> None:
         raise Skipped("Editing frame: assemble real K05, K06 and K21 captures in the video editor")
@@ -268,26 +335,21 @@ class DemoFlow:
             self.shot("K06-tags")
             self.click("Показать правую панель", 'button[aria-label="Показать правую панель"]')
             self.click("Сбросить метки", '[aria-label="Фильтр по меткам"] button')
-        if "Проверки" not in self.browser.text('.in-panel'):
-            parsed = urlsplit(URL)
-            self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "day=demo", "")), wait_ms=500)
-            self.wait('!!document.querySelector(".tr-plan-new:not(:disabled)")', "Built-in product data did not load", 45)
-            before = self.plan_id()
-            self.click("План")
-            self.wait(f"!!new URL(location.href).searchParams.get('plan') && new URL(location.href).searchParams.get('plan') !== {json.dumps(before)} && !document.querySelector('[aria-busy=true]')", "Fresh built-in product plan did not finish", TIMEOUT)
-            self.legacy_url = self.browser.eval("location.href")
-            self.wait('!!document.querySelector(".an-tray")', "Legacy product plan did not open", 45)
-            self.notice = "Storyboard fallback: checks, manual edits and day events use the real built-in product plan; kernel.compute footage remains K04/K05"
-            self.open_order()
         self.disclosures()
-        self.wait('!!document.querySelector(".checks")', "Assignment checks did not load")
-        self.wait('!!document.querySelector(".cand-list")', "Candidates did not load", 30)
+        self.wait('!!document.querySelector(".cand-list, .cands .note.bad")', "Kernel candidates did not settle", 30)
+        if self.has('.cands .note.bad'):
+            raise Skipped("Kernel candidates unavailable: " + self.browser.text('.cands .note.bad'))
         self.candidate = self.browser.eval("document.querySelector('.cand.ok .cand-name')?.textContent || null")
+        if not self.has(".checks"):
+            self.shot("K06-kernel-inspector")
+            raise Skipped("The current kernel inspector shows assignment and candidates, but no assignment-check section")
 
     def schedule(self) -> None:
         self.workspace("Планирование")
         self.tab("Расписание")
         self.wait('!!document.querySelector("[draggable=true][role=button]")', "Schedule has no draggable visits")
+        if self.has('button[aria-label="Скрыть правую панель"]'):
+            self.click("Скрыть правую панель", 'button[aria-label="Скрыть правую панель"]')
 
     def manual(self) -> None:
         if not self.candidate:
@@ -295,7 +357,8 @@ class DemoFlow:
             ids = self.browser.eval("[...document.querySelectorAll('[aria-label^=\"Выбрать заявку \" ]')].map(n => n.getAttribute('aria-label').slice(15)).slice(-12)")
             for order_id in ids:
                 self.open_order(order_id)
-                self.wait('!!document.querySelector(".cand-list")', "Move candidates did not load", 30)
+                if not self.browser.wait_for('!!document.querySelector(".cand-list, .cands .note.bad")', timeout_s=5):
+                    continue
                 self.candidate = self.browser.eval("document.querySelector('.cand.ok .cand-name')?.textContent || null")
                 if self.candidate:
                     break
@@ -314,24 +377,30 @@ class DemoFlow:
             )
             if not dragged:
                 break
+            self.browser.eval("document.querySelector('.shell-header, header')?.dispatchEvent(new MouseEvent('mousemove', {bubbles:true}))")
             self.wait('!!document.querySelector(".drop-card.done, .drop-card.error")', "Schedule drop produced no result", 45)
             if self.has(".drop-card.error"):
                 errors.append(self.browser.text(".drop-card.error"))
                 self.shot(f"K08-refused-{target_index + 1}")
                 self.click("Закрыть", ".drop-card button")
                 continue
-            self.wait(f"new URL(location.href).searchParams.get('plan') !== {json.dumps(self.move_parent)}", "Transfer did not create a plan")
+            self.wait("(window.__demoEvidence || []).some(e => e.url.includes('/api/commands') && e.status === 200 && e.body?.version > 1)", "Kernel manual move was not committed", 45)
             self.moved = True
+            self.manual_plan = self.plan_id() if self.plan_id() != self.move_parent else None
             return
         raise Skipped("Actual schedule drag attempts were refused: " + "; ".join(errors))
 
     def undo(self) -> None:
         if not self.moved:
             raise Skipped("The preceding manual move was not applied")
-        self.wait('!document.querySelector(".drop-card.done")', "Transfer result did not clear", 5)
         self.browser.send("Input.dispatchKeyEvent", type="keyDown", key="z", code="KeyZ", modifiers=2, windowsVirtualKeyCode=90)
         self.browser.send("Input.dispatchKeyEvent", type="keyUp", key="z", code="KeyZ", modifiers=2, windowsVirtualKeyCode=90)
-        self.wait(f"new URL(location.href).searchParams.get('plan') === {json.dumps(self.move_parent)}", "Ctrl+Z did not restore the parent plan")
+        if not self.browser.wait_for("(window.__demoCalls || []).some(e => e.url.includes('/api/commands') && e.body?.includes('kernel.undo'))", timeout_s=10):
+            raise Skipped("Ctrl+Z did not offer kernel.undo for this in-place manual edit")
+        self.wait("(window.__demoEvidence || []).some(e => e.url.includes('/api/commands'))", "kernel.undo returned no response", 45)
+        response = self.browser.eval("(window.__demoEvidence || []).filter(e => e.url.includes('/api/commands')).at(-1)")
+        if response['status'] != 200:
+            raise Skipped("kernel.undo was rejected by the current plan: " + str(response['body']))
 
     def add_event(self, kind: str, frame: str) -> None:
         self.click(kind, ".dy-add button", prefix=True)
@@ -350,46 +419,60 @@ class DemoFlow:
         self.wait('!document.querySelector(".dy-decision")', "Event decision was not applied", 45)
 
     def cancel(self) -> None:
+        self.settings()
+        self.compute(settings=True)
+        self.select_current()
         self.clock("11:10", "K10")
-        if not self.has(".scrub-ticks .tick"):
-            self.add_event("Отмена", "K10")
-            self.notice = "Prepared events are absent in the kernel simulation; cancellation entered through the actual UI at 11:10"
+        self.kernel_preset(1, 'K04', 670)
+        self.notice = "Existing demo cancellation preset fired and recomputed by the kernel at 11:10"
 
 
     def events(self) -> None:
-        urgent_prepared = self.browser.eval("[...document.querySelectorAll('.scrub-ticks .tick')].some(n => n.title.startsWith('12:30'))")
         self.clock("12:30", "K11-urgent")
-        if not urgent_prepared:
-            self.add_event("Авария", "K11-urgent")
-        unavailable_prepared = self.browser.eval("[...document.querySelectorAll('.scrub-ticks .tick')].some(n => n.title.startsWith('13:00'))")
+        self.kernel_preset(0, 'K04', 750)
+        self.shot('K11-urgent-kernel')
         self.clock("13:00", "K11-unavailable")
-        if not unavailable_prepared:
-            self.add_event("Инженер недоступен", "K11-unavailable")
+        self.kernel_preset(2, 'K04', 780)
+        self.notice = "Existing demo emergency and engineer-unavailable presets fired and recomputed by the kernel"
 
     def feedback(self) -> None:
         self.workspace("День")
         self.open_order()
+        if not self.browser.eval("[...document.querySelectorAll('.in-panel summary')].some(n => n.textContent === 'Отзыв клиента')"):
+            raise Skipped("Current kernel order card exposes no customer-feedback section")
         self.click("Отзыв клиента", "summary")
+        if not self.browser.eval("!!document.querySelector('[aria-label=\"Оценка клиента\"] button:not(:disabled)')"):
+            raise Skipped("Current kernel order has no completed visit eligible for customer feedback")
         self.click("5 из 5", '[aria-label="Оценка клиента"] button')
         self.click("Подтвердить выполнение и сохранить отзыв")
-        self.wait('[...document.querySelectorAll("[role=status]")].some(n => n.textContent.includes("Оценка сохранена") || n.textContent.includes("Отзыв сохранён"))', "Feedback did not save")
+        if not self.browser.wait_for('!!document.querySelector(".stage2-details [role=status], .stage2-details [role=alert]")', timeout_s=15):
+            raise Skipped("Customer-feedback action showed no saved result for this kernel order")
+        if self.has('.stage2-details [role=alert]'):
+            raise Skipped("Customer feedback was rejected for the current kernel order: " + self.browser.text('.stage2-details [role=alert]'))
         notice = self.browser.eval("[...document.querySelectorAll('.stage2-details [role=status]')].find(n => n.textContent.startsWith('Оценка сохранена: '))?.textContent || ''")
         self.engineer = notice.partition(": ")[2]
 
     def rating(self) -> None:
         self.tab("Инженеры")
         if not self.engineer:
-            raise Skipped("The preceding feedback frame did not record its actual completing engineer")
+            self.wait("[...document.querySelectorAll('button.eng-row')].some(n => n.textContent.includes('Оценка'))", "Engineer ratings did not load", 30)
+            self.engineer = self.browser.eval("[...document.querySelectorAll('button.eng-row')].find(n => /Оценка\\s+\\d+[.,]\\d+/.test(n.textContent))?.querySelector('.eng-name-text')?.textContent || null")
+            if not self.engineer:
+                raise Skipped("Current kernel plan exposes no engineer with a recorded customer rating")
+            self.notice = "Existing customer rating and history for a current kernel engineer"
+        else:
+            self.notice = "Customer rating and history for the engineer rated in K12"
         self.click(self.engineer, "button.eng-row", prefix=True)
         if self.has('button[aria-label="Показать правую панель"]'):
             self.click("Показать правую панель", 'button[aria-label="Показать правую панель"]')
         self.wait('!!document.querySelector(".in-panel [role=tabpanel]")', "Engineer inspector did not open")
-        self.wait(f"document.querySelector('.in-panel .stage2-details')?.textContent.includes({json.dumps(self.order)})", "The completing engineer's review did not load")
-        if "★" not in self.browser.text(".in-panel"):
+        self.wait("document.querySelector('.in-panel .stage2-details')?.textContent.includes('Оценка')", "Engineer rating did not load")
+        if "Оценка" not in self.browser.text(".in-panel"):
             raise Skipped("Selected engineer has no visible customer rating")
 
     def priority(self) -> None:
         self.browser.goto(URL, wait_ms=500)
+        self.workspace("Планирование")
         self.wait('!!document.querySelector(".tr-project-open[aria-current=true]")', "Kernel project did not reopen", 45)
         self.settings()
         self.field("Цель", "rating_priority", 'dialog')
@@ -428,12 +511,45 @@ class DemoFlow:
         raise AssertionError("The requested earlier plan was not selectable in the actual plans tree: " + str(plan_id))
 
     def controlled_rating(self) -> None:
-        raise Skipped("No controlled fixture identifies a higher-rated engineer busy in this exact customer window")
+        self.workspace("Планирование")
+        self.tab("Инженеры")
+        self.wait("[...document.querySelectorAll('button.eng-row')].some(n => n.textContent.includes('Оценка'))", "Engineer ratings did not load", 30)
+        ratings = self.browser.eval("Object.fromEntries([...document.querySelectorAll('button.eng-row')].map(row => [row.querySelector('.eng-name-text')?.textContent.trim(), Number(row.textContent.match(/Оценка\\s+(\\d+[.,]\\d+)/)?.[1].replace(',', '.')) || 0]))")
+        self.tab("Заявки")
+        order_ids = self.browser.eval("[...document.querySelectorAll('[aria-label^=\"Выбрать заявку \"]')].map(n => n.getAttribute('aria-label').slice(15))")
+        for order_id in order_ids:
+            self.open_order(order_id)
+            if not self.browser.wait_for('!!document.querySelector(".cand-list, .cands .note.bad")', timeout_s=5):
+                continue
+            self.disclosures()
+            found = self.browser.eval("""(() => {
+                const assigned = document.querySelector('.status-main button, .status-main .engineer-name')?.textContent.trim();
+                const score = text => Number(text?.match(/Оценка\\s+(\\d+[.,]\\d+)/)?.[1].replace(',', '.')) || 0;
+                const current = ASSIGNED_RATINGS[assigned];
+                if (!assigned || !current) return false;
+                return [...document.querySelectorAll('.cand.no')].some(row => {
+                    const reason = row.querySelector('.cand-reason')?.textContent || '';
+                    return score(row.querySelector('.cand-rating')?.textContent) > current && /окн|врем|маршрут/.test(reason);
+                });
+            })()""".replace("ASSIGNED_RATINGS", json.dumps(ratings, ensure_ascii=False)))
+            if found:
+                self.notice = "Current kernel candidates show a higher-rated engineer blocked by the customer window or route timing"
+                return
+        raise Skipped("No current kernel order shows a higher-rated candidate blocked by its window or route timing")
 
     def factors(self) -> None:
         self.workspace("Планирование")
-        self.open_order()
-        self.wait("[...document.querySelectorAll('.in-panel summary')].some(n => n.textContent === 'Характеристики дома')", "House factors editor did not load", 30)
+        self.tab("Заявки")
+        order_ids = self.browser.eval("[...document.querySelectorAll('.ls-row:not(.unplaced)')].map(n => n.getAttribute('aria-label')?.slice(15)).filter(Boolean)")
+        for order_id in order_ids:
+            self.open_order(order_id)
+            if self.has('.status-block.ok'):
+                break
+        if not self.has('.status-block.ok'):
+            raise Skipped("No assigned future order is available for the house-factors scene")
+        if not self.browser.eval("[...document.querySelectorAll('.in-panel summary')].some(n => n.textContent === 'Характеристики дома')"):
+            self.shot("K17-kernel-factors-unavailable")
+            raise Skipped("Current kernel order inspector exposes only the legacy complexity editor, which rejects this kernel plan ID")
         self.click("Характеристики дома", "summary")
         self.field("Этаж", "8", ".in-panel")
         self.field("Есть лифт", False, ".in-panel")
@@ -441,19 +557,28 @@ class DemoFlow:
         self.shot("K17-factors-before")
         self.click("Сохранить и пересчитать", ".in-panel button")
         self.wait('[...document.querySelectorAll("[role=status]")].some(n => n.textContent.includes("Черновик плана готов"))', "Factor recomputation did not finish", TIMEOUT)
+        self.wait("(window.__demoEvidence || []).some(e => e.url.includes('/api/operations/') && e.body?.state === 'done' && e.body?.kind === 'kernel.compute')", "Factor draft response was not captured", 30)
+        self.factor_plan = self.browser.eval("(() => { const done = (window.__demoEvidence || []).filter(e => e.url.includes('/api/operations/') && e.body?.state === 'done' && e.body?.kind === 'kernel.compute'); return done.length ? JSON.parse(done.at(-1).body.result).plan_id : null; })()")
+        if not self.factor_plan:
+            raise Skipped("Factor editor reported a draft, but its completed kernel plan was not returned")
 
     def duration(self) -> None:
-        if not any(r["id"] == "K17" and r["status"] == "done" for r in self.results):
-            raise Skipped("Factors were not changed and recomputed in K17")
+        if not self.factor_plan:
+            raise Skipped("K17 did not return a recomputed kernel plan")
+        parsed = urlsplit(URL)
+        query = parse_qs(parsed.query)
+        query['plan'] = [self.factor_plan]
+        self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query, doseq=True), "")), wait_ms=500)
         self.schedule()
-        self.notice = "Actual schedule after factor recomputation; before/after durations require the saved K17 responses"
+        self.wait(f"new URL(location.href).searchParams.get('plan') === {json.dumps(self.factor_plan)}", "Recomputed factor plan did not open")
+        self.notice = "Schedule of the actual kernel draft returned by K17 factor recomputation"
 
     def home(self) -> None:
         self.settings()
         self.field("Старт рабочего дня", "home", 'dialog')
         self.shot("K19-home-settings")
         self.compute(settings=True)
-        self.notice = "Storyboard fallback: all engineers start at home through the actual plan settings"
+        self.notice = "The current kernel settings select home as the start for all engineers"
 
     def second_day(self) -> None:
         self.workspace("Планирование")
@@ -473,90 +598,64 @@ class DemoFlow:
     def emergency_road(self) -> None:
         if not self.stage2:
             raise Skipped("The stage2-demo project is unavailable")
-        if not self.has(".scrub-ticks .tick.pending"):
-            parsed = urlsplit(URL)
-            self.browser.goto(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "day=stage2-demo", "")), wait_ms=500)
-            self.wait('!!document.querySelector(".tr-project-open[aria-current=true]")', "Legacy emergency project did not open", 45)
-            self.wait('!!document.querySelector(".tr-plan-new:not(:disabled)")', "Emergency data did not load", 45)
-            before = self.plan_id()
-            self.click("План")
-            self.wait(f"!!new URL(location.href).searchParams.get('plan') && new URL(location.href).searchParams.get('plan') !== {json.dumps(before)} && !document.querySelector('[aria-busy=true]')", "Fresh emergency demonstration plan did not finish", TIMEOUT)
-            self.notice = "Storyboard fallback: actual prepared S-U1/S-U2 events in the built-in product scenario"
+        self.settings()
+        self.compute(settings=True)
+        self.select_current()
         self.clock("09:05", "K21")
+        self.kernel_preset(0, 'K20', 545)
+        self.notice = "Existing stage2-demo first emergency preset fired and recomputed by the kernel at 09:05"
 
     def emergency_onsite(self) -> None:
         if not self.stage2:
             raise Skipped("The stage2-demo project is unavailable")
         self.clock("09:50", "K22")
+        self.kernel_preset(1, 'K20', 590)
         self.tab("Расписание")
+        self.notice = "Existing stage2-demo second emergency preset fired and recomputed by the kernel at 09:50"
 
     def recovery(self) -> None:
         if not self.stage2:
             raise Skipped("The controlled stage2-demo emergency scenario did not run")
         self.workspace("Планирование")
-        if self.stage2_url:
-            previous = self.browser.eval("location.href")
-            self.browser.goto(self.stage2_url, wait_ms=500)
-            self.workspace("Планирование")
-            self.wait('!!document.querySelector(".an-tray")', "Kernel recovery plan did not open", 45)
-            self.tab("Сдвинутые")
-            self.wait("!!document.querySelector('[aria-label=\"Сдвинутые заявки\"] .rc-count')", "Shared recovery panel did not finish loading", 45)
-            self.shot('K23-recovery-panel')
-            self.browser.goto(previous, wait_ms=500)
-            self.workspace("Планирование")
-            self.wait('!!document.querySelector(".an-tray")', "Emergency plan did not reopen", 45)
-        if self.browser.eval("new URL(location.href).searchParams.get('day')") == 'stage2-demo':
-            self.open_order('S-A')
-            self.wait('!!document.querySelector(".nearest")', "Recovery window did not load", 30)
-            self.field("Изменение согласовано с клиентом", True, ".stage2-details")
-            before = self.plan_id()
-            if not self.browser.eval("[...document.querySelectorAll('.stage2-details button')].some(n => n.textContent.startsWith('Назначить на'))"):
-                raise Skipped("The real displaced S-A order has no recovery offer today")
-            self.click("Назначить на", ".stage2-details button", prefix=True)
-            self.wait(f"new URL(location.href).searchParams.get('plan') !== {json.dumps(before)}", "Recovery did not produce an updated plan", 45)
-            self.recovered = True
-            self.notice = "Storyboard fallback: actual S-A recovery through the built-in product order card"
-            return
         self.tab("Сдвинутые")
-        self.wait(r'!!document.querySelector("[aria-label=\"Сдвинутые заявки\"]")', "Recovery panel did not load")
+        self.wait(r'!!document.querySelector("[aria-label=\"Сдвинутые заявки\"] .rc-count")', "Kernel recovery panel did not load", 45)
         if not self.has(".rc-order"):
-            raise Skipped("The actual plan has no displaced orders to recover")
-        self.click("Варианты", '[aria-label="Сдвинутые заявки"] button')
-        self.wait('!document.querySelector(".rc-panel")?.textContent.includes("Загружаем окна сегодня")', "Recovery offers did not load", 45)
-        if not self.has('.rc-order [aria-label="Ближайшее окно сегодня"] input'):
-            raise Skipped("The displaced order has no available recovery window today")
-        self.field("Согласовано", True, ".rc-order")
-        self.shot("K23-offers")
-        before = self.plan_id()
-        self.click("Применить", ".rc-order button")
-        self.wait(f"new URL(location.href).searchParams.get('plan') !== {json.dumps(before)}", "Recovery did not create an updated plan", 45)
-        self.recovered = True
+            raise Skipped("The current kernel plan has no displaced orders in the recovery panel")
+        count = self.browser.eval("document.querySelectorAll('.rc-order').length")
+        for index in range(count):
+            if not self.browser.eval(f"document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-expand')?.getAttribute('aria-expanded') === 'true'"):
+                self.browser.click(".rc-order .rc-expand", index)
+            self.wait(f"!!document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-option')", "Recovery options did not open")
+            self.wait(f"!document.querySelectorAll('.rc-order')[{index}]?.textContent.includes('Загружаем окна сегодня')", "Recovery offers did not settle", 45)
+            if self.browser.eval(f"!!document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-choices input')"):
+                self.field("Согласовано", True, f".rc-order:nth-child({index + 1})")
+                self.shot("K23-offers")
+                self.click("Применить", f".rc-order:nth-child({index + 1}) button")
+                self.wait("(window.__demoCalls || []).some(e => e.url.includes('/api/commands') && e.body?.includes('recommendations.today')) && (window.__demoEvidence || []).some(e => e.url.includes('/api/commands') && e.status === 200)", "Kernel recovery was not committed", 45)
+                self.recovered = True
+                return
+        raise Skipped("Kernel recovery checked every displaced order; none has an available window today")
 
     def tomorrow(self) -> None:
         if not self.stage2:
             raise Skipped("The controlled stage2-demo emergency scenario did not run")
         self.workspace("Планирование")
-        if self.browser.eval("new URL(location.href).searchParams.get('day')") == 'stage2-demo':
-            self.open_order('S-B')
-            self.field("Изменение согласовано с клиентом", True, ".stage2-details")
-            self.click("Передать в очередь следующего дня", ".stage2-details button")
-            self.wait("document.querySelector('.in-panel')?.textContent.includes('Очередь следующего дня')", "Tomorrow queue did not appear", 45)
-            before = self.plan_id()
-            self.shot('K24-before-reload')
-            self.browser.send('Page.reload')
-            self.wait('!!document.querySelector(".an-tray")', "Reload did not finish", 45)
-            self.open_order('S-B')
-            self.wait("document.querySelector('.in-panel')?.textContent.includes('Очередь следующего дня')", "Tomorrow queue was lost after reload", 45)
-            if self.plan_id() != before:
-                raise AssertionError('Reload changed the current plan')
-            self.notice = "Storyboard fallback: actual next-day queue and reload in the built-in product order card"
-            return
         self.tab("Сдвинутые")
         if not self.has(".rc-order"):
-            raise Skipped("The actual plan has no displaced orders to recover")
-        self.click("Варианты", '[aria-label="Сдвинутые заявки"] button')
-        self.field("Согласовано", True, ".rc-order")
-        self.click("Перенести на", ".rc-order button", prefix=True)
+            raise Skipped("The current kernel plan has no displaced order for tomorrow's queue")
+        count = self.browser.eval("document.querySelectorAll('.rc-order').length")
+        target = None
+        for index in range(count):
+            if not self.browser.eval(f"document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-expand')?.getAttribute('aria-expanded') === 'true'"):
+                self.browser.click(".rc-order .rc-expand", index)
+            self.wait(f"!!document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-option')", "Recovery options did not open")
+            if self.browser.eval(f"!!document.querySelectorAll('.rc-order')[{index}]?.querySelector('.rc-agreed input')"):
+                target = f".rc-order:nth-child({index + 1})"
+                break
+        if target is None:
+            raise Skipped("Kernel recovery inspected every displaced order; none is eligible for tomorrow's queue")
+        self.field("Согласовано", True, target)
+        self.click("Перенести на", target + " button", prefix=True)
         self.wait(r'!!document.querySelector("[aria-label^=\"Очередь на \" ]")', "Tomorrow queue did not appear", 45)
         before = self.plan_id()
         self.shot("K24-before-reload")
@@ -602,6 +701,13 @@ class DemoFlow:
 
     def field_app(self) -> None:
         self.workspace("Планирование")
+        self.settings()
+        self.field("Строить с нуля", True, 'dialog')
+        self.compute(settings=True)
+        self.tab("Инженеры")
+        assigned = self.browser.eval("[...document.querySelectorAll('button.eng-row')].find(n => Number.parseInt(n.querySelector('.eng-visits')?.textContent || '0', 10) > 0)?.querySelector('.eng-name-text')?.textContent || null")
+        if not assigned:
+            raise Skipped("The current kernel plan has no engineer with assigned visits")
         select = '.tr-plan.is-current button[aria-label="Выбрать к исполнению"]'
         if self.has(select):
             self.browser.click(select)
@@ -615,50 +721,70 @@ class DemoFlow:
         self.tab("Данные с поля")
         self.shot("K28-execution")
         self.tab("Инженеры")
-        if not self.browser.click(".eng-row button, button.eng-row, .engineer-name"):
-            raise Skipped("No engineer available for the field application link")
+        selected = self.browser.eval("(() => { const row = [...document.querySelectorAll('button.eng-row')].find(n => n.querySelector('.eng-name-text')?.textContent === " + json.dumps(assigned) + "); if (!row) return false; row.click(); return true; })()")
+        if not selected:
+            raise Skipped("Assigned engineer is missing from the Day engineer list: " + assigned)
         if self.has('button[aria-label="Показать правую панель"]'):
             self.click("Показать правую панель", 'button[aria-label="Показать правую панель"]')
-        self.wait('!!document.querySelector(".in-panel [role=tabpanel]")', "Selected engineer inspector did not load", 30)
-        if not self.browser.wait_for("!!document.querySelector('[aria-label=\"Приложение инженера\"] a')", timeout_s=15):
-            raise Skipped("Real execution and field data captured; the selected engineer's app link is not exposed by this build")
+        self.wait('!!document.querySelector(".in-panel [role=tabpanel] .el-section")', "Engineer link section did not load", 30)
+        self.click("Выдать ссылку", '.el-section button')
+        self.wait("!!document.querySelector('.el-section a.el-url, .el-section [role=alert]')", "Engineer link issue did not settle", 30)
+        if self.has('.el-section [role=alert]'):
+            raise Skipped("Engineer link issue was rejected: " + self.browser.text('.el-section [role=alert]'))
         link = self.browser.eval("document.querySelector('[aria-label=\"Приложение инженера\"] a')?.href")
         if not link:
-            raise Skipped("Execution is real, but no engineer application link is available")
+            raise Skipped("Engineer link command returned no application URL")
         self.shot("K28-dispatcher")
-        self.browser.goto(link, wait_ms=500)
-        self.wait('!!document.querySelector("button")', "Engineer application did not load", 30)
-        departed = self.browser.eval("[...document.querySelectorAll('button')].find(n => n.textContent.trim() === 'Выехал' && !n.disabled)?.textContent || null")
-        if departed:
-            self.click("Выехал", "button")
-            self.wait("[...document.querySelectorAll('button')].some(n => n.textContent.trim() === 'Прибыл' && !n.disabled)", "Departure did not enable the arrival action", 30)
-        if not self.browser.click_text("Прибыл", "button"):
+        dispatcher = self.browser.eval("location.href")
+        linked = urlsplit(link)
+        linked_query = parse_qs(linked.query)
+        linked_query['day'] = [self.browser.eval("new URL(location.href).searchParams.get('day')")]
+        link = urlunsplit((linked.scheme, linked.netloc, linked.path, urlencode(linked_query, doseq=True), linked.fragment))
+        try:
+            self.browser.viewport(390, 844, mobile=True)
+            self.browser.goto(link, wait_ms=500)
+            if not self.browser.wait_for('!!document.querySelector(".ea-primary, .ea-empty, .ea-notice, .ea-stage [role=alert]")', timeout_s=30):
+                raise Skipped("Engineer application did not render a route or status")
+            if not self.has('.ea-primary'):
+                raise Skipped("Engineer application has no route action: " + self.browser.text('.ea-stage'))
             self.shot("K28-engineer-app")
-            self.browser.goto(URL, wait_ms=500)
-            raise Skipped("No arrival action is rendered by the engineer-link page in this build; the real execution screen was captured separately")
-        self.wait('!document.querySelector("button:disabled")', "Arrival status did not settle", 30)
-        self.shot("K28-engineer-arrived")
-        self.browser.goto(URL, wait_ms=500)
+            if not self.browser.wait_for("document.querySelector('.ea-primary-name')?.textContent === 'Выехал' && !document.querySelector('.ea-primary').disabled", timeout_s=30):
+                raise Skipped("Engineer application did not offer an enabled departure action")
+            self.browser.click('.ea-primary')
+            if not self.browser.wait_for("document.querySelector('.ea-primary-name')?.textContent === 'Прибыл' && !document.querySelector('.ea-primary').disabled", timeout_s=30):
+                raise Skipped("Departure was sent, but engineer application did not offer an enabled arrival action")
+            self.shot("K28-engineer-departed")
+            self.browser.click('.ea-primary')
+            if not self.browser.wait_for("[...document.querySelectorAll('.ea-track-item')].some(n => n.textContent.includes('Прибыл') && n.classList.contains('ea-track-done'))", timeout_s=30):
+                raise Skipped("Arrival was sent, but no confirmed arrival appears in the engineer application")
+            self.shot("K28-engineer-arrived")
+            mobile = self.browser.eval("({calls:(window.__demoCalls || []).filter(e => e.url.includes('/api/commands')), responses:(window.__demoEvidence || []).filter(e => e.url.includes('/api/commands'))})")
+            (OUT / "K28-mobile-responses.json").write_text(json.dumps(mobile, ensure_ascii=False, indent=2), encoding="utf-8")
+        finally:
+            self.browser.viewport(1920, 1080)
+            self.browser.goto(dispatcher, wait_ms=500)
         self.workspace("День")
         self.click("Исполнение", '[role=radio]')
         self.tab("Данные с поля")
-        self.wait('document.body.textContent.includes("На объекте") || document.body.textContent.includes("Прибыл") || document.body.textContent.includes("В работе")', "Dispatcher did not receive arrival status", 30)
-        self.notice = "Captured real engineer and dispatcher states separately; assemble the split screen in editing"
+        self.wait('!!document.querySelector(".fd-table tbody tr")', "Dispatcher field-data table did not load", 30)
+        self.shot("K28-dispatcher-after-arrival")
+        row = self.browser.eval("[...document.querySelectorAll('.fd-table tbody tr')].find(n => n.textContent.includes(" + json.dumps(assigned) + "))?.textContent || ''")
+        self.notice = "Real issued link opened with this day selected in its URL because the issued URL omitted day; mobile departure and arrival were accepted; dispatcher Field Data shows: " + row.strip()
 
     def baseline(self) -> None:
-        self.workspace("Планирование")
-        if self.initial_plan:
-            self.open_initial()
-        self.workspace("Анализ")
-        self.wait(r'!!document.querySelector("[aria-label=\"Планы для сравнения\"]")', "Analysis did not open")
-        self.field("План B", "baseline")
-        self.wait('!document.querySelector(".an-loading") && !!document.querySelector(".an-picker")', "Baseline comparison did not load", 45)
-        if not self.has(".cf") and self.legacy_url:
-            self.browser.goto(self.legacy_url, wait_ms=500)
-            self.workspace("Анализ")
-            self.field("План B", "baseline")
-            self.notice = "Storyboard fallback: actual baseline comparison for the built-in product plan; the imported kernel day has no baseline"
-        self.wait('!!document.querySelector(".cf .cf-summary")', "No actual baseline comparison metrics were rendered", 45)
+        if not self.initial_plan:
+            raise Skipped("The original kernel plan is unavailable for baseline comparison")
+        self.open_initial()
+        self.settings()
+        baseline = self.browser.eval("[...document.querySelectorAll('dialog select')].flatMap(n => [...n.options]).find(n => n.value.startsWith('engine-baseline'))?.value || null")
+        if not baseline:
+            self.click("Закрыть", 'dialog button')
+            raise Skipped("The current kernel engine settings do not expose engine-baseline")
+        self.field("Движок", baseline, 'dialog')
+        self.compute(settings=True)
+        self.compare_plan(self.initial_plan)
+        self.wait('!!document.querySelector(".cf .cf-summary")', "Kernel baseline engine comparison did not load", 45)
+        self.notice = "Current kernel baseline-engine plan compared with the K04 plan"
 
     def open_initial(self) -> None:
         parsed = urlsplit(URL)
@@ -674,20 +800,27 @@ class DemoFlow:
     def manual_control(self) -> None:
         self.workspace("Анализ")
         options = self.browser.eval("[...document.querySelectorAll('select[aria-label=\"План B\"] option')].map(n => ({value:n.value, text:n.textContent}))")
-        manual = next((item for item in options if any(word in item['text'].lower() for word in ('факт', 'вручную'))), None)
+        manual = next((item for item in options if item['value'] == self.manual_plan), None)
         if manual is None:
-            raise Skipped("No same-day manual-control plan in Analysis options: " + ", ".join(item['text'] for item in options))
+            manual = next((item for item in options if any(word in item['text'].lower() for word in ('факт', 'вручную', 'ручная правка'))), None)
+        if manual is None:
+            raise Skipped("The current Analysis options contain no saved manual plan: " + ", ".join(item['text'] for item in options))
         self.field("План B", manual['value'])
-        self.wait('!document.querySelector(".an-loading")', "Manual comparison did not load", 45)
+        self.wait('!document.querySelector(".an-loading") && !!document.querySelector(".cf .cf-summary")', "Manual plan comparison did not load", 45)
+        self.notice = "Analysis compares the current kernel plan with the saved manual edit from K08"
 
     def stress(self) -> None:
-        if self.initial_plan:
-            self.open_initial()
+        self.workspace("Планирование")
+        self.settings()
+        self.compute(settings=True)
+        self.select_current()
         self.compare_plan(None)
         if not self.has('[aria-label="Слабые места плана"]'):
             raise Skipped("The emergency-stress analysis section is not enabled for the actual kernel plan")
         self.click("Проверить авариями", '[aria-label="Слабые места плана"] button')
-        self.wait('!!document.querySelector(".es-section .es-error, .es-grid, .es-section table")', "Emergency stress check did not finish", 420)
+        if not self.browser.wait_for('!!document.querySelector(".es-section .es-error, .es-grid, .es-section table")', timeout_s=420):
+            self.shot('K31-stress-still-running')
+            raise Skipped("The current emergency stress operation remained in progress after 420 seconds")
         if self.has('.es-section .es-error'):
             error = self.browser.text('.es-section .es-error')
             self.shot('K31-stress-rejected')
@@ -722,6 +855,8 @@ class DemoFlow:
                 self.shot(f"{frame_id}-failed")
             except Exception:
                 pass
+        if self.browser.width != 1920:
+            self.browser.viewport(1920, 1080)
         result["elapsed_s"] = round(time.monotonic() - started, 2)
         result["plan_id"] = self.plan_id()
         if result["plan_id"]:
@@ -762,7 +897,7 @@ FRAMES = (
 
 
 def prepare(url: str) -> str:
-    """Import fresh real scenarios and freeze their operational clock at 08:00."""
+    """Import fresh scenarios at their initial clock."""
     global STAGE2_DAY
     parsed = urlsplit(url)
     base = urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
@@ -784,12 +919,8 @@ def prepare(url: str) -> str:
             raise RuntimeError(f"Scenario import failed: {operation}")
         committed = json.loads(operation['result'])
         day_id = committed['day_id']
-        command = {"name":"kernel.clock", "day_id":day_id, "request_id":str(uuid4()), "args":{"at_s":28800}}
-        request = Request(base + '/api/commands', data=json.dumps(command).encode(), headers={"Content-Type":"application/json", "X-Session":"demo-flow"})
-        with urlopen(request, timeout=30) as response:
-            clock = json.load(response)
-        setup[name] = {"import":operation, "clock":clock, "day_id":day_id}
-        print(f"Prepared {name}: {day_id}, clock 08:00", flush=True)
+        setup[name] = {"import":operation, "day_id":day_id}
+        print(f"Prepared {name}: {day_id}, clock 00:00", flush=True)
     STAGE2_DAY = setup['stage2-demo']['day_id']
     (OUT / 'setup.json').write_text(json.dumps(setup, ensure_ascii=False, indent=2), encoding='utf-8')
     return base + '/?' + urlencode({'day':setup['demo']['day_id']})

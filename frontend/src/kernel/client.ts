@@ -75,6 +75,11 @@ export function cancelOperation(id: string): Promise<Operation> {
   return send('POST', `/operations/${encodeURIComponent(id)}/cancel`)
 }
 
+export async function exportPlanReport(dayId: string, planId: string, lang: string): Promise<string> {
+  const report = await send('GET', `/exports/export.json${searchOf({ day_id: dayId, plan_id: planId, lang })}`)
+  return JSON.stringify(report, null, 2)
+}
+
 export function notifications(since = ''): Promise<Notification[]> {
   return send('GET', `/notifications${searchOf({ since })}`)
 }

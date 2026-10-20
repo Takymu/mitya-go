@@ -185,7 +185,7 @@ function kernelPlan({ plan, metrics, recommended }: PlanRow): TreePlan {
     id: plan.id,
     name: plan.name.trim() || tr('ui.tree.plan.unnamed', { time: hhmm(plan.planned_from) }),
     status: PLAN_STATUSES.find((status) => status === plan.status) ?? 'draft',
-    baseline: plan.origin === 'baseline',
+    baseline: plan.origin === 'baseline' || plan.engine.startsWith('engine-baseline@'),
     running: false,
     summary: kernelSummary(metrics),
     engine: plan.engine || null,

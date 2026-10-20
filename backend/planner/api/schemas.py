@@ -59,6 +59,7 @@ class ControlReferenceOut(BaseModel):
 class VariantOut(BaseModel):
     key: Literal["min_engineers", "min_distance", "balanced", "rating_priority"]
     title: str
+    name: str | None = None
     plan_id: str
     metrics: Metrics
 
@@ -85,6 +86,10 @@ class SelectRequest(BaseModel):
 
 class SaveRequest(BaseModel):
     plan_id: str
+    name: str = Field(min_length=1, max_length=80)
+
+
+class RenameSavedRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 

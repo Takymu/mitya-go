@@ -27,7 +27,6 @@ const RECENT_KEY = 'tree-recent'
 const RECENT_LIMIT = 5
 const RUN_PREFIX = 'run:'
 const SAVED_PREFIX = 'saved:'
-const BASELINE_ID = 'baseline'
 const VARIANT_KEYS = ['rating_priority', 'min_engineers', 'min_distance', 'balanced']
 
 const recentIds = storedValue(RECENT_KEY, parseRecent)
@@ -70,9 +69,8 @@ export function useProjects(): Projects {
     if (item.running) {
       return
     }
-    if (item.kind === 'baseline') {
-      editor.setAnalysisPair({ a: plan?.id ?? null, b: null })
-      editor.setWorkspace('analysis')
+    if (item.baseline) {
+      void actions.openPlan(item.id)
       return
     }
     const savedPlan = saved.find((entry) => savedId(entry) === item.id)
@@ -126,7 +124,7 @@ export function isComparable(plan: TreePlan): boolean {
 
 export function useBaselinePlan(planId: string | null, enabled: boolean): TreePlan | null {
   const t = useT()
-  const [baseline, setBaseline] = useState<{ planId: string; metrics: Metrics } | null>(null)
+  const [baseline, setBaseline] = useState<{ planId: string; id: string; name: string | null; metrics: Metrics } | null>(null)
 
   useEffect(() => {
     if (!enabled || planId === null) {
@@ -134,8 +132,8 @@ export function useBaselinePlan(planId: string | null, enabled: boolean): TreePl
     }
     let cancelled = false
     api
-      .getPlan(planId)
-      .then((response) => !cancelled && setBaseline({ planId, metrics: response.baseline.metrics }))
+      .materializeBaseline(planId)
+      .then((response) => !cancelled && setBaseline({ planId, id: response.optimized.id, name: response.optimized.name || null, metrics: response.optimized.metrics }))
       .catch(() => !cancelled && setBaseline(null))
     return () => {
       cancelled = true
@@ -146,7 +144,7 @@ export function useBaselinePlan(planId: string | null, enabled: boolean): TreePl
     return null
   }
 
-  return { ...planRow(BASELINE_ID, t('ui.tree.plan.baseline-name'), 'draft', summaryOf(baseline.metrics)), baseline: true, kind: 'baseline' }
+  return { ...planRow(baseline.id, baseline.name ?? t('ui.tree.plan.baseline-name'), 'draft', summaryOf(baseline.metrics)), baseline: true }
 }
 
 function stageOneProjects(editor: EditorContextValue, saved: SavedPlan[], t: Translator): TreeProject[] {
@@ -185,14 +183,15 @@ function currentPlans({ plan, variants, mine, job, simTouched }: EditorContextVa
   }
   const rows: TreePlan[] = saved.map((entry) => ({ ...planRow(savedId(entry), entry.name, 'draft', summaryOf(entry.metrics)), kind: 'saved' }))
   for (const variant of variants) {
-    rows.push(planRow(variant.plan_id, variantTitle(t, variant.key, variant.title), statusOf(variant.plan_id), summaryOf(variant.metrics)))
+    rows.push(planRow(variant.plan_id, variant.name || variantTitle(t, variant.key, variant.title), statusOf(variant.plan_id), summaryOf(variant.metrics)))
   }
 
   if (mine && !rows.some((row) => row.id === mine.planId)) {
-    rows.push(planRow(mine.planId, mine.title ?? t('ui.tree.plan.mine'), statusOf(mine.planId), summaryOf(mine.metrics)))
+    const name = (plan?.id === mine.planId ? plan.name : null) || mine.title || t('ui.tree.plan.mine')
+    rows.push(planRow(mine.planId, name, statusOf(mine.planId), summaryOf(mine.metrics)))
   }
-  if (plan && !rows.some((row) => row.id === plan.id)) {
-    const name = plan.origin === 'event' ? t('ui.tree.plan.event') : t('ui.tree.plan.current')
+  if (plan && plan.kind !== 'baseline' && !rows.some((row) => row.id === plan.id)) {
+    const name = plan.name || (plan.origin === 'event' ? t('ui.tree.plan.event') : t('ui.tree.plan.current'))
     rows.push(planRow(plan.id, name, statusOf(plan.id), summaryOf(plan.metrics)))
   }
   if (job?.kind === 'plan') {

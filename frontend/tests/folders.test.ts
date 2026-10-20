@@ -40,7 +40,7 @@ describe('default folders', () => {
 describe('folder edits', () => {
   it('moves a project into a new folder and keeps it there after a rename', () => {
     const created = createFolder(EMPTY_FOLDERS, 'Срочные', 'f-1')
-    const moved = moveProject(created, EAST.id, 'f-1')
+    const moved = moveProject(created, EAST, 'f-1')
     const renamed = renameFolder(moved, 'f-1', 'Аварии')
 
     expect(folderOf(renamed, EAST)).toBe('f-1')

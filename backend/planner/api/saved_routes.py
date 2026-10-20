@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from planner.api import lookup
 from planner.api import saved as saved_module
-from planner.api.schemas import PlanResponse, SaveRequest
+from planner.api.schemas import PlanResponse, RenameSavedRequest, SaveRequest
 
 router = APIRouter()
 
@@ -36,6 +36,25 @@ def load_saved(saved_id: str, onto: str | None = None) -> PlanResponse:
         raise HTTPException(422, str(error)) from None
 
 
+@router.patch("/api/saved/{saved_id}", response_model=saved_module.SavedBrief)
+def rename_saved(saved_id: str, request: RenameSavedRequest) -> saved_module.SavedBrief:
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(422, "Укажите название плана.")
+    try:
+        return saved_module.rename(saved_id, name)
+    except KeyError:
+        raise HTTPException(404, "Сохранённый план не найден.") from None
+
+
+@router.post("/api/saved/{saved_id}/preview", response_model=PlanResponse)
+def preview_saved(saved_id: str) -> PlanResponse:
+    try:
+        return lookup.plan_response(saved_module.load(saved_id, activate=False))
+    except KeyError:
+        raise HTTPException(404, "Сохранённый план не найден.") from None
+
+
 @router.delete("/api/saved/{saved_id}")
 def delete_saved(saved_id: str) -> dict[str, str]:
     try:
@@ -43,3 +62,22 @@ def delete_saved(saved_id: str) -> dict[str, str]:
     except KeyError:
         raise HTTPException(404, "Сохранённый план не найден.") from None
     return {"deleted": saved_id}
+
+
+@router.post("/api/saved/{saved_id}/copy", response_model=saved_module.SavedBrief)
+def copy_saved(saved_id: str, request: RenameSavedRequest) -> saved_module.SavedBrief:
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(422, "Укажите название плана.")
+    try:
+        return saved_module.copy(saved_id, name)
+    except KeyError:
+        raise HTTPException(404, "Сохранённый план не найден.") from None
+
+
+@router.get("/api/saved/{saved_id}/export")
+def export_saved(saved_id: str) -> dict:
+    try:
+        return saved_module.export_report(saved_id)
+    except KeyError:
+        raise HTTPException(404, "Сохранённый план не найден.") from None

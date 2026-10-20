@@ -66,6 +66,10 @@
 .tr-projects, .tr-plans { margin: 0; padding: 0; list-style: none; }
 .tr-projects { padding-left: calc(var(--space-6) + var(--space-1)); }
 .tr-project-open { font-size: var(--font-m); }
+.tr-day-toggle { flex-shrink: 0; display: grid; place-items: center; width: var(--space-6); height: var(--space-6); padding: 0; border: 0; background: none; color: var(--muted); border-radius: var(--radius-s); }
+.tr-day-toggle:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.tr-day-folder { flex-shrink: 0; color: var(--muted); }
+.tr-project.is-drop-target > .tr-row { outline: var(--line-2) solid var(--signal); background: var(--signal-soft); }
 .tr-project.is-current > .tr-row .tr-project-open { font-weight: 600; }
 .tr-date { flex-shrink: 0; font-size: var(--font-xs); color: var(--faint); font-variant-numeric: tabular-nums; }
 
@@ -121,6 +125,10 @@
 .tr-plan:hover .tr-plan-notes, .tr-plan:focus-within .tr-plan-notes { display: flex; }
 .tr-note { overflow-wrap: anywhere; }
 .tr-plan.is-running .tr-plan-name { color: var(--muted); }
+.tr-plan-context { min-width: 0; list-style: none; }
+.tr-action-status { display: block; padding: var(--space-1) var(--space-3); font-size: var(--font-xs); color: var(--good); }
+.tr-action-dialog { max-width: var(--panel-dialog); }
+.tr-action-buttons { display: flex; justify-content: flex-end; gap: var(--space-3); }
 .tr-plan.is-running .tr-plan-figures { color: var(--faint); font-style: italic; }
 .tr-plan-actions { flex-shrink: 0; display: none; align-items: center; margin-right: var(--space-1); }
 .tr-plan:hover .tr-plan-actions, .tr-plan:focus-within .tr-plan-actions { display: flex; }

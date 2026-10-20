@@ -126,15 +126,16 @@ def _restored(payload: dict, new_id: str, diff: dict | None, id_map=None) -> tup
     return plan, restored_diff
 
 
-def load(saved_id: str) -> PlanRecord:
-    """Возвращает сохранённый план в память под новым номером и выбирает его."""
+def load(saved_id: str, *, activate: bool = True) -> PlanRecord:
+    """Возвращает снимок под новыми номерами; предпросмотр сохраняет текущее исполнение."""
     entry = _read(saved_id)
     scenario = Scenario.model_validate(entry["scenario"])
     from planner.core import personnel
     snapshot = Plan.model_validate(entry["plan"])
-    for work in personnel.facts(scenario):
-        if snapshot.assignment.get(work["order_id"]) != work["engineer_id"]:
-            raise ValueError("Сохранённый вариант меняет фактического исполнителя завершённой работы.")
+    if activate:
+        for work in personnel.facts(scenario):
+            if snapshot.assignment.get(work["order_id"]) != work["engineer_id"]:
+                raise ValueError("Сохранённый вариант меняет фактического исполнителя завершённой работы.")
     baseline = Plan.model_validate(entry["baseline"]) if entry.get("baseline") else None
     main_id = next_plan_id()
     id_map = {entry["plan"]["id"]: main_id}
@@ -148,7 +149,7 @@ def load(saved_id: str) -> PlanRecord:
             variants=variants, selected_plan_id=main_id,
             family_id=main_id, edited_at=sibling.get("edited_at"),
             operation_key=sibling.get("operation_key", ""),
-        ))
+        ), make_current=activate)
     plan, diff = _restored(entry["plan"], main_id, entry.get("diff"), id_map)
     record = PlanRecord(
         plan=plan, scenario=scenario, baseline=baseline, diff=diff,
@@ -156,8 +157,9 @@ def load(saved_id: str) -> PlanRecord:
         family_id=main_id, edited_at=entry.get("edited_at"),
         operation_key=entry.get("operation_key", ""),
     )
-    store.put(record)
-    store.select(record.id)
+    store.put(record, make_current=activate)
+    if activate:
+        store.select(record.id)
     return record
 
 
@@ -183,6 +185,34 @@ def load_as_copy(saved_id: str, onto: PlanRecord) -> PlanRecord:
     store.put(record)
     store.select(record.id)
     return record
+
+
+def rename(saved_id: str, name: str) -> SavedBrief:
+    entry = {**_read(saved_id), "name": name}
+    write_json(_path(saved_id), entry)
+    return _brief(entry)
+
+
+def copy(saved_id: str, name: str) -> SavedBrief:
+    entry = {
+        **_read(saved_id),
+        "id": f"s{uuid.uuid4().hex[:8]}",
+        "name": name,
+        "saved_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    write_json(_path(entry["id"]), entry)
+    return _brief(entry)
+
+
+def export_report(saved_id: str) -> dict:
+    from planner.api.export import serialize
+
+    entry = _read(saved_id)
+    return serialize(PlanRecord(
+        plan=Plan.model_validate(entry["plan"]),
+        scenario=Scenario.model_validate(entry["scenario"]),
+        baseline=Plan.model_validate(entry["baseline"]) if entry.get("baseline") else None,
+    ))
 
 
 def delete(saved_id: str) -> None:

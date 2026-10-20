@@ -3,9 +3,12 @@ import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type 
 import { cx } from '../classes'
 import { currentLang } from '../i18n/i18n'
 import { useT } from '../i18n/I18nProvider'
-import { useDismiss } from '../shell/ContextChip'
+import { ContextMenu } from '../shell/ContextMenu'
 import { useEditor } from '../shell/editor-context'
-import { folderOf, foldersFor, isZoneFolder, moveProject, renameFolder, updateFolders, useFolders, type FolderState, type TreeFolder } from './folders'
+import { folderOf, foldersFor, isZoneFolder, moveProject, orderedProjects, renameFolder, reorderProject, updateFolders, useFolders, type FolderState, type TreeFolder } from './folders'
+import { DayItem } from './DayItem'
+import { PlanActions } from './PlanActions'
+import { useContextTarget } from './useContextTarget'
 import { PlanRow } from './PlanRow'
 import { filterProjects, groupProjects, knownZoneFilter, splitPlans, type ProjectGroup, type TreePlan, type TreeProject } from './project-tree'
 import { isFiltered, useTreeSettings, type TreeSettings } from './tree-settings'
@@ -16,7 +19,7 @@ interface FolderView {
   projects: TreeProject[]
 }
 
-const TREE_ITEMS = '.tr-toggle, .tr-project-open, .tr-plan-open, .tr-more'
+const TREE_ITEMS = '.tr-day-toggle, .tr-toggle, .tr-project-open, .tr-plan-open, .tr-more'
 
 interface TreeData {
   data: Projects
@@ -121,6 +124,7 @@ interface FolderSectionProps {
 function FolderSection({ view, tree, renaming, onRename, onUpload }: FolderSectionProps) {
   const t = useT()
   const { busy } = useEditor()
+  const context = useContextTarget()
   const [open, setOpen] = useState(true)
   const [editing, setEditing] = useState(renaming)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -150,7 +154,12 @@ function FolderSection({ view, tree, renaming, onRename, onUpload }: FolderSecti
 
   return (
     <section className="tr-folder">
-      <div className="tr-row tr-folder-head">
+      {context.target && <ContextMenu label={name} {...context.target} onClose={context.close}>
+        <button type="button" role="menuitem" onClick={() => setOpen(!open)}>{t(open ? 'ui.tree.folder.collapse' : 'ui.tree.folder.expand')}</button>
+        <button type="button" role="menuitem" onClick={() => setEditing(true)}>{t('ui.tree.folder.rename')}</button>
+        <button type="button" role="menuitem" disabled={busy} onClick={onUpload}>{t('ui.tree.folder.add')}</button>
+      </ContextMenu>}
+      <div className="tr-row tr-folder-head" onContextMenu={context.onContextMenu} onKeyDown={context.onKeyDown}>
         {renamingNow ? (
           <RenameField value={name} label={t('ui.tree.folder.name')} onDone={finish} />
         ) : (
@@ -204,8 +213,8 @@ function DateGroupList({ group, tree, folderLabel }: { group: ProjectGroup; tree
       )}
       {open && (
         <ul className="tr-projects">
-          {group.projects.map((project) => (
-            <ProjectItem key={project.id} project={project} tree={tree} folderLabel={folderLabel} />
+          {orderedProjects(tree.folderState, group.projects).map((project) => (
+            <ProjectItem key={project.id} project={project} projects={group.projects} tree={tree} folderLabel={folderLabel} />
           ))}
         </ul>
       )}
@@ -213,44 +222,31 @@ function DateGroupList({ group, tree, folderLabel }: { group: ProjectGroup; tree
   )
 }
 
-function ProjectItem({ project, tree, folderLabel }: { project: TreeProject; tree: TreeData; folderLabel: string }) {
+function ProjectItem({ project, projects, tree, folderLabel }: { project: TreeProject; projects: TreeProject[]; tree: TreeData; folderLabel: string }) {
   const t = useT()
   const label = projectLabel(project, folderLabel)
-  const { setDay, busy } = useEditor()
+  const { setDay, busy, dialogs, actions } = useEditor()
   const { data, settings } = tree
+  const context = useContextTarget()
   const current = project.id === data.currentId
-  const [collapsed, setCollapsed] = useState(false)
-  const expanded = current && !collapsed && project.plans.length > 0
-
-  const openProject = () => {
-    if (current) {
-      setCollapsed(!collapsed)
-      return
-    }
-    setDay(project.id)
-  }
+  const here = folderOf(tree.folderState, project)
+  const ordered = orderedProjects(tree.folderState, projects)
+  const position = ordered.findIndex((item) => item.id === project.id)
+  const previous = ordered[position - 1]
+  const next = ordered[position + 1]
+  const destinations = tree.folders.filter((folder) => folder.id !== here && (folder.zone === project.zone || (!isZoneFolder(folder.id) && !Object.values(tree.folderState.placement).includes(folder.id))))
 
   return (
-    <li className={cx('tr-project', current && 'is-current')}>
-      <div className="tr-row">
-        <button
-          type="button"
-          className="tr-project-open"
-          aria-current={current ? 'true' : undefined}
-          aria-expanded={current && project.plans.length > 0 ? expanded : undefined}
-          disabled={busy && !current}
-          title={`${project.title} · ${shortDate(project.date)}`}
-          onClick={openProject}
-        >
-          <span className="tr-text">{label.title}</span>
-          {label.date && <span className="tr-date">{label.date}</span>}
-        </button>
-        <span className="tr-row-actions">
-          <MoveMenu project={project} tree={tree} />
-        </span>
-      </div>
-      {expanded && <PlanList plans={project.plans} data={data} limit={settings.visiblePlans} label={t('ui.tree.project.plans', { name: project.title })} />}
-    </li>
+    <DayItem project={project} projects={projects} current={current} disabled={busy && !current} title={label.title} date={label.date} onOpen={() => setDay(project.id)} onContextMenu={context.onContextMenu} onKeyDown={context.onKeyDown} actions={context.target && <ContextMenu label={project.title} {...context.target} onClose={context.close}>
+        <button type="button" role="menuitem" disabled={busy} onClick={() => setDay(project.id)}>{t('ui.tree.project.open')}</button>
+        <button type="button" role="menuitem" disabled={busy || !current} onClick={() => void actions.planDay()}>{t('ui.tree.plan.new')}</button>
+        <button type="button" role="menuitem" disabled={busy || !current} onClick={() => dialogs.openDialog('plan-settings')}>{t('ui.tree.plan.settings')}</button>
+        <button type="button" role="menuitem" disabled={busy || !previous} onClick={() => updateFolders((state) => reorderProject(state, project, previous, projects))}>{t('ui.tree.project.move-up')}</button>
+        <button type="button" role="menuitem" disabled={busy || !next} onClick={() => updateFolders((state) => reorderProject(state, project, next, projects))}>{t('ui.tree.project.move-down')}</button>
+        {destinations.map((folder) => <button key={folder.id} type="button" role="menuitem" disabled={busy} onClick={() => updateFolders((state) => moveProject(state, project, folder.id))}>{t('ui.tree.project.move-to', { name: folderName(folder, t('ui.tree.folder.no-zone')) })}</button>)}
+      </ContextMenu>}>
+      <PlanList plans={project.plans} data={data} limit={settings.visiblePlans} label={t('ui.tree.project.plans', { name: project.title })} />
+    </DayItem>
   )
 }
 
@@ -282,8 +278,8 @@ function PlanList({ plans, data, limit, label }: { plans: TreePlan[]; data: Proj
   return (
     <ul className="tr-plans" aria-label={label}>
       {rows.map((plan) => (
+        <PlanActions key={plan.id} plan={plan} data={data} baseline={listed.find((item) => item.baseline) ?? null}>
         <PlanRow
-          key={plan.id}
           plan={plan}
           current={plan.id === openId}
           locked={sim.playing}
@@ -293,6 +289,7 @@ function PlanList({ plans, data, limit, label }: { plans: TreePlan[]; data: Proj
           onCompare={compareWith(plan)}
           onSelect={selectable(plan)}
         />
+        </PlanActions>
       ))}
       {hidden.length > 0 && (
         <li>
@@ -305,39 +302,6 @@ function PlanList({ plans, data, limit, label }: { plans: TreePlan[]; data: Proj
   )
 }
 
-function MoveMenu({ project, tree }: { project: TreeProject; tree: TreeData }) {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const box = useDismiss(open, () => setOpen(false))
-  const label = t('ui.tree.project.move')
-  const here = folderOf(tree.folderState, project)
-
-  return (
-    <span className="tr-menu-box" ref={box}>
-      <IconButton label={label} expanded={open} onClick={() => setOpen(!open)}>
-        <path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-      </IconButton>
-      {open && (
-        <span className="sh-pop tr-menu" role="menu" aria-label={label}>
-          {tree.folders.map((folder) => (
-            <button
-              key={folder.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={folder.id === here}
-              onClick={() => {
-                setOpen(false)
-                updateFolders((state) => moveProject(state, project.id, folder.id))
-              }}
-            >
-              {folderName(folder, t('ui.tree.folder.no-zone'))}
-            </button>
-          ))}
-        </span>
-      )}
-    </span>
-  )
-}
 
 function RenameField({ value, label, onDone }: { value: string; label: string; onDone: (next: string | null, byKey: boolean) => void }) {
   const [text, setText] = useState(value)
@@ -389,7 +353,7 @@ function useFolderUpload(projects: TreeProject[]) {
     }
     const fresh = projects.filter((project) => !target.known.has(project.id))
     if (fresh.length > 0) {
-      updateFolders((state) => fresh.reduce((next, project) => moveProject(next, project.id, target.folder), state))
+      updateFolders((state) => fresh.reduce((next, project) => moveProject(next, project, target.folder), state))
     }
     if (fresh.length > 0 || !active) {
       pending.current = null

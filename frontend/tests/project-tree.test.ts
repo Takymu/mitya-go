@@ -171,6 +171,12 @@ describe('kernel tree', () => {
     expect(demo?.plans[1].notes).toHaveLength(1)
   })
 
+  it('recognizes a baseline engine plan for comparison', () => {
+    const tree = fixture('kernel.tree')
+    tree.folders[0].days[0].plans[0].plan.engine = 'engine-baseline@1.0.0'
+    expect(fromKernelTree(tree)[0].plans[0].baseline).toBe(true)
+  })
+
   it('marks only the recommended plan of a variants group', () => {
     const plans = fromKernelTree(fixture('kernel.tree')).flatMap((project) => project.plans)
 

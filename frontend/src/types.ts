@@ -191,6 +191,7 @@ export interface WorkType {
 }
 
 export interface Plan {
+  name?: string
   id: string
   scenario_id: string
   kind: 'optimized' | 'baseline'
@@ -259,6 +260,7 @@ export interface ControlReference {
 export type VariantKey = 'min_engineers' | 'min_distance' | 'balanced' | 'rating_priority'
 
 export interface Variant {
+  name?: string | null
   key: VariantKey
   title: string
   plan_id: string

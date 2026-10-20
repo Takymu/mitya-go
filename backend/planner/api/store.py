@@ -129,6 +129,43 @@ class PlanStore:
             self._valid_id(plan_id) and (PLANS_DIR / f"{plan_id}.json").is_file()
         )
 
+    def _all(self) -> tuple[PlanRecord, ...]:
+        ids = {*self._records, *(path.stem for path in PLANS_DIR.glob("*.json") if path.name != "_index.json")}
+        return tuple(self.get(plan_id) for plan_id in sorted(ids))
+
+    def rename(self, plan_id: str, name: str) -> PlanRecord:
+        with self.lock:
+            record = self.get(plan_id)
+            record.plan.name = name
+            for sibling in self._all():
+                sibling.variants = [
+                    {**item, "name": name} if item["plan_id"] == plan_id else item
+                    for item in sibling.variants
+                ]
+                if sibling.id == plan_id or any(item["plan_id"] == plan_id for item in sibling.variants):
+                    self._dump(sibling)
+            return record
+
+    def delete(self, plan_id: str) -> None:
+        with self.lock:
+            record = self.get(plan_id)
+            index = self._index()
+            if record.plan.kind == "baseline":
+                raise ValueError("Базовый план нельзя удалить.")
+            if plan_id in (*index["selected"].values(), *index["scenarios"].values()):
+                raise ValueError("Перед удалением выберите другой план исполнения.")
+            records = self._all()
+            if any(item.plan.parent_plan_id == plan_id or (item.diff and item.diff.before_plan_id == plan_id) for item in records):
+                raise ValueError("Сначала удалите планы, созданные на основе этого плана.")
+            for sibling in records:
+                if sibling.id != plan_id and any(item["plan_id"] == plan_id for item in sibling.variants):
+                    sibling.variants = [item for item in sibling.variants if item["plan_id"] != plan_id]
+                    self._dump(sibling)
+            (PLANS_DIR / f"{plan_id}.json").unlink()
+            self._records.pop(plan_id, None)
+            index["operations"] = {key: item for key, item in index["operations"].items() if item["plan_id"] != plan_id}
+            self._save_index(index)
+
     def current(self, scenario_id: str) -> PlanRecord | None:
         plan_id = self._index()["scenarios"].get(scenario_id)
         try:

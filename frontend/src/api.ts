@@ -200,6 +200,7 @@ export const api = {
   cancelJob: (jobId: string) => request<{ status: string }>(`/plans/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
 
   getPlan: (planId: string) => request<PlanResponse>(`/plans/${planId}`),
+  materializeBaseline: (planId: string) => request<PlanResponse>(`/plans/${planId}/baseline`, { method: 'POST' }),
   currentPlan: (scenarioId: string) => request<PlanResponse | null>(`/plans/current?scenario_id=${encodeURIComponent(scenarioId)}`),
 
   select: (planId: string, options?: { from_plan_id?: string; undo?: boolean; operation_id?: string; at_time?: string | null; reset_execution?: boolean }) =>
@@ -243,6 +244,18 @@ export const api = {
 
   loadSaved: (savedId: string, ontoPlanId?: string) =>
     request<PlanResponse>(`/saved/${savedId}/load${ontoPlanId ? `?onto=${encodeURIComponent(ontoPlanId)}` : ''}`, { method: 'POST' }),
+
+  renamePlan: (planId: string, name: string) => request<PlanResponse>(`/plans/${planId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+
+  deletePlan: (planId: string) => request<{ deleted: string }>(`/plans/${planId}`, { method: 'DELETE' }),
+
+  previewSaved: (savedId: string) => request<PlanResponse>(`/saved/${savedId}/preview`, { method: 'POST' }),
+
+  copySaved: (savedId: string, name: string) => request<SavedPlan>(`/saved/${savedId}/copy`, { method: 'POST', body: JSON.stringify({ name }) }),
+
+  savedExportUrl: (savedId: string) => `${BASE}/saved/${savedId}/export`,
+
+  renameSaved: (savedId: string, name: string) => request<SavedPlan>(`/saved/${savedId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
 
   deleteSaved: (savedId: string) => request<{ deleted: string }>(`/saved/${savedId}`, { method: 'DELETE' }),
 

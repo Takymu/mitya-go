@@ -137,6 +137,10 @@ class Browser:
         self.send("Page.navigate", url=url)
         self.wait(wait_ms)
 
+    def viewport(self, width: int, height: int, mobile: bool = False) -> None:
+        self.width, self.height = width, height
+        self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile)
+
     def wait(self, milliseconds: int) -> None:
         time.sleep(milliseconds / 1000)
 

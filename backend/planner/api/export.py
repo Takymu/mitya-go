@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from planner.api import lookup
+from planner.api.store import PlanRecord
 from planner.core import metrics as metrics_module
 from planner.core.models import TRANSPORT_RU, Plan, Route, Stop, Unassigned
 from planner.core.validate import Geo
@@ -15,7 +16,10 @@ router = APIRouter()
 @router.get("/api/plans/{plan_id}/export")
 def export_plan(plan_id: str) -> dict:
     """Результат планирования в формате выгрузки."""
-    record = lookup.record(plan_id)
+    return serialize(lookup.record(plan_id))
+
+
+def serialize(record: PlanRecord) -> dict:
     plan, geo = record.plan, record.geo
 
     return {

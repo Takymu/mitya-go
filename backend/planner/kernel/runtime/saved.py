@@ -19,7 +19,38 @@ from planner.kernel.runtime.view import Runtime, RuntimeView
 SAVES = "saved_plans"
 SAVE = f"{KERNEL}.save"
 LOAD = f"{KERNEL}.load"
+RENAME = f"{KERNEL}.rename"
+DELETE = f"{KERNEL}.delete"
 ACTOR = Actor(kind="kernel", id=KERNEL)
+
+
+def rename(runtime: Runtime, view: RuntimeView, args: Mapping[str, Any]) -> Committed | Block:
+    name = args.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 200:
+        return Block(message(KERNEL, "request.invalid", fields=("args.name",)))
+    if view.plan is None:
+        return Block(message(KERNEL, "request.invalid", fields=("plan_id",)))
+    plan = replace(view.plan, name=name.strip(), version=view.plan.version + 1)
+    entry = runtime.store.apply(plan.day_id, view.actor, RENAME, (Put(plan),), view.now)
+    evaluation = runtime.store.cached(plan.id, view.plan.version)
+    if evaluation is not None:
+        runtime.store.cache(plan.id, plan.version, evaluation)
+    return Committed(seq=entry.seq, day_id=plan.day_id, plan_id=plan.id, version=plan.version, result={"name": plan.name})
+
+
+def delete(runtime: Runtime, view: RuntimeView) -> Committed | Block:
+    plan = view.plan
+    if plan is None:
+        return Block(message(KERNEL, "request.invalid", fields=("plan_id",)))
+    if plan.origin == "baseline" or (plan.origin != "manual" and plan.engine.startswith("engine-baseline@")):
+        return Block(message(KERNEL, "plan.delete-baseline"))
+    if plan.status == "selected":
+        return Block(message(KERNEL, "plan.delete-selected"))
+    plans = runtime.store.records(plan.day_id).all(Plan)
+    if any(item.parent_id == plan.id for item in plans):
+        return Block(message(KERNEL, "plan.delete-parent"))
+    entry = runtime.store.apply(plan.day_id, view.actor, DELETE, (Delete(Plan, plan.id),), view.now)
+    return Committed(seq=entry.seq, day_id=plan.day_id, result={"deleted": plan.id})
 
 
 def save(runtime: Runtime, view: RuntimeView, args: Mapping[str, Any]) -> Committed | Block:

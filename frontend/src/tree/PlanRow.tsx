@@ -35,14 +35,14 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
   const notesId = notes.length > 0 ? `tr-notes-${plan.id}` : undefined
   const progress = plan.progress ?? (plan.running && compute?.state === 'running' ? compute.progress : null)
   const percent = progress === null || progress === undefined ? null : Math.round(progress * 100)
-  const leave = (event: FocusEvent<HTMLLIElement>) => {
+  const leave = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
       onHover(null)
     }
   }
 
   return (
-    <li
+    <div
       className={cx('tr-plan', current && 'is-current', plan.running && 'is-running')}
       onMouseEnter={() => onHover(plan)}
       onMouseLeave={() => onHover(null)}
@@ -104,7 +104,7 @@ export function PlanRow({ plan, current, locked, openTotal, onOpen, onHover, onC
           )}
         </span>
       )}
-    </li>
+    </div>
   )
 }
 

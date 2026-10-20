@@ -407,6 +407,7 @@ class PlanParams(Base):
 class Plan(Base):
     id: str
     scenario_id: str
+    name: str = ""
     kind: Literal["optimized", "baseline"] = "optimized"
     params: PlanParams = Field(default_factory=PlanParams)
     planned_from: HHMM = "00:00"

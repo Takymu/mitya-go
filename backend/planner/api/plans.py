@@ -16,6 +16,7 @@ from planner.api.schemas import (
     PlanRequest,
     PlanResponse,
     ReplanResponse,
+    RenameSavedRequest,
     SelectRequest,
     VariantOut,
 )
@@ -81,6 +82,39 @@ def current_plan(scenario_id: str) -> PlanResponse | None:
 @router.get("/api/plans/{plan_id}", response_model=PlanResponse)
 def get_plan(plan_id: str) -> PlanResponse:
     return lookup.plan_response(lookup.record(plan_id))
+
+
+@router.patch("/api/plans/{plan_id}", response_model=PlanResponse)
+def rename_plan(plan_id: str, request: RenameSavedRequest) -> PlanResponse:
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(422, "Укажите название плана.")
+    lookup.record(plan_id)
+    return lookup.plan_response(store.rename(plan_id, name))
+
+
+@router.delete("/api/plans/{plan_id}")
+def delete_plan(plan_id: str) -> dict[str, str]:
+    lookup.record(plan_id)
+    try:
+        store.delete(plan_id)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+    return {"deleted": plan_id}
+
+
+@router.post("/api/plans/{plan_id}/baseline", response_model=PlanResponse)
+def materialize_baseline(plan_id: str) -> PlanResponse:
+    with store.lock:
+        source = lookup.record(plan_id)
+        baseline = source.baseline or lookup.plan_response(source).baseline
+        if not store.has(baseline.id):
+            store.put(PlanRecord(
+                plan=baseline, scenario=source.scenario, baseline=baseline,
+                variants=source.variants, family_id=source.family_id,
+                selected_plan_id=source.selected_plan_id,
+            ), make_current=False)
+        return get_plan(baseline.id)
 
 
 @router.post("/api/plans/{plan_id}/select", response_model=PlanResponse)

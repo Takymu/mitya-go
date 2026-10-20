@@ -122,7 +122,7 @@ _QUEUE = QUEUE
 
 def execute(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | Conflict | Rejected:
     """reply, conflict, before:command, обработчик, foreign_changes, прошлое и checks, apply, after:command с cause."""
-    if call.name in (SELECT, RESTART, saved.SAVE, saved.LOAD):
+    if call.name in (SELECT, RESTART, saved.SAVE, saved.LOAD, saved.RENAME, saved.DELETE):
         with _QUEUE, runtime.store.transaction():
             return _day_step(runtime, call, actor)
     if call.name in (UNDO, REDO):
@@ -232,6 +232,10 @@ def _day_step(runtime: Runtime, call: CommandCall, actor: Actor) -> Committed | 
         done = saved.save(runtime, view, call.args)
     elif call.name == saved.LOAD:
         done = saved.load(runtime, view, call.args)
+    elif call.name == saved.RENAME:
+        done = saved.rename(runtime, view, call.args)
+    elif call.name == saved.DELETE:
+        done = saved.delete(runtime, view)
     else:
         done = restart(runtime, actor, view.day.day_id)
     if isinstance(done, Block):
