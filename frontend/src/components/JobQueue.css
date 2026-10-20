@@ -34,3 +34,4 @@
 .q-bottom:has(.q-reason-block) { white-space: normal; overflow: visible; }
 .q-reason-block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .q-detail { color: var(--ink); white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.tag.emergency { background: var(--bad); border-color: var(--bad); color: var(--on-fill); font-weight: 600; }

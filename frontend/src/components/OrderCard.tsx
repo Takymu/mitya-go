@@ -6,7 +6,6 @@ import { useT } from '../i18n/I18nProvider'
 import { SKILL_RU, TRANSPORT_RU } from '../labels'
 import { goToPoint } from '../map-focus'
 import { visitSteps, type VisitStep } from '../order-status'
-import { departureMin, hhmm } from '../time'
 import type { Engineer, Order, Stop, Unassigned } from '../types'
 import { RequiredToggle } from './common'
 import '../order-card.css'
@@ -122,7 +121,7 @@ function Timeline({ stop, now }: { stop: Stop; now: number }) {
     <>
       <ol className="oc-timeline">
         {visitSteps(stop, now).map((step) => (
-          <StepRow key={step.key} step={step} stop={stop} />
+          <StepRow key={step.key} step={step} />
         ))}
       </ol>
       {(stop.locked || stop.late_min > 0) && (
@@ -135,26 +134,19 @@ function Timeline({ stop, now }: { stop: Stop; now: number }) {
   )
 }
 
-function StepRow({ step, stop }: { step: VisitStep; stop: Stop }) {
-  const t = useT()
-  const time = step.key === 'waiting' ? t('ui.map.step.until', { time: stop.start }) : step.time
-
+function StepRow({ step }: { step: VisitStep }) {
   return (
     <li className={`oc-step ${step.state}`}>
       <span className="oc-dot">{step.state === 'done' && <CheckIcon />}</span>
       <div className="oc-step-body">
         <div className="oc-step-line">
-          <span className="oc-step-label">{t(`ui.map.step.${step.key}`)}</span>
-          {time && <span className="oc-step-time">{time}</span>}
+          <span className="oc-step-label">{step.label}</span>
+          {step.time && <span className="oc-step-time">{step.time}</span>}
         </div>
-        {step.state === 'current' && step.key !== 'finished' && <div className="oc-step-note">{t(`ui.map.step.now.${step.key}`, stepTimes(stop))}</div>}
+        {step.note && <div className="oc-step-note">{step.note}</div>}
       </div>
     </li>
   )
-}
-
-function stepTimes(stop: Stop) {
-  return { departure: hhmm(departureMin(stop)), arrival: stop.arrival, start: stop.start, finish: stop.finish }
 }
 
 function CheckIcon() {

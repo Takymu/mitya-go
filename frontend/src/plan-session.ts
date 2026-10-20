@@ -1,5 +1,6 @@
 import { api } from './api'
 import { kpiFromPlan, kpiFromProgress, makeRecord, stopsByOrder, type EventRecord, type KpiView } from './derive'
+import { tr } from './i18n/i18n'
 import { engineerName } from './labels'
 import type { JobProgress, Plan, PlanEvent, ReplanResponse, Scenario } from './types'
 
@@ -9,13 +10,13 @@ export const isAbort = (error: unknown) => (error as Error).name === 'AbortError
 
 export function describeAssignment(orderId: string, engineerId: string | null, after: Plan, engineers: Scenario['engineers']): string {
   if (!engineerId) {
-    return `${orderId} снята с маршрута.`
+    return tr('ui.labels.assignment.removed', { order: orderId })
   }
   const ref = stopsByOrder(after)[orderId]
   if (!ref) {
-    return `${orderId} передана ${engineerName(engineers, engineerId)}.`
+    return tr('ui.labels.assignment.given', { order: orderId, engineer: engineerName(engineers, engineerId) })
   }
-  return `${orderId} у ${engineerName(engineers, ref.engineerId)}: визит ${ref.position}, начало ${ref.stop.start}.`
+  return tr('ui.labels.assignment.placed', { order: orderId, engineer: engineerName(engineers, ref.engineerId), position: ref.position, start: ref.stop.start })
 }
 
 export async function collectEventRecords(event: PlanEvent, before: Plan, response: ReplanResponse): Promise<Record<string, EventRecord>> {
@@ -45,7 +46,7 @@ export function currentKpi(progress: JobProgress | null, plan: Plan | null, scen
 export function planEventMessage(error: unknown): string {
   const message = stripStatus((error as Error).message)
   if (/Input should be|Field required|Extra inputs/.test(message)) {
-    return 'сервис не принимает такое событие'
+    return tr('ui.labels.event-rejected')
   }
   return message
 }

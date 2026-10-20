@@ -4,11 +4,10 @@ import { ordersById } from '../derive'
 import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
 import { useT } from '../i18n/I18nProvider'
-import { EVENT_KIND_TITLE, plural } from '../labels'
-import { describeEvent, engineerState, marksFromEvents, STATUS_RU, type EngineerState, type SimEvent, type Simulation, type Speed } from '../sim'
+import type { Translator } from '../i18n/i18n'
+import { engineerState, eventKindTitle, marksFromEvents, STATUS_RU, type EngineerState, type Simulation, type Speed } from '../sim'
 import { hhmm, minutes } from '../time'
 import type { EventKind, Order, Plan, PlanGeometry, Scenario } from '../types'
-import { SimulationEventForm } from './SimulationEventForm'
 import './Simulation.css'
 
 interface SimulationViewInput {
@@ -80,7 +79,8 @@ interface SimulationBarProps {
 }
 
 export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps) {
-  const restart = useT()('ui.shell.day.restart')
+  const t = useT()
+  const restart = t('ui.day.restart')
   const [from, to] = sim.range
   const pct = (t: number) => ((t - from) / (to - from)) * 100
   return (
@@ -92,18 +92,18 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
           className="primary play"
           onClick={sim.toggle}
           disabled={sim.busy}
-          aria-label={sim.playing ? 'Пауза' : 'Пуск'}
+          aria-label={sim.playing ? t('ui.day.sim.pause') : t('ui.day.sim.play')}
         >
           {sim.playing ? <PauseGlyph /> : <PlayGlyph />}
-          {sim.resumeIn !== null ? `через ${sim.resumeIn}` : sim.playing ? 'Пауза' : 'Пуск'}
+          {playLabel(sim, t)}
         </button>
         <div className="sim-clock" aria-live="off">
           {sim.clockLabel}
         </div>
-        <div className="seg" role="radiogroup" aria-label="Скорость">
+        <div className="seg" role="radiogroup" aria-label={t('ui.day.sim.speed')}>
           {([30, 60, 120] as Speed[]).map((s) => (
             <button key={s} type="button" role="radio" aria-checked={sim.speed === s} className={sim.speed === s ? 'on' : ''} onClick={() => sim.setSpeed(s)}>
-              ×{s}
+              {t('ui.day.sim.speed-option', { speed: s })}
             </button>
           ))}
         </div>
@@ -118,7 +118,7 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
                   key={e.id}
                   className={`tick ${e.status}`}
                   style={{ left: `${pct(minutes(e.event.time))}%` }}
-                  title={`${e.event.time} ${EVENT_KIND_TITLE[e.event.type]}`}
+                  title={t('ui.day.sim.tick', { time: e.event.time, kind: eventKindTitle(e.event.type) })}
                 />
               ))}
             </div>
@@ -129,7 +129,7 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
               step={1}
               value={Math.floor(sim.clock)}
               disabled={sim.busy}
-              aria-label="Время дня"
+              aria-label={t('ui.day.sim.clock')}
               onChange={(e) => sim.setClock(Number(e.target.value))}
             />
           </div>
@@ -145,110 +145,11 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
   )
 }
 
-interface EventsPanelProps {
-  sim: Simulation
-  view: SimulationView
-  plan: Plan
-  scenario: Scenario
-  reviewing: boolean
-}
-
-export function EventsPanel({ sim, view, plan, scenario, reviewing }: EventsPanelProps) {
-  const { form, setForm, setPicked } = view
-  return (
-    <div className="panel" aria-label="События дня">
-      <div className="panel-head">
-        <h2>События дня</h2>
-        <span className="muted small">{sim.events.filter((e) => e.status === 'done').length} из {sim.events.length}</span>
-      </div>
-      <div className="panel-scroll">
-        <ol>
-          {sim.events.length === 0 && <li className="empty-note">Событий нет.</li>}
-          {sim.events.map((item) => (
-            <EventRow key={item.id} item={item} scenario={scenario} now={sim.clock} reviewing={reviewing} />
-          ))}
-        </ol>
-
-        <div className="ev-add">
-          <div className="ev-add-head">
-            Добавить в <b>{sim.clockLabel}</b>
-          </div>
-          <div className="ev-kinds">
-            {(Object.keys(EVENT_KIND_TITLE) as EventKind[]).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className={`ghost small ${form === kind ? 'active' : ''}`}
-                disabled={sim.busy}
-                onClick={() => {
-                  setForm(form === kind ? null : kind)
-                  setPicked(null)
-                }}
-              >
-                {EVENT_KIND_TITLE[kind]}
-              </button>
-            ))}
-          </div>
-          {form && (
-            <SimulationEventForm
-              kind={form}
-              plan={plan}
-              scenario={scenario}
-              clock={sim.clock}
-              states={view.states}
-              picked={view.picked}
-              busy={sim.busy}
-              onCancel={() => setForm(null)}
-              onAdd={(event) => {
-                sim.add(event)
-                setForm(null)
-                setPicked(null)
-              }}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-
-interface EventRowProps {
-  item: SimEvent
-  scenario: Scenario
-  now: number
-  reviewing: boolean
-}
-
-function EventRow({ item, scenario, now, reviewing }: EventRowProps) {
-  const future = item.status === 'pending' && minutes(item.event.time) > now
-  return (
-    <li className={`ev ${item.status} ${future ? 'future' : ''}`}>
-      <span className="ev-time">{item.event.time}</span>
-      <span className="ev-main">
-        <span className="ev-kind">
-          {EVENT_KIND_TITLE[item.event.type]}
-          {item.source === 'added' && <span className="tag">добавлено</span>}
-        </span>
-        <span className="ev-what">{describeEvent(item.event, scenario)}</span>
-        {item.status === 'running' && !reviewing && (
-          <span className="ev-state">
-            <span className="spinner" /> перестраиваем план
-          </span>
-        )}
-        {item.status === 'running' && reviewing && <span className="ev-state review">ждёт подтверждения</span>}
-        {item.status === 'rejected' && <span className="ev-state">оставлен прежний план</span>}
-        {item.status === 'done' && item.summary && (
-          <span className="ev-state done">
-            {item.summary.added && <>{item.summary.added}. </>}
-            сдвинуто {item.summary.moved} {plural(item.summary.moved, 'визит', 'визита', 'визитов')}, зафиксировано {item.summary.frozen}
-            {item.summary.seconds > 0 && <span className="muted"> · {item.summary.seconds} с</span>}
-          </span>
-        )}
-        {item.status === 'failed' && <span className="ev-state bad">не применено: {item.error}</span>}
-      </span>
-    </li>
-  )
+function playLabel(sim: Simulation, t: Translator): string {
+  if (sim.resumeIn !== null) {
+    return t('ui.day.sim.resume', { seconds: sim.resumeIn })
+  }
+  return sim.playing ? t('ui.day.sim.pause') : t('ui.day.sim.play')
 }
 
 interface StatusLegendProps {

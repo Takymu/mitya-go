@@ -1,6 +1,8 @@
 .review-overlay {
   grid-row: 1;
   grid-column: 1;
+  align-self: end;
+  max-height: 100%;
   z-index: 1100;
   display: flex;
   flex-direction: column;

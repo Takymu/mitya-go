@@ -1,33 +1,37 @@
-import type { Candidate, CandidateReasonCode, Engineer, EventKind, Objective, Order, ReasonCode, Skill, Transport } from './types'
+import { tr, subscribe } from './i18n/i18n'
+import { formatNumber } from './i18n/format'
+import type { Candidate, CandidateReasonCode, Engineer, EventKind, Objective, Order, ReasonCode, Skill, Transport, VariantKey } from './types'
 import type { ColorMode } from './colors'
 
-export const SKILL_RU: Record<Skill, string> = {
-  local: 'Локальные работы',
-  connection: 'Подключение и дозаказы',
-  emergency: 'Аварийные работы',
+type ShownReason = ReasonCode | 'REQUIRED_CONFLICT' | 'POSTPONED'
+
+function translated<K extends string | number>(group: string, keys: readonly K[]): Record<K, string> {
+  const labels = {} as Record<K, string>
+  for (const key of keys) {
+    Object.defineProperty(labels, key, { enumerable: true, get: () => tr(`ui.labels.${group}.${keyName(key)}`) })
+  }
+  return labels
 }
 
-export const TRANSPORT_RU: Record<Transport, string> = {
-  car: 'автомобиль',
-  foot: 'пешком',
-  bike: 'велосипед',
-  public: 'общественный транспорт',
+function keyName(key: string | number): string {
+  return String(key).toLowerCase().replaceAll('_', '-')
 }
 
-export const SKILL_SHORT: Record<Skill, string> = { local: 'локальные', connection: 'подключение', emergency: 'авария' }
+const SKILLS: Skill[] = ['local', 'connection', 'emergency']
+const TRANSPORTS: Transport[] = ['car', 'foot', 'bike', 'public']
+const REASONS: ShownReason[] = ['NO_SKILL', 'NO_TRANSPORT', 'NO_EQUIPMENT', 'SHIFT_MISMATCH', 'UNREACHABLE', 'CAPACITY', 'NO_COORDS', 'CANCELLED', 'ENGINEER_UNAVAILABLE', 'MANUAL', 'REQUIRED_CONFLICT', 'POSTPONED']
+const CANDIDATE_REASONS: CandidateReasonCode[] = ['LOCKED', 'ENGINEER_UNAVAILABLE', 'NO_SKILL', 'NO_TRANSPORT', 'NO_EQUIPMENT', 'WINDOW', 'SHIFT', 'LUNCH', 'CAPACITY']
+const TIERS = [1, 2, 3]
+const VARIANTS: (VariantKey | 'reserve')[] = ['min_engineers', 'min_distance', 'balanced', 'rating_priority', 'reserve']
+const EVENT_KINDS: EventKind[] = ['urgent_order', 'new_order', 'cancel_order', 'engineer_unavailable', 'engineer_delayed']
 
-export const REASON_LABEL: Record<ReasonCode, string> = {
-  NO_SKILL: 'Нет инженера с нужным навыком',
-  NO_TRANSPORT: 'Нет инженера с нужным транспортом',
-  NO_EQUIPMENT: 'Не хватает оборудования',
-  SHIFT_MISMATCH: 'Окно не укладывается в смены',
-  UNREACHABLE: 'Слишком далеко, не успеть к окну',
-  CAPACITY: 'Не удалось разместить в этом расчёте',
-  NO_COORDS: 'Адрес не найден на карте',
-  CANCELLED: 'Заявка отменена',
-  ENGINEER_UNAVAILABLE: 'Исполнитель выбыл',
-  MANUAL: 'Снята с маршрута вручную',
-}
+export const SKILL_RU: Record<Skill, string> = translated('skill', SKILLS)
+
+export const TRANSPORT_RU: Record<Transport, string> = translated('transport', TRANSPORTS)
+
+export const SKILL_SHORT: Record<Skill, string> = translated('skill-short', SKILLS)
+
+export const REASON_LABEL: Record<ReasonCode, string> = translated('reason', REASONS)
 
 export const REASON_IS_RULE: Record<ReasonCode, boolean> = {
   NO_SKILL: true,
@@ -42,66 +46,31 @@ export const REASON_IS_RULE: Record<ReasonCode, boolean> = {
   MANUAL: true,
 }
 
-export const CANDIDATE_REASON: Record<CandidateReasonCode, string> = {
-  LOCKED: 'визит уже начат',
-  ENGINEER_UNAVAILABLE: 'недоступен',
-  NO_SKILL: 'нет навыка',
-  NO_TRANSPORT: 'не тот транспорт',
-  NO_EQUIPMENT: 'не хватит оборудования',
-  WINDOW: 'не успеет к окну',
-  SHIFT: 'не хватит смены',
-  LUNCH: 'не встанет обед',
-  CAPACITY: 'не помещается в маршрут',
-}
+export const CANDIDATE_REASON: Record<CandidateReasonCode, string> = translated('candidate-reason', CANDIDATE_REASONS)
 
 export const engineerName = (engineers: Engineer[], id: string) => engineers.find((e) => e.id === id)?.name ?? id
 
 export const candidateDeltaKm = (row: Candidate) => row.total_delta_km ?? row.added_km ?? 0
 
-export const shiftedVisits = (row: Candidate) =>
-  row.shifted.length ? `сдвинет ${row.shifted.length} ${plural(row.shifted.length, 'визит', 'визита', 'визитов')}` : 'без сдвигов'
-
-const skillName = (skill: Skill) => SKILL_RU[skill].toLowerCase()
+export const shiftedVisits = (row: Candidate) => tr('ui.labels.shifted-visits', { count: row.shifted.length })
 
 export function shortReason(code: ReasonCode, order: Order): string {
-  const window = `${order.window_start}–${order.window_end}`
-  switch (code) {
-    case 'NO_SKILL':
-      return `Ни у одного инженера на смене нет навыка «${skillName(order.skill)}».`
-    case 'NO_TRANSPORT':
-      return `Заявке нужен транспорт «${
-        order.required_transport ? TRANSPORT_RU[order.required_transport] : 'любой'
-      }», а у инженеров с нужным навыком его нет.`
-    case 'NO_EQUIPMENT':
-      return 'Для заявки нужно больше оборудования, чем бригада берёт с собой утром.'
-    case 'SHIFT_MISMATCH':
-      return `Окно ${window} и ${order.duration_min} мин работы не укладываются в смены подходящих инженеров.`
-    case 'UNREACHABLE':
-      return `Адрес слишком далеко: никто из подходящих инженеров не успевает к ${order.window_end}.`
-    case 'CAPACITY':
-      return `Инженеры с нужным навыком есть, но в окно ${window} заявка не встала без опозданий на других адресах.`
-    case 'NO_COORDS':
-      return 'Адрес не удалось найти на карте. Уточните его, и заявку можно будет планировать.'
-    case 'CANCELLED':
-      return 'Заявка отменена и в плане больше не участвует.'
-    case 'ENGINEER_UNAVAILABLE':
-      return 'Исполнитель выбыл, а замену в этом расчёте найти не удалось.'
-    case 'MANUAL':
-      return 'Диспетчер снял заявку с маршрута. Её можно назначить обратно вручную.'
-  }
+  return tr(`ui.labels.reason-text.${keyName(code)}`, {
+    skill: SKILL_RU[order.skill].toLowerCase(),
+    transport: order.required_transport ? TRANSPORT_RU[order.required_transport] : tr('ui.labels.transport.any'),
+    start: order.window_start,
+    end: order.window_end,
+    duration: order.duration_min,
+  })
 }
 
 export function effectiveTier(order: Order): number {
   return order.priority === 'urgent' ? 1 : order.priority_tier
 }
 
-export const TIER_LABEL: Record<number, string> = {
-  1: 'Аварии и срочные',
-  2: 'Подключения',
-  3: 'Ремонт и дозаказ',
-}
+export const TIER_LABEL: Record<number, string> = translated('tier', TIERS)
 
-export const TIER_NAME: Record<number, string> = { 1: 'аварии', 2: 'подключения', 3: 'ремонт' }
+export const TIER_NAME: Record<number, string> = translated('tier-name', TIERS)
 
 export function plural(count: number, one: string, few: string, many: string): string {
   const mod10 = count % 10
@@ -124,21 +93,12 @@ export function humanizeCodes(text: string): string {
   })
 }
 
-export const OBJECTIVE_LABEL: Record<Objective, string> = {
-  rating_priority: 'Приоритет рейтинга',
-  auto: 'Автоматически',
-  min_engineers: 'Меньше инженеров',
-  min_distance: 'Меньший пробег',
-  balanced: 'Ровная загрузка',
-}
+export const OBJECTIVE_LABEL: Record<Objective, string> = translated('objective', ['auto', 'min_engineers', 'min_distance', 'balanced', 'rating_priority'])
 
 export const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
 
 export function km(value: number, digits = 1): string {
-  return value.toLocaleString('ru-RU', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  return formatNumber(value, digits)
 }
 
 export function signed(value: number, digits = 1): string {
@@ -151,38 +111,27 @@ export function signed(value: number, digits = 1): string {
 
 export type ScheduleView = 'gantt' | 'routes' | 'both'
 
-export const SCHEDULE_VIEWS: [ScheduleView, string][] = [
-  ['gantt', 'Диаграмма'],
-  ['routes', 'Маршруты'],
-  ['both', 'Обе'],
-]
+const SCHEDULE_VIEW_KEYS: ScheduleView[] = ['gantt', 'routes', 'both']
 
-export const COLOR_MODE_RU: Record<ColorMode, string> = {
-  engineer: 'По инженерам',
-  office: 'По офисам',
-  transport: 'По транспорту',
-}
+export let SCHEDULE_VIEWS: [ScheduleView, string][] = scheduleViews()
 
-export const MINE_TITLE = 'Мой вариант'
+export const COLOR_MODE_RU: Record<ColorMode, string> = translated('color-mode', ['engineer', 'office', 'transport'])
 
-export const VARIANT_TITLE: Record<string, string> = {
-  rating_priority: 'Приоритет рейтинга',
-  min_engineers: 'Меньше инженеров',
-  min_distance: 'Меньший пробег',
-  balanced: 'Ровная загрузка',
-}
+export let MINE_TITLE = tr('ui.labels.mine-title')
 
-export const VARIANT_NOTE: Record<string, string> = {
-  min_engineers: 'цель: меньше инженеров',
-  min_distance: 'цель: короче маршруты',
-  balanced: 'цель: ровная загрузка',
-}
+export const VARIANT_TITLE: Record<string, string> = translated('variant-title', VARIANTS) satisfies Record<VariantKey, string>
+
+export const VARIANT_NOTE: Record<string, string> = translated('variant-note', VARIANTS) satisfies Record<VariantKey, string>
+
 export const VARIANT_ORDER = ['min_engineers', 'min_distance', 'balanced']
 
-export const EVENT_KIND_TITLE: Record<EventKind, string> = {
-  urgent_order: 'Авария',
-  new_order: 'Новая заявка',
-  cancel_order: 'Отмена',
-  engineer_unavailable: 'Инженер недоступен',
-  engineer_delayed: 'Задержка',
+export const EVENT_KIND_TITLE: Record<EventKind, string> = translated('event-kind', EVENT_KINDS)
+
+function scheduleViews(): [ScheduleView, string][] {
+  return SCHEDULE_VIEW_KEYS.map((key) => [key, tr(`ui.labels.schedule-view.${key}`)])
 }
+
+subscribe(() => {
+  SCHEDULE_VIEWS = scheduleViews()
+  MINE_TITLE = tr('ui.labels.mine-title')
+})

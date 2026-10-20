@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SimEvent, Simulation, Speed } from './sim'
 import { hhmm, minutes } from './time'
 import type { PlanEvent } from './types'
+import type { PlanChanges } from './variant-diff'
 
 const MIN_CLOCK_STEP_MINUTES = 0.25
 const MAX_FRAME_INTERVAL_SECONDS = 0.066
@@ -161,6 +162,11 @@ export function useSimulation({ range, run }: Options): Simulation {
     setEvents((list) => [...list.filter((e) => e.id !== item.id), item].sort((a, b) => minutes(a.event.time) - minutes(b.event.time)))
   }, [])
 
+  const annotate = useCallback((event: PlanEvent, changes: PlanChanges, placed?: string) => {
+    const id = eventId(event)
+    setEvents((list) => list.map((item) => (item.id === id ? { ...item, changes, placed } : item)))
+  }, [])
+
   const toggle = useCallback(() => {
     setResumeIn(null)
     if (runningRef.current) {
@@ -191,6 +197,7 @@ export function useSimulation({ range, run }: Options): Simulation {
     toggle,
     reset,
     add,
+    annotate,
     range,
   }
 }

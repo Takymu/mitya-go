@@ -1,0 +1,77 @@
+import { useEngineerColor } from '../colors'
+import { EngineerRoute } from '../components/EngineerList'
+import { MiniSchedule } from '../components/MiniSchedule'
+import { EngineerDetails } from '../components/Stage2Details'
+import { TransportIcon } from '../components/TransportIcon'
+import { ordersById } from '../derive'
+import { useT } from '../i18n/I18nProvider'
+import { SKILL_RU, TRANSPORT_RU } from '../labels'
+import { useEditor } from '../shell/editor-context'
+import { dayRange, STATUS_RU, type EngineerState } from '../sim'
+import { Slot } from '../slots/Slot'
+import type { Engineer } from '../types'
+
+interface FactsProps {
+  engineer: Engineer
+  state: EngineerState | null
+  unavailable: boolean
+  planLabel: string | null
+}
+
+function Facts({ engineer, state, unavailable, planLabel }: FactsProps) {
+  const t = useT()
+  const shift = t('ui.planning.shift', { start: engineer.shift_start, end: engineer.shift_end })
+
+  return (
+    <div className="job-facts">
+      {planLabel && (
+        <div className="job-tags">
+          <span className="tag">{planLabel}</span>
+        </div>
+      )}
+      <div className="fact">
+        <TransportIcon transport={engineer.transport} />
+        <span>{[TRANSPORT_RU[engineer.transport], shift, engineer.reserve && t('ui.planning.engineers.reserveTag')].filter(Boolean).join(' · ')}</span>
+      </div>
+      <div className="fact-line muted">{engineer.skills.map((skill) => SKILL_RU[skill].toLowerCase()).join(', ')}</div>
+      {state && (
+        <div className="fact">
+          <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span>
+          <span className="muted">{t('ui.planning.engineer.done', { done: state.done, total: state.total })}</span>
+        </div>
+      )}
+      {!state && unavailable && <div className="fact warn-text">{t('ui.planning.engineers.off')}</div>}
+    </div>
+  )
+}
+
+export function EngineerCard({ engineerId, planLabel }: { engineerId: string; planLabel: string | null }) {
+  const { view, map, cursor, changes, now, actions } = useEditor()
+  const colorOf = useEngineerColor()
+  const t = useT()
+  const scenario = view.workspaceScenario
+  const plan = view.workspacePlan
+  const engineer = scenario?.engineers.find((candidate) => candidate.id === engineerId)
+  if (!scenario || !plan || !engineer) {
+    return null
+  }
+
+  const color = colorOf(engineer.id)
+  const route = plan.routes.find((candidate) => candidate.engineer_id === engineer.id)
+  const state = (view.simMode ? view.simView.byId[engineer.id] : cursor?.engineers[engineer.id]) ?? null
+  const unavailable = (view.simMode ? view.simView.unavailable : changes.unavailable).has(engineer.id)
+
+  return (
+    <div className="panel" aria-label={engineer.name}>
+      <div className="panel-scroll">
+        <Facts engineer={engineer} state={state} unavailable={unavailable} planLabel={planLabel} />
+        <div className="in-load" aria-label={t('ui.planning.engineer.load')}>
+          <MiniSchedule engineer={engineer} route={route} range={dayRange(scenario, plan.routes)} color={color} />
+        </div>
+        {route && route.stops.length > 0 && <EngineerRoute route={route} color={color} orders={ordersById(scenario)} selectedOrder={map.selectedOrder} onSelectOrder={map.selectOrder} />}
+        <EngineerDetails engineer={engineer} plan={plan} now={now} onChange={planLabel ? undefined : actions.changeSettings} />
+        <Slot name="engineer-card" />
+      </div>
+    </div>
+  )
+}

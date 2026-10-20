@@ -1,3 +1,4 @@
+import { formatDuration } from './i18n/format'
 import type { Stop } from './types'
 
 export function minutes(value: string): number {
@@ -12,13 +13,6 @@ export function hhmm(value: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-export function formatMinutes(value: number): string {
-  if (value < 60) {
-    return `${value} мин`
-  }
-  const h = Math.floor(value / 60)
-  const m = value % 60
-  return m === 0 ? `${h} ч` : `${h} ч ${m} мин`
-}
+export const formatMinutes = formatDuration
 
 export const departureMin = (stop: Stop) => (stop.departure ? minutes(stop.departure) : minutes(stop.arrival) - stop.travel_min)

@@ -49,9 +49,8 @@
 .cand-main:hover:not(:disabled) { color: var(--ink); }
 .cand-text { display: flex; flex-direction: column; min-width: 0; }
 .cand-name { font-weight: 600; font-size: var(--font-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cand-sub { font-size: var(--font-s); color: var(--muted); }
-.cand-sub b { color: var(--ink); font-weight: 600; }
-.cand-sub b.good-text { color: var(--good); }
+.cand-sub { font-size: var(--font-s); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cand-cost { font-size: var(--font-s); color: var(--ink); }
 .give { padding: var(--space-2) var(--space-4); }
 .shifted { margin-top: var(--space-1); }
 .shifted li { display: grid; grid-template-columns: 64px 1fr auto; gap: var(--space-3); padding: var(--space-1) 0; color: var(--ink); }
@@ -61,7 +60,13 @@
 .cand.no .dot { opacity: 0.45; }
 .cand.no .cand-name { font-weight: 500; color: var(--muted); }
 .cand-reason { font-size: var(--font-s); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cand-dash { color: var(--faint); padding-right: var(--space-3); }
+.cand-blocked { padding: var(--space-1) var(--space-4) var(--space-2); border-bottom: 1px solid var(--line-soft); }
+.cand-blocked .disclosure { margin-top: 0; }
+.cand-blocked .disclosure-toggle { align-items: baseline; color: var(--muted); text-align: left; white-space: normal; }
+.cand-reasons { padding: var(--space-2) var(--space-4); font-size: var(--font-s); }
+.cand-reasons li { padding: var(--space-1) 0; }
+.cand-blocked .disclosure-body { margin: var(--space-1) 0 0; padding: 0; border-left: 0; }
+.cand-blocked .cand { padding: var(--space-1) 0; border-bottom: 0; }
 .unassign { margin: var(--space-4) var(--space-4) 0; }
 .cand-dock {
   flex-shrink: 0;
@@ -75,3 +80,5 @@
 .dock-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); font-size: var(--font-m); }
 .dock-note { font-size: var(--font-s); }
 .cand-dock .shifted li { grid-template-columns: 58px 1fr auto; }
+.job-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.stage2-details:last-child { border-bottom: 0; }

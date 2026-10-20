@@ -2,15 +2,17 @@ import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { matchesFilter, toggled, type EngineerFilter } from '../engineer-filter'
 import { ordersById, placeLabel } from '../derive'
-import { km, SKILL_SHORT, TRANSPORT_RU } from '../labels'
+import { formatDuration, formatKm } from '../i18n/format'
+import { useT } from '../i18n/I18nProvider'
+import { SKILL_SHORT, TRANSPORT_RU } from '../labels'
 import { dayRange, STATUS_RU, type EngineerState } from '../sim'
 import { startPlaces, type LatLon } from '../geo'
-import type { Engineer, Plan, Scenario, Skill, Transport } from '../types'
+import type { Engineer, Order, Plan, Route, Scenario, Skill, Transport } from '../types'
 import { LockIcon } from './common'
 import { MiniSchedule } from './MiniSchedule'
 import { PLACE_TITLE, PlaceMark } from './PlaceCard'
 import { TransportIcon } from './TransportIcon'
-import { EngineerDetails, type ChangePlan } from './Stage2Details'
+import { EngineerDetails, ratingScore, type ChangePlan } from './Stage2Details'
 import './EngineerList.css'
 
 interface EngineerListProps {
@@ -30,6 +32,7 @@ interface EngineerListProps {
   filter: EngineerFilter
   onFilter: (filter: EngineerFilter) => void
   onHover: (id: string | null) => void
+  expandSelected?: boolean
 }
 
 interface FilterChipsProps {
@@ -39,10 +42,11 @@ interface FilterChipsProps {
 }
 
 function FilterChips({ scenario, filter, onFilter }: FilterChipsProps) {
+  const t = useT()
   const skills = (Object.keys(SKILL_SHORT) as Skill[]).filter((skill) => scenario.engineers.some((e) => e.skills.includes(skill)))
   const transports = (Object.keys(TRANSPORT_RU) as Transport[]).filter((kind) => scenario.engineers.some((e) => e.transport === kind))
   return (
-    <div className="eng-filter" role="group" aria-label="Фильтр инженеров">
+    <div className="eng-filter" role="group" aria-label={t('ui.planning.engineers.filter')}>
       {skills.map((skill) => (
         <button key={skill} type="button" className={`chip ${filter.skills.includes(skill) ? 'on' : ''}`} aria-pressed={filter.skills.includes(skill)} onClick={() => onFilter({ ...filter, skills: toggled(filter.skills, skill) })}>
           {SKILL_SHORT[skill]}
@@ -55,6 +59,51 @@ function FilterChips({ scenario, filter, onFilter }: FilterChipsProps) {
       ))}
     </div>
   )
+}
+
+interface EngineerRouteProps {
+  route: Route
+  color: string
+  orders: Record<string, Order>
+  selectedOrder: string | null
+  onSelectOrder: (id: string) => void
+}
+
+export function EngineerRoute({ route, color, orders, selectedOrder, onSelectOrder }: EngineerRouteProps) {
+  const t = useT()
+
+  return (
+    <div className="eng-detail">
+      <div className="eng-facts">
+        {t('ui.planning.route.facts', { km: formatKm(route.distance_km), travel: formatDuration(route.travel_min), end: route.end_time })}
+        {route.break && t('ui.planning.route.lunch', { start: route.break.start, end: route.break.finish })}
+      </div>
+      <ol className="stops">
+        {route.stops.map((stop, i) => (
+          <li key={stop.order_id}>
+            <button type="button" className={cx('stop', stop.locked && 'locked', selectedOrder === stop.order_id && 'selected')} onClick={() => onSelectOrder(stop.order_id)}>
+              <span className="stop-n" style={{ borderColor: color }}>
+                {i + 1}
+              </span>
+              <span className="stop-t">{stop.start}</span>
+              <span>{stop.order_id}</span>
+              <span className="stop-where">{orders[stop.order_id]?.district}</span>
+              {stop.locked && <LockIcon title={t('ui.planning.locked')} />}
+              {stop.late_min > 0 && <span className="late">+{stop.late_min}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+function RatingShort({ engineer }: { engineer: Engineer }) {
+  const t = useT()
+  const count = engineer.rating_count ?? 0
+  const rating = count === 0 ? t('ui.planning.rating.none') : t('ui.planning.rating.short', { score: ratingScore(engineer.rating_score ?? 0), count })
+
+  return <span>{engineer.reserve ? t('ui.planning.engineers.reserve', { rating }) : rating}</span>
 }
 
 export function EngineerList({
@@ -74,7 +123,9 @@ export function EngineerList({
   filter,
   onFilter,
   onHover,
+  expandSelected = true,
 }: EngineerListProps) {
+  const t = useT()
   const ids = scenario.engineers.map((e) => e.id)
   const colorOf = useEngineerColor()
   const orders = ordersById(scenario)
@@ -103,61 +154,32 @@ export function EngineerList({
         onMouseEnter={() => onHover(engineer.id)}
         onMouseLeave={() => onHover(null)}
       >
-        <button type="button" className="eng-row" onClick={() => onSelect(isSelected ? null : engineer.id)} aria-expanded={isSelected}>
+        <button type="button" className="eng-row" onClick={() => onSelect(isSelected && expandSelected ? null : engineer.id)} aria-expanded={expandSelected ? isSelected : undefined}>
           <i className="eng-dot" style={{ background: visits ? color : 'transparent', borderColor: color }} />
           <span className="eng-main">
             <span className="eng-name">
               <span className="eng-name-text">{engineer.name}</span>
-              {frozen && <LockIcon title="Есть зафиксированные визиты" />}
+              {frozen && <LockIcon title={t('ui.planning.engineers.frozen')} />}
             </span>
             <span className="eng-kind">
               <TransportIcon transport={engineer.transport} />
-              <span title={engineer.rating_source}>★ {(engineer.rating_score ?? 4).toFixed(2)} · {engineer.rating_count ?? 0}{engineer.reserve && ' · резерв'}</span>
-              {state ? (
-                <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span>
-              ) : (
-                off && <span className="eng-tag">недоступен</span>
-              )}
+              <RatingShort engineer={engineer} />
             </span>
+          </span>
+          <span className="eng-state">
+            {state ? <span className={`status s-${state.status}`}>{STATUS_RU[state.status]}</span> : off && <span className="eng-tag">{t('ui.planning.engineers.off')}</span>}
           </span>
           <span className="eng-load">
             <MiniSchedule engineer={engineer} route={liveRoutes ? undefined : route} range={range} color={color} />
-            <span className="eng-shift">
-              {engineer.shift_start}–{engineer.shift_end}
-            </span>
+            <span className="eng-shift">{t('ui.planning.shift', { start: engineer.shift_start, end: engineer.shift_end })}</span>
           </span>
-          <span className="eng-visits" title={state ? 'выполнено из запланированных' : 'визитов'}>
+          <span className="eng-visits" title={t(state ? 'ui.planning.engineers.doneOf' : 'ui.planning.engineers.visits')}>
             {state ? `${state.done}/${state.total}` : visits || 0}
           </span>
         </button>
-        {isSelected && plan && <EngineerDetails engineer={engineer} plan={plan} now={now} onChange={onChange} />}
-        {isSelected && route && route.stops.length > 0 && (
-          <div className="eng-detail">
-            <div className="eng-facts">
-              {km(route.distance_km)} км · в пути {route.travel_min} мин · до {route.end_time}
-              {route.break && ` · обед ${route.break.start}–${route.break.finish}`}
-            </div>
-            <ol className="stops">
-              {route.stops.map((stop, i) => (
-                <li key={stop.order_id}>
-                  <button
-                    type="button"
-                    className={cx('stop', stop.locked && 'locked', selectedOrder === stop.order_id && 'selected')}
-                    onClick={() => onSelectOrder(stop.order_id)}
-                  >
-                    <span className="stop-n" style={{ borderColor: color }}>
-                      {i + 1}
-                    </span>
-                    <span className="stop-t">{stop.start}</span>
-                    <span>{stop.order_id}</span>
-                    <span className="stop-where">{orders[stop.order_id]?.district}</span>
-                    {stop.locked && <LockIcon title="Зафиксирован" />}
-                    {stop.late_min > 0 && <span className="late">+{stop.late_min}</span>}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </div>
+        {isSelected && expandSelected && plan && <EngineerDetails engineer={engineer} plan={plan} now={now} onChange={onChange} />}
+        {isSelected && expandSelected && route && route.stops.length > 0 && (
+          <EngineerRoute route={route} color={color} orders={orders} selectedOrder={selectedOrder} onSelectOrder={onSelectOrder} />
         )}
       </li>
     )
@@ -166,9 +188,7 @@ export function EngineerList({
   return (
     <div className="panel engineers">
       <div className="panel-head">
-        <h2>
-          Инженеры <span className="muted">{plan || liveRoutes ? `${used} из ${ids.length}` : ids.length}</span>
-        </h2>
+        <h2 className="eng-count">{plan || liveRoutes ? t('ui.planning.engineers.used', { used, total: ids.length }) : ids.length}</h2>
         <FilterChips scenario={scenario} filter={filter} onFilter={onFilter} />
       </div>
       <ul className="panel-scroll">

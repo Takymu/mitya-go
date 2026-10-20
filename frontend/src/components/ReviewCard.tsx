@@ -1,52 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 
-import { stopsByOrder, type EventReview } from '../derive'
-import { engineerName, EVENT_KIND_TITLE, km, plural, REASON_LABEL, SKILL_RU } from '../labels'
-import { describeEvent } from '../sim'
-import { formatMinutes } from '../time'
-import type { Scenario } from '../types'
+import { setDayMode, useDayMode, useDecisionShown } from '../day/day-mode'
+import type { EventReview } from '../derive'
+import { useT } from '../i18n/I18nProvider'
+import { tr } from '../i18n/i18n'
+import { SKILL_RU } from '../labels'
+import { useEditor } from '../shell/editor-context'
+import { describeEvent, eventKindTitle } from '../sim'
+import type { Scenario, Variant } from '../types'
+import { planChanges } from '../variant-diff'
 import './ReviewCard.css'
 
 export function reviewTitle(review: EventReview, scenario: Scenario): string {
   const { event } = review.record
-  return `${EVENT_KIND_TITLE[event.type]}: ${describeEvent(event, scenario)}`
+  return tr('ui.day.alert.event', { kind: eventKindTitle(event.type), what: describeEvent(event, scenario) })
 }
 
 export function droppedLabel(scenario: Scenario, orderId: string): string {
   const order = scenario.orders.find((o) => o.id === orderId)
-  return order ? `${orderId} (${(order.work_type || SKILL_RU[order.skill]).toLowerCase()})` : orderId
-}
-
-interface ApplyButtonProps {
-  review: EventReview
-  small?: boolean
-}
-
-export function ApplyButton({ review, small = false }: ApplyButtonProps) {
-  const dropped = review.dropsByPlan[review.chosen] ?? []
-  const [asking, setAsking] = useState(false)
-  useEffect(() => setAsking(false), [review.chosen])
-  const size = small ? 'small' : ''
-  if (!asking) {
-    return (
-      <button type="button" className={`primary ${size}`} onClick={() => (dropped.length ? setAsking(true) : review.decide(true))}>
-        Применить
-      </button>
-    )
+  if (!order) {
+    return orderId
   }
-  return (
-    <>
-      <span className="apply-ask" role="alertdialog">
-        Снимет с плана: {dropped.map((id) => droppedLabel(review.scenario, id)).join(', ')}. Клиента предупредит служба поддержки.
-      </span>
-      <button type="button" className={`danger ${size}`} onClick={() => review.decide(true)}>
-        Снять и применить
-      </button>
-      <button type="button" className={`ghost ${size}`} onClick={() => setAsking(false)}>
-        Отмена
-      </button>
-    </>
-  )
+  return tr('ui.day.decision.dropped', { order: orderId, work: (order.work_type || SKILL_RU[order.skill]).toLowerCase() })
+}
+
+export function variantTitle(variant: Variant): string {
+  return tr(`ui.day.variant.${variant.key}`)
 }
 
 interface ReviewCardProps {
@@ -55,74 +34,37 @@ interface ReviewCardProps {
   onDetails: () => void
 }
 
-export function ReviewCard({ review, scenario, onDetails }: ReviewCardProps) {
-  const { record, added, decide } = review
-  const { changes, before, after, diff, event } = record
-  const name = (id: string) => engineerName(scenario.engineers, id)
-  const reassigned = changes.changed.filter((change) => change.kinds.includes('engineer')).length
-  const stopsBefore = stopsByOrder(before)
-  const warn = changes.lateWindowStops.filter((ref) => !(stopsBefore[ref.stop.order_id]?.stop.late_min > 0))
-  const dropped = diff.newly_unassigned
-  const unassigned = Object.fromEntries(after.unassigned.map((u) => [u.order_id, u]))
-  const cancelled = event.type === 'cancel_order' ? event.order_id : null
-  const whyRemoved = (id: string) => unassigned[id]?.detail || REASON_LABEL[id === cancelled ? 'CANCELLED' : 'CAPACITY'].toLowerCase()
-  const windowEnd = (orderId: string) => scenario.orders.find((o) => o.id === orderId)?.window_end
-  const moved = changes.changed.length
+export function ReviewCard({ review, scenario }: ReviewCardProps) {
+  const { workspace, setWorkspace, panels, kernel } = useEditor()
+  const t = useT()
+  const { record } = review
+  const count = useMemo(() => planChanges(record.before, record.after).count, [record])
+  const mode = useDayMode(kernel)
+  const shown = useDecisionShown()
+  if (shown) {
+    return null
+  }
+  const reachable = workspace !== 'day' || !panels.right.open || mode === 'execution'
+
+  const open = () => {
+    setDayMode('simulation')
+    if (workspace !== 'day') {
+      setWorkspace('day')
+    } else if (!panels.right.open) {
+      panels.toggle('right')
+    }
+  }
+
   return (
-    <div className="review-card" role="group" aria-label="Новый план после события">
-      <div className="review-head">
-        <b>{reviewTitle(review, scenario)}</b>
-        <span className="muted">{event.time}</span>
-        <span className="review-actions">
-          <ApplyButton review={review} />
-          <button type="button" className="ghost" onClick={() => decide(false)}>
-            Оставить прежний план
-          </button>
-          <button type="button" className="ghost" onClick={onDetails}>
-            Подробнее
-          </button>
-        </span>
-      </div>
-      <ul className="review-list">
-        {added && <li>{added}</li>}
-        <li>
-          Сдвинуто {moved} {plural(moved, 'визит', 'визита', 'визитов')}
-          {reassigned > 0 && <>, к другому инженеру {reassigned}</>}, зафиксировано {changes.frozen.length}
-        </li>
-        <li className="muted">
-          Заявок {before.metrics.assigned} → {after.metrics.assigned} · {km(before.metrics.distance_total_km)} → {km(after.metrics.distance_total_km)} км
-        </li>
-      </ul>
-      <div className="review-groups">
-        {dropped.length > 0 && (
-          <section className="review-group bad">
-            <h3>Снято с плана</h3>
-            <ul>
-              {dropped.map((id) => (
-                <li key={id}>
-                  {droppedLabel(scenario, id)}: {whyRemoved(id)}
-                </li>
-              ))}
-              {diff.newly_assigned.length > 0 && (
-                <li className="muted">Одновременно в план вошли: {diff.newly_assigned.join(', ')}</li>
-              )}
-            </ul>
-          </section>
-        )}
-        {warn.length > 0 && (
-          <section className="review-group bad">
-            <h3>Предупредить клиентов</h3>
-            <ul>
-              {warn.map((ref) => (
-                <li key={ref.stop.order_id}>
-                  {ref.stop.order_id}: {name(ref.engineerId)} приедет в {ref.stop.start}, позже окна на {formatMinutes(ref.stop.late_min)}
-                  {windowEnd(ref.stop.order_id) && <span className="muted"> (до {windowEnd(ref.stop.order_id)})</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+    <div className="review-banner" role="status">
+      <b className="review-banner-badge">{t('ui.day.alert.decision')}</b>
+      <span className="review-banner-text">{reviewTitle(review, scenario)}</span>
+      <span className="review-banner-count">{t('ui.day.changes.count', { count })}</span>
+      {reachable && (
+        <button type="button" className="primary small" onClick={open}>
+          {t('ui.day.decision.open')}
+        </button>
+      )}
     </div>
   )
 }

@@ -18,7 +18,6 @@
 .status-legend button.status.on { border-color: currentColor; font-weight: 600; }
 
 .sim-bar { display: flex; align-items: stretch; gap: var(--gap); min-width: 0; }
-.sim-bar > .sim-toggle { flex: none; width: var(--left-col); }
 .sim-controls {
   flex: 1;
   display: flex;
@@ -44,31 +43,6 @@
 .tick.done { background: var(--good); }
 .tick.failed { background: var(--bad); }
 .tick.running { background: var(--changed); }
-
-.ev {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line-soft);
-}
-.ev-time { font-weight: 600; }
-.ev.future { color: var(--muted); }
-.ev.done .ev-time { color: var(--good); }
-.ev.running { background: var(--warn-soft); }
-.ev.failed .ev-time { color: var(--bad); }
-.ev-main { display: flex; flex-direction: column; min-width: 0; gap: var(--space-1); }
-.ev-kind { font-weight: 600; display: flex; align-items: center; gap: var(--space-2); }
-.ev-what { font-size: var(--font-m); overflow: hidden; text-overflow: ellipsis; }
-.ev-state { font-size: var(--font-s); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; color: var(--muted); }
-.ev-state.done { color: var(--good); display: block; }
-.ev-state.bad { color: var(--bad); display: block; }
-.ev-state.review { color: var(--signal); font-weight: 500; }
-.ev.rejected .ev-time { color: var(--muted); }
-.ev-add { padding: var(--space-3) var(--space-4) var(--space-4); }
-.ev-add-head { font-size: var(--font-m); color: var(--muted); margin-bottom: var(--space-2); }
-.ev-add-head b { color: var(--ink); }
-.ev-kinds { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 @media (max-width: 1180px) {
   .sim-controls { gap: var(--space-3); }

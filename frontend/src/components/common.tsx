@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { cx } from '../classes'
+import { useT } from '../i18n/I18nProvider'
 import { useEngineerColor } from '../colors'
 import { engineerName } from '../labels'
 import type { Engineer } from '../types'
@@ -45,8 +46,9 @@ export function EngineerName({
   id,
   onClick,
 }: EngineerNameProps) {
+  const t = useT()
   if (!id) {
-    return <span className="muted">не назначена</span>
+    return <span className="muted">{t('ui.labels.unassigned')}</span>
   }
   const label = engineerName(engineers, id)
   if (!onClick) {
@@ -133,7 +135,8 @@ interface RequiredToggleProps {
 }
 
 export function RequiredToggle({ on, onToggle, compact = false }: RequiredToggleProps) {
-  const label = on ? 'Обязательная' : 'Сделать обязательной'
+  const t = useT()
+  const label = t(on ? 'ui.labels.required.on' : 'ui.labels.required.off')
   const toggle = (e: { stopPropagation: () => void }) => {
     e.stopPropagation()
     onToggle()

@@ -24,6 +24,7 @@
   text-align: left;
   min-width: 0;
 }
+.g-row > .g-name { position: sticky; left: 0; z-index: 4; background: var(--surface); }
 .g-name.on { color: var(--signal-ink); font-weight: 600; }
 .g-name-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-count { color: var(--muted); font-size: var(--font-xs); }
@@ -70,7 +71,9 @@
 .g-work.changed { box-shadow: 0 0 0 2px var(--changed); }
 .g-work.selected { box-shadow: 0 0 0 2px var(--ink); z-index: 3; }
 .g-work.late { border-bottom: 3px solid var(--bad); }
-.g-work.urgent { outline: 2px solid var(--bad); outline-offset: -2px; }
+.g-work.urgent, .sw.urgent { --cap: calc(var(--space-2) + var(--space-1)); }
+.g-work.urgent { padding-left: var(--cap); }
+.g-work.urgent::before, .sw.urgent::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--cap); background: repeating-linear-gradient(45deg, var(--on-bright) 0 2px, var(--on-mark) 2px 4px); }
 .g-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bad); z-index: 3; pointer-events: none; }
 .gantt.dragging .g-row:not(.dim) { cursor: copy; }
 
@@ -101,9 +104,11 @@
 .g-lunch-label { font-size: var(--font-2xs); font-weight: 600; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-work-content { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; padding: 0 var(--space-1); box-sizing: border-box; }
 .g-order-id { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 600; font-size: var(--font-xs); }
-.g-work-detail { display: none; font-size: var(--font-xs); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-work.detailed .g-order-id { flex-shrink: 0; }
-.g-work.detailed .g-work-detail { display: block; flex: 1 1 auto; min-width: 0; }
+.g-work-detail { display: none; font-size: var(--font-xs); color: inherit; white-space: nowrap; }
+.g-work.detailed .g-work-content { flex-wrap: wrap; align-content: flex-start; height: 100%; overflow: hidden; }
+.g-work.detailed .g-work-content > * { line-height: 20px; }
+.g-work.detailed .g-work-detail { flex: none; }
+.g-work-detail + .g-work-detail::before { content: '· '; white-space: pre; }
 
 @media (max-width: 1180px) {
   .g-axis, .g-row { grid-template-columns: 132px minmax(0, 1fr); }

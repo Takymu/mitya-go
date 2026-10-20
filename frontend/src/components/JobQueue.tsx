@@ -2,6 +2,7 @@ import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { addressInCity, addressWithoutCity, orderCity, stopsByOrder } from '../derive'
 import { effectiveTier, engineerName, SKILL_SHORT, TIER_LABEL } from '../labels'
+import { useT } from '../i18n/I18nProvider'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, Scenario, Unassigned } from '../types'
 import { AddressLink, LockIcon, RequiredToggle } from './common'
@@ -9,19 +10,7 @@ import './JobQueue.css'
 
 export type QueueFilter = 'all' | 'unplaced' | 'urgent' | 'required'
 
-const QUEUE_FILTERS: [QueueFilter, string][] = [
-  ['all', 'все'],
-  ['unplaced', 'не размещены'],
-  ['urgent', 'срочные'],
-  ['required', 'обязательные'],
-]
-
-const EMPTY_NOTE: Record<QueueFilter, string> = {
-  all: 'Нет заявок.',
-  unplaced: 'Все заявки размещены.',
-  urgent: 'Нет заявок.',
-  required: 'Обязательных заявок нет.',
-}
+const QUEUE_FILTERS: QueueFilter[] = ['all', 'unplaced', 'urgent', 'required']
 
 interface JobQueueProps {
   scenario: Scenario
@@ -37,6 +26,7 @@ interface JobQueueProps {
 }
 
 export function JobQueue({ scenario, plan, filter, onFilter, selectedOrder, onSelectOrder, onGoToOrder, changed, required, onToggleRequired }: JobQueueProps) {
+  const t = useT()
   const refs = plan ? stopsByOrder(plan) : {}
   const unassigned = new Map((plan?.unassigned ?? []).map((u) => [u.order_id, u]))
   const isUrgent = (o: Order) => o.priority === 'urgent' || effectiveTier(o) === 1
@@ -52,6 +42,11 @@ export function JobQueue({ scenario, plan, filter, onFilter, selectedOrder, onSe
       filter === 'unplaced' ? isUnplaced(o) : filter === 'urgent' ? isUrgent(o) : filter === 'required' ? required.has(o.id) : true,
     )
     .sort((a, b) => {
+      const ea = a.skill === 'emergency' ? 0 : 1
+      const eb = b.skill === 'emergency' ? 0 : 1
+      if (ea !== eb) {
+        return ea - eb
+      }
       const ua = isUnplaced(a) ? 0 : cancelledAt(a) ? 2 : 1
       const ub = isUnplaced(b) ? 0 : cancelledAt(b) ? 2 : 1
       if (ua !== ub) {
@@ -65,9 +60,8 @@ export function JobQueue({ scenario, plan, filter, onFilter, selectedOrder, onSe
   return (
     <div className="panel queue">
       <div className="panel-head">
-        <h2>Заявки</h2>
-        <div className="seg" role="tablist" aria-label="Фильтр заявок">
-          {QUEUE_FILTERS.filter(([key]) => key !== 'required' || counts.required > 0 || filter === 'required').map(([key, label]) => (
+        <div className="seg" role="tablist" aria-label={t('ui.planning.queue.filter')}>
+          {QUEUE_FILTERS.filter((key) => key !== 'required' || counts.required > 0 || filter === 'required').map((key) => (
             <button
               key={key}
               type="button"
@@ -76,13 +70,13 @@ export function JobQueue({ scenario, plan, filter, onFilter, selectedOrder, onSe
               className={filter === key ? 'on' : ''}
               onClick={() => onFilter(key)}
             >
-              {label} <span className="n">{counts[key]}</span>
+              {t(`ui.planning.queue.${key}`)} <span className="n">{counts[key]}</span>
             </button>
           ))}
         </div>
       </div>
       <ul className="panel-scroll">
-        {items.length === 0 && <li className="empty-note">{EMPTY_NOTE[filter]}</li>}
+        {items.length === 0 && <li className="empty-note">{t(`ui.planning.queue.empty.${filter}`)}</li>}
         {groupByTier(items).map((group) => {
           const hasSubgroups = group.cities.length > 1
           return (
@@ -172,23 +166,22 @@ interface QueueRowProps {
 }
 
 function QueueRowBottom({ order, groupCity, ref_: ref, unassigned, engineers }: QueueRowProps) {
+  const t = useT()
   const colorOf = useEngineerColor()
   if (ref) {
     return (
       <span className="q-bottom">
         <i className="dot" style={{ background: colorOf(ref.engineerId) }} />
         <span className="q-eng">{engineerName(engineers, ref.engineerId)}</span>
-        <span className="q-at">
-          визит {ref.position}, {ref.stop.start}
-        </span>
-        {ref.stop.locked && <LockIcon title="Зафиксирован" />}
+        <span className="q-at">{t('ui.planning.queue.visit', { position: ref.position, start: ref.stop.start })}</span>
+        {ref.stop.locked && <LockIcon title={t('ui.planning.locked')} />}
       </span>
     )
   }
   if (cancelledAt(order)) {
     return (
       <span className="q-bottom">
-        <span className="muted">отменена в {cancelledAt(order)}</span>
+        <span className="muted">{t('ui.planning.queue.cancelledAt', { time: cancelledAt(order) ?? '' })}</span>
       </span>
     )
   }
@@ -204,27 +197,26 @@ function QueueRowBottom({ order, groupCity, ref_: ref, unassigned, engineers }: 
   return (
     <span className="q-bottom">
       <span className="muted">
-        {[SKILL_SHORT[order.skill], `${order.duration_min} мин`, order.district !== groupCity && order.district].filter(Boolean).join(' · ')}
+        {[SKILL_SHORT[order.skill], t('ui.planning.minutes', { minutes: order.duration_min }), order.district !== groupCity && order.district].filter(Boolean).join(' · ')}
       </span>
     </span>
   )
 }
 
 function QueueRow(p: QueueRowProps) {
+  const t = useT()
   const { order } = p
   const tier = effectiveTier(order)
   return (
     <li>
       <button type="button" className={cx('q-row', p.selected && 'selected', !p.ref_ && p.hasPlan && !cancelledAt(order) && 'unplaced', cancelledAt(order) && 'cancelled')} onClick={p.onSelect}>
         <span className="q-top">
-          <i className={`tier-dot t${tier}`} title={`ярус ${tier}`} />
+          <i className={`tier-dot t${tier}`} title={t('ui.planning.queue.tier', { tier })} />
           <b className="q-id">{order.id}</b>
-          {order.priority === 'urgent' && <span className="tag urgent">срочная</span>}
-          {p.changed && <span className="tag changed">изменена</span>}
-          {cancelledAt(order) && <span className="tag">отменена</span>}
-          <span className="q-window">
-            {order.window_start}–{order.window_end}
-          </span>
+          <PriorityTag order={order} />
+          {p.changed && <span className="tag changed">{t('ui.planning.queue.changed')}</span>}
+          {cancelledAt(order) && <span className="tag">{t('ui.planning.queue.cancelled')}</span>}
+          <span className="q-window">{t('ui.planning.range', { start: order.window_start, end: order.window_end })}</span>
           <RequiredToggle on={p.required} onToggle={p.onToggleRequired} compact />
         </span>
         <span className="q-addr">
@@ -234,4 +226,15 @@ function QueueRow(p: QueueRowProps) {
       </button>
     </li>
   )
+}
+
+export function PriorityTag({ order }: { order: Order }) {
+  const t = useT()
+  if (order.skill === 'emergency') {
+    return <span className="tag emergency">{t('ui.planning.order.emergency')}</span>
+  }
+  if (order.priority === 'urgent') {
+    return <span className="tag urgent">{t('ui.planning.order.urgent')}</span>
+  }
+  return null
 }

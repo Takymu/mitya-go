@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '../api'
 import { routeSequenceKey } from '../derive'
-import type { Candidate, Plan } from '../types'
+import type { Candidate, CandidateReasonCode, Plan } from '../types'
 import type { CandidatePreview } from './MapView'
 
 export type AssignResult = { ok: boolean; text: string }
@@ -13,6 +13,14 @@ export function canTake(rows: Candidate[], engineerId: string): boolean {
 
 export function takeReason(rows: Candidate[], engineerId: string): string | null {
   return rows.find((r) => r.engineer_id === engineerId)?.reason ?? null
+}
+
+export function blockedReasons(rows: Candidate[]): { code: CandidateReasonCode | null; count: number }[] {
+  const counts = new Map<CandidateReasonCode | null, number>()
+  for (const row of rows) {
+    counts.set(row.reason_code, (counts.get(row.reason_code) ?? 0) + 1)
+  }
+  return [...counts].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count)
 }
 
 type CandidateRows = { state: 'loading' } | Loaded

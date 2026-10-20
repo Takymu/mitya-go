@@ -1,0 +1,37 @@
+[
+  {
+    "engineer_id": "E01",
+    "linked": true,
+    "online": true,
+    "last_seen_s": 50820,
+    "source": "field-http",
+    "message": {
+      "key": "engineer-link.online",
+      "params": {}
+    }
+  },
+  {
+    "engineer_id": "E02",
+    "linked": true,
+    "online": false,
+    "last_seen_s": 48600,
+    "source": "field-http",
+    "message": {
+      "key": "engineer-link.offline",
+      "params": {
+        "minutes": 37
+      }
+    }
+  },
+  {
+    "engineer_id": "E03",
+    "linked": false,
+    "online": false,
+    "last_seen_s": null,
+    "source": "",
+    "message": {
+      "key": "engineer-link.not-linked",
+      "params": {}
+    }
+  }
+]

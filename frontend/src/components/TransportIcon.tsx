@@ -1,4 +1,4 @@
-import { TRANSPORT_RU } from '../labels'
+import { useT } from '../i18n/I18nProvider'
 import type { Transport } from '../types'
 import './TransportIcon.css'
 
@@ -14,9 +14,11 @@ interface TransportIconProps {
 }
 
 export function TransportIcon({ transport }: TransportIconProps) {
+  const t = useT()
+  const label = t(`ui.labels.transport.${transport}`)
   return (
-    <svg className="transport-icon" viewBox="0 0 24 24" role="img" aria-label={TRANSPORT_RU[transport]}>
-      <title>{TRANSPORT_RU[transport]}</title>
+    <svg className="transport-icon" viewBox="0 0 24 24" role="img" aria-label={label}>
+      <title>{label}</title>
       <path d={PATHS[transport]} />
     </svg>
   )

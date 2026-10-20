@@ -1,3 +1,4 @@
+import { tr } from './i18n/i18n'
 import { requestId } from './kernel/client'
 import { humanizeCodes } from './labels'
 import type {
@@ -51,10 +52,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if ((e as Error).name === 'AbortError') {
       throw e
     }
-    throw new ApiError('Сервис планирования не отвечает.', 0)
+    throw new ApiError(tr('ui.labels.error.no-answer'), 0)
   }
   if (!response.ok) {
-    let message = `Ошибка сервиса (${response.status})`
+    let message = tr('ui.labels.error.status', { status: response.status })
     try {
       const body = await response.json()
       if (typeof body.detail === 'string') {
@@ -145,7 +146,7 @@ export function streamJob<T, P = JobProgress>(jobId: string, handlers: JobHandle
           const data = JSON.parse(e.data)
           resolve(handlers.parse ? handlers.parse(data) : (data as T))
         } catch (err) {
-          reject(new ApiError('Сервис прислал неполный итог расчёта.', 0))
+          reject(new ApiError(tr('ui.labels.error.partial-result'), 0))
         }
       })
     })
@@ -159,7 +160,7 @@ export function streamJob<T, P = JobProgress>(jobId: string, handlers: JobHandle
         return
       }
       if (source.readyState === EventSource.CLOSED) {
-        settleAndClose(() => reject(new ApiError('Связь с расчётом потеряна.', 0)))
+        settleAndClose(() => reject(new ApiError(tr('ui.labels.error.stream-lost'), 0)))
       }
     })
   })

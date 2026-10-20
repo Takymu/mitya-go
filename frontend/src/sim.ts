@@ -1,7 +1,10 @@
 import { orderPoint, pointAlong, startPoint, type LatLon } from './geo'
+import { tr } from './i18n/i18n'
+import { stopsByOrder } from './derive'
 import { engineerName } from './labels'
 import { departureMin, minutes } from './time'
-import type { Engineer, Order, PlanEvent, Route, Scenario } from './types'
+import type { Engineer, EventKind, Order, Plan, PlanEvent, Route, Scenario } from './types'
+import type { PlanChanges } from './variant-diff'
 
 export type Speed = 30 | 60 | 120
 
@@ -12,6 +15,8 @@ export interface SimEvent {
   status: 'pending' | 'running' | 'done' | 'rejected' | 'failed'
   error?: string
   summary?: { moved: number; frozen: number; planId: string; seconds: number; added?: string; rejected?: boolean }
+  changes?: PlanChanges
+  placed?: string
 }
 
 export interface Simulation {
@@ -27,6 +32,7 @@ export interface Simulation {
   toggle: () => void
   reset: (prepared: PlanEvent[], start: number, applied?: PlanEvent[]) => void
   add: (event: PlanEvent) => void
+  annotate: (event: PlanEvent, changes: PlanChanges, placed?: string) => void
   range: [number, number]
 }
 
@@ -40,15 +46,15 @@ export type SimStatus =
   | 'unavailable'
   | 'delayed'
 
-export const STATUS_RU: Record<SimStatus, string> = {
-  moving: 'в пути',
-  onsite: 'на объекте',
-  waiting: 'ждёт окна',
-  lunch: 'обед',
-  idle: 'свободен',
-  delayed: 'задержка',
-  unavailable: 'недоступен',
-  done: 'смена окончена',
+const SIM_STATUSES: SimStatus[] = ['moving', 'onsite', 'waiting', 'lunch', 'idle', 'delayed', 'unavailable', 'done']
+
+export const STATUS_RU = Object.defineProperties(
+  {} as Record<SimStatus, string>,
+  Object.fromEntries(SIM_STATUSES.map((status) => [status, { enumerable: true, get: () => tr(`ui.day.engineer.${status}`) }])),
+)
+
+export function eventKindTitle(kind: EventKind): string {
+  return tr(`ui.day.kind.${kind.replaceAll('_', '-')}`)
 }
 
 export interface EngineerState {
@@ -187,16 +193,27 @@ export function dayRange(scenario: Scenario, routes: Route[]): [number, number] 
   return [Math.floor(from / 30) * 30, Math.ceil(to / 30) * 30]
 }
 
+export function placedLabel(event: PlanEvent, plan: Plan, scenario: Scenario): string | undefined {
+  if (event.type !== 'urgent_order' && event.type !== 'new_order') {
+    return undefined
+  }
+  const ref = stopsByOrder(plan)[event.order.id]
+  if (!ref) {
+    return tr('ui.day.event.not-placed', { order: event.order.id })
+  }
+  return tr('ui.day.event.placed', { order: event.order.id, name: engineerName(scenario.engineers, ref.engineerId), time: ref.stop.start })
+}
+
 export function describeEvent(event: PlanEvent, scenario: Scenario): string {
   switch (event.type) {
     case 'urgent_order':
     case 'new_order':
-      return `${event.order.id}${event.order.district ? `, ${event.order.district}` : ''}`
+      return event.order.district ? tr('ui.day.event.order-in', { id: event.order.id, district: event.order.district }) : event.order.id
     case 'cancel_order':
-      return `заявка ${event.order_id}`
+      return tr('ui.day.event.order', { id: event.order_id })
     case 'engineer_unavailable':
       return engineerName(scenario.engineers, event.engineer_id)
     case 'engineer_delayed':
-      return `${engineerName(scenario.engineers, event.engineer_id)} на ${event.minutes} мин`
+      return tr('ui.day.event.delay', { name: engineerName(scenario.engineers, event.engineer_id), minutes: event.minutes })
   }
 }

@@ -3,8 +3,10 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { displayAddress, ordersById } from '../derive'
-import { km, TRANSPORT_RU } from '../labels'
-import { formatMinutes, minutes } from '../time'
+import { formatDuration, formatKm } from '../i18n/format'
+import { useT } from '../i18n/I18nProvider'
+import { TRANSPORT_RU } from '../labels'
+import { minutes } from '../time'
 import type { Engineer, Order, Plan, Route, Scenario, Stop } from '../types'
 import { AddressLink } from './common'
 import './RouteTable.css'
@@ -88,6 +90,7 @@ export function RouteTable({
   onGoToOrder,
   onSelectEngineer,
 }: RouteTableProps) {
+  const t = useT()
   const colorOf = useEngineerColor()
   const table = useRef<HTMLTableElement>(null)
   const [sort, setSort] = useState<SortState | null>(null)
@@ -112,7 +115,7 @@ export function RouteTable({
   if (!routes.length) {
     return (
       <div className="empty-note">
-        {selectedEngineer ? 'У выбранного инженера в этом плане нет визитов.' : 'Маршрутов нет.'}
+        {t(selectedEngineer ? 'ui.planning.routes.emptyEngineer' : 'ui.planning.routes.empty')}
       </div>
     )
   }
@@ -138,17 +141,17 @@ export function RouteTable({
       <table ref={table} className="table route-table">
         <thead>
           <tr>
-            {!grouped && sortHeader('engineer', 'Инженер', '')}
-            <th className="num">№</th>
-            {sortHeader('order', 'Заявка', '')}
-            {sortHeader('workType', 'Вид работ', '')}
-            <th>Адрес</th>
-            <th className="num">Окно клиента</th>
-            <th className="num">Прибытие</th>
-            {sortHeader('time', 'Начало работ', 'num')}
-            <th className="num">Окончание</th>
-            <th className="num">Переезд</th>
-            <th>Отметки</th>
+            {!grouped && sortHeader('engineer', t('ui.planning.routes.engineer'), '')}
+            <th className="num">{t('ui.planning.routes.number')}</th>
+            {sortHeader('order', t('ui.planning.routes.order'), '')}
+            {sortHeader('workType', t('ui.planning.routes.workType'), '')}
+            <th>{t('ui.planning.routes.address')}</th>
+            <th className="num">{t('ui.planning.routes.window')}</th>
+            <th className="num">{t('ui.planning.routes.arrival')}</th>
+            {sortHeader('time', t('ui.planning.routes.start'), 'num')}
+            <th className="num">{t('ui.planning.routes.finish')}</th>
+            <th className="num">{t('ui.planning.routes.travel')}</th>
+            <th>{t('ui.planning.routes.marks')}</th>
           </tr>
         </thead>
         <tbody>
@@ -164,12 +167,9 @@ export function RouteTable({
                         style={{ borderLeftColor: colorOf(engineer.id) }}
                       >
                         <b>{engineer.name}</b>
-                        <span className="muted">
-                          {TRANSPORT_RU[engineer.transport]}, смена {engineer.shift_start}–{engineer.shift_end}
-                        </span>
+                        <span className="muted">{t('ui.planning.routes.engineerShift', { transport: TRANSPORT_RU[engineer.transport], start: engineer.shift_start, end: engineer.shift_end })}</span>
                         <span className="group-stats">
-                          {route.stops.length} визитов, {km(route.distance_km)} км,{' '}
-                          {formatMinutes(route.travel_min)} в пути, до {route.end_time}
+                          {t('ui.planning.routes.stats', { visits: route.stops.length, km: formatKm(route.distance_km), travel: formatDuration(route.travel_min), end: route.end_time })}
                         </span>
                       </button>
                     </td>
@@ -200,6 +200,7 @@ interface StopRowProps {
 }
 
 function StopRow({ stop, index, engineer, orders, selectedOrder, changed, onSelectOrder, onGoToOrder }: StopRowProps) {
+  const t = useT()
   const order = orders[stop.order_id]
   return (
     <tr
@@ -211,30 +212,30 @@ function StopRow({ stop, index, engineer, orders, selectedOrder, changed, onSele
       <td className="num mono">{index + 1}</td>
       <td className="mono strong">
         {stop.order_id}
-        {order?.priority === 'urgent' && <span className="badge urgent">срочная</span>}
+        {order?.priority === 'urgent' && <span className="badge urgent">{t('ui.planning.order.urgent')}</span>}
       </td>
       <td>{order?.work_type}</td>
       <td className="addr">
         {order?.district && <span className="muted">{order.district}, </span>}
         {order && <AddressLink onGo={() => onGoToOrder(order.id)}>{displayAddress(order.address)}</AddressLink>}
       </td>
-      <td className="num mono">{order ? `${order.window_start}–${order.window_end}` : ''}</td>
+      <td className="num mono">{order ? t('ui.planning.range', { start: order.window_start, end: order.window_end }) : ''}</td>
       <td className="num mono">
         {stop.arrival}
-        {stop.wait_min > 0 && <div className="small muted">ждёт {stop.wait_min} мин</div>}
+        {stop.wait_min > 0 && <div className="small muted">{t('ui.planning.routes.wait', { minutes: stop.wait_min })}</div>}
       </td>
       <td className="num mono strong">{stop.start}</td>
       <td className="num mono">{stop.finish}</td>
       <td className="num mono muted">
-        {km(stop.travel_km)} км
-        <div className="small">{formatMinutes(stop.travel_min)}</div>
+        {formatKm(stop.travel_km)}
+        <div className="small">{formatDuration(stop.travel_min)}</div>
       </td>
       <td className="marks">
-        {stop.locked && <span className="badge frozen">зафиксирован</span>}
-        {changed.has(stop.order_id) && <span className="badge changed">изменён событием</span>}
+        {stop.locked && <span className="badge frozen">{t('ui.planning.locked')}</span>}
+        {changed.has(stop.order_id) && <span className="badge changed">{t('ui.planning.routes.changed')}</span>}
         {stop.late_min > 0 && (
-          <span className="badge urgent" title="Обещанное время сдвинуто, предупредите клиента">
-            позже окна на {stop.late_min} мин
+          <span className="badge urgent" title={t('ui.planning.routes.lateTitle')}>
+            {t('ui.planning.late', { minutes: stop.late_min })}
           </span>
         )}
       </td>

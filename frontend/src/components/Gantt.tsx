@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { cx } from '../classes'
 import { useEngineerColor } from '../colors'
 import { displayAddress, ordersById } from '../derive'
+import { useT } from '../i18n/I18nProvider'
 import { departureMin, hhmm, minutes } from '../time'
 import { startPlaces, type StartPlace } from '../geo'
 import type { Candidate, Engineer, Plan, Scenario } from '../types'
@@ -25,20 +26,19 @@ type Line =
   | { kind: 'shift'; key: string; start: string; end: string; count: number }
   | { kind: 'engineer'; engineer: Engineer }
 
-const shiftKey = (engineer: Engineer) => `${engineer.shift_start}–${engineer.shift_end}`
+const shiftKey = (engineer: Engineer) => `${engineer.shift_start}-${engineer.shift_end}`
 
 function groupedLines(scenario: Scenario, shown: Engineer[]): Line[] {
   const visible = new Set(shown.map((engineer) => engineer.id))
-  return startPlaces(scenario).flatMap((place) => {
-    const crew = place.engineers.filter((engineer) => visible.has(engineer.id))
-    if (!crew.length) {
-      return []
-    }
+  const crews = startPlaces(scenario)
+    .map((place) => ({ place, crew: place.engineers.filter((engineer) => visible.has(engineer.id)) }))
+    .filter(({ crew }) => crew.length > 0)
+  return crews.flatMap(({ place, crew }) => {
     const shifts = new Map<string, Engineer[]>()
     for (const engineer of [...crew].sort((a, b) => minutes(a.shift_start) - minutes(b.shift_start))) {
       shifts.set(shiftKey(engineer), [...(shifts.get(shiftKey(engineer)) ?? []), engineer])
     }
-    const lines: Line[] = [{ kind: 'place', place, count: crew.length }]
+    const lines: Line[] = crews.length > 1 ? [{ kind: 'place', place, count: crew.length }] : []
     for (const [key, engineers] of shifts) {
       if (shifts.size > 1) {
         lines.push({ kind: 'shift', key: `${place.key}|${key}`, start: engineers[0].shift_start, end: engineers[0].shift_end, count: engineers.length })
@@ -120,6 +120,7 @@ export function Gantt({
   detailed = false,
   describe,
 }: GanttProps) {
+  const t = useT()
   const colorOf = useEngineerColor()
   const [dragging, setDragging] = useState<{ orderId: string; from: string } | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -173,7 +174,7 @@ export function Gantt({
           return (
             <div key={`shift-${line.key}`} className="g-shift-head">
               <span className="g-shift-label">
-                Смена {line.start}–{line.end} <span className="muted">{line.count}</span>
+                {t('ui.planning.shift', { start: line.start, end: line.end })} <span className="muted">{line.count}</span>
               </span>
               <div className="g-track">
                 <span
@@ -197,7 +198,7 @@ export function Gantt({
           <div
             key={engineer.id}
             className={cx('g-row', dim && 'dim', isOver && 'over', isTarget && 'target', allowed && 'can', refused && 'cannot', unavailable.has(engineer.id) && 'off')}
-            title={refused ? (takeReason(carried.rows, engineer.id) ?? 'не подходит') : undefined}
+            title={refused ? (takeReason(carried.rows, engineer.id) ?? t('ui.planning.cands.unfit')) : undefined}
             onDragOver={(e) => {
               if (!dragging) {
                 return
@@ -237,14 +238,14 @@ export function Gantt({
               {route?.break && (
                 <div
                   className="g-lunch"
-                  title={`Обед ${route.break.start}–${route.break.finish}`}
+                  title={t('ui.planning.gantt.lunchTitle', { start: route.break.start, end: route.break.finish })}
                   style={{
                     left: `${pct(minutes(route.break.start))}%`,
                     width: `${((minutes(route.break.finish) - minutes(route.break.start)) / span) * 100}%`,
                   }}
                 >
                   <LunchIcon />
-                  <span className="g-lunch-label">обед</span>
+                  <span className="g-lunch-label">{t('ui.planning.gantt.lunch')}</span>
                 </div>
               )}
               {route?.stops.map((stop) => {
@@ -253,14 +254,20 @@ export function Gantt({
                 const start = minutes(stop.start)
                 const finish = minutes(stop.finish)
                 const order = orders[stop.order_id]
-                const exportNumber = order?.external_id ? ` · выгрузка ${order.external_id}` : ''
+                const title = [
+                  stop.order_id,
+                  t('ui.planning.range', { start: stop.start, end: stop.finish }),
+                  order?.external_id && t('ui.planning.gantt.export', { id: order.external_id }),
+                  stop.locked && t('ui.planning.locked'),
+                  stop.late_min > 0 && t('ui.planning.late', { minutes: stop.late_min }),
+                ]
                 const cls = [
                   'g-work',
                   stop.locked ? 'locked' : '',
                   changed.has(stop.order_id) ? 'changed' : '',
                   selectedOrder === stop.order_id ? 'selected' : '',
                   stop.late_min > 0 ? 'late' : '',
-                  order?.priority === 'urgent' ? 'urgent' : '',
+                  order?.priority === 'urgent' || order?.skill === 'emergency' ? 'urgent' : '',
                   added?.has(stop.order_id) ? 'added' : '',
                   received?.has(stop.order_id) ? 'received' : '',
                   detailed ? 'detailed' : '',
@@ -297,19 +304,14 @@ export function Gantt({
                         width: `${Math.max((finish - start) / span, 0.006) * 100}%`,
                         ['--c' as string]: color,
                       }}
-                      title={describe?.(stop.order_id) ?? `${stop.order_id} · ${stop.start}–${stop.finish}${exportNumber}${stop.locked ? ' · зафиксирован' : ''}${
-                        stop.late_min > 0 ? ` · позже окна на ${stop.late_min} мин` : ''
-                      }`}
+                      title={describe?.(stop.order_id) ?? title.filter(Boolean).join(' · ')}
                     >
                       <span className="g-work-content">
                         {stop.locked && <LockIcon />}
                         {received?.has(stop.order_id) && <span aria-hidden>←</span>}
                         <span className="g-order-id">{stop.order_id}</span>
-                        {detailed && order && (
-                          <span className="g-work-detail">
-                            {order.work_type}{order.address && ` · ${displayAddress(order.address)}`}
-                          </span>
-                        )}
+                        {detailed && order && <span className="g-work-detail">{order.work_type}</span>}
+                        {detailed && order?.address && <span className="g-work-detail">{displayAddress(order.address)}</span>}
                       </span>
                     </div>
                   </span>
@@ -321,7 +323,7 @@ export function Gantt({
                   <div
                     key={`${ghost.kind}-${ghost.orderId}`}
                     className={`g-ghost ${ghost.kind}`}
-                    title={ghost.title ?? `${ghost.orderId} · было ${ghost.start}–${ghost.finish}`}
+                    title={ghost.title ?? t('ui.planning.gantt.ghost', { id: ghost.orderId, start: ghost.start, end: ghost.finish })}
                     style={{
                       left: `${pct(minutes(ghost.start))}%`,
                       width: `${Math.max((minutes(ghost.finish) - minutes(ghost.start)) / span, 0.006) * 100}%`,

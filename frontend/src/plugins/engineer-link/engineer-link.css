@@ -1,0 +1,14 @@
+.el-section { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--line-soft); }
+.el-title { margin: 0; font-size: var(--font-m); font-weight: 600; }
+.el-body { display: flex; align-items: center; gap: var(--space-4); }
+.el-qr { flex: none; width: 112px; height: 112px; border-radius: var(--radius-s); }
+.el-qr-ground { fill: var(--on-mark); }
+.el-qr-dark { fill: var(--on-bright); }
+.el-url { font-size: var(--font-m); color: var(--signal-ink); overflow-wrap: anywhere; }
+.el-presence { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-s); color: var(--muted); }
+.el-presence i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.el-presence.on { color: var(--good); }
+.el-presence.on i { background: var(--good); }
+.el-presence.off { color: var(--warn); }
+.el-presence.off i { background: var(--warn); }
+.el-seen { color: var(--faint); }

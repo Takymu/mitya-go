@@ -1,108 +1,278 @@
 import { useEffect, useState } from 'react'
+
 import { api } from '../api'
+import { useT } from '../i18n/I18nProvider'
 import { hhmm, minutes } from '../time'
-import type { Engineer, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
+import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
 import './Stage2Details.css'
 
 export type ChangePlan = (work: () => Promise<PlanResponse>, notice?: string) => Promise<void>
 
+type RatingTier = 'excellent' | 'good' | 'lower'
+
+interface Review {
+  completion_id: string
+  order_id: string
+  stars: number
+  comment: string
+}
+
+interface EngineerRating {
+  score: number
+  count: number
+  tier: RatingTier
+  reviews: Review[]
+}
+
+interface Completion {
+  id: string
+  engineer_name: string
+  finished_at: string
+}
+
+interface CompletionState {
+  completion: Completion | null
+  feedback: { stars: number; comment: string } | null
+}
+
+const START_MODES = ['existing', 'office', 'home'] as const
+const WIRINGS: ObjectFactors['wiring'][] = ['ready', 'normal', 'complex']
+const STARS = [1, 2, 3, 4, 5]
+
+const atTimeOf = (now: number | null) => (now === null ? null : hhmm(now))
+
+export const ratingScore = (score: number) => (Math.floor(score * 100 + 1e-9) / 100).toFixed(2)
+
+function RatingLine({ score, count, tier }: { score: number; count: number; tier?: string }) {
+  const t = useT()
+  if (count === 0) {
+    return <span>{t('ui.planning.rating.none')}</span>
+  }
+  if (!tier) {
+    return <span>{t('ui.planning.rating.short', { score: ratingScore(score), count })}</span>
+  }
+
+  return <span>{t('ui.planning.rating.line', { score: ratingScore(score), count, tier: t(`ui.planning.rating.tier.${tier}`) })}</span>
+}
+
 export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: Engineer; plan: Plan; now: number | null; onChange?: ChangePlan }) {
-  const [rating, setRating] = useState<any>(null)
+  const t = useT()
+  const [rating, setRating] = useState<EngineerRating | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    api.rating(plan.id, engineer.id).then((data) => active && setRating(data)).catch((e) => active && setError(e.message))
-    return () => { active = false }
+    api
+      .rating(plan.id, engineer.id)
+      .then((data: EngineerRating) => active && setRating(data))
+      .catch((e: Error) => active && setError(e.message))
+    return () => {
+      active = false
+    }
   }, [plan.id, engineer.id])
-  const score = rating?.score ?? engineer.rating_score ?? 4
-  return <div className="stage2-details">
-    <b>★ {score.toFixed(2)} · {rating?.count ?? engineer.rating_count ?? 0} оценок</b>
-    <p className="muted">Средняя оценка {rating?.average?.toFixed(2) ?? '—'}; для распределения R = (сумма + 5 × 4) / (n + 5). Отличный ≥ 4,70; хороший ≥ 4,30.</p>
-    <p className="muted">История: {rating?.synthetic_count ?? 0} синтетических, {rating?.feedback_count ?? 0} отзывов в демо. В текущем плане рейтинг зафиксирован на момент расчёта.</p>
-    {rating?.reviews?.map((review: any) => <p key={review.completion_id}>★ {review.stars} · {review.order_id}{review.comment && ` — ${review.comment}`}</p>)}
-    <label className="field"><span className="field-label">Начало смены</span>
-      <select value={engineer.start_mode === 'home' ? 'home' : engineer.start_mode === 'office' ? 'office' : 'existing'} disabled={!onChange || now !== null || !!plan.event} onChange={(e) => {
-        const mode = e.target.value
-        void onChange?.(() => api.start(plan.id, engineer.id, mode, null)).catch((e) => setError(e.message))
-      }}><option value="existing">Исходная точка / база</option><option value="office">Офис</option><option value="home">Дом</option></select>
-    </label>
-    <p className="muted">{engineer.start.address}. Домашний адрес синтетический, в своём районе; оборудование выдано заранее.</p>
-    <p className="muted">Время в пути — оценка по профилю транспорта. Публичная дорожная линия автомобильная; для пешего и велосипедного движения она приближённая. Положение в симуляции не является GPS.</p>
-    {error && <p role="alert">{error}</p>}
-  </div>
+  const startMode = START_MODES.find((mode) => mode === engineer.start_mode) ?? 'existing'
+
+  return (
+    <div className="stage2-details">
+      <b>
+        <RatingLine score={rating?.score ?? engineer.rating_score ?? 0} count={rating?.count ?? engineer.rating_count ?? 0} tier={rating?.tier ?? engineer.rating_tier} />
+      </b>
+      {rating?.reviews.map((review) => (
+        <p key={review.completion_id}>
+          {t('ui.planning.rating.review', { stars: review.stars, order: review.order_id })}
+          {review.comment && ` · ${review.comment}`}
+        </p>
+      ))}
+      <label className="field">
+        <span className="field-label">{t('ui.planning.start.label')}</span>
+        <select
+          value={startMode}
+          disabled={!onChange || now !== null || !!plan.event}
+          onChange={(e) => {
+            const mode = e.target.value
+            void onChange?.(() => api.start(plan.id, engineer.id, mode, null)).catch((err: Error) => setError(err.message))
+          }}
+        >
+          {START_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`ui.planning.start.${mode}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">{engineer.start.address}</p>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
 }
 
-export function OrderDetails({ order, plan, stop, now, busy, onChange }: { order: Order; plan: Plan; stop?: Stop; now: number | null; busy: boolean; onChange?: ChangePlan }) {
+interface OrderDetailsProps {
+  order: Order
+  plan: Plan
+  stop?: Stop
+  nearest: NearestWindow | null
+  now: number | null
+  busy: boolean
+  onChange?: ChangePlan
+}
+
+export function OrderDetails({ order, plan, stop, nearest, now, busy, onChange }: OrderDetailsProps) {
+  const t = useT()
   const [factors, setFactors] = useState<ObjectFactors>(order.object_factors ?? { floor: 1, elevator: true, entrances: 1, apartments: 40, wiring: 'normal', gigabit: false })
-  const [result, setResult] = useState<any>(null)
+  const [result, setResult] = useState<CompletionState | null>(null)
   const [stars, setStars] = useState(5)
   const [comment, setComment] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [nearest, setNearest] = useState<any>(null)
   const [agreed, setAgreed] = useState(false)
+  const atTime = atTimeOf(now)
   useEffect(() => {
     let active = true
-    api.completion(plan.id, order.id).then((data) => {
-      if (!active) return
-      setResult(data)
-      if (data.feedback) { setStars(data.feedback.stars); setComment(data.feedback.comment) }
-    }).catch((e) => active && setError(e.message))
-    return () => { active = false }
+    api
+      .completion(plan.id, order.id)
+      .then((data: CompletionState) => {
+        if (!active) {
+          return
+        }
+        setResult(data)
+        if (data.feedback) {
+          setStars(data.feedback.stars)
+          setComment(data.feedback.comment)
+        }
+      })
+      .catch((e: Error) => active && setError(e.message))
+    return () => {
+      active = false
+    }
   }, [plan.id, order.id])
-  const locked = !!result?.completion || !!stop?.locked || (now !== null && !!stop && now >= minutes(stop.start))
-  const canComplete = !!stop && now !== null && now >= minutes(stop.finish)
-  useEffect(() => {
-    let active = true
-    if (!stop) api.nearest(plan.id, order.id).then((data) => active && setNearest(data)).catch(() => {})
-    return () => { active = false }
-  }, [plan.id, order.id, stop])
+  const completion = result?.completion ?? null
+  const locked = completion !== null || !!stop?.locked || (now !== null && !!stop && now >= minutes(stop.start))
+  const canRate = completion !== null || (!!stop && now !== null && now >= minutes(stop.finish))
+  const change = (work: () => Promise<PlanResponse>) => void onChange?.(work).catch((e: Error) => setError(e.message))
+
   const saveFeedback = async () => {
-    setPending(true); setError('')
+    setPending(true)
+    setError('')
     try {
-      const done = result?.completion ? result : await api.complete(plan.id, order.id, hhmm(now!))
+      const done: CompletionState = completion ? { completion, feedback: result?.feedback ?? null } : await api.complete(plan.id, order.id, hhmm(now ?? 0))
+      const finished = done.completion
+      if (!finished) {
+        return
+      }
       setResult(done)
-      const feedback = await api.feedback(done.completion.id, stars, comment)
-      setResult({ ...done, feedback })
-      setNotice(`Оценка сохранена: ${done.completion.engineer_name}. Рейтинг изменится в следующем расчёте.`)
-      await onChange?.(() => api.getPlan(plan.id), 'Отзыв сохранён. Фактический исполнитель закреплён.')
-    } catch (e) { setError((e as Error).message) } finally { setPending(false) }
+      const feedback = await api.feedback(finished.id, stars, comment)
+      setResult({ completion: finished, feedback })
+      setNotice(t('ui.planning.feedback.saved', { name: finished.engineer_name }))
+      await onChange?.(() => api.getPlan(plan.id), t('ui.planning.feedback.savedNotice'))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPending(false)
+    }
   }
-  return <div className="stage2-details">
-    {!stop && !order.attributes.cancelled_at && <details open><summary>Восстановить заявку в плане</summary>
-      <p>{nearest?.text ?? 'Подбираем свободное окно…'}</p>
-      {order.attributes.postponed_until ? <p>Очередь следующего дня: {String(order.attributes.postponed_until)}. Время и специалист ещё не назначены.</p> : <>
-        <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Изменение согласовано с клиентом</label>
-        {nearest?.available && <button type="button" disabled={!agreed || busy} onClick={() => void onChange?.(() => api.recovery(plan.id, order.id, 'today', now === null ? null : hhmm(now))).catch((e) => setError(e.message))}>Назначить на {nearest.window_start}–{nearest.window_end}</button>}
-        <button type="button" disabled={!agreed || busy} onClick={() => void onChange?.(() => api.recovery(plan.id, order.id, 'tomorrow', now === null ? null : hhmm(now))).catch((e) => setError(e.message))}>Передать в очередь следующего дня</button>
-      </>}
-    </details>}
-    <details>
-      <summary>Сложность ×{(order.complexity_factor ?? 1).toFixed(2)} · {order.base_duration_min ?? order.duration_min} → {order.duration_min} мин</summary>
-      {(order.duration_explanation ?? []).map((line) => <p className="muted" key={line}>{line}</p>)}
-      <p className="muted">Источник факторов: {order.object_factors?.source === 'synthetic' ? 'синтетические данные' : order.object_factors?.source === 'manual' ? 'введено диспетчером' : 'исходные данные'}. Документы и дорога не умножаются на коэффициент.</p>
-      <form onSubmit={(e) => { e.preventDefault(); setError(''); void onChange?.(() => api.factors(plan.id, order.id, factors, now === null ? null : hhmm(now))).catch((err) => setError(err.message)) }}>
-        <fieldset disabled={locked || busy || !onChange || !order.base_tech_min}>
-          <div className="stage2-grid">
-            <label>Этаж<input aria-label="Этаж" type="number" min={1} max={120} value={factors.floor ?? ''} onChange={(e) => setFactors({ ...factors, floor: Number(e.target.value) })} /></label>
-            <label>Подъездов<input aria-label="Подъездов" type="number" min={1} max={100} value={factors.entrances ?? ''} onChange={(e) => setFactors({ ...factors, entrances: Number(e.target.value) })} /></label>
-            <label>Квартир в доме<input aria-label="Квартир в доме" type="number" min={1} max={10000} value={factors.apartments ?? ''} onChange={(e) => setFactors({ ...factors, apartments: Number(e.target.value) })} /></label>
-            <label>Проводка<select value={factors.wiring} onChange={(e) => setFactors({ ...factors, wiring: e.target.value as ObjectFactors['wiring'] })}><option value="ready">Подготовлена</option><option value="normal">Обычная</option><option value="complex">Сложная</option></select></label>
-          </div>
-          <label className="check"><input type="checkbox" checked={factors.elevator ?? false} onChange={(e) => setFactors({ ...factors, elevator: e.target.checked })} />Есть лифт</label>
-          <label className="check"><input type="checkbox" checked={factors.gigabit ?? false} onChange={(e) => setFactors({ ...factors, gigabit: e.target.checked })} />Гигабит</label>
-          <button type="submit">{plan.params.variable_duration ? 'Применить и пересчитать' : 'Включить сложность и пересчитать'}</button>
-        </fieldset>
-      </form>
-    </details>
-    <details><summary>Отзыв клиента после выполнения</summary>
-      {result?.completion ? <p>Выполнил {result.completion.engineer_name}, окончание {result.completion.finished_at}. Оценка относится к этому специалисту.</p> : <p className="muted">Отзыв станет доступен после окончания работы в симуляции{stop ? ` (${stop.finish})` : ''}.</p>}
-      <div className="rating-stars" role="group" aria-label="Оценка клиента">{[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" aria-label={`${value} из 5`} aria-pressed={stars === value} disabled={pending || (!canComplete && !result?.completion)} onClick={() => setStars(value)}>{value <= stars ? '★' : '☆'}</button>)}</div>
-      <textarea aria-label="Комментарий клиента" placeholder="Комментарий клиента" value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} />
-      <button type="button" disabled={busy || pending || (!canComplete && !result?.completion)} onClick={() => void saveFeedback()}>{result?.feedback ? 'Обновить отзыв' : 'Подтвердить выполнение и сохранить отзыв'}</button>
-      <p className="muted">Демонстрация формы клиентского отзыва. Один отзыв на выполненную работу; повторное сохранение заменяет оценку.</p>
-    </details>
-    {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
-  </div>
+
+  return (
+    <div className="stage2-details">
+      {!stop && !order.attributes.cancelled_at && (
+        <details open>
+          <summary>{t('ui.planning.recovery.title')}</summary>
+          <p>{nearest?.text ?? t('ui.planning.recovery.searching')}</p>
+          {order.attributes.postponed_until ? (
+            <p>{t('ui.planning.recovery.postponed', { date: String(order.attributes.postponed_until) })}</p>
+          ) : (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                {t('ui.planning.recovery.agreed')}
+              </label>
+              {nearest?.available && (
+                <button type="button" disabled={!agreed || busy} onClick={() => change(() => api.recovery(plan.id, order.id, 'today', atTime))}>
+                  {t('ui.planning.recovery.today', { start: nearest.window_start ?? '', end: nearest.window_end ?? '' })}
+                </button>
+              )}
+              <button type="button" disabled={!agreed || busy} onClick={() => change(() => api.recovery(plan.id, order.id, 'tomorrow', atTime))}>
+                {t('ui.planning.recovery.tomorrow')}
+              </button>
+            </>
+          )}
+        </details>
+      )}
+      <details>
+        <summary>
+          {(order.complexity_factor ?? 1) === 1
+            ? t('ui.planning.complexity.plain', { duration: order.duration_min })
+            : t('ui.planning.complexity.title', { factor: (order.complexity_factor ?? 1).toFixed(2), base: order.base_duration_min ?? order.duration_min, duration: order.duration_min })}
+        </summary>
+        {(order.duration_explanation ?? []).map((line) => (
+          <p className="muted" key={line}>
+            {line}
+          </p>
+        ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setError('')
+            change(() => api.factors(plan.id, order.id, factors, atTime))
+          }}
+        >
+          <fieldset disabled={locked || busy || !onChange || !order.base_tech_min}>
+            <div className="stage2-grid">
+              <NumberField label={t('ui.planning.complexity.floor')} max={120} value={factors.floor} onValue={(floor) => setFactors({ ...factors, floor })} />
+              <NumberField label={t('ui.planning.complexity.entrances')} max={100} value={factors.entrances} onValue={(entrances) => setFactors({ ...factors, entrances })} />
+              <NumberField label={t('ui.planning.complexity.apartments')} max={10000} value={factors.apartments} onValue={(apartments) => setFactors({ ...factors, apartments })} />
+              <label>
+                {t('ui.planning.complexity.wiring')}
+                <select value={factors.wiring} onChange={(e) => setFactors({ ...factors, wiring: e.target.value as ObjectFactors['wiring'] })}>
+                  {WIRINGS.map((wiring) => (
+                    <option key={wiring} value={wiring}>
+                      {t(`ui.planning.complexity.wiring.${wiring}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={factors.elevator ?? false} onChange={(e) => setFactors({ ...factors, elevator: e.target.checked })} />
+              {t('ui.planning.complexity.elevator')}
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={factors.gigabit ?? false} onChange={(e) => setFactors({ ...factors, gigabit: e.target.checked })} />
+              {t('ui.planning.complexity.gigabit')}
+            </label>
+            <button type="submit">{t(plan.params.variable_duration ? 'ui.planning.complexity.apply' : 'ui.planning.complexity.enable')}</button>
+          </fieldset>
+        </form>
+      </details>
+      <details>
+        <summary>{t('ui.planning.feedback.title')}</summary>
+        {completion ? (
+          <p>{t('ui.planning.feedback.done', { name: completion.engineer_name, time: completion.finished_at })}</p>
+        ) : (
+          <p className="muted">{stop ? t('ui.planning.feedback.laterAt', { time: stop.finish }) : t('ui.planning.feedback.later')}</p>
+        )}
+        <div className="rating-stars" role="group" aria-label={t('ui.planning.feedback.stars')}>
+          {STARS.map((value) => (
+            <button key={value} type="button" aria-label={t('ui.planning.feedback.star', { value })} aria-pressed={stars === value} disabled={pending || !canRate} onClick={() => setStars(value)}>
+              {t(value <= stars ? 'ui.planning.feedback.starOn' : 'ui.planning.feedback.starOff')}
+            </button>
+          ))}
+        </div>
+        <textarea aria-label={t('ui.planning.feedback.comment')} placeholder={t('ui.planning.feedback.comment')} value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} />
+        <button type="button" disabled={busy || pending || !canRate} onClick={() => void saveFeedback()}>
+          {t(result?.feedback ? 'ui.planning.feedback.update' : 'ui.planning.feedback.save')}
+        </button>
+      </details>
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+
+function NumberField({ label, max, value, onValue }: { label: string; max: number; value: number | null | undefined; onValue: (value: number) => void }) {
+  return (
+    <label>
+      {label}
+      <input aria-label={label} type="number" min={1} max={max} value={value ?? ''} onChange={(e) => onValue(Number(e.target.value))} />
+    </label>
+  )
 }
