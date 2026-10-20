@@ -1,0 +1,19 @@
+{
+  "title": "Order recovery",
+  "description": "Finds another customer window today for an order outside the plan or moves it to the next day queue",
+  "today": "Find the customer another window today",
+  "tomorrow": "Move to the next day queue",
+  "today.found": "Nearest free window {start, time, short}-{end, time, short}: {engineer} can start at {at, time, short}, other visits stay in their windows",
+  "today.none": "No free window today without moving other customers",
+  "original.none": "No other engineer can take the order in its original customer window",
+  "today.available": "A validated option is available today",
+  "no-engineer": "Another window will not help: no engineer can take the order",
+  "plan-violations": "The plan already has violations, replan it first",
+  "agreement": "Changing the customer window needs the customer's agreement",
+  "today.changed": "The free window has changed. Refresh the recommendation",
+  "not-displaced": "Order {order} is already in the plan or closed",
+  "unknown": "Order {order} is not in this day",
+  "no-plan": "There is no plan to place the order in",
+  "agreed": "Window {start, time, short}-{end, time, short} agreed with the customer, official {official_start, time, short}-{official_end, time, short}",
+  "postponed": "Moved to {date} after agreement with the customer"
+}

@@ -1,5 +1,8 @@
-import { formatMinutes, minutes } from '../time'
+import { formatDuration } from '../i18n/format'
+import { tr } from '../i18n/i18n'
+import { minutes } from '../time'
 import type { Engineer, Route } from '../types'
+import './MiniSchedule.css'
 
 interface MiniScheduleProps {
   engineer: Engineer
@@ -31,10 +34,10 @@ function pieces(route: Route): Piece[] {
 
 function summary(route: Route | undefined): string {
   if (!route?.stops.length) {
-    return 'Нет визитов'
+    return tr('ui.planning.mini.empty')
   }
-  const lunch = route.break ? `, обед ${route.break.start}–${route.break.finish}` : ''
-  return `Работа ${formatMinutes(route.work_min)}, в пути ${formatMinutes(route.travel_min)}, ожидание ${formatMinutes(route.wait_min)}${lunch}`
+  const lunch = route.break ? tr('ui.planning.mini.lunch', { start: route.break.start, end: route.break.finish }) : ''
+  return tr('ui.planning.mini.summary', { work: formatDuration(route.work_min), travel: formatDuration(route.travel_min), wait: formatDuration(route.wait_min), lunch })
 }
 
 export function MiniSchedule({ engineer, route, range, color }: MiniScheduleProps) {

@@ -39,15 +39,9 @@ from planner.core.validate import (
 
 logger = logging.getLogger(__name__)
 
-DROP_PENALTY_BY_TIER = {
-    1: 10_000_000,
-    2: 2_000_000,
-    3: 1_000_000,
-}
 
-REQUIRED_DROP_PENALTY = 1_000_000_000
-
-ENGINEER_FIXED_COST = 100_000
+class PlanningConflict(ValueError):
+    """Набор заявок не помещается в целочисленные цены поиска."""
 
 URGENT_LATENESS_WEIGHT = 50
 
@@ -107,12 +101,9 @@ def vehicle_distance_matrix(
     return adjusted
 
 
-def _drop_penalty(order: Order, required: bool = False) -> int:
-    """Цена отказа от заявки: обязательную дороже всех, иначе чем выше ярус, тем дороже."""
-    if required:
-        return REQUIRED_DROP_PENALTY
-    tier = 1 if order.priority is Priority.URGENT else order.priority_tier
-    return DROP_PENALTY_BY_TIER[tier]
+def _tier(order: Order) -> int:
+    """Ярус приоритета: авария первая, остальные по типу работ."""
+    return 1 if order.priority is Priority.URGENT else order.priority_tier
 
 
 def _lateness_weight(order: Order) -> int:
@@ -243,6 +234,7 @@ def _add_order_constraints(
     orders: list[Order],
     node_of_order: dict[str, int],
     required: set[str],
+    penalties: dict[int, int],
 ) -> None:
     for order in orders:
         allowed = [
@@ -251,7 +243,8 @@ def _add_order_constraints(
         ]
         index = manager.NodeToIndex(node_of_order[order.id])
         routing.VehicleVar(index).SetValues([-1, *allowed])
-        routing.AddDisjunction([index], _drop_penalty(order, order.id in required))
+        pinned = penalties[0] if order.id in required else 0
+        routing.AddDisjunction([index], pinned + penalties[_tier(order)])
 
 
 def _add_equipment_constraints(
@@ -356,7 +349,7 @@ def solve(
     previous = previous or {}
 
     if order_ids is None:
-        order_ids = [o.id for o in scenario.orders]
+        order_ids = [o.id for o in scenario.orders if not o.attributes.get("cancelled_at") and not o.attributes.get("postponed_until")]
     pool = [geo.orders[order_id] for order_id in order_ids]
     engineers = [
         e
@@ -366,7 +359,7 @@ def solve(
 
     servable = [o for o in pool if _capable(scenario, o)]
     if not servable or not engineers:
-        return SolveResult({e.id: [] for e in engineers}, [o.id for o in pool])
+        return SolveResult({e.id: [] for e in scenario.engineers}, [o.id for o in pool])
 
     node_of_order = {order.id: i for i, order in enumerate(servable)}
     model = _build_model(scenario, geo, params, starts, previous, engineers, servable, node_of_order)
@@ -438,7 +431,32 @@ def _build_model(
     time_dim = _add_time_constraints(
         routing, manager, engineers, servable, node_of_order, starts, params, time_callback_indices
     )
-    _add_order_constraints(routing, manager, engineers, servable, node_of_order, set(params.required_orders))
+    count = len(servable)
+    arc_bound = int(geo.travel.distance_m().max()) + ZONE_SWITCH_PENALTY_M + params.stability_weight_m
+    secondary_bound = ((count + 2 * len(engineers)) * arc_bound
+                       + HORIZON_MIN * BALANCE_WEIGHT
+                       + count * HORIZON_MIN * (RESCHEDULE_WEIGHT + LIVE_URGENT_LATENESS_WEIGHT))
+    engineer_cost = secondary_bound + 1
+    if params.objective == "min_engineers":
+        secondary_bound += len(engineers) * engineer_cost
+    coverage_unit = secondary_bound + 1
+    other = 2 * coverage_unit
+    connection = 5 * coverage_unit
+    penalties = {2: connection, 3: other}
+    pinned = set(params.required_orders) & set(node_of_order)
+    penalties[0] = other + sum(penalties[_tier(order)] for order in servable if _tier(order) != 1)
+    penalties[1] = (len(pinned) + 1) * penalties[0]
+    total_bound = secondary_bound + sum(
+        penalties[_tier(order)] + (penalties[0] if order.id in pinned else 0)
+        for order in servable
+    )
+    if total_bound > 2 ** 62:
+        raise PlanningConflict("Набор слишком велик для безопасных целочисленных весов. Разделите его по дням или участкам.")
+    _add_order_constraints(routing, manager, engineers, servable, node_of_order, pinned, penalties)
+    for vehicle, engineer in enumerate(engineers):
+        state = starts.get(engineer.id)
+        if state and state.required_first in node_of_order:
+            routing.solver().Add(routing.NextVar(routing.Start(vehicle)) == manager.NodeToIndex(node_of_order[state.required_first]))
     _add_equipment_constraints(
         routing, manager, geo, engineers, servable, node_of_order, starts, total_nodes
     )
@@ -446,7 +464,7 @@ def _build_model(
     if params.objective == "min_engineers":
         for vehicle, engineer in enumerate(engineers):
             already_out = engineer.id in starts and bool(starts[engineer.id].locked_stops)
-            routing.SetFixedCostOfVehicle(0 if already_out else ENGINEER_FIXED_COST, vehicle)
+            routing.SetFixedCostOfVehicle(0 if already_out else engineer_cost, vehicle)
 
     if params.objective == "balanced":
         _add_load_balance(routing, engineers, starts, time_callback_indices)
@@ -606,11 +624,18 @@ def _add_lunch_breaks(routing, manager, time_dim, engineers, service_min, starts
 AUTO_OBJECTIVES = ("min_engineers", "min_distance")
 
 
+def _pins_placed(plan: Plan) -> int:
+    return len(set(plan.params.required_orders) & plan.assignment.keys())
+
+
 def best_index(attempts: list[Plan]) -> int:
-    """Номер лучшего плана по is_better; при равенстве тот, что раньше в списке."""
+    """Выбирает больше аварий, затем закреплений и is_better; при равенстве первый вариант."""
     best = 0
     for index in range(1, len(attempts)):
-        if metrics_module.is_better(attempts[index].metrics, attempts[best].metrics):
+        ours, current = attempts[index], attempts[best]
+        ours_priority = (ours.metrics.coverage_by_tier.get("1", ours.metrics.urgent_assigned), _pins_placed(ours))
+        current_priority = (current.metrics.coverage_by_tier.get("1", current.metrics.urgent_assigned), _pins_placed(current))
+        if ours_priority > current_priority or (ours_priority == current_priority and metrics_module.is_better(ours.metrics, current.metrics)):
             best = index
     return best
 
@@ -627,7 +652,7 @@ def plan(
     seed: dict[str, list[str]] | None = None,
 ) -> Plan:
     """Полный план: решение солвера, пересчитанное валидатором и объяснённое."""
-    geo = geo or Geo(scenario)
+    started_at = monotonic()
     params = params or PlanParams()
 
     if params.objective == "auto":
@@ -637,6 +662,13 @@ def plan(
         )
         return attempts[best_index(attempts)]
 
+    diagnostics = {}
+    if params.objective == "rating_priority":
+        from planner.core.rating_solver import expand
+        diagnostics = expand(scenario)
+    if geo is None or len(geo.engineers) != len(scenario.engineers):
+        geo = Geo(scenario)
+
     if params.objective == "balanced" and seed is None:
         first = solve(
             scenario, geo, params.model_copy(update={"objective": "min_distance"}),
@@ -645,7 +677,11 @@ def plan(
         seed = first.assignment
         params = params.model_copy(update={"time_limit_s": BALANCE_PHASE_S})
 
-    result = solve(scenario, geo, params, starts, order_ids, previous, on_progress, seed)
+    if params.objective == "rating_priority":
+        from planner.core.rating_solver import solve as rating_solve
+        result = rating_solve(geo, params, starts, order_ids, previous, on_progress)
+    else:
+        result = solve(scenario, geo, params, starts, order_ids, previous, on_progress, seed)
 
     routes, violations = evaluate(
         geo, result.assignment, starts, allow_late=params.allow_reschedule and bool(starts),
@@ -657,6 +693,10 @@ def plan(
         )
 
     unassigned = reasons.diagnose_all(geo, result.unassigned_ids, routes, starts, params.lunch)
+    unassigned.extend(Unassigned(order_id=o.id, reason_code=ReasonCode.MANUAL,
+                                reason=f"Очередь на {o.attributes['postponed_until']}",
+                                detail="Перенос согласован; время и исполнитель следующего дня ещё не назначены.")
+                      for o in scenario.orders if o.attributes.get("postponed_until") and o.id not in {u.order_id for u in unassigned})
     planned_from = (
         min_to_hhmm(min(s.available_min for s in starts.values()))
         if starts
@@ -674,6 +714,14 @@ def plan(
     result_plan.metrics = metrics_module.compute(
         scenario, routes, unassigned, reasons.extra_engineers_needed(geo, unassigned)
     )
+    result_plan.metrics.rating_priority = params.objective == "rating_priority"
+    result_plan.diagnostics = diagnostics
+    result_plan.diagnostics.update({"calculation_s": round(monotonic() - started_at, 3),
+                                    "search_limit_s": params.time_limit_s,
+                                    "no_improve_s": params.no_improve_s,
+                                    "travel_model": geo.travel.name,
+                                    "position_source": "simulation",
+                                    "travel_note": "Время в пути оценено по профилю транспорта. Положение в симуляции не является GPS. Дорожная геометрия публичного OSRM автомобильная; пешие и велосипедные маршруты приближённые."})
     return result_plan
 
 

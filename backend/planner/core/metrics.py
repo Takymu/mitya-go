@@ -36,7 +36,7 @@ def compute(
     engineers = scenario.engineers_by_id
     assigned_ids = {stop.order_id for route in routes for stop in route.stops}
 
-    used = [route for route in routes if route.stops]
+    used = [route for route in routes if route.stops or route.travel_history]
     distance_by_engineer = {route.engineer_id: round(route.distance_km, 2) for route in used}
 
     utilization: dict[str, float] = {}
@@ -57,6 +57,9 @@ def compute(
     response = sorted(response_times(scenario, routes).values())
     total_km = sum(route.distance_km for route in used)
     per_order = round(total_km / len(assigned_ids), 2) if assigned_ids else 0.0
+    tiers = {str(tier): sum(1 for oid in assigned_ids if (1 if orders[oid].priority is Priority.URGENT else orders[oid].priority_tier) == tier) for tier in (1, 2, 3)}
+    assigned_engineers = [engineers[route.engineer_id] for route in routes for _ in route.stops]
+    rating_tiers = {tier: sum(engineer.rating_tier == tier for engineer in assigned_engineers) for tier in ("excellent", "good", "lower")}
 
     return Metrics(
         orders_total=sum(1 for order in scenario.orders if not order.attributes.get("cancelled_at")),
@@ -64,6 +67,14 @@ def compute(
         unassigned=len(unassigned),
         urgent_total=len(urgent),
         urgent_assigned=sum(1 for o in urgent if o.id in assigned_ids),
+        coverage_by_tier=tiers,
+        rating_by_tier=rating_tiers,
+        rating_average_assigned=round(sum(e.rating_score for e in assigned_engineers) / len(assigned_engineers), 3) if assigned_engineers else 0.0,
+        rating_unrated_assigned=sum(e.rating_count == 0 for e in assigned_engineers),
+        reserve_used=sum(engineers[r.engineer_id].reserve for r in used),
+        base_work_min_total=sum(orders[oid].base_duration_min or orders[oid].duration_min for oid in assigned_ids),
+        complex_orders=sum(orders[oid].complexity_factor > 1 for oid in assigned_ids),
+        simple_orders=sum(orders[oid].complexity_factor < 1 for oid in assigned_ids),
         engineers_total=len(scenario.engineers),
         engineers_used=len(used),
         distance_total_km=round(total_km, 2),
@@ -145,9 +156,18 @@ def comparison_table(ours: Metrics, baseline: Metrics) -> str:
 
 
 def is_better(ours: Metrics, baseline: Metrics) -> bool:
-    """Лексикографика целевой функции: заявки → инженеры → пробег."""
-    if ours.assigned != baseline.assigned:
-        return ours.assigned > baseline.assigned
+    """Сначала аварии и взвешенное обычное покрытие, затем критерии режима."""
+    def coverage(metrics: Metrics) -> tuple[int, int]:
+        if metrics.coverage_by_tier:
+            tiers = metrics.coverage_by_tier
+            return tiers.get("1", 0), 5 * tiers.get("2", 0) + 2 * tiers.get("3", 0)
+        return metrics.urgent_assigned, 2 * (metrics.assigned - metrics.urgent_assigned)
+    if coverage(ours) != coverage(baseline):
+        return coverage(ours) > coverage(baseline)
+    if ours.rating_priority and baseline.rating_priority:
+        quality = lambda m: (m.rating_by_tier.get("excellent", 0), m.rating_by_tier.get("good", 0))
+        if quality(ours) != quality(baseline):
+            return quality(ours) > quality(baseline)
     if ours.engineers_used != baseline.engineers_used:
         return ours.engineers_used < baseline.engineers_used
     return ours.distance_total_km < baseline.distance_total_km

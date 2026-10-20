@@ -1,0 +1,15 @@
+{
+  "title": "Emergency stress check",
+  "description": "One emergency at a time is inserted into the finished plan at different points and moments of the day; the report shows reaction time, lost orders, the worst moment and the worst address",
+  "worst": "Worst moment {at}, reaction {reaction} min",
+  "lost": "Lost orders: {count}",
+  "cell": "At {at}, address {address}: reaction {reaction} min",
+  "stale": "The plan changed after this report",
+  "no-plan": "Open a plan to check it with emergencies",
+  "worst-not-served": "Worst moment {at}: the emergency was not placed",
+  "not-served": "At {at}, address {address}: the emergency was not placed",
+  "failed": "Replans that failed: {count}",
+  "before-event": "Work starts before the emergency: replan error",
+  "not-selected": "Only the selected plan of the day can be checked with emergencies",
+  "busy": "An emergency check is already running, wait until it ends"
+}

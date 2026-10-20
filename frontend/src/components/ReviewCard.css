@@ -1,0 +1,6 @@
+.review-banner { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--font-m); }
+.review-banner-badge { flex: none; color: var(--signal-ink); }
+.review-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-banner-count { flex: none; color: var(--muted); }
+.review-banner .primary { margin-left: auto; flex: none; }
+.sh-proposal:empty { display: none; }

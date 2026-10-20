@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from planner.core import baseline, metrics, solver
-from planner.core.models import Order, PlanParams, Priority, Skill, Transport
+from planner.core.models import Order, Plan, PlanParams, Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
 from tests.conftest import make_engineer, make_order, make_scenario
@@ -223,24 +223,33 @@ def test_beats_baseline_on_real_data(real, region):
     assert ours.metrics.distance_per_order_km < base.metrics.distance_per_order_km
 
 
+def _drop_prices(orders: list[Order], required: list[str] | None = None) -> dict[str, int]:
+    """Цены отказа от заявок в модели OR-Tools, без поиска."""
+    scenario = make_scenario(orders, [make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION, Skill.EMERGENCY])])
+    node_of_order = {order.id: node for node, order in enumerate(scenario.orders)}
+    params = FAST.model_copy(update={"required_orders": required or []})
+    model = solver._build_model(scenario, Geo(scenario), params, {}, {}, scenario.engineers, scenario.orders, node_of_order)
+    return {order_id: model.routing.GetDisjunctionPenalty(node) for order_id, node in node_of_order.items()}
+
+
 def test_priority_order_is_emergency_then_connection_then_the_rest():
     """Авария → Подключение → Ремонт и дозаказ (ответ экспертов, п.15)."""
-    from planner.core.solver import _drop_penalty
     from planner.ingest.normatives import classify
 
-    penalties = {}
-    for label, (work_type, hd) in {
+    orders = []
+    for east_km, (label, (work_type, hd)) in enumerate({
         "авария": ("Глобальная проблема", "Авария"),
         "подключение": ("Подключение", "Конвергенция абонента"),
         "дозаказ": ("Дозаказ", "Дозаказ оборудования"),
         "ремонт": ("Локальная заявка", "Нет линка"),
-    }.items():
+    }.items(), start=1):
         norm = classify(work_type, hd)
-        order = make_order(label, 1, norm.skill, duration=norm.duration_min)
-        order = order.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier})
-        penalties[label] = _drop_penalty(order)
+        order = make_order(label, east_km, norm.skill, duration=norm.duration_min)
+        orders.append(order.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier}))
+    penalties = _drop_prices(orders)
 
-    assert penalties["авария"] > penalties["подключение"] > penalties["дозаказ"]
+    assert penalties["авария"] > penalties["подключение"] + penalties["дозаказ"] + penalties["ремонт"]
+    assert penalties["подключение"] > penalties["дозаказ"]
     assert penalties["дозаказ"] == penalties["ремонт"], "дозаказ и ремонт в одном ярусе"
 
 
@@ -298,8 +307,93 @@ def test_required_order_that_cannot_fit_is_reported_not_crashing():
     assert [u.order_id for u in plan.unassigned] == ["LATE"]
 
 
-def test_required_order_costs_more_than_any_tier():
-    from planner.core.solver import DROP_PENALTY_BY_TIER, _drop_penalty
+def test_emergency_outweighs_all_ordinary_pins():
+    """Авария важнее всех обычных закреплений, закрепление важнее обычных работ."""
+    connection = make_order("CONN", 2, Skill.CONNECTION).model_copy(update={"priority_tier": 2})
+    orders = [
+        make_order("EMG", 1, Skill.EMERGENCY, priority=Priority.URGENT),
+        connection,
+        make_order("P-REP", 3),
+        make_order("P-REP2", 4),
+        make_order("P-EMG", 5, Skill.EMERGENCY, priority=Priority.URGENT),
+    ]
+    prices = _drop_prices(orders, ["P-REP", "P-REP2", "P-EMG"])
 
-    order = make_order("X", 1, Skill.LOCAL)
-    assert _drop_penalty(order, required=True) > 10 * max(DROP_PENALTY_BY_TIER.values())
+    assert prices["P-REP"] > prices["CONN"]
+    assert prices["EMG"] > prices["P-REP"] + prices["P-REP2"] + prices["CONN"]
+    assert prices["P-EMG"] > prices["P-REP"], "закреплённая авария важнее закреплённого ремонта"
+    assert prices["P-EMG"] > prices["P-REP"] + prices["P-REP2"], "авария важнее нескольких закреплений"
+
+
+def test_pins_on_a_large_day_fit_integer_prices():
+    """Несколько закреплений на большом дне не упираются в разрядность цен."""
+    orders = [make_order(f"O{index:03}", index % 50) for index in range(500)]
+    prices = _drop_prices(orders, [order.id for order in orders[:20]])
+
+    assert prices["O000"] > sum(prices[order.id] for order in orders[20:])
+
+
+def test_best_plan_keeps_more_emergencies_before_more_pins():
+    """Вариант с аварией важнее варианта с обычным закреплением."""
+    window = ("10:00", "11:00")
+    emergency = make_order("EMG", 1, Skill.EMERGENCY, window, duration=55, priority=Priority.URGENT)
+    repair = make_order("REP", 12, Skill.LOCAL, window, duration=55)
+    scenario = make_scenario([emergency, repair], [make_engineer("E01", [Skill.LOCAL, Skill.EMERGENCY])])
+    geo = Geo(scenario)
+
+    def plan_with(order_id: str) -> Plan:
+        routes, _ = evaluate(geo, {"E01": [order_id]})
+        return Plan(id=order_id, scenario_id=scenario.id, params=PlanParams(required_orders=["REP"]),
+                    routes=routes, metrics=metrics.compute(scenario, routes, []))
+
+    assert solver.best_index([plan_with("EMG"), plan_with("REP")]) == 0
+    assert solver.best_index([plan_with("REP"), plan_with("EMG")]) == 1
+
+
+@pytest.mark.slow
+def test_pinned_ordinary_order_does_not_displace_emergency():
+    window = ("10:00", "11:20")
+    orders = [
+        make_order("REP", 0, window=window, duration=80),
+        make_order("EMG", 0, Skill.EMERGENCY, window, duration=80, priority=Priority.URGENT),
+    ]
+    engineer = make_engineer("E01", [Skill.LOCAL, Skill.EMERGENCY], shift=window)
+    scenario = make_scenario(orders, [engineer])
+
+    plan = solver.plan(scenario, params=FAST.model_copy(update={"required_orders": ["REP"]}))
+
+    assert plan.assignment == {"EMG": "E01"}
+    assert plan.metrics.urgent_assigned == 1
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("repair_count", [2, 3])
+def test_connection_outweighs_two_repairs_but_not_three(repair_count):
+    window = ("10:00", "11:30")
+    connection = make_order("CONN", 0, Skill.CONNECTION, window, duration=70).model_copy(update={"priority_tier": 2})
+    repairs = [make_order(f"REP{index}", 0, window=window, duration=30) for index in range(repair_count)]
+    engineer = make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION], shift=window)
+    scenario = make_scenario([connection, *repairs], [engineer])
+
+    plan = solver.plan(scenario, params=FAST)
+
+    expected = {"CONN"} if repair_count == 2 else {"REP0", "REP1", "REP2"}
+    assert set(plan.assignment) == expected
+
+
+@pytest.mark.slow
+def test_min_engineers_does_not_trade_an_engineer_for_a_long_drive():
+    orders = [make_order("A", 0), make_order("B", 200)]
+    first = make_engineer("E01")
+    second = make_engineer("E02")
+    second.start = second.start.model_copy(update={"lat": orders[1].lat, "lon": orders[1].lon})
+    scenario = make_scenario(orders, [first, second])
+    geo = Geo(scenario)
+    _, violations = evaluate(geo, {"E01": ["A", "B"], "E02": []})
+    assert not violations
+
+    plan = solver.plan(scenario, geo, FAST)
+
+    assert plan.metrics.assigned == 2
+    assert plan.metrics.engineers_used == 1
+    assert plan.metrics.distance_total_km > 100

@@ -1,13 +1,17 @@
+import { Pause, Play, RotateCcw } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 
+import { moveRadio } from '../day/roving'
 import { ordersById } from '../derive'
 import type { LatLon } from '../geo'
 import { routeLegs } from '../geo'
-import { EVENT_KIND_TITLE, plural } from '../labels'
-import { describeEvent, engineerState, marksFromEvents, STATUS_RU, type EngineerState, type SimEvent, type Simulation, type Speed } from '../sim'
+import { useT } from '../i18n/I18nProvider'
+import { usePublicTrips } from '../map/usePublicTrips'
+import type { Translator } from '../i18n/i18n'
+import { engineerState, eventKindTitle, marksFromEvents, STATUS_RU, type EngineerState, type SimStatus, type Simulation, type Speed } from '../sim'
 import { hhmm, minutes } from '../time'
 import type { EventKind, Order, Plan, PlanGeometry, Scenario } from '../types'
-import { SimulationEventForm } from './SimulationEventForm'
+import './Simulation.css'
 
 interface SimulationViewInput {
   sim: Simulation
@@ -38,7 +42,7 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
   const [statusFilter, setStatusFilter] = useState<EngineerState['status'] | null>(null)
   const active = enabled && plan !== null && scenario !== null
   const orders = useMemo<Record<string, Order>>(() => (scenario ? ordersById(scenario) : {}), [scenario])
-  const marks = useMemo(() => marksFromEvents(sim.events.filter((e) => e.status === 'done').map((e) => e.event)), [sim.events])
+  const marks = useMemo(() => marksFromEvents([...(plan?.event_history ?? []), ...sim.events.filter((e) => e.status === 'done').map((e) => e.event)]), [sim.events, plan])
   const legs = useMemo(() => {
     const result: Record<string, LatLon[][]> = {}
     if (!active) {
@@ -47,6 +51,11 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
     for (const route of plan.routes) result[route.engineer_id] = routeLegs(plan, route.engineer_id, scenario, orders, geometry)
     return result
   }, [active, plan, scenario, orders, geometry])
+  const publicLegs = useMemo(
+    () => Object.fromEntries(Object.entries(legs).filter(([id]) => scenario?.engineers.some((e) => e.id === id && e.transport === 'public'))),
+    [legs, scenario],
+  )
+  const trips = usePublicTrips(publicLegs, null, null)
 
   const states: EngineerState[] = active
     ? scenario.engineers.map((engineer) =>
@@ -58,6 +67,7 @@ export function useSimulationView({ sim, plan, scenario, geometry, enabled }: Si
           scenario,
           orders,
           marks[engineer.id],
+          trips[engineer.id]?.trips,
         ),
       )
     : NO_STATES
@@ -78,8 +88,17 @@ interface SimulationBarProps {
 }
 
 export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps) {
+  const t = useT()
+  const restart = t('ui.day.restart')
   const [from, to] = sim.range
-  const pct = (t: number) => ((t - from) / (to - from)) * 100
+  const pct = (minute: number) => ((minute - from) / (to - from)) * 100
+  const hours: number[] = [from]
+  for (let minute = Math.ceil(from / 120) * 120; minute < to; minute += 120) {
+    if (minute - from >= 60 && to - minute >= 60) {
+      hours.push(minute)
+    }
+  }
+  hours.push(to)
   return (
     <div className="sim-bar">
       {lead}
@@ -89,25 +108,22 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
           className="primary play"
           onClick={sim.toggle}
           disabled={sim.busy}
-          aria-label={sim.playing ? 'Пауза' : 'Пуск'}
+          aria-label={sim.playing ? t('ui.day.sim.pause') : t('ui.day.sim.play')}
+          title={playLabel(sim, t)}
         >
-          {sim.playing ? <PauseGlyph /> : <PlayGlyph />}
-          {sim.resumeIn !== null ? `через ${sim.resumeIn}` : sim.playing ? 'Пауза' : 'Пуск'}
+          {sim.playing ? <Pause className="glyph" strokeWidth="var(--line-2)" aria-hidden /> : <Play className="glyph" strokeWidth="var(--line-2)" aria-hidden />}
         </button>
         <div className="sim-clock" aria-live="off">
           {sim.clockLabel}
         </div>
-        <div className="seg" role="radiogroup" aria-label="Скорость">
+        <div className="seg sim-speeds" role="radiogroup" aria-label={t('ui.day.sim.speed')}>
           {([30, 60, 120] as Speed[]).map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={sim.speed === s} className={sim.speed === s ? 'on' : ''} onClick={() => sim.setSpeed(s)}>
-              ×{s}
+            <button key={s} type="button" role="radio" aria-checked={sim.speed === s} className={sim.speed === s ? 'on' : ''} tabIndex={sim.speed === s ? 0 : -1} onClick={() => sim.setSpeed(s)} onKeyDown={(event) => moveRadio(event, [30, 60, 120] as Speed[], sim.speed, sim.setSpeed)}>
+              {t('ui.day.sim.speed-option', { speed: s })}
             </button>
           ))}
         </div>
         <div className="scrub">
-          <span className="scrub-end" aria-hidden>
-            {hhmm(from)}
-          </span>
           <div className="scrub-track">
             <div className="scrub-ticks" aria-hidden>
               {sim.events.map((e) => (
@@ -115,7 +131,7 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
                   key={e.id}
                   className={`tick ${e.status}`}
                   style={{ left: `${pct(minutes(e.event.time))}%` }}
-                  title={`${e.event.time} ${EVENT_KIND_TITLE[e.event.type]}`}
+                  title={t('ui.day.sim.tick', { time: e.event.time, kind: eventKindTitle(e.event.type) })}
                 />
               ))}
             </div>
@@ -126,169 +142,67 @@ export function SimulationBar({ sim, onReset, lead = null }: SimulationBarProps)
               step={1}
               value={Math.floor(sim.clock)}
               disabled={sim.busy}
-              aria-label="Время дня"
+              aria-label={t('ui.day.sim.clock')}
+              aria-valuetext={sim.clockLabel}
               onChange={(e) => sim.setClock(Number(e.target.value))}
             />
+            <div className="scrub-hours" aria-hidden>
+              {hours.map((minute) => <span key={minute} style={{ left: `${pct(minute)}%` }}>{hhmm(minute)}</span>)}
+            </div>
           </div>
-          <span className="scrub-end" aria-hidden>
-            {hhmm(to)}
-          </span>
         </div>
-        <button type="button" className="ghost" onClick={onReset} disabled={sim.busy}>
-          Сначала
+        <button type="button" className="ghost restart" onClick={onReset} disabled={sim.busy} aria-label={restart} title={restart}>
+          <RotateCcw className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         </button>
       </div>
     </div>
   )
 }
 
-interface EventsPanelProps {
-  sim: Simulation
-  view: SimulationView
-  plan: Plan
-  scenario: Scenario
-  reviewing: boolean
-}
-
-export function EventsPanel({ sim, view, plan, scenario, reviewing }: EventsPanelProps) {
-  const { form, setForm, setPicked } = view
-  return (
-    <div className="panel" aria-label="События дня">
-      <div className="panel-head">
-        <h2>События дня</h2>
-        <span className="muted small">{sim.events.filter((e) => e.status === 'done').length} из {sim.events.length}</span>
-      </div>
-      <div className="panel-scroll">
-        <ol>
-          {sim.events.length === 0 && <li className="empty-note">Событий нет.</li>}
-          {sim.events.map((item) => (
-            <EventRow key={item.id} item={item} scenario={scenario} now={sim.clock} reviewing={reviewing} />
-          ))}
-        </ol>
-
-        <div className="ev-add">
-          <div className="ev-add-head">
-            Добавить в <b>{sim.clockLabel}</b>
-          </div>
-          <div className="ev-kinds">
-            {(Object.keys(EVENT_KIND_TITLE) as EventKind[]).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className={`ghost small ${form === kind ? 'active' : ''}`}
-                disabled={sim.busy}
-                onClick={() => {
-                  setForm(form === kind ? null : kind)
-                  setPicked(null)
-                }}
-              >
-                {EVENT_KIND_TITLE[kind]}
-              </button>
-            ))}
-          </div>
-          {form && (
-            <SimulationEventForm
-              kind={form}
-              plan={plan}
-              scenario={scenario}
-              clock={sim.clock}
-              states={view.states}
-              picked={view.picked}
-              busy={sim.busy}
-              onCancel={() => setForm(null)}
-              onAdd={(event) => {
-                sim.add(event)
-                setForm(null)
-                setPicked(null)
-              }}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-
-interface EventRowProps {
-  item: SimEvent
-  scenario: Scenario
-  now: number
-  reviewing: boolean
-}
-
-function EventRow({ item, scenario, now, reviewing }: EventRowProps) {
-  const future = item.status === 'pending' && minutes(item.event.time) > now
-  return (
-    <li className={`ev ${item.status} ${future ? 'future' : ''}`}>
-      <span className="ev-time">{item.event.time}</span>
-      <span className="ev-main">
-        <span className="ev-kind">
-          {EVENT_KIND_TITLE[item.event.type]}
-          {item.source === 'added' && <span className="tag">добавлено</span>}
-        </span>
-        <span className="ev-what">{describeEvent(item.event, scenario)}</span>
-        {item.status === 'running' && !reviewing && (
-          <span className="ev-state">
-            <span className="spinner" /> перестраиваем план
-          </span>
-        )}
-        {item.status === 'running' && reviewing && <span className="ev-state review">ждёт подтверждения</span>}
-        {item.status === 'rejected' && <span className="ev-state">оставлен прежний план</span>}
-        {item.status === 'done' && item.summary && (
-          <span className="ev-state done">
-            {item.summary.added && <>{item.summary.added}. </>}
-            сдвинуто {item.summary.moved} {plural(item.summary.moved, 'визит', 'визита', 'визитов')}, зафиксировано {item.summary.frozen}
-            {item.summary.seconds > 0 && <span className="muted"> · {item.summary.seconds} с</span>}
-          </span>
-        )}
-        {item.status === 'failed' && <span className="ev-state bad">не применено: {item.error}</span>}
-      </span>
-    </li>
-  )
+function playLabel(sim: Simulation, t: Translator): string {
+  if (sim.resumeIn !== null) {
+    return t('ui.day.sim.resume', { seconds: sim.resumeIn })
+  }
+  return sim.playing ? t('ui.day.sim.pause') : t('ui.day.sim.play')
 }
 
 interface StatusLegendProps {
-  states: EngineerState[]
+  states?: EngineerState[]
   active: EngineerState['status'] | null
-  onPick: (status: EngineerState['status']) => void
+  onPick?: (status: EngineerState['status']) => void
+  cursor?: { time: number; counts: [SimStatus, number][] }
 }
 
-export function StatusLegend({ states, active, onPick }: StatusLegendProps) {
+export function StatusLegend({ states = NO_STATES, active, onPick, cursor }: StatusLegendProps) {
+  const t = useT()
   const counts = new Map<string, number>()
   for (const s of states) counts.set(s.status, (counts.get(s.status) ?? 0) + 1)
+  const shown = cursor?.counts ?? (Object.keys(STATUS_RU) as EngineerState['status'][])
+    .filter((key) => counts.get(key) || key === active)
+    .map((key) => [key, counts.get(key) ?? 0] as [SimStatus, number])
   return (
-    <div className="status-legend">
-      {(Object.keys(STATUS_RU) as EngineerState['status'][])
-        .filter((key) => counts.get(key) || key === active)
-        .map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`status s-${key} ${key === active ? 'on' : ''}`}
-            aria-pressed={key === active}
-            onClick={() => onPick(key)}
-          >
-            {STATUS_RU[key]} {counts.get(key) ?? 0}
-          </button>
-        ))}
+    <div className="status-legend" role={cursor ? 'group' : undefined} aria-label={cursor ? t('ui.time.statuses', { time: cursor.time }) : undefined}>
+      {shown.map(([key, count]) => {
+        const label = cursor ? t(`ui.time.status.${key}`) : STATUS_RU[key]
+        return (
+          onPick === undefined ? (
+            <span key={key} className={`status s-${key} ${count === 0 ? 'is-zero' : ''}`}>
+              {label} {count}
+            </span>
+          ) : (
+            <button
+              key={key}
+              type="button"
+              className={`status s-${key} ${key === active ? 'on' : ''}`}
+              aria-pressed={key === active}
+              onClick={() => onPick(key)}
+            >
+              {label} {count}
+            </button>
+          )
+        )
+      })}
     </div>
   )
 }
 
-
-function PlayGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <path d="M4.5 2.8v10.4L13 8z" fill="currentColor" />
-    </svg>
-  )
-}
-function PauseGlyph() {
-  return (
-    <svg className="glyph" viewBox="0 0 16 16" aria-hidden>
-      <rect x="3.5" y="2.8" width="3" height="10.4" rx="0.8" fill="currentColor" />
-      <rect x="9.5" y="2.8" width="3" height="10.4" rx="0.8" fill="currentColor" />
-    </svg>
-  )
-}

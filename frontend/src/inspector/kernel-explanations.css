@@ -1,0 +1,24 @@
+.kernel-explanations {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--line-1) solid var(--line-soft);
+  font-size: var(--font-13);
+  overflow-wrap: anywhere;
+}
+.kernel-explanations summary {
+  min-height: var(--row-l);
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.kernel-explanations summary:hover { color: var(--signal-ink); }
+.kernel-explanations summary:focus-visible {
+  outline: var(--line-2) solid var(--signal);
+  outline-offset: var(--offset-1);
+}
+.kernel-explanations ul {
+  display: grid;
+  gap: var(--space-3);
+  padding-left: var(--space-5);
+  margin: var(--space-3) 0 0;
+}
+.kernel-explanations p { margin: var(--space-3) 0; }

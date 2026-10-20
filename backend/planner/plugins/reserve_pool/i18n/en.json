@@ -1,0 +1,8 @@
+{
+  "title": "Expandable reserve",
+  "description": "When the staff is short, the calculation adds synthetic engineers by staff profiles in rounds and keeps only the busy ones in the plan",
+  "used": "Synthetic engineers in the plan: {count}",
+  "limit": "The limit of {limit} engineers including synthetic ones is reached: some orders are not placed in this run",
+  "clone": "Synthetic engineer with the profile of {prototype}",
+  "metric.engineers": "Synthetic engineers"
+}

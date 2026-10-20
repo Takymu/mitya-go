@@ -110,6 +110,15 @@ def test_2_1_6_replans_after_each_event(demo, demo_plan, event_type):
 
     fresh = Geo(working)
     frozen = replan.freeze(fresh, demo_plan, hhmm_to_min(event.time))
+    for route in new_plan.routes:
+        for trace in route.travel_history:
+            state = frozen.starts[route.engineer_id]
+            interrupted = state.locked_stops.pop()
+            assert interrupted.order_id == trace.interrupted_order_id
+            assert trace.finished_at == event.time
+            assert interrupted.start > event.time
+            state.position_key = f"position:{route.engineer_id}"
+            state.available_min = hhmm_to_min(event.time)
     replan.remap_starts(fresh, frozen)
     pending = {
         route.engineer_id: [s.order_id for s in route.stops if not s.locked]

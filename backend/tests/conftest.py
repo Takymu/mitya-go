@@ -2,8 +2,22 @@
 
 from __future__ import annotations
 
-import pytest
+import importlib
+import ipaddress
+import os
+import socket
+import tempfile
 
+os.environ.setdefault("PLANNER_RUNTIME_DIR", tempfile.mkdtemp(prefix="planner-tests-"))
+os.environ.pop("OSRM_URL", None)
+
+import pytest
+from fastapi.testclient import TestClient
+
+from planner.api import lookup, manual, plans, saved, stage2
+from planner.api.app import app
+from planner.api.store import PlanStore
+from planner.core import personnel
 from planner.core.models import (
     Engineer,
     Order,
@@ -14,6 +28,12 @@ from planner.core.models import (
     Transport,
 )
 from planner.core.validate import Geo
+
+REGIONS = ("demo", "vostok", "yugo-vostok", "yugocentr")
+FAST = {"objective": "min_engineers", "time_limit_s": 3}
+
+store_module = importlib.import_module("planner.api.store")
+RESOLVE = socket.getaddrinfo
 
 BASE_LAT = 55.700
 BASE_LON = 37.700
@@ -78,6 +98,45 @@ def make_scenario(orders: list[Order], engineers: list[Engineer]) -> Scenario:
     )
 
 
+def local(host: str | bytes | None) -> bool:
+    """Имя или адрес этой машины: пустой, localhost, loopback или адрес для привязки на все интерфейсы."""
+    name = host.decode() if isinstance(host, bytes) else host
+    if name in (None, "", "localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_unspecified
+
+
+def resolve(host, *args, **kwargs):
+    """socket.getaddrinfo только для этой машины, иначе ошибка разрешения имени."""
+    if not local(host):
+        raise socket.gaierror(socket.EAI_NONAME, f"network is off in tests: {host}")
+    return RESOLVE(host, *args, **kwargs)
+
+
+def offline(patch: pytest.MonkeyPatch) -> None:
+    """Имена только этой машины и без прокси окружения: прокси на loopback сам разрешил бы имя и вышел наружу."""
+    patch.setattr(socket, "getaddrinfo", resolve)
+    for name in [name for name in os.environ if name.lower().endswith("_proxy")]:
+        patch.delenv(name)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def no_network():
+    """Тесты не ходят в интернет: travel-roads и геокодеры включены по умолчанию, а ответ сети не воспроизводим."""
+    with pytest.MonkeyPatch.context() as patch:
+        from planner.plugins.travel_basic import MANIFEST
+        from planner.plugins.travel_transit import MANIFEST as TRANSIT_MANIFEST
+
+        patch.setitem(MANIFEST.settings["properties"]["external_shapes"], "default", False)
+        patch.setitem(TRANSIT_MANIFEST.settings["properties"]["external_shapes"], "default", False)
+        offline(patch)
+        yield
+
+
 @pytest.fixture
 def toy() -> Scenario:
     """Шесть заявок, три инженера с разными навыками и транспортом."""
@@ -100,3 +159,32 @@ def toy() -> Scenario:
 @pytest.fixture
 def toy_geo(toy: Scenario) -> Geo:
     return Geo(toy)
+
+
+@pytest.fixture
+def isolated_store(tmp_path, monkeypatch) -> PlanStore:
+    """Свой PlanStore, каталоги планов, сохранений и отзывов для одного теста."""
+    monkeypatch.setattr(store_module, "PLANS_DIR", tmp_path / "plans")
+    monkeypatch.setattr(saved, "SAVED_DIR", tmp_path / "saved")
+    monkeypatch.setattr(personnel, "PERSONNEL_PATH", tmp_path / "personnel.json")
+    storage = PlanStore()
+    for module in (store_module, lookup, manual, plans, saved, stage2):
+        monkeypatch.setattr(module, "store", storage)
+    return storage
+
+
+@pytest.fixture
+def fresh_plan() -> dict:
+    """Новый план demo, который стал текущим для участка перед тестом."""
+    response = TestClient(app).post("/api/plans", json={"scenario_id": "demo", "params": FAST})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.fixture(autouse=True)
+def isolated_shape_caches(tmp_path, monkeypatch):
+    """Поставленная геометрия и рабочий кэш не влияют на поддельные сетевые ответы тестов."""
+    from planner.core import geometry
+
+    monkeypatch.setattr(geometry, "SHIPPED_SHAPES_DIR", tmp_path / "shipped-shapes")
+    monkeypatch.setattr(geometry, "CACHE_DIR", tmp_path / "geometry-cache")

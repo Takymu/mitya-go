@@ -3,9 +3,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { displayAddress } from '../derive'
 import type { LatLon } from '../geo'
+import { useT } from '../i18n/I18nProvider'
+import { tr } from '../i18n/i18n'
 import type { EngineerState } from '../sim'
 import { departureMin, hhmm, minutes } from '../time'
 import type { EventKind, Plan, PlanEvent, Scenario, WorkType } from '../types'
+import './SimulationEventForm.css'
 
 const WINDOW_STARTS = ['10:00', '12:00', '14:00', '16:00', '18:00']
 const WINDOW_LENGTH_MIN = 120
@@ -30,7 +33,7 @@ function cancellableOrderIds(plan: Plan, clock: number): string[] {
     .sort()
 }
 
-function newOrderLocation(prefix: string, scenario: Scenario, anchor: string, picked: LatLon | null) {
+export function newOrderLocation(prefix: string, scenario: Scenario, anchor: string, picked: LatLon | null) {
   const base = scenario.orders.find((order) => order.id === anchor)
   let n = 100
   while (scenario.orders.some((order) => order.id === `${prefix}-${n}`)) n += 1
@@ -38,11 +41,29 @@ function newOrderLocation(prefix: string, scenario: Scenario, anchor: string, pi
   const lon = picked ? picked[1] : base?.lon ?? null
   return {
     id: `${prefix}-${n}`,
-    address: picked ? `Точка ${lat!.toFixed(5)}, ${lon!.toFixed(5)}` : base?.address ?? '',
+    address: picked ? tr('ui.day.form.point', { lat: lat!.toFixed(5), lon: lon!.toFixed(5) }) : base?.address ?? '',
     district: picked ? '' : base?.district ?? '',
     lat,
     lon,
     geocode_quality: 'manual',
+  }
+}
+
+export function emergencyEvent(time: string, location: ReturnType<typeof newOrderLocation>, emergency: WorkType, duration: number): PlanEvent {
+  return {
+    type: 'urgent_order',
+    time,
+    order: {
+      ...location,
+      skill: emergency.skill,
+      work_type: emergency.work_type,
+      description: tr('ui.day.form.emergency'),
+      duration_min: duration,
+      window_start: time,
+      window_end: '23:59',
+      priority: 'urgent',
+      priority_tier: emergency.priority_tier,
+    },
   }
 }
 
@@ -69,6 +90,7 @@ export function SimulationEventForm({
   onCancel,
   onAdd,
 }: SimulationEventFormProps) {
+  const t = useT()
   const time = hhmm(Math.floor(clock))
   const [engineerId, setEngineerId] = useState(() => initialEngineerId(plan, scenario, states, clock))
   const [delay, setDelay] = useState(30)
@@ -107,21 +129,7 @@ export function SimulationEventForm({
       if (!emergency || !emergencyDuration) {
         return
       }
-      onAdd({
-        type: 'urgent_order',
-        time,
-        order: {
-          ...newOrderLocation('SOS', scenario, anchor, picked),
-          skill: emergency.skill,
-          work_type: emergency.work_type,
-          description: 'Авария',
-          duration_min: emergencyDuration,
-          window_start: time,
-          window_end: '23:59',
-          priority: 'urgent',
-          priority_tier: emergency.priority_tier,
-        },
-      })
+      onAdd(emergencyEvent(time, newOrderLocation('SOS', scenario, anchor, picked), emergency, emergencyDuration))
     } else if (kind === 'new_order') {
       if (!chosen || !windowFrom) {
         return
@@ -154,13 +162,13 @@ export function SimulationEventForm({
 
   const engineerSelect = (
     <label className="field">
-      <span className="field-label">Инженер</span>
+      <span className="field-label">{t('ui.day.form.engineer')}</span>
       <select value={engineerId} onChange={(e) => setEngineerId(e.target.value)}>
         {scenario.engineers.map((engineer) => {
           const n = plan.routes.find((r) => r.engineer_id === engineer.id)?.stops.length ?? 0
           return (
             <option key={engineer.id} value={engineer.id}>
-              {engineer.name} · {n} виз.
+              {t('ui.day.form.engineer-visits', { name: engineer.name, count: n })}
             </option>
           )
         })}
@@ -173,7 +181,7 @@ export function SimulationEventForm({
       {(kind === 'urgent_order' || kind === 'new_order') && (
         <>
           <label className="field">
-            <span className="field-label">Адрес{picked ? ', точка на карте' : ''}</span>
+            <span className="field-label">{picked ? t('ui.day.form.address-picked') : t('ui.day.form.address')}</span>
             {picked ? (
               <div className="picked">
                 {picked[0].toFixed(5)}, {picked[1].toFixed(5)}
@@ -188,39 +196,39 @@ export function SimulationEventForm({
                 ))}
               </select>
             )}
-            <span className="small muted">или щёлкните по карте</span>
+            <span className="small muted">{t('ui.day.form.pick')}</span>
           </label>
           {kind === 'urgent_order' && (
             <label className="field">
-              <span className="field-label">Работа, мин</span>
+              <span className="field-label">{t('ui.day.form.duration')}</span>
               <input type="number" min={10} max={480} value={emergencyDuration ?? ''} disabled={!emergency} onChange={(e) => setDuration(Number(e.target.value))} />
-              {emergency && <span className="small muted">норматив {emergency.duration_min} мин</span>}
+              {emergency && <span className="small muted">{t('ui.day.form.normative', { minutes: emergency.duration_min })}</span>}
             </label>
           )}
-          {kind === 'urgent_order' && workTypesError && <div className="note bad">Типы работ не загрузились: {workTypesError}</div>}
+          {kind === 'urgent_order' && workTypesError && <div className="note bad">{t('ui.day.form.types-failed', { reason: workTypesError })}</div>}
         </>
       )}
       {kind === 'new_order' && (
         <>
           <label className="field">
-            <span className="field-label">Тип работ</span>
+            <span className="field-label">{t('ui.day.form.work-type')}</span>
             <select value={chosen?.work_type ?? ''} onChange={(e) => setWorkType(e.target.value)}>
-              {!regular.length && <option value="">{workTypesError ? 'не загрузились' : '…'}</option>}
+              {!regular.length && <option value="">{workTypesError ? t('ui.day.form.types-missing') : t('ui.day.form.loading')}</option>}
               {regular.map((item) => (
                 <option key={item.work_type} value={item.work_type}>
-                  {item.work_type}, {item.duration_min} мин
+                  {t('ui.day.form.work-type-option', { name: item.work_type, minutes: item.duration_min })}
                 </option>
               ))}
             </select>
           </label>
-          {workTypesError && <div className="note bad">Типы работ не загрузились: {workTypesError}</div>}
+          {workTypesError && <div className="note bad">{t('ui.day.form.types-failed', { reason: workTypesError })}</div>}
           <label className="field">
-            <span className="field-label">Окно клиента</span>
+            <span className="field-label">{t('ui.day.form.window')}</span>
             <select value={windowFrom ?? ''} onChange={(e) => setWindowStart(e.target.value)}>
-              {!windows.length && <option value="">окна на сегодня закрыты</option>}
+              {!windows.length && <option value="">{t('ui.day.form.windows-closed')}</option>}
               {windows.map((start) => (
                 <option key={start} value={start}>
-                  {start}–{hhmm(minutes(start) + WINDOW_LENGTH_MIN)}
+                  {t('ui.day.form.window-option', { from: start, to: hhmm(minutes(start) + WINDOW_LENGTH_MIN) })}
                 </option>
               ))}
             </select>
@@ -229,9 +237,9 @@ export function SimulationEventForm({
       )}
       {kind === 'cancel_order' && (
         <label className="field">
-          <span className="field-label">Заявка</span>
+          <span className="field-label">{t('ui.day.form.order')}</span>
           <select value={cancelTarget ?? ''} onChange={(e) => setCancelId(e.target.value)}>
-            {!cancellable.length && <option value="">все визиты уже начаты</option>}
+            {!cancellable.length && <option value="">{t('ui.day.form.all-started')}</option>}
             {cancellable.map((id) => (
               <option key={id} value={id}>
                 {id}
@@ -242,20 +250,20 @@ export function SimulationEventForm({
       )}
       {(kind === 'engineer_unavailable' || kind === 'engineer_delayed') && engineerSelect}
       {kind === 'engineer_delayed' && (
-        <div className="seg" role="radiogroup" aria-label="На сколько">
+        <div className="seg" role="radiogroup" aria-label={t('ui.day.form.delay')}>
           {[15, 30, 45, 60, 90].map((m) => (
             <button key={m} type="button" role="radio" aria-checked={delay === m} className={delay === m ? 'on' : ''} onClick={() => setDelay(m)}>
-              {m} мин
+              {t('ui.day.form.minutes', { minutes: m })}
             </button>
           ))}
         </div>
       )}
       <div className="ev-form-actions">
         <button type="button" className="primary" disabled={busy || (kind === 'cancel_order' && !cancelTarget) || (kind === 'new_order' && (!chosen || !windowFrom)) || (kind === 'urgent_order' && (!emergency || !emergencyDuration))} onClick={submit}>
-          Добавить и перестроить
+          {t('ui.day.form.add')}
         </button>
         <button type="button" className="ghost" onClick={onCancel}>
-          Отмена
+          {t('ui.common.cancel')}
         </button>
       </div>
     </div>

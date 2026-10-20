@@ -2,6 +2,7 @@
 .env
 *-key.txt
 *.key
+deployer.local.json
 
 # python
 .venv/
@@ -12,7 +13,7 @@ __pycache__/
 .ruff_cache/
 
 # runtime
-runtime/
+/runtime/
 data/cache/matrices/
 data/cache/geometry/
 

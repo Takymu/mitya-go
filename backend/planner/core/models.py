@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
+from planner.kernel.vocabulary import MAX_ENGINEERS, MAX_ORDERS
+
 from .timeutil import hhmm_to_min
 
 HHMM = Annotated[str, Field(pattern=r"^\d{1,2}:\d{2}$")]
@@ -105,6 +107,18 @@ class Point(Base):
         return self.lat, self.lon
 
 
+class ObjectFactors(Base):
+    floor: int | None = Field(default=None, ge=1, le=120)
+    elevator: bool | None = None
+    entrances: int | None = Field(default=None, ge=1, le=100)
+    apartments: int | None = Field(default=None, ge=1, le=10000)
+    wiring: Literal["ready", "normal", "complex"] = "normal"
+    gigabit: bool | None = None
+    building_type: Literal["apartment", "private", "unknown"] = "unknown"
+    source: Literal["synthetic", "imported", "manual", "unknown"] = "unknown"
+    sources: dict[str, str] = Field(default_factory=dict)
+
+
 class Order(Base):
     """Заявка на выезд."""
 
@@ -121,6 +135,13 @@ class Order(Base):
     work_type: str = ""
     description: str = ""
     duration_min: int = Field(gt=0)
+    base_duration_min: int | None = Field(default=None, gt=0)
+    base_tech_min: int | None = Field(default=None, gt=0)
+    base_docs_min: int = Field(default=0, ge=0)
+    object_factors: ObjectFactors | None = None
+    complexity_factor: float = 1.0
+    duration_explanation: list[str] = Field(default_factory=list)
+    duration_model_version: int = 1
     window_start: HHMM
     window_end: HHMM
     priority: Priority = Priority.NORMAL
@@ -157,6 +178,16 @@ class Engineer(Base):
     shift_start: HHMM
     shift_end: HHMM
     start: Point
+    home: Point | None = None
+    default_start: Point | None = None
+    start_mode: Literal["office", "home", "base", "custom"] = "office"
+    workforce_id: str = ""
+    reserve: bool = False
+    rating_average: float | None = None
+    rating_count: int = 0
+    rating_score: float = 4.0
+    rating_tier: Literal["excellent", "good", "lower"] = "lower"
+    rating_source: str = ""
 
     @property
     def shift_start_min(self) -> int:
@@ -227,11 +258,20 @@ class Scenario(Base):
     id: str
     name: str
     date: str
+    execution_id: str = ""
     office: Point
-    orders: list[Order] = Field(default_factory=list)
-    engineers: list[Engineer] = Field(default_factory=list)
-    events: list[Event] = Field(default_factory=list)
+    orders: list[Order] = Field(default_factory=list, max_length=MAX_ORDERS)
+    engineers: list[Engineer] = Field(default_factory=list, max_length=MAX_ENGINEERS)
+    events: list[Event] = Field(default_factory=list, max_length=MAX_ORDERS)
+    waypoints: dict[str, Point] = Field(default_factory=dict)
     meta: ScenarioMeta = Field(default_factory=ScenarioMeta)
+
+    @model_validator(mode="after")
+    def bounded_order_pool(self):
+        event_orders = sum(isinstance(event, (UrgentOrderEvent, NewOrderEvent)) for event in self.events)
+        if len(self.orders) + event_orders > MAX_ORDERS:
+            raise ValueError(f"В сценарии допускается не более {MAX_ORDERS} заявок с учётом событий.")
+        return self
 
     def order(self, order_id: str) -> Order:
         for o in self.orders:
@@ -268,6 +308,21 @@ class Stop(Base):
     finish: HHMM
     locked: bool = False
     late_min: int = 0
+    travel_origin: Point | None = None
+    travel_path: list[list[float]] = Field(default_factory=list)
+    path_source: str = "estimated"
+
+
+class TravelTrace(Base):
+    started_at: HHMM
+    finished_at: HHMM
+    distance_km: float
+    travel_min: int
+    wait_min: int = 0
+    arrived_at: HHMM | None = None
+    path: list[list[float]] = Field(default_factory=list)
+    interrupted_order_id: str
+    source: str = "estimated"
 
 
 class LunchBreak(Base):
@@ -283,6 +338,7 @@ class Route(Base):
     work_min: int = 0
     wait_min: int = 0
     end_time: HHMM = "00:00"
+    travel_history: list[TravelTrace] = Field(default_factory=list)
     lunch_break: LunchBreak | None = Field(
         default=None,
         validation_alias=AliasChoices("lunch_break", "break"),
@@ -314,6 +370,15 @@ class Metrics(Base):
     unassigned: int = 0
     urgent_total: int = 0
     urgent_assigned: int = 0
+    coverage_by_tier: dict[str, int] = Field(default_factory=dict)
+    rating_by_tier: dict[str, int] = Field(default_factory=dict)
+    rating_priority: bool = False
+    rating_average_assigned: float = 0.0
+    rating_unrated_assigned: int = 0
+    reserve_used: int = 0
+    base_work_min_total: int = 0
+    complex_orders: int = 0
+    simple_orders: int = 0
     engineers_total: int = 0
     engineers_used: int = 0
     distance_total_km: float = 0.0
@@ -333,32 +398,40 @@ class Metrics(Base):
 
 
 class PlanParams(Base):
-    objective: Literal["auto", "min_engineers", "min_distance", "balanced"] = "auto"
-    time_limit_s: int = 20
-    no_improve_s: int = Field(default=6, gt=0)
+    objective: Literal["auto", "min_engineers", "min_distance", "balanced", "rating_priority"] = "auto"
+    time_limit_s: int = Field(default=20, ge=0, le=600)
+    no_improve_s: int = Field(default=6, gt=0, le=600)
     seed: int = 42
     stability_weight_m: int = 0
     lunch: bool = False
     allow_reschedule: bool = False
     travel_model: str = "haversine"
     required_orders: list[str] = Field(default_factory=list)
+    variable_duration: bool = False
+    start_mode: Literal["existing", "office", "home"] = "existing"
+    start_overrides: dict[str, Literal["existing", "office", "home"]] = Field(default_factory=dict)
+    workforce_mode: Literal["fixed", "expandable"] = "fixed"
 
 
 class Plan(Base):
     id: str
     scenario_id: str
+    name: str = ""
     kind: Literal["optimized", "baseline"] = "optimized"
     params: PlanParams = Field(default_factory=PlanParams)
     planned_from: HHMM = "00:00"
     parent_plan_id: str | None = None
     origin: Literal["solver", "manual", "event"] = "solver"
     event: Event | None = None
+    event_history: list[Event] = Field(default_factory=list)
+    engineer_status: dict[str, dict[str, Any]] = Field(default_factory=dict)
     routes: list[Route] = Field(default_factory=list)
     unassigned: list[Unassigned] = Field(default_factory=list)
     metrics: Metrics = Field(default_factory=Metrics)
     explanations: dict[str, Any] = Field(default_factory=dict)
     route_explanations: dict[str, str] = Field(default_factory=dict)
     plan_explanation: str = ""
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def routes_by_engineer(self) -> dict[str, Route]:

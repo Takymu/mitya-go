@@ -1,0 +1,94 @@
+{
+  "params": {
+    "plugins": [
+      "start-office",
+      "travel-roads",
+      "travel-transit",
+      "duration-normative",
+      "skills-equipment",
+      "time-windows",
+      "coverage-tiers",
+      "stability",
+      "emergency-dispatch",
+      "manual-edit",
+      "field-sim",
+      "engine-ortools",
+      "engineer-link"
+    ],
+    "settings": {
+      "kernel": {
+        "engine": "engine-ortools",
+        "from_scratch": false,
+        "time_limit_s": 20,
+        "no_improve_s": 6,
+        "seed": 42
+      },
+      "coverage-tiers": {
+        "connection_weight": 2.5
+      },
+      "stability": {
+        "per_change_m": 3000
+      }
+    }
+  },
+  "required": [
+    "engineer-link"
+  ],
+  "kernel_schema": {
+    "additionalProperties": false,
+    "description": "Настройки пространства kernel: движок, порядок ярусов (только деплойер), бюджет поиска, план с нуля.",
+    "properties": {
+      "engine": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Engine"
+      },
+      "tiers": {
+        "default": [
+          "main"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "title": "Tiers",
+        "type": "array",
+        "x-layer": "deployer"
+      },
+      "from_scratch": {
+        "default": false,
+        "title": "From Scratch",
+        "type": "boolean"
+      },
+      "time_limit_s": {
+        "default": 20,
+        "maximum": 600,
+        "minimum": 1,
+        "title": "Time Limit S",
+        "type": "integer"
+      },
+      "no_improve_s": {
+        "default": 6,
+        "maximum": 600,
+        "minimum": 1,
+        "title": "No Improve S",
+        "type": "integer"
+      },
+      "seed": {
+        "default": 42,
+        "maximum": 2147483647,
+        "minimum": 0,
+        "title": "Seed",
+        "type": "integer"
+      }
+    },
+    "title": "KernelSettings",
+    "type": "object"
+  }
+}

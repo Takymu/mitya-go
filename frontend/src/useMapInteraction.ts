@@ -1,14 +1,36 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { ColorMode } from './colors'
-import type { QueueFilter } from './components/JobQueue'
+import type { QueueFilter } from './lists/OrdersTable'
 import type { CandidatePreview, MapFocus } from './components/MapView'
 import type { PlaceFocusTarget } from './components/PlaceCard'
 import { NO_FILTER, type EngineerFilter } from './engineer-filter'
 import type { LatLon } from './geo'
-import type { Selection } from './types'
+import { activeToolId, SELECT_TOOL } from './tools/registry'
 
-const isTextControl = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLSelectElement
+type Selection =
+  | { kind: 'order'; id: string }
+  | { kind: 'engineer'; ids: string[] }
+  | null
+
+const EMPTY_IDS: string[] = []
+
+export interface MapMenuTarget {
+  kind: 'point' | 'order' | 'engineer'
+  id?: string
+  point: LatLon
+  x: number
+  y: number
+  returnFocus: HTMLElement
+}
+
+export function useMapContextMenu() {
+  const [target, setTarget] = useState<MapMenuTarget | null>(null)
+  const close = useCallback(() => setTarget(null), [])
+  return { target, open: setTarget, close }
+}
+
+const isTextControl = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))
 
 export function useMapInteraction() {
   const [selection, setSelection] = useState<Selection>(null)
@@ -21,10 +43,12 @@ export function useMapInteraction() {
   const [engineerFilter, setEngineerFilter] = useState<EngineerFilter>(NO_FILTER)
 
   const selectedOrder = selection?.kind === 'order' ? selection.id : null
-  const selectedEngineer = selection?.kind === 'engineer' ? selection.id : null
+  const selectedEngineers = useMemo(() => (selection?.kind === 'engineer' ? selection.ids : EMPTY_IDS), [selection])
+  const selectedEngineer = selectedEngineers[0] ?? null
 
   const selectOrder = useCallback((id: string | null) => setSelection(id ? { kind: 'order', id } : null), [])
-  const selectEngineer = useCallback((id: string | null) => setSelection(id ? { kind: 'engineer', id } : null), [])
+  const selectEngineer = useCallback((id: string | null) => setSelection(id ? { kind: 'engineer', ids: [id] } : null), [])
+  const selectEngineers = useCallback((ids: string[]) => setSelection(ids.length > 0 ? { kind: 'engineer', ids: [...new Set(ids)] } : null), [])
   const clearSelection = useCallback(() => setSelection(null), [])
 
   const clearMap = useCallback(() => {
@@ -46,7 +70,7 @@ export function useMapInteraction() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isTextControl(event.target)) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isTextControl(event.target) && activeToolId() === SELECT_TOOL) {
         setSelection(null)
       }
     }
@@ -63,6 +87,7 @@ export function useMapInteraction() {
   return {
     selectedOrder,
     selectedEngineer,
+    selectedEngineers,
     candidate,
     setCandidate,
     focus,
@@ -77,6 +102,7 @@ export function useMapInteraction() {
     setEngineerFilter,
     selectOrder,
     selectEngineer,
+    selectEngineers,
     clearSelection,
     clearMap,
     focusOrder,

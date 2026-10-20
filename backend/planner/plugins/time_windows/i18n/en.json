@@ -1,0 +1,12 @@
+{
+  "title": "Customer windows and shifts",
+  "description": "Work starts inside the customer window and ends before the engineer shift is over",
+  "window": "Window {start, time, short}-{end, time, short}: arrival {arrival, time, short}, start {begin, time, short}",
+  "late": "Start {begin, time, short} is after the window end {end, time, short}: {minutes} min late",
+  "shift-mismatch": "The window {start, time, short}-{end, time, short} and {minutes} min of work do not fit the shifts of the engineers who can take the order",
+  "too-late": "The window {start, time, short}-{end, time, short} ends before the engineers who can take the order are free",
+  "unreachable": "The address is {km} km away: even the fastest engineer needs {minutes} min and misses the window end {end, time, short}",
+  "blocks-lunch": "The order fits the customer window, but then there is no room for lunch",
+  "metric.late-orders": "Orders after the window",
+  "metric.late-min": "Delay past windows, min"
+}

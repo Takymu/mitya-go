@@ -1,0 +1,5 @@
+{
+  "title": "OR-Tools engine",
+  "description": "Orders the jobs of each engineer with the OR-Tools search.",
+  "no-solution": "The OR-Tools engine found no plan in this run"
+}

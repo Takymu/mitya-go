@@ -1,0 +1,32 @@
+.el-section { display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--line-1) solid var(--line-soft); }
+.el-title { margin: 0; color: var(--muted); font-size: var(--font-xs); font-weight: 600; }
+.el-status-line { display: grid; justify-items: start; gap: var(--space-2); font-size: var(--font-s); }
+.el-status { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
+.el-status.on { background: var(--good-soft); color: var(--good); }
+.el-status.off { background: var(--warn-soft); color: var(--warn); }
+.el-body { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; width: 100%; gap: var(--space-3); }
+.el-link-field { display: flex; min-width: 0; width: 100%; gap: var(--space-2); }
+.el-url { min-width: 0; flex: 1; padding: var(--space-2) var(--space-3); border: var(--line-1) solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--font-s); text-overflow: ellipsis; }
+.el-copy { flex: none; justify-content: center; width: var(--control-m); }
+.el-icon { flex: none; width: var(--icon-s); height: var(--icon-s); stroke-width: var(--line-2); }
+.el-actions { display: flex; gap: var(--space-3); align-items: center; }
+.el-actions > .button { min-height: var(--control-m); padding: var(--space-1) var(--space-3); font-size: var(--font-s); }
+.el-revoke { color: var(--bad); }
+.el-revoke:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
+.el-qr { width: min(100%, calc(var(--space-5) * 10)); height: auto; border-radius: var(--radius-s); }
+.el-qr-ground { fill: var(--on-mark); }
+.el-qr-dark { fill: var(--on-bright); }
+.el-presence { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-s); color: var(--muted); }
+.el-presence i { width: var(--space-3); height: var(--space-3); border-radius: 50%; background: var(--faint); }
+.el-presence.on { color: var(--good); }
+.el-presence.on i { background: var(--good); }
+.el-presence.off { color: var(--warn); }
+.el-presence.off i { background: var(--warn); }
+.el-seen { color: var(--faint); }
+.el-issue { display: grid; min-width: 0; justify-items: start; gap: var(--space-3); }
+.el-error { margin: 0; color: var(--bad); font-size: var(--font-s); overflow-wrap: anywhere; }
+.el-confirm { max-width: var(--panel-right-max); padding: var(--space-5); border: var(--line-1) solid var(--line); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.el-confirm::backdrop { background: var(--overlay); }
+.el-issue button { min-height: var(--control-m); }
+.el-confirm p { margin: 0 0 var(--space-5); }
+.el-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }

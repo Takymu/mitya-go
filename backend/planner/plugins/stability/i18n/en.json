@@ -1,0 +1,5 @@
+{
+  "title": "Fewer changes",
+  "description": "A new plan from the current one: handing an order to another engineer costs extra, so the plan changes only where it must",
+  "metric.moved": "Orders handed to another engineer"
+}

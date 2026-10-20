@@ -3,6 +3,7 @@
 import pytest
 
 from planner.ingest.address import normalize
+from planner.plugins.data_beeline.address import normalize as normalize_plugin
 
 
 @pytest.mark.parametrize(
@@ -44,6 +45,18 @@ def test_house_number_not_taken_from_street_type():
 def test_korpus_glued_to_house_number():
     """«д."""
     assert normalize("г.Город Москва, ул.Ташкентская, д. 16к2").house == "16к2"
+
+
+@pytest.mark.parametrize("normalizer", [normalize, normalize_plugin], ids=["legacy", "plugin"])
+@pytest.mark.parametrize(
+    ("house", "expected"),
+    [("5с2", "5с2"), ("5с 2", "5с2"), ("5, корп. 2", "5к2"), ("5, корпус 2", "5к2")],
+)
+def test_building_suffix_is_kept_in_geocoder_query(normalizer, house, expected):
+    address = normalizer(f"Город Москва, ул.Окская, д. {house}")
+
+    assert address.house == expected
+    assert address.query == f"Москва, Окская улица, {expected}"
 
 
 def test_settlement_extracted():

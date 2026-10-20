@@ -1,0 +1,6 @@
+{
+  "title": "Обед",
+  "description": "Инженер обедает в дневном окне, а если смена его не накрывает, в середине смены",
+  "planned": "Обед {start, time, short}-{end, time, short}",
+  "no-room": "Не удалось поставить обед с {start, time, short} до {end, time, short}"
+}

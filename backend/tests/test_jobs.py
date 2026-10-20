@@ -9,11 +9,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from planner.api import lookup, plans
+from planner.api import store as store_module
 from planner.api import schemas
 from planner.api.app import app
 from planner.api.jobs import PlanningJob, jobs
 from planner.api.store import store
-from planner.core.models import CancelOrderEvent, PlanParams
+from planner.core.models import CancelOrderEvent, Plan, PlanParams
 
 
 def test_job_stream_has_progress_and_done_events():
@@ -161,13 +162,14 @@ def test_a_failing_job_reports_the_error_and_logs_the_traceback(caplog):
 
 
 def test_a_plan_that_cannot_be_saved_is_logged(toy, tmp_path, monkeypatch, caplog):
-    """Раньше ошибка записи плана на диск молча терялась."""
-    from planner.api import store as store_module
-    from planner.core.models import Plan
-
+    """Ошибка записи плана на диск даёт неуспех операции и запись в журнале, план не публикуется."""
     blocked = tmp_path / "file"
     blocked.write_text("")
     monkeypatch.setattr(store_module, "PLANS_DIR", blocked / "plans")
+    storage = store_module.PlanStore()
     record = store_module.PlanRecord(plan=Plan(id="p9999", scenario_id=toy.id, kind="baseline"), scenario=toy)
-    store_module.PlanStore().put(record)
-    assert any("p9999" in record.getMessage() for record in caplog.records)
+    job = PlanningJob()
+    job.run(lambda progress: storage.put(record))
+    assert list(job.stream())[-1].startswith("event: error\ndata: ")
+    assert not storage.has("p9999")
+    assert any(entry.exc_info and issubclass(entry.exc_info[0], OSError) for entry in caplog.records)

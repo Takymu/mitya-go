@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SimEvent, Simulation, Speed } from './sim'
 import { hhmm, minutes } from './time'
 import type { PlanEvent } from './types'
+import type { PlanChanges } from './variant-diff'
 
 const MIN_CLOCK_STEP_MINUTES = 0.25
 const MAX_FRAME_INTERVAL_SECONDS = 0.066
@@ -27,10 +28,13 @@ export function eventId(event: PlanEvent): string {
 interface Options {
   range: [number, number]
   run: (event: PlanEvent) => Promise<SimEvent['summary']>
+  onClock?: (minute: number) => void
+  minClock?: number | null
 }
 
-export function useSimulation({ range, run }: Options): Simulation {
-  const [clock, setClockState] = useState(range[0])
+export function useSimulation({ range, run, onClock, minClock = null }: Options): Simulation {
+  const floor = minClock !== null && minClock > 0 ? minClock : range[0]
+  const [clock, setClockState] = useState(floor)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<Speed>(60)
   const [events, setEvents] = useState<SimEvent[]>([])
@@ -41,19 +45,26 @@ export function useSimulation({ range, run }: Options): Simulation {
   const runningRef = useRef(false)
   const wasPlayingRef = useRef(false)
   const runRef = useRef(run)
+  const playingRef = useRef(playing)
+  const onClockRef = useRef(onClock)
+  const minClockRef = useRef(floor)
   const generationRef = useRef(0)
   clockRef.current = clock
+  playingRef.current = playing
+  onClockRef.current = onClock
+  minClockRef.current = floor
   eventsRef.current = events
   runRef.current = run
 
-  const reset = useCallback((prepared: PlanEvent[], start: number) => {
+  const reset = useCallback((prepared: PlanEvent[], start: number, applied: PlanEvent[] = []) => {
     generationRef.current += 1
     setPlaying(false)
     setResumeIn(null)
     setClockState(start)
     clockRef.current = start
-    const list: SimEvent[] = prepared
-      .map((event) => ({ id: eventId(event), event, source: 'scenario' as const, status: 'pending' as const }))
+    const appliedIds = new Set(applied.map(eventId))
+    const list: SimEvent[] = [...prepared.filter((event) => !appliedIds.has(eventId(event))), ...applied]
+      .map((event) => ({ id: eventId(event), event, source: 'scenario' as const, status: appliedIds.has(eventId(event)) ? 'done' as const : minutes(event.time) < start ? 'rejected' as const : 'pending' as const }))
       .sort((a, b) => minutes(a.event.time) - minutes(b.event.time))
     setEvents(list)
     eventsRef.current = list
@@ -71,6 +82,7 @@ export function useSimulation({ range, run }: Options): Simulation {
       }
     }
     runningRef.current = true
+    onClockRef.current?.(clockRef.current)
     setEvents((list) => list.map((e) => (e.id === item.id ? { ...e, status: 'running' } : e)))
     try {
       const summary = await runRef.current(item.event)
@@ -87,7 +99,7 @@ export function useSimulation({ range, run }: Options): Simulation {
       if (runningRef.current) {
         return
       }
-      const boundedTarget = Math.max(range[0], Math.min(range[1], target))
+      const boundedTarget = Math.max(minClockRef.current, Math.min(range[1], target))
       const nextPendingEvent = eventsRef.current
         .filter((event) => event.status === 'pending' && minutes(event.event.time) <= boundedTarget)
         .sort((a, b) => minutes(a.event.time) - minutes(b.event.time))[0]
@@ -102,12 +114,23 @@ export function useSimulation({ range, run }: Options): Simulation {
       }
       clockRef.current = boundedTarget
       setClockState(boundedTarget)
+      if (!fromPlayback || boundedTarget >= range[1]) {
+        onClockRef.current?.(boundedTarget)
+      }
       if (boundedTarget >= range[1]) {
         setPlaying(false)
       }
     },
     [range, fire],
   )
+
+  useEffect(() => {
+    if (runningRef.current || clockRef.current >= floor) {
+      return
+    }
+    clockRef.current = floor
+    setClockState(floor)
+  }, [floor])
 
   useEffect(() => {
     if (!playing) {
@@ -160,19 +183,32 @@ export function useSimulation({ range, run }: Options): Simulation {
     setEvents((list) => [...list.filter((e) => e.id !== item.id), item].sort((a, b) => minutes(a.event.time) - minutes(b.event.time)))
   }, [])
 
+  const annotate = useCallback((event: PlanEvent, changes: PlanChanges, placed?: string) => {
+    const id = eventId(event)
+    setEvents((list) => list.map((item) => (item.id === id ? { ...item, changes, placed } : item)))
+  }, [])
+
   const toggle = useCallback(() => {
     setResumeIn(null)
     if (runningRef.current) {
       return
     }
+    if (playingRef.current) {
+      onClockRef.current?.(clockRef.current)
+    }
     setPlaying((p) => {
       if (!p && clockRef.current >= range[1]) {
-        clockRef.current = range[0]
-        setClockState(range[0])
+        clockRef.current = Math.max(range[0], minClockRef.current)
+        setClockState(clockRef.current)
       }
       return !p
     })
   }, [range])
+
+  const pause = useCallback(() => {
+    setResumeIn(null)
+    setPlaying(false)
+  }, [])
 
   return {
     clock,
@@ -188,8 +224,10 @@ export function useSimulation({ range, run }: Options): Simulation {
       setClock(t)
     },
     toggle,
+    pause,
     reset,
     add,
+    annotate,
     range,
   }
 }

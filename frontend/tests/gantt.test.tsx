@@ -6,6 +6,7 @@ vi.mock('leaflet', () => ({
 vi.mock('react-leaflet', () => ({}))
 
 import { renderToString } from 'react-dom/server'
+import { EngineerColorContext, EngineerHoverContext, EngineerSelectionContext } from '../src/colors'
 import { Gantt } from '../src/components/Gantt'
 import type { Plan, Scenario } from '../src/types'
 
@@ -120,7 +121,106 @@ const plan: Plan = {
 
 const noop = () => {}
 
+const gantt = (shownScenario: Scenario) =>
+  renderToString(
+    <Gantt
+      scenario={shownScenario}
+      plan={plan}
+      now={null}
+      nowLabel=""
+      selectedOrder={null}
+      selectedEngineer={null}
+      changed={new Set()}
+      unavailable={new Set()}
+      onSelectOrder={noop}
+      onSelectEngineer={noop}
+      onDropVisit={noop}
+      onCarryVisit={noop}
+      carried={null}
+      dropTarget={null}
+    />,
+  )
+
 describe('gantt view', () => {
+  it('не тратит строку на заголовок, когда все инженеры выезжают из одного места', () => {
+    expect(gantt(scenario)).not.toContain('class="g-group"')
+  })
+
+  it('держит в фокусе обоих выбранных инженеров и приглушает остальных', () => {
+    const second = { ...scenario.engineers[0], id: 'E2', name: 'Инженер 2' }
+    const third = { ...scenario.engineers[0], id: 'E3', name: 'Инженер 3' }
+    const three = { ...scenario, engineers: [scenario.engineers[0], second, third] } as Scenario
+    const colorOf = (id: string) => (id === 'E1' ? '#111111' : id === 'E2' ? '#222222' : '#333333')
+    const html = renderToString(
+      <EngineerSelectionContext.Provider value={['E1', 'E2']}>
+        <EngineerColorContext.Provider value={colorOf}>
+          <Gantt
+            scenario={three}
+            plan={plan}
+            now={null}
+            nowLabel=""
+            selectedOrder={null}
+            selectedEngineer="E1"
+            changed={new Set()}
+            unavailable={new Set()}
+            onSelectOrder={noop}
+            onSelectEngineer={noop}
+            onDropVisit={noop}
+            onCarryVisit={noop}
+            carried={null}
+            dropTarget={null}
+          />
+        </EngineerColorContext.Provider>
+      </EngineerSelectionContext.Provider>,
+    )
+
+    expect(html.match(/g-row dim/g)).toHaveLength(1)
+    expect(html.match(/g-name on/g)).toHaveLength(2)
+  })
+
+  it('подсвечивает наведённого инженера и приглушает выбранного на время наведения', () => {
+    const second = { ...scenario.engineers[0], id: 'E2', name: 'Инженер 2' }
+    const third = { ...scenario.engineers[0], id: 'E3', name: 'Инженер 3' }
+    const three = { ...scenario, engineers: [scenario.engineers[0], second, third] } as Scenario
+    const colorOf = (id: string) => (id === 'E1' ? '#111111' : id === 'E2' ? '#222222' : '#333333')
+    const html = renderToString(
+      <EngineerSelectionContext.Provider value={['E1']}>
+        <EngineerHoverContext.Provider value="E2">
+          <EngineerColorContext.Provider value={colorOf}>
+            <Gantt
+              scenario={three}
+              plan={plan}
+              now={null}
+              nowLabel=""
+              selectedOrder={null}
+              selectedEngineer="E1"
+              changed={new Set()}
+              unavailable={new Set()}
+              onSelectOrder={noop}
+              onSelectEngineer={noop}
+              onDropVisit={noop}
+              onCarryVisit={noop}
+              carried={null}
+              dropTarget={null}
+            />
+          </EngineerColorContext.Provider>
+        </EngineerHoverContext.Provider>
+      </EngineerSelectionContext.Provider>,
+    )
+
+    expect(html.match(/g-row dim/g)).toHaveLength(2)
+    expect(html.match(/g-name on/g)).toHaveLength(1)
+    expect(html).toContain('background:#111111')
+    expect(html).toContain('border-color:#222222')
+    expect(html).toContain('border-color:#8a949e')
+  })
+
+  it('делит инженеров по местам выезда, когда мест несколько', () => {
+    const home = { ...scenario.engineers[0], id: 'E2', name: 'Инженер 2', start_mode: 'home', start: { address: 'Дом', lat: 55.8, lon: 37.7 } }
+    const html = gantt({ ...scenario, engineers: [...scenario.engineers, home] } as Scenario)
+    expect(html.match(/class="g-group"/g)).toHaveLength(2)
+  })
+
   it('отображает внешний номер заказа и сохраняет системный id в подсказке', () => {
     const html = renderToString(
       <Gantt
@@ -144,7 +244,7 @@ describe('gantt view', () => {
     expect(html).toContain('<span class="g-order-id">V-001</span>')
     expect(html).not.toContain('<span class="g-order-id">74198</span>')
     expect(html).toContain('<span class="g-order-id">V-002</span>')
-    expect(html).toContain('title="V-001 · 10:00–11:00 · выгрузка 74198"')
+    expect(html).toContain('title="V-001 · 10:00-11:00 · выгрузка 74198"')
   })
 
   it('оборачивает содержимое блока визита в span', () => {

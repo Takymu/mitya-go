@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { addedLabel, type EventRecord, type EventReview } from './derive'
+import type { EventRecord, EventReview } from './derive'
+import { placedLabel } from './sim'
 import type { Scenario, Variant } from './types'
+import { planChanges, type PlanChanges } from './variant-diff'
+
+declare module './derive' {
+  interface EventReview {
+    changesByPlan: Record<string, PlanChanges>
+  }
+}
 
 export interface ReviewRequest {
   records: Record<string, EventRecord>
@@ -21,6 +29,10 @@ export function useEventReview() {
   const [details, setDetails] = useState(false)
 
   const shownId = hover ?? choice ?? pending?.recommended ?? null
+  const changesByPlan = useMemo(
+    () => Object.fromEntries(Object.entries(pending?.records ?? {}).map(([id, record]) => [id, planChanges(record.before, record.after)])),
+    [pending],
+  )
 
   const review = useMemo<EventReview | null>(() => {
     const shown = pending && shownId ? pending.records[shownId] : null
@@ -31,11 +43,13 @@ export function useEventReview() {
     return {
       record: shown,
       scenario: pending.scenario,
-      added: addedLabel(shown.event, shown.after, pending.scenario),
+      added: placedLabel(shown.event, shown.after, pending.scenario),
       decide: (apply) => pending.decide(apply ? chosen : null),
       variants: pending.variants,
+      recommended: pending.recommended,
       chosen,
       dropsByPlan: Object.fromEntries(Object.entries(pending.records).map(([id, record]) => [id, record.diff.newly_unassigned])),
+      changesByPlan,
       onChoose: (planId) => {
         setChoice(planId)
         setHover(null)
@@ -43,7 +57,7 @@ export function useEventReview() {
       onPreview: setHover,
       previewed: hover,
     }
-  }, [pending, shownId, choice, hover])
+  }, [pending, shownId, choice, hover, changesByPlan])
 
   useEffect(() => {
     if (!review) {
@@ -55,7 +69,7 @@ export function useEventReview() {
   reviewRef.current = review
 
   const ask = useCallback((request: ReviewRequest) => {
-    setChoice(request.recommended)
+    setChoice(quietestPlan(request.records, request.recommended))
     setHover(null)
     return new Promise<string | null>((decide) => setPending({ ...request, decide }))
   }, [])
@@ -63,4 +77,15 @@ export function useEventReview() {
   const close = useCallback(() => setPending(null), [])
 
   return { review, reviewRef, shownId, details, setDetails, ask, close }
+}
+
+export function quietestPlan(records: Record<string, EventRecord>, recommended: string): string {
+  const best = records[recommended]
+  if (!best) {
+    return recommended
+  }
+  const covers = (record: EventRecord) => record.after.metrics.urgent_assigned === best.after.metrics.urgent_assigned && record.after.metrics.assigned === best.after.metrics.assigned
+  const count = (id: string) => planChanges(records[id].before, records[id].after).count
+  const candidates = Object.keys(records).filter((id) => covers(records[id]))
+  return candidates.reduce((quietest, id) => (count(id) < count(quietest) ? id : quietest), recommended)
 }

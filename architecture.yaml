@@ -1,0 +1,62 @@
+version: 1
+project:
+  name: lct-task3
+  root: lct
+  source_roots: [backend]
+  exclude:
+    - "**/node_modules/**"
+    - "**/*.{json,md,html,lock,tsbuildinfo}"
+  entry_points:
+    - backend/planner/cli.py
+    - backend/planner/api/app.py
+    - "backend/tests/**/test_*.py"
+    - backend/tests/conftest.py
+    - "backend/**/__init__.py"
+provider:
+  kind: gitnexus
+  command: gitnexus
+  repo: null
+  page_size: 5000
+  edge_types: &observed [IMPORTS, CALLS, EXTENDS, IMPLEMENTS]
+  exclude_reasons: [markdown-link, property-dispatch, callable-value-flow]
+  min_confidence: 0.6
+policies:
+  unassigned_files: warn
+  ambiguous_mapping: error
+nodes:
+  lct:
+    title: Field-service planner
+  lct.kernel:
+    title: Plugin kernel
+    description: Contracts for plugins and, later, the kernel runtime. Depends only on the standard library and Pydantic.
+    maps: ["backend/planner/kernel/**"]
+  lct.plugins:
+    title: Plugins
+    description: One package per plugin. A plugin sees only the public modules of planner.kernel.
+    maps: ["backend/planner/plugins/**"]
+  lct.legacy:
+    title: Legacy modules
+    description: Code outside the plugin base; it moves into plugins one by one (Strangler Fig).
+  lct.legacy.core:
+    title: Planning core
+    maps: ["backend/planner/core/**"]
+  lct.legacy.api:
+    title: Web service
+    maps: ["backend/planner/api/**"]
+  lct.legacy.ingest:
+    title: Data preparation
+    maps: ["backend/planner/ingest/**"]
+  lct.legacy.shell:
+    title: Command line and data locations
+    maps: ["backend/planner/{cli,paths,__init__}.py", "backend/planner/__*.py"]
+  lct.tests:
+    title: Backend tests
+    maps: ["backend/tests/**"]
+edges: []
+rules:
+  - {id: plugins-do-not-use-legacy, kind: deny_dependency, from: lct.plugins, to: lct.legacy, edge_types: *observed}
+  - {id: kernel-does-not-use-plugins, kind: deny_dependency, from: lct.kernel, to: lct.plugins, edge_types: *observed}
+  - {id: kernel-does-not-use-legacy, kind: deny_dependency, from: lct.kernel, to: lct.legacy, edge_types: *observed}
+  - {id: kernel-does-not-use-tests, kind: deny_dependency, from: lct.kernel, to: lct.tests, edge_types: *observed}
+  - {id: plugins-does-not-use-tests, kind: deny_dependency, from: lct.plugins, to: lct.tests, edge_types: *observed}
+  - {id: legacy-does-not-use-tests, kind: deny_dependency, from: lct.legacy, to: lct.tests, edge_types: *observed}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from planner.api import lookup
 from planner.api.schemas import LegsRequest
@@ -17,10 +17,19 @@ router = APIRouter()
 
 
 @router.get("/api/plans/{plan_id}/geometry")
-def plan_geometry(plan_id: str) -> dict:
+def plan_geometry(plan_id: str, engineer_ids: list[str] | None = Query(default=None)) -> dict:
     """Ломаные маршрутов по дорогам только для отрисовки на карте."""
     record = lookup.record(plan_id)
-    geometry = geometry_module.build(record.geo, record.plan)
+    geometry = geometry_module.build(record.geo, record.plan, engineer_ids=engineer_ids)
+    from planner.api.store import store
+    with store.lock:
+        record = lookup.record(plan_id)
+        for route in record.plan.routes:
+            for stop, path in zip(route.stops, geometry.legs.get(route.engineer_id, [])):
+                if path:
+                    stop.travel_path = path
+                    stop.path_source = "road" if len(path) > 2 else "estimated"
+        store.put(record)
     return {
         "available": geometry.available,
         "source": geometry.source,
@@ -33,6 +42,9 @@ def plan_geometry(plan_id: str) -> dict:
 
 @router.post("/api/geometry/legs")
 def geometry_legs(request: LegsRequest) -> dict:
+    total_legs = sum(len(order_ids) for order_ids in request.routes.values())
+    if total_legs > geometry_module.MAX_LEGS:
+        raise HTTPException(422, f"Слишком много переходов: {total_legs}")
     scenario = _legs_scenario(request)
     pairs = geometry_module.sequence_legs(scenario, request.routes)
     wanted = {leg for legs in pairs.values() for leg in legs if leg is not None}

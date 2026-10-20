@@ -58,6 +58,8 @@ def test_missing_district_uses_extra_centroid_and_office_comes_from_base(tmp_pat
     assert result.scenario.office.address == base.office.address
     assert result.quality[GeocodeQuality.DISTRICT.value] == 1
     assert len(result.scenario.engineers) == 12
+    assert result.scenario.date == "2026-09-28"
+    assert result.scenario.name.endswith("28.09.2026")
 
 
 def test_emergency_order_keeps_urgent_priority(tmp_path):

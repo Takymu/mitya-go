@@ -235,6 +235,7 @@ def _load_for_plan(scenario_id: str, scenarios_dir: Path | None) -> Scenario:
 def cmd_plan(args: argparse.Namespace) -> int:
     from planner.core import baseline, explain, metrics, solver
     from planner.core.models import PlanParams
+    from planner.core.preparation import prepare
     from planner.core.validate import Geo, evaluate
 
     for spec_id in _plan_scenario_ids(args.region):
@@ -243,11 +244,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
             print(f"{spec_id}: нет инженеров, запустите «engineers»")
             continue
 
+        params = PlanParams(objective=args.objective, time_limit_s=args.time_limit,
+                            start_mode=getattr(args, "start_mode", "existing"),
+                            variable_duration=getattr(args, "variable_duration", False) and not getattr(args, "fixed_duration", False))
+        scenario = prepare(scenario, params)
         geo = Geo(scenario)
-        params = PlanParams(objective=args.objective, time_limit_s=args.time_limit)
         plan = solver.plan(scenario, geo, params)
         explain.attach(geo, plan)
-        base = baseline.plan(scenario, geo)
+        base = baseline.plan(scenario, geo, params=params)
         assignment = {route.engineer_id: route.order_ids for route in plan.routes}
         _, violations = evaluate(geo, assignment)
 
@@ -365,6 +369,28 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_warm_shapes(args: argparse.Namespace) -> int:
+    import json
+
+    from planner.warm_shapes import warm
+
+    if not 1 <= args.time_limit <= 600:
+        print('error: "--time-limit должен быть от 1 до 600 секунд"')
+        return 2
+    try:
+        result = warm(args.output, args.day, args.time_limit)
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"error: {json.dumps(str(error), ensure_ascii=False)}")
+        return 1
+    for key, value in result.items():
+        if isinstance(value, list):
+            items = ",".join(json.dumps(item, ensure_ascii=False) for item in value)
+            print(f"{key}[{len(value)}]: {items}")
+        else:
+            print(f"{key}: {json.dumps(value, ensure_ascii=False)}")
+    return int(bool(result["failed_days"] or result["missing_legs"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="planner", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -396,7 +422,10 @@ def main(argv: list[str] | None = None) -> int:
     plan_cmd = sub.add_parser("plan", help="построить план и сравнить с базовым вариантом")
     plan_cmd.add_argument("--region", default="demo")
     plan_cmd.add_argument("--objective", default="auto",
-                          choices=["auto", "min_engineers", "min_distance"])
+                          choices=["auto", "min_engineers", "min_distance", "balanced", "rating_priority"])
+    plan_cmd.add_argument("--start-mode", default="existing", choices=["existing", "office", "home"])
+    plan_cmd.add_argument("--fixed-duration", action="store_true", help="не применять коэффициенты сложности")
+    plan_cmd.add_argument("--variable-duration", action="store_true", help="применять коэффициенты сложности объектов")
     plan_cmd.add_argument("--scenarios-dir", type=Path, default=None, dest="scenarios_dir")
     plan_cmd.add_argument("--time-limit", type=int, default=20, dest="time_limit")
     plan_cmd.add_argument("--verbose", action="store_true", help="печатать маршруты и отказы")
@@ -426,6 +455,16 @@ def main(argv: list[str] | None = None) -> int:
     serve_cmd.add_argument("--port", type=int, default=8000)
     serve_cmd.add_argument("--reload", action="store_true")
     serve_cmd.set_defaults(func=cmd_serve)
+
+    warm_cmd = sub.add_parser(
+        "warm-shapes",
+        help="предзагрузить дороги встроенных дней и стандартных планов",
+        epilog="Примеры: planner warm-shapes; planner warm-shapes --day demo --time-limit 20",
+    )
+    warm_cmd.add_argument("--day", action="append", help="имя встроенного дня; можно повторить, по умолчанию все")
+    warm_cmd.add_argument("--output", type=Path, default=CACHE_DIR / "shapes", help="каталог поставляемого кэша")
+    warm_cmd.add_argument("--time-limit", type=int, default=20, help="бюджет каждого стандартного плана, секунды")
+    warm_cmd.set_defaults(func=cmd_warm_shapes)
 
     args = parser.parse_args(argv)
     return args.func(args)

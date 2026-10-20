@@ -1,0 +1,6 @@
+{
+  "unreachable": "The planning service does not respond",
+  "failed": "The planning service did not complete the request",
+  "no-day": "No project is chosen",
+  "no-plan": "Choose two plans to compare"
+}

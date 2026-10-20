@@ -1,7 +1,8 @@
-import { TRANSPORT_RU } from '../labels'
+import { useT } from '../i18n/I18nProvider'
 import type { Transport } from '../types'
+import './TransportIcon.css'
 
-const PATHS: Record<Transport, string> = {
+export const TRANSPORT_PATHS: Record<Transport, string> = {
   car: 'M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11m-14 0h14a1 1 0 0 1 1 1v4H4v-4a1 1 0 0 1 1-1zm1 5v2m12-2v2M7.5 13.5h.01M16.5 13.5h.01',
   foot: 'M13 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM9.5 20l1.5-6-2-2 1-4.5 3 1 2 3M11 14l2.5 2.5L14 20',
   bike: 'M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15l3-6h5l4 6M9 9L7.5 7H6m5 2l2 6',
@@ -13,10 +14,12 @@ interface TransportIconProps {
 }
 
 export function TransportIcon({ transport }: TransportIconProps) {
+  const t = useT()
+  const label = t(`ui.labels.transport.${transport}`)
   return (
-    <svg className="transport-icon" viewBox="0 0 24 24" role="img" aria-label={TRANSPORT_RU[transport]}>
-      <title>{TRANSPORT_RU[transport]}</title>
-      <path d={PATHS[transport]} />
+    <svg className="transport-icon" viewBox="0 0 24 24" role="img" aria-label={label}>
+      <title>{label}</title>
+      <path d={TRANSPORT_PATHS[transport]} />
     </svg>
   )
 }

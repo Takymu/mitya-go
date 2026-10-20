@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
@@ -27,6 +29,7 @@ MOSCOW_BBOX = (54.2, 35.1, 56.95, 40.3)
 
 NOMINATIM_DELAY_S = 1.05
 DISTRICT_JITTER_M = 300.0
+CACHE_LOCK = threading.Lock()
 
 
 class GeocodeError(RuntimeError):
@@ -47,6 +50,7 @@ class Cache:
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or CACHE_DIR / "geocode.json"
         self.data: dict[str, dict] = {}
+        self.changed: dict[str, dict] = {}
         if self.path.is_file():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
 
@@ -67,13 +71,20 @@ class Cache:
         payload = asdict(result)
         payload["quality"] = result.quality.value
         self.data[key] = payload
+        self.changed[key] = payload
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(self.data, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        with CACHE_LOCK:
+            merged = {**Cache(self.path).data, **self.changed}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            draft = self.path.with_suffix(f".{os.getpid()}.tmp")
+            draft.write_text(
+                json.dumps(merged, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            draft.replace(self.path)
+            self.data = merged
+            self.changed.clear()
 
 
 class Providers:
@@ -141,7 +152,8 @@ class Providers:
             response.raise_for_status()
             members = response.json()["response"]["GeoObjectCollection"]["featureMember"]
         except Exception as exc:
-            self.errors.append(f"yandex: {type(exc).__name__}: {exc}")
+            status = f": HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else ""
+            self.errors.append(f"yandex: {type(exc).__name__}{status}")
             return None
         if not members:
             return None

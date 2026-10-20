@@ -1,0 +1,6 @@
+{
+  "name": "Baseline",
+  "title": "Baseline variant",
+  "description": "Jobs in order of arrival, each to the first suitable engineer, without route optimisation.",
+  "plan": "Baseline variant: jobs in order of arrival, each to the first suitable engineer, without route optimisation."
+}

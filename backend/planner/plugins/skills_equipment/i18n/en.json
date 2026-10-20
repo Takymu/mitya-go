@@ -1,0 +1,12 @@
+{
+  "title": "Skills and equipment",
+  "description": "Only an engineer with the right skill and transport takes an order; the crew takes its equipment for the whole day in the morning",
+  "no-skill": "No engineer has the skill “{skill, select, local {Local works} connection {Connections and add-ons} emergency {Emergency works} other {{skill}}}”",
+  "skill-off": "Engineers with the skill “{skill, select, local {Local works} connection {Connections and add-ons} emergency {Emergency works} other {{skill}}}” are off for the rest of the day",
+  "no-transport": "The order needs transport “{transport, select, car {car} foot {on foot} bike {bike} public {public transport} other {{transport}}}”, and no engineer with the right skill has it",
+  "no-equipment": "The order needs {amount, plural, =1 {} other {# × }}{title}, and a crew does not carry that much: the morning stock has to grow",
+  "no-config": "The equipment list could not be read: the plan ignores equipment",
+  "equipment-short": "“{title}”: {need} needed, {have} taken in the morning",
+  "skill-ok": "The engineer has the skill “{skill, select, local {Local works} connection {Connections and add-ons} emergency {Emergency works} other {{skill}}}”",
+  "transport-ok": "Transport “{transport, select, car {car} foot {on foot} bike {bike} public {public transport} other {{transport}}}” suits the order"
+}

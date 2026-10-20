@@ -1,0 +1,293 @@
+{
+  "day_id": "demo",
+  "at_s": 51600,
+  "clock_s": 51600,
+  "basis": 11,
+  "plan": {
+    "id": "p-0102",
+    "version": 2
+  },
+  "pool": [
+    "V-002",
+    "V-038",
+    "V-039",
+    "SOS-1407"
+  ],
+  "engineers": {
+    "E01": {
+      "status": "idle",
+      "order_id": null,
+      "until": null,
+      "state": {
+        "engineer_id": "E01",
+        "free_at": 600,
+        "position": null,
+        "done": [],
+        "closed": false,
+        "break_span": null,
+        "load_min": 0,
+        "distance_m": 0
+      }
+    },
+    "E02": {
+      "status": "waiting",
+      "order_id": "V-008",
+      "until": 960,
+      "state": {
+        "engineer_id": "E02",
+        "free_at": 1030,
+        "position": {
+          "lat": 55.698082,
+          "lon": 37.778522,
+          "address": "Город Москва, ул.Юных Ленинцев, д. 84"
+        },
+        "done": [
+          {
+            "order_id": "V-012",
+            "depart": 712,
+            "arrive": 720,
+            "start": 720,
+            "finish": 790,
+            "travel_min": 8,
+            "travel_m": 3850,
+            "frozen": true,
+            "finished": false
+          },
+          {
+            "order_id": "V-008",
+            "depart": 790,
+            "arrive": 797,
+            "start": 960,
+            "finish": 1030,
+            "travel_min": 7,
+            "travel_m": 3576,
+            "frozen": true,
+            "finished": false
+          }
+        ],
+        "closed": false,
+        "break_span": null,
+        "load_min": 318,
+        "distance_m": 7426
+      }
+    },
+    "E07": {
+      "status": "onsite",
+      "order_id": "V-047",
+      "until": 870,
+      "state": {
+        "engineer_id": "E07",
+        "free_at": 870,
+        "position": {
+          "lat": 55.7029289,
+          "lon": 37.7378149,
+          "address": "Город Москва, ул.Артюхиной, д. 3"
+        },
+        "done": [
+          {
+            "order_id": "V-009",
+            "depart": 583,
+            "arrive": 600,
+            "start": 600,
+            "finish": 670,
+            "travel_min": 17,
+            "travel_m": 8642,
+            "frozen": true,
+            "finished": false
+          },
+          {
+            "order_id": "V-045",
+            "depart": 670,
+            "arrive": 673,
+            "start": 720,
+            "finish": 750,
+            "travel_min": 3,
+            "travel_m": 1427,
+            "frozen": true,
+            "finished": false
+          },
+          {
+            "order_id": "V-047",
+            "depart": 750,
+            "arrive": 764,
+            "start": 840,
+            "finish": 870,
+            "travel_min": 14,
+            "travel_m": 6841,
+            "frozen": true,
+            "finished": false
+          }
+        ],
+        "closed": false,
+        "break_span": null,
+        "load_min": 287,
+        "distance_m": 16910
+      }
+    },
+    "E10": {
+      "status": "onsite",
+      "order_id": "V-013",
+      "until": 910,
+      "state": {
+        "engineer_id": "E10",
+        "free_at": 910,
+        "position": {
+          "lat": 55.717613,
+          "lon": 37.779396,
+          "address": "Город Москва, ул.Окская, д. 48/2"
+        },
+        "done": [
+          {
+            "order_id": "V-010",
+            "depart": 703,
+            "arrive": 720,
+            "start": 720,
+            "finish": 790,
+            "travel_min": 17,
+            "travel_m": 8660,
+            "frozen": true,
+            "finished": false
+          },
+          {
+            "order_id": "V-013",
+            "depart": 790,
+            "arrive": 807,
+            "start": 840,
+            "finish": 910,
+            "travel_min": 17,
+            "travel_m": 8483,
+            "frozen": true,
+            "finished": false
+          }
+        ],
+        "closed": false,
+        "break_span": null,
+        "load_min": 207,
+        "distance_m": 17143
+      }
+    }
+  },
+  "actual": {
+    "E02": {
+      "engineer_id": "E02",
+      "visits": [
+        {
+          "order_id": "V-012",
+          "depart": 712,
+          "arrive": 720,
+          "start": 720,
+          "finish": 790,
+          "travel_min": 8,
+          "travel_m": 3850,
+          "frozen": true,
+          "finished": false
+        },
+        {
+          "order_id": "V-008",
+          "depart": 790,
+          "arrive": 797,
+          "start": 797,
+          "finish": 797,
+          "travel_min": 7,
+          "travel_m": 3576,
+          "frozen": true,
+          "finished": false
+        }
+      ],
+      "end": 797,
+      "break_span": null,
+      "distance_m": 7426,
+      "travel_min": 15,
+      "work_min": 70,
+      "wait_min": 0
+    },
+    "E07": {
+      "engineer_id": "E07",
+      "visits": [
+        {
+          "order_id": "V-009",
+          "depart": 583,
+          "arrive": 603,
+          "start": 603,
+          "finish": 673,
+          "travel_min": 20,
+          "travel_m": 8642,
+          "frozen": true,
+          "finished": false
+        },
+        {
+          "order_id": "V-045",
+          "depart": 673,
+          "arrive": 676,
+          "start": 720,
+          "finish": 750,
+          "travel_min": 3,
+          "travel_m": 1427,
+          "frozen": true,
+          "finished": false
+        },
+        {
+          "order_id": "V-047",
+          "depart": 750,
+          "arrive": 764,
+          "start": 840,
+          "finish": 840,
+          "travel_min": 14,
+          "travel_m": 6841,
+          "frozen": true,
+          "finished": false
+        }
+      ],
+      "end": 840,
+      "break_span": null,
+      "distance_m": 16910,
+      "travel_min": 37,
+      "work_min": 100,
+      "wait_min": 120
+    },
+    "E10": {
+      "engineer_id": "E10",
+      "visits": [
+        {
+          "order_id": "V-010",
+          "depart": 703,
+          "arrive": 720,
+          "start": 720,
+          "finish": 790,
+          "travel_min": 17,
+          "travel_m": 8660,
+          "frozen": true,
+          "finished": false
+        },
+        {
+          "order_id": "V-013",
+          "depart": 790,
+          "arrive": 807,
+          "start": 840,
+          "finish": 840,
+          "travel_min": 17,
+          "travel_m": 8483,
+          "frozen": true,
+          "finished": false
+        }
+      ],
+      "end": 840,
+      "break_span": null,
+      "distance_m": 17143,
+      "travel_min": 34,
+      "work_min": 70,
+      "wait_min": 33
+    }
+  },
+  "events": [
+    {
+      "id": "ev-1407",
+      "at": 847,
+      "kind": "order-added",
+      "data": {
+        "order_id": "SOS-1407"
+      }
+    }
+  ],
+  "drift": null
+}

@@ -157,6 +157,14 @@ def test_freeze_waits_until_event_when_last_visit_finished_earlier(day):
     assert frozen.starts["E02"].available_min == hhmm_to_min("12:00")
 
 
+def test_event_before_the_previous_event_is_refused(day):
+    plan = Plan(id="after-event", scenario_id=day.id, planned_from="12:00",
+                event=CancelOrderEvent(time="12:00", order_id="O8"))
+
+    with pytest.raises(replan.ReplanError, match="раньше уже исполненной части дня"):
+        replan.replan(day, plan, CancelOrderEvent(time="11:00", order_id="O1"), Geo(day), FAST)
+
+
 @pytest.mark.slow
 def test_unassigned_orders_get_another_chance(day, day_plan):
     frozen = replan.freeze(Geo(day), day_plan, hhmm_to_min("12:00"))

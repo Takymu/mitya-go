@@ -4,21 +4,29 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from threading import Lock
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
 
-from planner.api import lookup
+from planner.api import kernel, lookup
 from planner.api.jobs import jobs
 from planner.api.schemas import ScenarioBrief
+from planner.api.upload_limits import UploadRoute
+from planner.kernel.runtime import http
 from planner.core import cancel, travel
-from planner.core.models import SKILL_RU, TRANSPORT_RU, ReasonCode, Scenario
+from planner.core.models import SKILL_RU, TRANSPORT_RU, ReasonCode, Scenario, PlanParams
+from planner.core.preparation import prepare
 from planner.ingest import beeline
 from planner.ingest import engineers as engineers_module
 from planner.ingest import geocode as geocode_module
 from planner.ingest import normatives
 from planner.ingest import store as scenario_store
 
-router = APIRouter()
+router = APIRouter(route_class=UploadRoute)
+_upload_lock = Lock()
 
 
 @router.get("/api/health")
@@ -34,8 +42,8 @@ def list_scenarios() -> list[ScenarioBrief]:
 
 
 @router.get("/api/scenarios/{scenario_id}", response_model=Scenario)
-def get_scenario(scenario_id: str) -> Scenario:
-    return lookup.load_scenario(scenario_id)
+def get_scenario(scenario_id: str, variable_duration: bool = False, start_mode: Literal["existing", "office", "home"] = "existing") -> Scenario:
+    return prepare(lookup.load_scenario(scenario_id), PlanParams(variable_duration=variable_duration, start_mode=start_mode))
 
 
 @router.get("/api/reference")
@@ -58,7 +66,7 @@ async def upload_scenario(
 ) -> Scenario:
     """Загрузка своих данных: CSV в формате выгрузки билайна либо готовый JSON-сценарий."""
     scenario, is_csv = await _read_upload(synthetic, control)
-    return _finish_upload(scenario, is_csv, seed)
+    return await run_in_threadpool(_finish_upload, scenario, is_csv, seed)
 
 
 @router.post("/api/scenarios/upload/jobs")
@@ -73,13 +81,20 @@ async def upload_scenario_job(
 
 
 async def _read_upload(synthetic: UploadFile, control: UploadFile | None) -> tuple[Scenario, bool]:
-    raw = await synthetic.read()
+    raw = await _read_file(synthetic)
     name = synthetic.filename or "upload.csv"
     if name.lower().endswith(".json"):
-        return _parse_json_scenario(raw), False
-    control_raw = await control.read() if control is not None else None
+        return await run_in_threadpool(_parse_json_scenario, raw), False
+    control_raw = await _read_file(control) if control is not None else None
     control_name = (control.filename if control else None) or "control.csv"
-    return _parse_csv_scenario(name, raw, control_name, control_raw), True
+    return await run_in_threadpool(_parse_csv_scenario, name, raw, control_name, control_raw), True
+
+
+async def _read_file(file: UploadFile) -> bytes:
+    raw = await file.read(http.MAX_UPLOAD_BYTES + 1)
+    if len(raw) > http.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Размер файла превышает допустимый.")
+    return raw
 
 
 def _finish_upload(scenario: Scenario, is_csv: bool, seed: int, progress=None) -> Scenario:
@@ -107,27 +122,52 @@ def _brief(scenario: Scenario) -> ScenarioBrief:
 
 def _parse_json_scenario(raw: bytes) -> Scenario:
     try:
-        return Scenario.model_validate_json(raw.decode("utf-8"))
-    except ValueError as exc:
-        raise HTTPException(422, f"Не удалось разобрать JSON-сценарий: {exc}") from None
+        return Scenario.model_validate_json(raw)
+    except ValidationError as exc:
+        labels = {
+            "id": "номер сценария", "name": "название", "date": "дата",
+            "office": "офис", "orders": "заявки", "engineers": "бригады",
+            "events": "события", "waypoints": "точки маршрута",
+            "meta": "сведения о сценарии", "execution_id": "номер запуска",
+        }
+        fields = dict.fromkeys(
+            labels.get(str(error["loc"][0]), "сценарий")
+            for error in exc.errors() if error["loc"]
+        )
+        detail = "Проверьте поля сценария: " + ", ".join(fields) + "." if fields else "Не удалось прочитать JSON-сценарий. Проверьте формат файла."
+        raise HTTPException(422, detail) from None
 
 
 def _parse_csv_scenario(
     name: str, raw: bytes, control_name: str, control_raw: bytes | None
 ) -> Scenario:
+    try:
+        spec = beeline._guess_spec(Path(name))
+    except beeline.IngestError:
+        spec = None
     with tempfile.TemporaryDirectory() as tmp:
-        synthetic_path = Path(tmp) / name
+        synthetic_path = Path(tmp) / "synthetic.csv"
         synthetic_path.write_bytes(raw)
 
         control_path = None
         if control_raw is not None:
-            control_path = Path(tmp) / control_name
+            control_path = Path(tmp) / "control.csv"
             control_path.write_bytes(control_raw)
 
         try:
-            return beeline.load_region(synthetic_path, control_path)
+            return beeline.load_region(synthetic_path, control_path, spec=spec)
         except beeline.IngestError as exc:
-            raise HTTPException(422, f"Не удалось прочитать выгрузку: {exc}") from None
+            detail = str(exc).replace(str(synthetic_path), synthetic_path.name)
+            if control_path is not None:
+                detail = detail.replace(str(control_path), control_path.name)
+            for key, label in {
+                "work_type": "Тип заявки BK", "hd_type": "Тип заявки HD",
+                "start": "Начало", "end": "Окончание", "address": "Адрес",
+            }.items():
+                detail = detail.replace(f"«{key}»", f"«{label}»")
+            raise HTTPException(422, f"Не удалось прочитать выгрузку: {detail}") from None
+        except ValueError:
+            raise HTTPException(422, "Не удалось прочитать выгрузку. Проверьте даты, время и поля заявок.") from None
 
 
 def _geocode(scenario: Scenario, progress=None) -> None:
@@ -143,12 +183,10 @@ def _geocode(scenario: Scenario, progress=None) -> None:
             scenario, geocode_module.Providers(), geocode_module.Districts(), cache,
             on_located=on_located,
         )
-    except geocode_module.GeocodeError as exc:
+    except geocode_module.GeocodeError:
         raise HTTPException(
             422,
-            "Не удалось определить координаты адресов: "
-            f"{exc}. Проверьте формат файла или соберите сценарий командой "
-            "python -m planner.cli build && python -m planner.cli geocode.",
+            "Не удалось определить координаты адресов. Проверьте адреса и районы в файле.",
         ) from None
     finally:
         cache.save()
@@ -156,9 +194,14 @@ def _geocode(scenario: Scenario, progress=None) -> None:
 
 def _save_upload(scenario: Scenario) -> None:
     """Загруженный набор не затирает сохранённый сценарий, при совпадении id получает новый."""
-    free = scenario_store.free_id(scenario.id)
-    if free != scenario.id:
-        scenario.id = free
-        if scenario.name in scenario_store.names():
-            scenario.name = f"{scenario.name} ({free.rsplit('-', 1)[1]})"
-    scenario_store.save(scenario)
+    with _upload_lock:
+        free = scenario_store.free_id(scenario.id)
+        if free != scenario.id:
+            scenario.id = free
+            if scenario.name in scenario_store.names():
+                scenario.name = f"{scenario.name} ({free.rsplit('-', 1)[1]})"
+        try:
+            kernel.import_scenario(scenario)
+        except (ValueError, RuntimeError):
+            raise HTTPException(422, "Сценарий несовместим с ядром. Проверьте заявки, бригады и события.") from None
+        scenario_store.save(scenario)

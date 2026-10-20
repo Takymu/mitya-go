@@ -1,0 +1,9 @@
+{
+  "title": "Short day",
+  "description": "Finish routes earlier while preserving coverage and higher priorities",
+  "setting.enabled": "Short day",
+  "setting.after_min": "Preferred finish, min",
+  "setting.per_min": "Price per minute, m",
+  "setting.engineers": "Engineers",
+  "explain.late-end": "Ends at {end}, {minutes} min later than {limit}"
+}

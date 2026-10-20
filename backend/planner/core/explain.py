@@ -47,6 +47,8 @@ class OrderExplanation:
 
 
 def _previous_point(geo: Geo, route: Route, stop: Stop, start: StartState | None = None) -> str:
+    if stop.travel_origin:
+        return f"от текущей точки ({stop.travel_origin.address})"
     position = route.stops.index(stop)
     if position > 0:
         previous = geo.orders[route.stops[position - 1].order_id]
@@ -120,6 +122,12 @@ def explain_order(
     )
 
     alternatives, why = _alternatives(geo, plan, order, engineer, starts)
+    if plan.params.objective == "rating_priority":
+        tier = {"excellent": "отличный", "good": "хороший", "lower": "базовый"}[engineer.rating_tier]
+        why = f"Приоритет качества: класс «{tier}», R={engineer.rating_score:.2f}, {engineer.rating_count} оценок. После покрытия аварий, подключений и других работ учитываются класс рейтинга, число занятых специалистов и пробег. Результат эвристический; более высокий сырой балл внутри класса не оправдывает дальний объезд."
+    if order.attributes.get("reported_live") and not stop.locked:
+        why = "Авария — первый свободный визит назначенного специалиста; исполнитель выбран по самому раннему допустимому прибытию с учётом завершения текущей работы, навыков, транспорта, смены и оборудования. " + (f"Выезд из текущей точки; уже пройденный участок сохранён. " if stop.travel_origin else "") + why
+    checks.append(Check(True, f"Длительность: {order.duration_min} мин, коэффициент сложности {order.complexity_factor:g}"))
     return OrderExplanation(
         order_id=order_id,
         engineer_id=engineer.id,
@@ -153,18 +161,29 @@ def _alternatives(
     cheaper: list[tuple[float, str]] = []
     blocked: list[str] = []
     no_skill = 0
+    unused_profiles = set()
 
     for engineer in geo.scenario.engineers:
         if engineer.id == chosen.id:
+            continue
+        start = start_states.get(engineer.id)
+        if start and start.closed:
             continue
         if check_static(engineer, order) is not None:
             no_skill += 1
             continue
 
         current = routes.get(engineer.id)
-        order_ids = [o for o in (current.order_ids if current else []) if o != order.id]
-        start = start_states.get(engineer.id)
-        found = best_insertion(geo, engineer, order_ids, order.id, start)
+        locked = {s.order_id for s in start.locked_stops} if start else set()
+        order_ids = [o for o in (current.order_ids if current else []) if o != order.id and o not in locked]
+        if not order_ids and not locked:
+            signature = (tuple(sorted(engineer.skills)), engineer.transport, engineer.start.coords,
+                         engineer.shift_start, engineer.shift_end, engineer.rating_tier,
+                         start.available_min if start else 0)
+            if signature in unused_profiles:
+                continue
+            unused_profiles.add(signature)
+        found = best_insertion(geo, engineer, order_ids, order.id, start, lunch=plan.params.lunch)
         if found is None:
             violation = first_blocking_violation(geo, engineer, order_ids, order.id, start)
             if violation is not None:
@@ -207,7 +226,7 @@ def _alternative_reason(
             return (
                 f"В маршруте {chosen.name} заявка добавляет {decimal(own)} км, у другого инженера "
                 f"вставка стоила бы {decimal(best_delta)} км. План выбирается целиком: сначала "
-                f"число выполненных заявок, затем число инженеров, затем общий пробег, "
+                f"покрытие аварий, подключений и остальных заявок, затем число инженеров и пробег, "
                 f"поэтому отдельная заявка не обязательно стоит у самого дешёвого исполнителя."
             )
         return (
@@ -276,7 +295,7 @@ def explain_plan(geo: Geo, plan: Plan) -> str:
         f"Назначено {m.assigned} из {m.orders_total} заявок."
     ]
     if m.urgent_total:
-        parts.append(f"Срочных выполнено {m.urgent_assigned} из {m.urgent_total}.")
+        parts.append(f"Срочных назначено {m.urgent_assigned} из {m.urgent_total}.")
 
     if plan.unassigned:
         from collections import Counter

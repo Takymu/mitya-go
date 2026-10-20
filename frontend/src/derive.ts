@@ -1,3 +1,4 @@
+import { tr } from './i18n/i18n'
 import { effectiveTier, engineerName } from './labels'
 import { minutes } from './time'
 import type { Change, Diff, Engineer, JobProgress, Matched, Metrics, Order, Plan, PlanEvent, PlanResponse, Scenario, Stop, Variant } from './types'
@@ -175,6 +176,7 @@ export interface EventReview {
   added?: string
   decide: (apply: boolean) => void
   variants: Variant[]
+  recommended: string
   chosen: string
   dropsByPlan: Record<string, string[]>
   onChoose: (planId: string) => void
@@ -183,6 +185,7 @@ export interface EventReview {
 }
 
 export const matchedFrom = (response: PlanResponse): Matched => ({
+  execution_time: response.execution_time,
   optimized: response.optimized,
   baseline: response.baseline,
   control: response.control,
@@ -203,9 +206,9 @@ export function addedLabel(event: PlanEvent, plan: Plan, scenario: Scenario): st
   }
   const ref = stopsByOrder(plan)[event.order.id]
   if (!ref) {
-    return `${event.order.id} не размещена`
+    return tr('ui.analysis.event.unplaced', { order: event.order.id })
   }
-  return `${event.order.id} → ${engineerName(scenario.engineers, ref.engineerId)}, начало ${ref.stop.start}`
+  return tr('ui.analysis.event.placed', { order: event.order.id, engineer: engineerName(scenario.engineers, ref.engineerId), start: ref.stop.start })
 }
 
 const visitKeys = (plan: Plan) =>
@@ -304,6 +307,48 @@ export function compareWithBaseline(
   }
 }
 
+export type PairKey = 'emergencies' | 'orders' | 'engineers' | 'km'
+
+export interface PairRow {
+  key: PairKey
+  a: number
+  b: number
+  delta: number
+  better: boolean | null
+}
+
+export interface PairComparison {
+  rows: PairRow[]
+  winner: 'a' | 'b' | null
+  decidedBy: PairKey | null
+}
+
+const TENTHS = 10
+
+export function comparePair(a: Metrics, b: Metrics): PairComparison {
+  const sameCoverage = a.urgent_assigned === b.urgent_assigned && a.assigned === b.assigned
+  const km = pairRow('km', a.distance_total_km, b.distance_total_km, false)
+
+  const rows = [
+    pairRow('emergencies', a.urgent_assigned, b.urgent_assigned, true),
+    pairRow('orders', a.assigned, b.assigned, true),
+    pairRow('engineers', a.engineers_used, b.engineers_used, false),
+    sameCoverage ? km : { ...km, better: null },
+  ]
+  const deciding = rows.find((row) => row.better !== null)
+  if (deciding === undefined) {
+    return { rows, winner: null, decidedBy: null }
+  }
+
+  return { rows, winner: deciding.better ? 'a' : 'b', decidedBy: deciding.key }
+}
+
+function pairRow(key: PairKey, a: number, b: number, higherIsBetter: boolean): PairRow {
+  const delta = Math.round((a - b) * TENTHS) / TENTHS
+
+  return { key, a, b, delta, better: compareWithBaseline(delta, 0, higherIsBetter).better }
+}
+
 export interface KpiView {
   assigned: number
   total: number
@@ -323,7 +368,7 @@ export function kpiFromPlan(plan: Plan, scenario: Scenario): KpiView {
     engineersUsed: m.engineers_used,
     engineersTotal: m.engineers_total,
     km: m.distance_total_km,
-    rescheduled: m.rescheduled,
+    rescheduled: m.rescheduled ?? 0,
     tiers: tierCoverage(scenario, assignedOrderIds(plan)),
     response: m.response_measured
       ? { median: m.response_median_min, max: m.response_max_min, over: m.response_over_norm, measured: m.response_measured }

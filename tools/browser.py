@@ -27,12 +27,18 @@ CHROME_CANDIDATES = [
 
 
 def find_chrome() -> str:
+    configured = os.environ.get("CHROME_PATH")
+    if configured and Path(configured).is_file():
+        return configured
     for candidate in CHROME_CANDIDATES:
         if Path(candidate).is_file():
             return candidate
     found = shutil.which("chrome") or shutil.which("chromium") or shutil.which("msedge")
     if found:
         return found
+    for candidate in sorted((Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux*/chrome"), reverse=True):
+        if candidate.is_file():
+            return str(candidate)
     raise RuntimeError("не найден Chrome или Edge, укажите путь в CHROME_CANDIDATES")
 
 
@@ -97,6 +103,7 @@ class Browser:
         self.send("Page.enable")
         self.send("Runtime.enable")
         self.send("Log.enable")
+        self.send("Emulation.setDeviceMetricsOverride", width=self.width, height=self.height, deviceScaleFactor=1, mobile=False)
         return self
 
     def __exit__(self, *exc) -> None:
@@ -129,6 +136,10 @@ class Browser:
     def goto(self, url: str, wait_ms: int = 2500) -> None:
         self.send("Page.navigate", url=url)
         self.wait(wait_ms)
+
+    def viewport(self, width: int, height: int, mobile: bool = False) -> None:
+        self.width, self.height = width, height
+        self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile)
 
     def wait(self, milliseconds: int) -> None:
         time.sleep(milliseconds / 1000)

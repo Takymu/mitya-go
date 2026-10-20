@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,7 +14,11 @@ from pathlib import Path
 from planner.core.models import Plan, Scenario
 from planner.core.travel import OSRM_PROFILE, PUBLIC_OSRM, haversine_km, osrm_cache_key
 from planner.core.validate import Geo
-from planner.paths import CACHE_DIR
+from planner.kernel.route_geometry import cached_shape_leg, payload_legs, route_payload, store_shape_leg
+from planner.paths import CACHE_DIR as DATA_CACHE_DIR, RUNTIME_DIR
+
+CACHE_DIR = RUNTIME_DIR / "cache"
+SHIPPED_SHAPES_DIR = DATA_CACHE_DIR / "shapes"
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,10 @@ def _cache_path(points: list[tuple[float, float]]) -> Path:
 
 
 def _cached_line(points: list[tuple[float, float]]) -> list[list[float]] | None:
+    if len(points) == 2:
+        cached = cached_shape_leg(points, OSRM_PROFILE, CACHE_DIR, SHIPPED_SHAPES_DIR)
+        if cached is not None:
+            return [list(point) for point in cached]
     path = _cache_path(points)
     if not path.is_file():
         return None
@@ -78,32 +87,23 @@ def fetch_line(
     if len(points) > MAX_WAYPOINTS:
         return None, f"слишком много точек в маршруте: {len(points)}"
 
+    if len(points) > 2:
+        cached_legs = [cached_shape_leg(pair, OSRM_PROFILE, CACHE_DIR, SHIPPED_SHAPES_DIR) for pair in zip(points, points[1:])]
+        if all(leg is not None for leg in cached_legs):
+            return [list(point) for index, leg in enumerate(cached_legs) for point in (leg if index == 0 else leg[1:])], None
+
     cached = _cached_line(points)
     if cached is not None:
         return cached, None
 
-    import httpx
-
-    coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points)
-    url = f"{base_url.rstrip('/')}/route/v1/{OSRM_PROFILE}/{coordinates}"
     try:
-        response = httpx.get(
-            url,
-            params={"overview": "full", "geometries": "geojson", "continue_straight": "false"},
-            timeout=timeout,
-        )
-        response.raise_for_status()
-        payload = response.json()
+        route = route_payload(points, base_url, timeout)
+        line = [[lat, lon] for lon, lat in route["geometry"]["coordinates"]]
+        for pair, piece in zip(zip(points, points[1:]), payload_legs(points, route)):
+            if piece is not None:
+                store_shape_leg(pair, OSRM_PROFILE, piece, CACHE_DIR)
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {exc}"
-
-    if payload.get("code") != "Ok" or not payload.get("routes"):
-        return None, f"ответ без маршрута ({payload.get('code')})"
-
-    try:
-        line = [[lat, lon] for lon, lat in payload["routes"][0]["geometry"]["coordinates"]]
-    except Exception as exc:
-        return None, f"не разобрали геометрию: {exc}"
+        return None, f"OSRM: {type(exc).__name__}"
 
     _store_line(points, line)
     return line, None
@@ -157,19 +157,21 @@ def split_legs(
     return legs
 
 
-def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
-    """Геометрия всех маршрутов плана."""
+def build(
+    geo: Geo, plan: Plan, base_url: str | None = None, *, engineer_ids: Sequence[str] | None = None
+) -> PlanGeometry:
+    """Геометрия маршрутов плана, при заданных engineer_ids только для выбранных инженеров."""
     url = base_url or os.environ.get("OSRM_URL") or PUBLIC_OSRM
     tasks = {
         route.engineer_id: route_points(geo, plan, route.engineer_id)
         for route in plan.routes
-        if route.stops
+        if route.stops and (engineer_ids is None or route.engineer_id in engineer_ids)
     }
     tasks = {engineer_id: points for engineer_id, points in tasks.items() if len(points) >= 2}
     if not tasks:
         return PlanGeometry(available=False, errors=["в плане нет маршрутов"])
 
-    result = PlanGeometry(available=False, source=url)
+    result = PlanGeometry(available=False, source="osrm")
     with ThreadPoolExecutor(max_workers=6) as pool:
         fetched = dict(
             zip(
@@ -179,11 +181,29 @@ def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
         )
 
     for engineer_id, (line, error) in fetched.items():
-        result.legs[engineer_id] = split_legs(tasks[engineer_id], line)
+        result.legs[engineer_id] = [
+            _cached_line([*pair]) or piece
+            for pair, piece in zip(zip(tasks[engineer_id], tasks[engineer_id][1:]), split_legs(tasks[engineer_id], line))
+        ]
         if line:
             result.routes[engineer_id] = line
         elif error:
             result.errors.append(f"{engineer_id}: {error}")
+
+        route = plan.routes_by_engineer[engineer_id]
+        for index, stop in enumerate(route.stops):
+            if stop.travel_origin and stop.travel_origin.has_coords:
+                points = [stop.travel_origin.coords, geo.orders[stop.order_id].coords]
+                diverted, problem = fetch_line(points, url, LEG_TIMEOUT_S)
+                result.legs[engineer_id][index] = diverted or [[*p] for p in points]
+                if problem:
+                    result.errors.append(f"{engineer_id}: путь от текущего положения оценён по прямой")
+            if stop.travel_path and stop.path_source == "road":
+                result.legs[engineer_id][index] = stop.travel_path
+        if route.travel_history:
+            pieces = [(stop.departure or stop.arrival, result.legs[engineer_id][i]) for i, stop in enumerate(route.stops)]
+            pieces.extend((trace.started_at, trace.path) for trace in route.travel_history)
+            result.routes[engineer_id] = [point for _, piece in sorted(pieces, key=lambda item: item[0]) for point in piece]
 
     result.available = bool(result.routes)
     return result
@@ -240,14 +260,14 @@ def _fetch_chain(chain: list[Leg], base_url: str) -> tuple[dict[Leg, list[list[f
     for leg, piece in zip(chain, split_legs(points, line)):
         if len(piece) < 3:
             continue
-        lines[leg] = piece[1:-1]
-        _store_line([*leg], lines[leg])
+        lines[leg] = _cached_line([*leg]) or piece
+        store_shape_leg(leg, OSRM_PROFILE, tuple(map(tuple, lines[leg])), CACHE_DIR)
     return lines, error is not None
 
 
 def _run(tasks: list, base_url: str, found: dict, deadline: float) -> int:
-    if not tasks:
-        return 0
+    if not tasks or time.monotonic() >= deadline:
+        return len(tasks)
     pool = ThreadPoolExecutor(max_workers=LEG_WORKERS)
     futures = [pool.submit(task, item, base_url) for task, item in tasks]
     failures = 0
@@ -277,9 +297,10 @@ def fetch_legs(
 
     deadline = time.monotonic() + LEG_DEADLINE_S
     whole = [
-        chain
+        chain[start : start + MAX_WAYPOINTS - 1]
         for chain in chains or []
-        if len(chain) < MAX_WAYPOINTS and sum(leg in missing for leg in chain) >= 2
+        for start in range(0, len(chain), MAX_WAYPOINTS - 1)
+        if sum(leg in missing for leg in chain[start : start + MAX_WAYPOINTS - 1]) >= 2
     ]
     failures = _run([(_fetch_chain, chain) for chain in whole], url, found, deadline)
     tasks = len(whole)

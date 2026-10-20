@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import os
 from dataclasses import dataclass
@@ -14,6 +12,7 @@ import numpy as np
 from planner.core.models import Transport
 from planner.core.text import short_number
 from planner.paths import CACHE_DIR
+from planner.kernel.route_geometry import osrm_cache_key, osrm_get
 
 EARTH_RADIUS_KM = 6371.0088
 
@@ -111,14 +110,6 @@ def haversine_matrix(points: list[tuple[float, float]]) -> np.ndarray:
     dlon = lon[:, None] - lon[None, :]
     h = np.sin(dlat / 2) ** 2 + np.cos(lat)[:, None] * np.cos(lat)[None, :] * np.sin(dlon / 2) ** 2
     return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(h, 0.0, 1.0)))
-
-
-def osrm_cache_key(points: list[tuple[float, float]]) -> str:
-    """Имя файла кэша для ответа OSRM по этим точкам."""
-    payload = json.dumps(
-        [[round(lat, 6), round(lon, 6)] for lat, lon in points], separators=(",", ":")
-    )
-    return hashlib.sha256(f"{OSRM_PROFILE}|{payload}".encode()).hexdigest()[:16]
 
 
 class TravelModel:
@@ -225,12 +216,10 @@ class OsrmTravel(TravelModel):
         self._time_cache.clear()
 
     def _fetch(self) -> np.ndarray | None:
-        import httpx
-
         coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in self.points)
         url = f"{self.base_url}/table/v1/{OSRM_PROFILE}/{coordinates}"
         try:
-            response = httpx.get(url, params={"annotations": "distance"}, timeout=self.timeout_s)
+            response = osrm_get(url, {"annotations": "distance"}, self.timeout_s)
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:

@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import './SplitHandle.css'
 
 const MIN_SHARE = 0.2
 const MAX_SHARE = 0.85

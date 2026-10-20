@@ -1,10 +1,13 @@
+import { tr } from './i18n/i18n'
 import { departureMin, hhmm, minutes } from './time'
 import type { Stop } from './types'
+
+export type OrderStatus = 'assigned' | 'sent' | 'enroute' | 'working' | 'done' | 'overdue' | 'cancelled'
 
 export type StepState = 'done' | 'current' | 'todo'
 
 export interface VisitStep {
-  key: 'assigned' | 'departed' | 'arrived' | 'waiting' | 'started' | 'finished'
+  key: 'sent' | 'enroute' | 'working' | 'done'
   label: string
   time: string | null
   at: number
@@ -14,33 +17,70 @@ export interface VisitStep {
 
 type StepDraft = Omit<VisitStep, 'state' | 'note'>
 
-function draftSteps(stop: Stop): StepDraft[] {
-  const steps: StepDraft[] = [
-    { key: 'assigned', label: 'Назначена', time: null, at: -Infinity },
-    { key: 'departed', label: 'Выехал', time: hhmm(departureMin(stop)), at: departureMin(stop) },
-    { key: 'arrived', label: 'Прибыл', time: stop.arrival, at: minutes(stop.arrival) },
-  ]
-  if (stop.wait_min > 0) {
-    steps.push({ key: 'waiting', label: 'Ожидание окна', time: `до ${stop.start}`, at: minutes(stop.arrival) })
+export function orderStatus(stop: Stop, now: number | null, cancelled = false): OrderStatus {
+  if (cancelled) {
+    return 'cancelled'
   }
-  steps.push(
-    { key: 'started', label: 'Начал работу', time: stop.start, at: minutes(stop.start) },
-    { key: 'finished', label: 'Завершил', time: stop.finish, at: minutes(stop.finish) },
-  )
-  return steps
+  if (now === null) {
+    return 'assigned'
+  }
+  const start = minutes(stop.start)
+
+  if (now >= minutes(stop.finish)) {
+    return 'done'
+  }
+  if (now >= start) {
+    return 'working'
+  }
+  if (stop.late_min > 0 && now >= start - stop.late_min) {
+    return 'overdue'
+  }
+  if (now >= departureMin(stop)) {
+    return 'enroute'
+  }
+  return 'sent'
 }
 
-function liveNote(key: VisitStep['key'], stop: Stop): string | null {
+export function orderStatusLabel(status: OrderStatus): string {
+  return tr(`ui.day.status.${status}`)
+}
+
+export function visitSteps(stop: Stop, now: number | null): VisitStep[] {
+  const drafts = draftSteps(stop, now === null)
+  if (now === null) {
+    return drafts.map((step) => ({ ...step, state: 'todo', note: null }))
+  }
+  const current = currentIndex(drafts, now)
+  const finished = drafts[current].key === 'done'
+
+  return drafts.map((step, i) => {
+    if (i < current || (finished && i === current)) {
+      return { ...step, state: 'done', note: null }
+    }
+    if (i === current) {
+      return { ...step, state: 'current', note: liveNote(step.key, stop, now) }
+    }
+    return { ...step, state: 'todo', note: null }
+  })
+}
+
+function draftSteps(stop: Stop, draft: boolean): StepDraft[] {
+  return [
+    { key: 'sent', label: orderStatusLabel(draft ? 'assigned' : 'sent'), time: null, at: -Infinity },
+    { key: 'enroute', label: orderStatusLabel('enroute'), time: hhmm(departureMin(stop)), at: departureMin(stop) },
+    { key: 'working', label: orderStatusLabel('working'), time: stop.start, at: minutes(stop.start) },
+    { key: 'done', label: orderStatusLabel('done'), time: stop.finish, at: minutes(stop.finish) },
+  ]
+}
+
+function liveNote(key: VisitStep['key'], stop: Stop, now: number): string | null {
   switch (key) {
-    case 'assigned':
-      return `выедет в ${hhmm(departureMin(stop))}`
-    case 'departed':
-      return `в пути, приедет в ${stop.arrival}`
-    case 'waiting':
-      return `ждёт окна до ${stop.start}`
-    case 'arrived':
-    case 'started':
-      return `на объекте до ${stop.finish}`
+    case 'sent':
+      return tr('ui.day.step.departs', { time: hhmm(departureMin(stop)) })
+    case 'enroute':
+      return now >= minutes(stop.arrival) ? tr('ui.day.step.waits', { time: stop.start }) : tr('ui.day.step.arrives', { time: stop.arrival })
+    case 'working':
+      return tr('ui.day.step.onsite', { time: stop.finish })
     default:
       return null
   }
@@ -54,22 +94,4 @@ function currentIndex(steps: StepDraft[], now: number): number {
     }
   })
   return index
-}
-
-export function visitSteps(stop: Stop, now: number | null): VisitStep[] {
-  const drafts = draftSteps(stop)
-  if (now === null) {
-    return drafts.map((step) => ({ ...step, state: 'todo', note: null }))
-  }
-  const current = currentIndex(drafts, now)
-  const finished = drafts[current].key === 'finished'
-  return drafts.map((step, i) => {
-    if (i < current || (finished && i === current)) {
-      return { ...step, state: 'done', note: null }
-    }
-    if (i === current) {
-      return { ...step, state: 'current', note: liveNote(step.key, stop) }
-    }
-    return { ...step, state: 'todo', note: null }
-  })
 }

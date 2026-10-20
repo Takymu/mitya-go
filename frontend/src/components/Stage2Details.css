@@ -1,0 +1,14 @@
+.stage2-details { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); font-size: var(--font-s); line-height: 1.55; }
+.stage2-details p { margin: var(--space-3) 0; }
+.stage2-details details + details { margin-top: var(--space-4); }
+.stage2-details summary { cursor: pointer; font-weight: 600; }
+.stage2-details fieldset { border: 0; padding: var(--space-3) 0; margin: 0; }
+.stage2-details input, .stage2-details select, .stage2-details textarea { max-width: 100%; }
+.stage2-details textarea { width: 100%; margin: var(--space-3) 0; min-height: var(--textarea-min); }
+.stage2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.stage2-grid label { display: grid; gap: var(--space-2); }
+.stage2-grid input { width: 100%; }
+.rating-stars { display: flex; gap: var(--space-2); }
+.rating-stars button { min-width: var(--row-l); color: var(--amber); font-size: var(--font-2xl); padding: var(--space-1) var(--space-2); }
+.rating-stars button[aria-pressed='true'] { border-color: var(--amber); background: var(--warn-soft); }
+.factor-source { font-size: var(--font-xs); color: var(--faint); font-weight: 500; }

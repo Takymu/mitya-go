@@ -2,7 +2,19 @@ export type Skill = 'local' | 'connection' | 'emergency'
 export type Transport = 'car' | 'foot' | 'bike' | 'public'
 export type Priority = 'normal' | 'urgent'
 export type MapMode = 'plan' | 'sim'
-export type Objective = 'auto' | 'min_engineers' | 'min_distance' | 'balanced'
+export type Objective = 'auto' | 'min_engineers' | 'min_distance' | 'balanced' | 'rating_priority'
+
+export interface ObjectFactors {
+  floor?: number | null
+  elevator?: boolean | null
+  entrances?: number | null
+  apartments?: number | null
+  wiring: 'ready' | 'normal' | 'complex'
+  gigabit?: boolean | null
+  building_type?: 'apartment' | 'private' | 'unknown'
+  source?: string
+  sources?: Record<string, string>
+}
 
 export interface Point {
   address: string
@@ -23,6 +35,12 @@ export interface Order {
   work_type: string
   description: string
   duration_min: number
+  base_duration_min?: number | null
+  base_tech_min?: number | null
+  base_docs_min?: number
+  complexity_factor?: number
+  object_factors?: ObjectFactors | null
+  duration_explanation?: string[]
   window_start: string
   window_end: string
   priority: Priority
@@ -39,6 +57,14 @@ export interface Engineer {
   shift_start: string
   shift_end: string
   start: Point
+  home?: Point | null
+  start_mode?: 'office' | 'home' | 'base' | 'custom'
+  reserve?: boolean
+  rating_average?: number | null
+  rating_count?: number
+  rating_score?: number
+  rating_tier?: string
+  rating_source?: string
 }
 
 export interface Stop {
@@ -53,6 +79,9 @@ export interface Stop {
   locked: boolean
   late_min: number
   departure: string | null
+  travel_origin?: Point | null
+  travel_path?: [number, number][]
+  path_source?: string
 }
 
 export interface Route {
@@ -63,6 +92,7 @@ export interface Route {
   work_min: number
   wait_min: number
   end_time: string
+  travel_history?: { started_at: string; finished_at: string; arrived_at?: string | null; distance_km: number; travel_min: number; path: [number, number][]; source: string }[]
   break: { start: string; finish: string } | null
 }
 
@@ -86,6 +116,13 @@ export interface Unassigned {
 }
 
 export interface Metrics {
+  rating_average_assigned?: number
+  rating_by_tier?: Record<string, number>
+  rating_unrated_assigned?: number
+  reserve_used?: number
+  base_work_min_total?: number
+  complex_orders?: number
+  simple_orders?: number
   orders_total: number
   assigned: number
   unassigned: number
@@ -99,10 +136,10 @@ export interface Metrics {
   travel_min_total: number
   work_min_total: number
   wait_min_total: number
-  utilization_by_engineer: Record<string, number>
+  utilization_by_engineer: Record<string, number> | null
   extra_engineers_needed: number
-  late_risk: number
-  rescheduled: number
+  late_risk: number | null
+  rescheduled: number | null
   response_measured: number
   response_median_min: number
   response_max_min: number
@@ -139,7 +176,10 @@ export interface PlanParams {
   lunch: boolean
   allow_reschedule: boolean
   travel_model: string
+  plugins?: string[]
   required_orders?: string[]
+  variable_duration?: boolean
+  start_mode?: 'existing' | 'office' | 'home'
 }
 
 export interface WorkType {
@@ -152,7 +192,9 @@ export interface WorkType {
 }
 
 export interface Plan {
+  name?: string
   id: string
+  version?: number
   scenario_id: string
   kind: 'optimized' | 'baseline'
   origin: 'solver' | 'manual' | 'event'
@@ -160,6 +202,8 @@ export interface Plan {
   planned_from: string
   parent_plan_id: string | null
   event: PlanEvent | null
+  event_history?: PlanEvent[]
+  diagnostics?: Record<string, unknown>
   routes: Route[]
   unassigned: Unassigned[]
   metrics: Metrics
@@ -169,6 +213,7 @@ export interface Plan {
 }
 
 export interface Scenario {
+  execution_id?: string
   id: string
   name: string
   date: string
@@ -214,9 +259,10 @@ export interface ControlReference {
   rows: ControlRow[]
 }
 
-export type VariantKey = 'min_engineers' | 'min_distance' | 'balanced'
+export type VariantKey = 'min_engineers' | 'min_distance' | 'balanced' | 'rating_priority'
 
 export interface Variant {
+  name?: string | null
   key: VariantKey
   title: string
   plan_id: string
@@ -231,6 +277,8 @@ export interface PlanResponse {
   scenario: Scenario
   variants: Variant[]
   diff: Diff | null
+  undo_plan_id?: string | null
+  execution_time?: string | null
 }
 
 export interface SavedPlan {
@@ -253,7 +301,7 @@ export interface JobProgress {
 }
 
 export interface UploadProgress {
-  stage: 'geocode'
+  stage: 'geocode' | 'kernel'
   done: number
   total: number
 }
@@ -273,7 +321,13 @@ export interface ShiftedVisit {
   to_start: string
 }
 
-export type CandidateReasonCode = 'NO_SKILL' | 'NO_TRANSPORT' | 'NO_EQUIPMENT' | 'WINDOW' | 'SHIFT' | 'LUNCH' | 'CAPACITY'
+export type CandidateReasonCode = 'NO_SKILL' | 'NO_TRANSPORT' | 'NO_EQUIPMENT' | 'WINDOW' | 'SHIFT' | 'LUNCH' | 'CAPACITY' | 'LOCKED' | 'ENGINEER_UNAVAILABLE'
+
+export interface CandidateRating {
+  tier: string
+  score: number
+  count: number
+}
 
 export interface Candidate {
   engineer_id: string
@@ -284,10 +338,12 @@ export interface Candidate {
   arrival: string | null
   start: string | null
   added_km: number | null
+  added_min?: number | null
   donor_removed_km: number | null
   total_delta_km: number | null
   shifted: ShiftedVisit[]
   preview_routes: Record<string, string[]>
+  rating?: CandidateRating | null
 }
 
 export interface Change {
@@ -318,10 +374,12 @@ export interface Diff {
 
 export interface PlanGeometry {
   available: boolean
+  loading?: boolean
   source: string
   profile: string
   routes: Record<string, [number, number][]>
   legs: Record<string, [number, number][][]>
+  estimated?: Record<string, boolean[]>
   errors: string[]
 }
 
@@ -333,8 +391,9 @@ export interface ReplanResponse {
 }
 
 export interface Matched {
+  execution_time?: string | null
   optimized: Plan
-  baseline: Plan
+  baseline: Plan | null
   control: ControlReference
   scenario: Scenario
 }

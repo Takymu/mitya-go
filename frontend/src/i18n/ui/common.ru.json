@@ -1,0 +1,10 @@
+{
+  "cancel": "Отмена",
+  "close": "Закрыть",
+  "save": "Сохранить",
+  "apply": "Применить",
+  "unit.km": "км",
+  "unit.min": "мин",
+  "unit.h": "ч",
+  "orders": "{count, plural, one {# заявка} few {# заявки} many {# заявок} other {# заявки}}"
+}

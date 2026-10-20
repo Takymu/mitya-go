@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from planner.core.models import Engineer, Order, Point, Scenario, Skill, Transport
+from planner.kernel.vocabulary import MAX_ENGINEERS
 from planner.paths import CONFIG_DIR
 
 MAX_ATTEMPTS = 100
@@ -306,6 +307,8 @@ def resize(
     region_id: str | None = None,
 ) -> Scenario:
     """Пересобирает состав бригад под заданное число (ответ экспертов, п.12)."""
+    if count > MAX_ENGINEERS:
+        raise InvariantError(f"Бригад может быть не больше {MAX_ENGINEERS}.")
     base = region_id or scenario.id
     config = load_config(base, config_path)
     minimum = min_count(config)

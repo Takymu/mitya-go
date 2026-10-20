@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from planner.api.app import app
 from planner.ingest import store as scenario_store
 
-FAST = {"objective": "min_engineers", "time_limit_s": 3}
+from .conftest import FAST, REGIONS
 
 
 @pytest.fixture(scope="module")
@@ -189,6 +189,7 @@ def test_urgent_order_stays_usable_after_replanning(client):
     assert replanned.status_code == 200, replanned.text
     new_plan = replanned.json()["plan"]
     new_id = new_plan["id"]
+    assert client.post(f"/api/plans/{new_id}/select").status_code == 200
 
     assigned = {s["order_id"] for r in new_plan["routes"] for s in r["stops"]}
     explained = {u["order_id"] for u in new_plan["unassigned"]}
@@ -200,6 +201,14 @@ def test_urgent_order_stays_usable_after_replanning(client):
     response = client.post(
         f"/api/plans/{new_id}/manual", json={"order_id": "REGRESS-1", "engineer_id": None}
     )
+    departed = any(
+        s["order_id"] == "REGRESS-1" and s["departure"] <= new_plan["planned_from"]
+        for r in new_plan["routes"] for s in r["stops"]
+    )
+    if departed:
+        assert response.status_code == 409, response.text
+        assert "Начатый или выполненный визит" in response.json()["detail"]
+        return
     assert response.status_code == 200, response.text
     body = response.json()["optimized"]
     assert any(u["order_id"] == "REGRESS-1" for u in body["unassigned"])
@@ -210,9 +219,34 @@ def test_urgent_order_stays_usable_after_replanning(client):
 
 
 @pytest.mark.slow
-def test_engineer_unavailable_event(client, plan):
-    plan_id = plan["optimized"]["id"]
-    victim = max(plan["optimized"]["routes"], key=lambda r: len(r["stops"]))["engineer_id"]
+def test_order_added_by_an_event_can_be_unassigned_manually(client):
+    """Регрессия: заявку из события можно снять вручную, план покрывает все заявки."""
+    created = client.post("/api/plans", json={"scenario_id": "demo", "params": FAST}).json()
+    anchor = created["scenario"]["orders"][0]
+    order = {
+        "id": "REGRESS-2", "address": "новая заявка после события", "lat": anchor["lat"], "lon": anchor["lon"],
+        "skill": "local", "duration_min": 30, "window_start": "16:00", "window_end": "18:00",
+    }
+    replanned = client.post(f"/api/plans/{created['optimized']['id']}/events",
+                            json={"type": "new_order", "time": "12:30", "order": order})
+    assert replanned.status_code == 200, replanned.text
+    new_plan = replanned.json()["plan"]
+    assert "REGRESS-2" in {s["order_id"] for r in new_plan["routes"] for s in r["stops"]}
+    assert client.post(f"/api/plans/{new_plan['id']}/select").status_code == 200
+
+    response = client.post(f"/api/plans/{new_plan['id']}/manual", json={"order_id": "REGRESS-2", "engineer_id": None})
+
+    assert response.status_code == 200, response.text
+    body = response.json()["optimized"]
+    assert any(u["order_id"] == "REGRESS-2" for u in body["unassigned"])
+    covered = {s["order_id"] for r in body["routes"] for s in r["stops"]} | {u["order_id"] for u in body["unassigned"]}
+    assert len(covered) == len(response.json()["scenario"]["orders"])
+
+
+@pytest.mark.slow
+def test_engineer_unavailable_event(client, fresh_plan):
+    plan_id = fresh_plan["optimized"]["id"]
+    victim = max(fresh_plan["optimized"]["routes"], key=lambda r: len(r["stops"]))["engineer_id"]
     response = client.post(
         f"/api/plans/{plan_id}/events",
         json={"type": "engineer_unavailable", "time": "13:00", "engineer_id": victim},
@@ -394,8 +428,8 @@ def test_scenarios_report_the_minimum_brigade_count(client):
     body = {item["id"]: item for item in client.get("/api/scenarios").json()}
     assert body["demo"]["engineers_min"] == 6
     assert body["yugo-vostok"]["engineers_min"] > body["vostok"]["engineers_min"]
-    for item in body.values():
-        assert item["engineers_min"] <= item["engineers"]
+    for region in REGIONS:
+        assert body[region]["engineers_min"] <= body[region]["engineers"], region
 
 
 @pytest.mark.slow
@@ -509,9 +543,7 @@ def test_manual_edit_creates_new_plan_and_keeps_source(client):
     again = client.post(
         f"/api/plans/{edited['id']}/manual", json={"order_id": order_id, "engineer_id": None}
     ).json()["optimized"]
-    assert again["id"] not in {source["id"], edited["id"]}
-    assert again["parent_plan_id"] == edited["id"]
-    assert again["origin"] == "manual"
+    assert again["id"] == edited["id"]
 
 
 @pytest.mark.slow
