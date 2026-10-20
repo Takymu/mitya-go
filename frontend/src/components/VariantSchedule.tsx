@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 
+import { useT } from '../i18n/I18nProvider'
 import type { Plan, Scenario } from '../types'
 import { changesBetween } from '../variant-diff'
 import { ReviewSchedule } from './ReviewSchedule'
@@ -11,43 +12,15 @@ export interface VariantOption {
 
 interface VariantScheduleProps {
   scenario: Scenario
-  current: Plan
-  currentTitle: string
-  options: VariantOption[]
-  otherId: string
-  other: Plan | null
-  onPick: (planId: string) => void
+  before: Plan
+  after: Plan
+  title: string
   onClose: () => void
 }
 
-export function VariantSchedule({ scenario, current, currentTitle, options, otherId, other, onPick, onClose }: VariantScheduleProps) {
-  const changes = useMemo(() => (other ? changesBetween(current, other) : null), [current, other])
-  if (!other || !changes) {
-    return (
-      <div className="review-overlay loading-screen" role="region" aria-label="Сравнение вариантов">
-        <span className="spinner lg" />
-      </div>
-    )
-  }
-  const picker = (
-    <div className="seg" role="radiogroup" aria-label="Сравнить с вариантом">
-      {options.map((option) => (
-        <button key={option.planId} type="button" role="radio" aria-checked={option.planId === otherId} className={option.planId === otherId ? 'on' : ''} onClick={() => onPick(option.planId)}>
-          {option.title}
-        </button>
-      ))}
-    </div>
-  )
-  return (
-    <ReviewSchedule
-      title={`Сравнение с выбранным: ${currentTitle}`}
-      label="Сравнение вариантов"
-      before={current}
-      after={other}
-      changes={changes}
-      scenario={scenario}
-      picker={picker}
-      onClose={onClose}
-    />
-  )
+export function VariantSchedule({ scenario, before, after, title, onClose }: VariantScheduleProps) {
+  const t = useT()
+  const changes = useMemo(() => changesBetween(before, after), [before, after])
+
+  return <ReviewSchedule title={title} label={t('ui.analysis.schedule.label')} before={before} after={after} changes={changes} scenario={scenario} onClose={onClose} />
 }

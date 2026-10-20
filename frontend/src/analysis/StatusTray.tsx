@@ -1,52 +1,50 @@
 import { formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
-import type { Translator } from '../i18n/i18n'
 import { useEditor } from '../shell/editor-context'
-import type { Metrics } from '../types'
+import { trayLevel, unservedEmergencies } from './tray'
 import './analysis.css'
 
-type Level = 'calm' | 'decision' | 'problem'
+const TIP_ID = 'an-tray-tip'
 
 export function StatusTray() {
-  const { plan, scenario, review, setWorkspace } = useEditor()
+  const { plan, scenario, sim, workspace, setWorkspace } = useEditor()
   const t = useT()
-  if (!plan) {
+  if (!plan || workspace === 'analysis') {
     return null
   }
+  const metrics = plan.metrics
+  const level = trayLevel(metrics, sim.events)
+  const unserved = unservedEmergencies(metrics, sim.events)
+  const fleet = scenario?.engineers.length ?? metrics.engineers_total
+  const km = formatKm(metrics.distance_total_km, 0)
 
-  const before = plan.metrics
-  const after = review?.record.after.metrics ?? null
-  const level = trayLevel(before, after !== null)
-  const fleet = scenario?.engineers.length ?? before.engineers_total
-  const orders = (metrics: Metrics) => t('ui.shell.status.assigned', { assigned: metrics.assigned, total: metrics.orders_total })
-  const engineers = (metrics: Metrics) => t('ui.shell.status.assigned', { assigned: metrics.engineers_used, total: fleet })
-  const km = (metrics: Metrics) => formatKm(metrics.distance_total_km, 0)
-  const title = [t('ui.shell.tray.open'), before.late_risk > 0 && t('ui.shell.tray.late', { count: before.late_risk })].filter(Boolean).join(' · ')
+  const details = [
+    t('ui.analysis.tray.orders.full', { assigned: metrics.assigned, total: metrics.orders_total }),
+    t('ui.analysis.tray.urgent.full', { assigned: metrics.urgent_assigned, total: metrics.urgent_total }),
+    t('ui.analysis.tray.engineers.full', { used: metrics.engineers_used, total: fleet }),
+    t('ui.analysis.tray.km.full', { km }),
+  ]
+  if (unserved > 0) {
+    details.unshift(t('ui.analysis.tray.unserved', { count: unserved }))
+  }
+  if (metrics.rescheduled > 0) {
+    details.push(t('ui.analysis.tray.rescheduled', { count: metrics.rescheduled }))
+  }
+  if (metrics.late_risk > 0) {
+    details.push(t('ui.analysis.tray.late', { count: metrics.late_risk }))
+  }
+
   return (
-    <button type="button" className="an-tray" title={title} onClick={() => setWorkspace('analysis')}>
-      {level !== 'calm' && <i className={`an-tray-dot ${level}`} role="img" aria-label={t(`ui.shell.tray.${level}`)} />}
-      <span>{t('ui.shell.tray.orders', { value: change(t, orders, before, after) })}</span>
-      <span>{t('ui.shell.tray.engineers', { value: change(t, engineers, before, after) })}</span>
-      <span>{change(t, km, before, after)}</span>
-    </button>
+    <div className="an-tray-box">
+      <button type="button" className="an-tray" aria-describedby={TIP_ID} onClick={() => setWorkspace('analysis')}>
+        {level !== 'calm' && <i className={`an-tray-dot ${level}`} aria-hidden />}
+        <span>{t('ui.analysis.tray.orders', { assigned: metrics.assigned, total: metrics.orders_total })}</span>
+        <span>{t('ui.analysis.tray.engineers', { used: metrics.engineers_used, total: fleet })}</span>
+        <span>{km}</span>
+      </button>
+      <span id={TIP_ID} role="tooltip" className="an-tray-tip">
+        {details.join(' · ')}. {t('ui.analysis.tray.open')}
+      </span>
+    </div>
   )
-}
-
-function change(t: Translator, format: (metrics: Metrics) => string, before: Metrics, after: Metrics | null): string {
-  if (after === null) {
-    return format(before)
-  }
-
-  return t('ui.shell.tray.change', { before: format(before), after: format(after) })
-}
-
-function trayLevel(metrics: Metrics, decision: boolean): Level {
-  if (metrics.urgent_assigned < metrics.urgent_total) {
-    return 'problem'
-  }
-  if (decision) {
-    return 'decision'
-  }
-
-  return 'calm'
 }
