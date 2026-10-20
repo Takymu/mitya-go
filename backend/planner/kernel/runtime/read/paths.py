@@ -12,12 +12,12 @@ from planner.kernel.runtime.commands import Rejected
 from planner.kernel.runtime.day import schedule
 from planner.kernel.runtime.read.plan import mode_of, open_plan
 from planner.kernel.runtime.view import Runtime, RuntimeView
-from planner.kernel.views import Detour, PathsView, PlanArgs, PlanRef
+from planner.kernel.views import Detour, PathsArgs, PathsView, PlanRef
 
 Fact = TypeVar("Fact", StatusFact, PositionFact)
 
 
-def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PathsView | Rejected:
+def read(runtime: Runtime, actor: Actor, args: PathsArgs) -> PathsView | Rejected:
     """view.traced по маршрутам плана и объезды до planned_from; без плана пусто; day.missing, plan.missing."""
     view = open_plan(runtime, actor, args.day_id, args.plan_id)
     if isinstance(view, Rejected):
@@ -30,12 +30,13 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PathsView | Rejected
     drawn = {
         engineer_id: _legs(view, route, marks.get(engineer_id, []))
         for engineer_id, route in routes.items()
-        if route.visits
+        if route.visits and (args.engineer_ids is None or engineer_id in args.engineer_ids)
     }
     traced = {engineer_id: legs for engineer_id, legs in drawn.items() if legs is not None}
     detours = {
         engineer_id: _detours(view, engineer_id, routes.get(engineer_id), statuses, marks.get(engineer_id, []))
         for engineer_id, statuses in _by_engineer(view.all(StatusFact), until_s).items()
+        if args.engineer_ids is None or engineer_id in args.engineer_ids
     }
     return PathsView(
         plan=PlanRef(id=view.plan.id, version=view.plan.version),

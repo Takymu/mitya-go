@@ -80,7 +80,7 @@ it('uses the legacy upload only after the kernel refuses the file and shows the 
   expect(api.uploadJob).toHaveBeenCalledOnce()
   expect(fetch.mock.calls[0][0]).toBe('/api/imports/data-beeline.beeline-csv')
   expect(host.textContent).toBe('legacy-day')
-  expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('data-beeline.import.bad-csv'))
+  expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('Сервис планирования не выполнил запрос'))
   expect(store.invalidate).not.toHaveBeenCalled()
 })
 

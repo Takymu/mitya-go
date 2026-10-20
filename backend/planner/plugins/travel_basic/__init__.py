@@ -16,8 +16,8 @@ from planner.kernel.api import Line, PluginApi, View
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Point
+from planner.kernel.route_geometry import MAX_WAYPOINTS, osrm_route_shape, split_legs
 from planner.kernel.vocabulary import TravelMatrix
-from planner.plugins.travel_basic.geometry import MAX_WAYPOINTS, osrm_route_shape, split_legs
 
 PLUGIN = "travel-basic"
 EARTH_RADIUS_KM = 6371.0088

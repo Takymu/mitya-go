@@ -224,7 +224,10 @@ export const api = {
   nearest: (planId: string, orderId: string, signal?: AbortSignal, atTime?: string | null) =>
     request<NearestWindow>(`/plans/${planId}/nearest/${encodeURIComponent(orderId)}${atTime ? `?at_time=${atTime}` : ''}`, { signal }),
 
-  geometry: (planId: string) => request<PlanGeometry>(`/plans/${planId}/geometry`),
+  geometry: (planId: string, engineerIds?: string[]) => {
+    const params = new URLSearchParams(engineerIds?.map((id) => ['engineer_ids', id]))
+    return request<PlanGeometry>(`/plans/${planId}/geometry${params.size ? `?${params}` : ''}`)
+  },
 
   geometryLegs: (body: LegScope & { routes: Record<string, string[]> }) =>
     request<RoadLegs>('/geometry/legs', {

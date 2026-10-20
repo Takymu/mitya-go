@@ -4,10 +4,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { EngineerDetails } from '../src/components/Stage2Details'
+import { setServerDictionaries } from '../src/i18n/i18n'
+import type { PluginStatus } from '../src/kernel/types'
+import { kernelOf } from '../src/kernel/useKernel'
+import { SlotContextProvider } from '../src/slots/Slot'
 import type { Engineer, Plan } from '../src/types'
+import i18nRu from './fixtures/kernel/i18n-ru.json'
 
 const engineer = { id: 'E01', start: { address: 'Офис' } } as Engineer
-const kernelPlan = { id: 'kernel-plan-1', scenario_id: 'day-1', params: { travel_model: 'kernel' } } as Plan
+const kernelPlan = { id: 'kernel-plan-1', scenario_id: 'day-1', params: { travel_model: 'kernel', plugins: ['rating'] } } as Plan
 const rating = {
   score: 4.625,
   count: 2,
@@ -30,12 +35,15 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  setServerDictionaries({})
   vi.unstubAllGlobals()
 })
 
-async function draw(plan = kernelPlan, selected = engineer) {
+async function draw(plan = kernelPlan, selected = engineer, ratingEnabled = true) {
+  const kernel = kernelOf({ state: 'on', plugins: [{ enabled: ratingEnabled, manifest: { id: 'rating' } } as PluginStatus] })
+  const value = { dayId: plan.scenario_id, planId: plan.id, planVersion: 1, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' as const }
   await act(async () => {
-    root.render(<EngineerDetails engineer={selected} plan={plan} now={null} />)
+    root.render(<SlotContextProvider value={value} kernel={kernel}><EngineerDetails engineer={selected} plan={plan} now={null} /></SlotContextProvider>)
   })
 }
 
@@ -72,6 +80,58 @@ it('reads kernel rating and review history without calling the legacy endpoint',
   act(() => host.querySelector('summary')!.click())
   expect(host.querySelector('details')!.open).toBe(false)
   expect(host.querySelector('[role="alert"]')).toBeNull()
+})
+
+it('hides disabled kernel rating without making an unsupported query or retaining reviews', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => rating })
+  vi.stubGlobal('fetch', fetch)
+
+  await draw(kernelPlan, engineer, false)
+  expect(fetch).not.toHaveBeenCalled()
+  expect(host.querySelector('.engineer-reviews')).toBeNull()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+
+  await draw()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(host.textContent).toContain('Оценка 4.62')
+  await draw(kernelPlan, engineer, false)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(host.textContent).not.toContain('Оценка 4.62')
+  expect(host.querySelector('.engineer-reviews')).toBeNull()
+})
+
+it('does not query a plan without rating while context still has the previous plan plugins', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => rating })
+  vi.stubGlobal('fetch', fetch)
+
+  await draw()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const nextPlan = { ...kernelPlan, id: 'kernel-plan-2', params: { ...kernelPlan.params, plugins: [] } }
+  await draw(nextPlan)
+
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(host.querySelector('.engineer-reviews')).toBeNull()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+
+  await draw(kernelPlan, engineer, false)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await draw()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(host.textContent).toContain('Оценка 4.62')
+})
+
+it('shows a translated kernel rating query error instead of its internal key', async () => {
+  setServerDictionaries({ ru: i18nRu })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false,
+    status: 422,
+    json: async () => ({ detail: { reasons: [{ key: 'kernel.query.unknown', params: { name: 'rating.engineer' } }], violations: [] } }),
+  }))
+
+  await draw()
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Запрос «rating.engineer» не найден')
+  expect(host.textContent).not.toContain('kernel.query.unknown')
 })
 
 it('shows an empty kernel history without retaining the previous engineer reviews', async () => {

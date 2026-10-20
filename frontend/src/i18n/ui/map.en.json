@@ -1,4 +1,5 @@
 {
+  "routes.loading": "Loading routes: {completed} of {total}",
   "controls": "Map controls",
   "layers": "Layers",
   "colorMode": "Route colours",
@@ -16,6 +17,7 @@
   "place.crew": "Leaving from here: {count, plural, one {# engineer} other {# engineers}}",
   "place.shift": "{transport} · shift {start}-{end}",
   "order.window": "window {start}-{end}",
+  "order.engineerStart": "{name}, {time}",
   "order.unplaced": "not placed",
   "travel.spent": "Already travelled: {distance} · {duration}",
   "travel.estimated": "{text} · estimate",

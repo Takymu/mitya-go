@@ -16,7 +16,7 @@ import 'leaflet/dist/leaflet.css'
 
 import { useEngineerColor, useEngineerFocus, useMapColors, type ColorMode } from '../colors'
 import { displayAddress, ordersById } from '../derive'
-import { orderPoint, routePieces, startPlaces, startPoint, straightPath, type LatLon, type RoadLegLookup } from '../geo'
+import { orderPoint, startPlaces, startPoint, straightPath, type LatLon, type RoadLegLookup } from '../geo'
 import { usePaths } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import type { EngineerState } from '../sim'
@@ -31,7 +31,8 @@ import { goToPoint } from '../map-focus'
 import { mapFaded } from '../map/fade'
 import { TrailLegend } from '../map/TrailLegend'
 import { TrailsLayer } from '../map/TrailsLayer'
-import { pathsFromPlan } from '../map/trailPaths'
+import { pathsFromPlan, routeShapeSegments } from '../map/trailPaths'
+import { RouteLoading } from '../map/RouteLoading'
 import { trailStyle } from '../map/trailStyle'
 import { parkingLayerVisits } from '../map/trailLayer'
 import { useParking } from '../map/useParking'
@@ -42,7 +43,7 @@ import { completedActual, fieldPaths, realEngineerStates } from '../day/real-day
 import { useRealDay } from '../day/use-real-day'
 import { MapControls, useRouteTrails } from './MapControls'
 import { PLACE_TITLE, PlaceCard, PlaceFocus, type PlaceFocusTarget } from './PlaceCard'
-import { OrderCard, OrderHint, type OrderCardVisit } from './OrderCard'
+import { OrderCard, type OrderCardVisit } from './OrderCard'
 import { useMapContextMenu, type MapMenuTarget } from '../useMapInteraction'
 import { MapContextMenu, MapPointDetails } from './MapContextMenu'
 import { baseIcon, homeIcon, engineerIcon, officeIcon, pinBadgeIcon, pinIcon, shortName, visitIcon } from './mapIcons'
@@ -351,7 +352,7 @@ function MapViewInner({
   const orders = useMemo(() => ordersById(scenario), [scenario])
   const pathsView = usePaths(plan?.id ?? null).data
   const trails = useMemo(
-    () => !routesOverride && plan
+    () => !routesOverride && plan && (geometry || pathsView?.plan?.id === plan.id)
       ? pathsView && pathsView.plan?.id === plan.id ? pathsView : pathsFromPlan(plan, scenario, orders, geometry)
       : null,
     [pathsView, plan, scenario, orders, geometry, routesOverride],
@@ -389,20 +390,30 @@ function MapViewInner({
   )
   const publicRoutes = useMemo(() => Object.fromEntries(
     Object.entries(sequences)
-      .filter(([id]) => routesVisible && !routesOverride && engineersById[id]?.transport === 'public')
+      .filter(([id]) => !routesOverride && engineersById[id]?.transport === 'public')
       .map(([id, list]) => [id, straightPath(id, list, scenario, orders)])
       .filter(([, points]) => (points as LatLon[]).length > 1),
-  ) as Record<string, LatLon[]>, [sequences, routesVisible, routesOverride, engineersById, scenario, orders])
+  ) as Record<string, LatLon[]>, [sequences, routesOverride, engineersById, scenario, orders])
   const publicTrips = usePublicTrips(publicRoutes, slotProps.dayId, slotProps.planId)
   const publicSegments = useMemo(() => Object.fromEntries(
-    Object.entries(publicTrips).flatMap(([id, answer]) => {
-      if (answer.trips.length !== sequences[id]?.length) {
-        return []
-      }
-      const segments = publicTripSegments(answer, trails?.legs[id] ?? [], trails?.estimated[id] ?? [])
-      return segments.length ? [[id, segments]] : []
+    Object.entries(publicRoutes).map(([id, points]) => {
+      const answer = publicTrips[id]
+      const fallback = points.slice(1).map((point, index) => [points[index], point])
+      const segments = answer ? publicTripSegments(answer, fallback, fallback.map(() => true)) : []
+      return [id, segments]
     }),
-  ) as Record<string, TripSegment[]>, [publicTrips, sequences, trails])
+  ) as Record<string, TripSegment[]>, [publicTrips, publicRoutes])
+  const totalLegs = Object.values(sequences).reduce((sum, list) => sum + list.length, 0)
+  const completedLegs = Object.entries(sequences).reduce((sum, [id, list]) => {
+    if (publicRoutes[id]) {
+      return sum + (publicTrips[id] ? list.length : 0)
+    }
+    if (!routesOverride && geometry?.legs?.[id]) {
+      return sum + geometry.legs[id].length
+    }
+    const segments = routeShapeSegments(id, list, straightPath(id, list, scenario, orders), routesOverride ? null : geometry, routesOverride ? roadLegs : null)
+    return sum + (segments.length === 1 && !geometry?.legs?.[id] && !routesOverride ? list.length : segments.length)
+  }, 0)
   const orderVisit = (orderId: string): OrderCardVisit | null => {
     const info = shown[orderId]
     const engineer = info && engineersById[info.engineerId]
@@ -521,9 +532,6 @@ function MapViewInner({
   const bounds = useMemo(() => scenarioBounds(scenario), [scenario])
   const toolCursor = tool?.cursor ? ({ '--mp-cursor': tool.cursor } as CSSProperties) : undefined
 
-  const routePath = (id: string, list: string[], ownPlanRoute: boolean): LatLon[][] =>
-    routePieces(id, list, straightPath(id, list, scenario, orders), ownPlanRoute ? { geometry } : { roadLegs })
-
   const selectedRoutePoints = useMemo(() => {
     const ids = focus.active ? [...focus.selected] : selectedEngineer ? [selectedEngineer] : []
     return ids.flatMap((id) => (sequences[id] ? straightPath(id, sequences[id], scenario, orders) : []))
@@ -533,6 +541,7 @@ function MapViewInner({
 
   return (
     <div className={toolCursor ? 'map-shell mp-tool' : 'map-shell'} style={toolCursor}>
+      <RouteLoading completed={completedLegs} total={totalLegs} />
       {map && <MapControls map={map} bounds={bounds} office={officePoint} colorMode={colorMode} onColorMode={onColorMode}
         routesVisible={routesVisible} onRoutesVisible={setRoutesVisible}>
         {routesVisible && shownTrails && <TrailLegend />}
@@ -584,21 +593,17 @@ function MapViewInner({
           }
           const color = focus.colorOf(id)
           const isAffected = affected?.has(id)
-          const positions = routePath(id, list, !routesOverride)
-          const segments = publicSegments[id]
-          if (!positions.length && !segments) {
-            return null
-          }
-          const trail = trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: false })
+          const transport = engineersById[id]?.transport ?? 'car'
+          const segments = publicSegments[id] ?? routeShapeSegments(id, list, straightPath(id, list, scenario, orders), routesOverride ? null : geometry, routesOverride ? roadLegs : null).map((segment) => ({ ...segment, mode: transport }))
           return (
             <Fragment key={`r-${id}-${isAffected ? 'old' : 'cur'}`}>
-              {(segments ?? [{ mode: engineersById[id]?.transport ?? 'car', path: positions, estimated: false }]).map((segment, index) => {
-                const style = segments ? trailStyle({ transport: segment.mode, travelled: false, estimated: segment.estimated }) : trail
+              {segments.map((segment, index) => {
+                const style = trailStyle({ transport: segment.mode, travelled: false, estimated: segment.estimated })
                 return <Polyline
                   key={index}
                   positions={segment.path}
                   pathOptions={{
-                    className: segments ? segment.estimated ? 'route-estimated-leg' : segment.mode === 'foot' ? 'route-walk-leg' : 'route-public-leg' : undefined,
+                    className: segment.estimated ? 'route-estimated-leg' : segment.mode === 'foot' ? 'route-walk-leg' : segment.mode === 'public' ? 'route-public-leg' : undefined,
                     color,
                     weight: isAffected ? 2.5 : focusedEngineer === id || hoverEngineer === id ? style.weight + 1.5 : style.weight,
                     opacity: isAffected ? 0.5 : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
@@ -607,7 +612,7 @@ function MapViewInner({
                   bubblingMouseEvents={false}
                   eventHandlers={{ click: (event) => clickEngineer(id, event.latlng), contextmenu: (event) => openContext('engineer', event, id) }}
                 >
-                  {segments && <Tooltip direction="top">{t(segment.estimated ? 'ui.map.trail.estimated' : `ui.map.trail.${segment.mode}`)}</Tooltip>}
+                  <Tooltip direction="top">{t(segment.estimated ? 'ui.map.trail.estimated' : `ui.map.trail.${segment.mode}`)}</Tooltip>
                 </Polyline>
               })}
             </Fragment>
@@ -616,13 +621,13 @@ function MapViewInner({
         {routesVisible && visibleTrails && <TrailsLayer paths={visibleTrails} engineers={engineersById} dimmed={faded} allLegs={realTrails !== null}
           segments={publicSegments} parking={isolatedEngineer ? parking.filter(({ visit }) => visit.engineer_id === isolatedEngineer) : parking} selectedEngineer={focusedEngineer} onSelectEngineer={(id, point) => clickEngineer(id, L.latLng(point))} />}
         {routesVisible && preview &&
-          Object.entries(preview.routes).filter(([id]) => !isolatedEngineer || isolatedEngineer === id).map(([id, list]) => (
+          Object.entries(preview.routes).filter(([id]) => !isolatedEngineer || isolatedEngineer === id).flatMap(([id, list]) => routeShapeSegments(id, list, straightPath(id, list, scenario, orders), null, roadLegs).map((segment, index) => (
             <Polyline
-              key={`p-${id}`}
-              positions={routePath(id, list, false)}
-              pathOptions={{ color: focus.colorOf(id), weight: 5, opacity: focus.dimmed(id) ? FOCUS_OPACITY : 0.95 }}
+              key={`p-${id}-${index}`}
+              positions={segment.path}
+              pathOptions={{ color: focus.colorOf(id), weight: 5, opacity: focus.dimmed(id) ? FOCUS_OPACITY : 0.95, dashArray: trailStyle({ transport: engineersById[id]?.transport ?? 'car', travelled: false, estimated: segment.estimated }).dashArray }}
             />
-          ))}
+          )))}
 
         {scenario.orders.map((order) => {
           const p = orderPoint(order)
@@ -638,8 +643,8 @@ function MapViewInner({
           const pinned = required.has(order.id)
           const tooltip = (
             <>
-              <Tooltip direction="top" offset={[0, -8]}>
-                <OrderHint order={order} visit={visit} />
+              <Tooltip direction="top" offset={[0, -8]} className="order-tooltip">
+                <OrderHoverHint order={order} visit={visit} />
               </Tooltip>
               {sim && plainClicks && (
                 <Popup offset={[0, -6]} className="order-popup" minWidth={320} maxWidth={320} maxHeight={popupMaxHeight} autoPanPaddingTopLeft={POPUP_PAD_TOP_LEFT} autoPanPaddingBottomRight={POPUP_PAD_BOTTOM_RIGHT}>
@@ -772,3 +777,16 @@ function MapViewInner({
 }
 
 export const MapView = memo(MapViewInner)
+
+export function OrderHoverHint({ order, visit }: { order: Order; visit: OrderCardVisit | null }) {
+  const t = useT()
+  return (
+    <div className="order-tip">
+      <b className="order-tip-id">{order.id}</b>
+      <span>{t('ui.map.order.window', { start: order.window_start, end: order.window_end })}</span>
+      <span className={visit ? undefined : 'tip-warn'}>
+        {visit ? visit.stop ? t('ui.map.order.engineerStart', { name: visit.engineer.name, time: visit.stop.start }) : visit.engineer.name : t('ui.map.order.unplaced')}
+      </span>
+    </div>
+  )
+}

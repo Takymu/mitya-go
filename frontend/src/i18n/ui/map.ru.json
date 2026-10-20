@@ -1,4 +1,5 @@
 {
+  "routes.loading": "Загрузка маршрутов: {completed} из {total}",
   "controls": "Управление картой",
   "layers": "Слои",
   "colorMode": "Раскраска маршрутов",
@@ -16,6 +17,7 @@
   "place.crew": "Выезжают отсюда: {count, plural, one {# инженер} few {# инженера} many {# инженеров} other {# инженера}}",
   "place.shift": "{transport} · смена {start}-{end}",
   "order.window": "окно {start}-{end}",
+  "order.engineerStart": "{name}, {time}",
   "order.unplaced": "не размещена",
   "travel.spent": "Уже пройдено: {distance} · {duration}",
   "travel.estimated": "{text} · оценка",

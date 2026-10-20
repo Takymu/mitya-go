@@ -1,6 +1,8 @@
 import sys
 from collections import Counter
 
+import pytest
+
 from planner.kernel.changes import Put
 from planner.kernel.records import Engineer, Plan, Point, PositionFact, StatusFact
 from planner.kernel.runtime import day
@@ -88,6 +90,52 @@ def test_an_engineer_without_visits_has_no_lines(runtime, monkeypatch):
     found = drawn(runtime, ROADS_PLUGINS, {"e1": ("o2",), "e2": ()})
 
     assert found.legs == {"e1": ((place(DEPOT), (DEPOT.lat, DEPOT.lon + 0.01), place(ORDERS[1].point)),)}
+
+
+@pytest.mark.parametrize("engineer_ids", [("e1",), (), ("missing",)])
+def test_path_batches_trace_only_requested_engineers(runtime, selected, monkeypatch, engineer_ids):
+    complete = answer(runtime, DISPATCHER, "kernel.paths", {"day_id": DAY.id})
+    calls = []
+    traced = RuntimeView.traced
+
+    def counted(view, mode, points):
+        calls.append(points)
+        return traced(view, mode, points)
+
+    monkeypatch.setattr(RuntimeView, "traced", counted)
+
+    found = answer(runtime, DISPATCHER, "kernel.paths", {"day_id": DAY.id, "engineer_ids": engineer_ids})
+
+    assert found.plan == complete.plan
+    assert found.legs == {key: value for key, value in complete.legs.items() if key in engineer_ids}
+    assert found.estimated == {key: value for key, value in complete.estimated.items() if key in engineer_ids}
+    assert len(calls) == len(found.legs)
+
+
+def test_path_batches_exclude_other_engineers_detours(runtime, monkeypatch):
+    mark = Point(55.755, 37.61)
+    facts = [
+        Put(StatusFact("e1", "o1", "departed", 32400)),
+        Put(PositionFact("e1", 32700, mark)),
+        Put(StatusFact("e1", "o1", "interrupted", 32700)),
+    ]
+    runtime.store.apply(DAY.id, DISPATCHER, "toy-edit.mark", facts, CLOCK)
+    complete = drawn(runtime, PLUGINS, {"e1": ("o1",), "e2": ("o2",)}, planned_from=545)
+    assert "e1" in complete.detours
+    calls = []
+    traced = RuntimeView.traced
+
+    def counted(view, mode, points):
+        calls.append(points)
+        return traced(view, mode, points)
+
+    monkeypatch.setattr(RuntimeView, "traced", counted)
+
+    found = answer(runtime, DISPATCHER, "kernel.paths", {"day_id": DAY.id, "plan_id": "manual", "engineer_ids": ["e2"]})
+
+    assert found.legs == {"e2": complete.legs["e2"]}
+    assert found.detours == {}
+    assert len(calls) == 1
 
 
 def test_a_known_position_wins_over_the_start_point(runtime):

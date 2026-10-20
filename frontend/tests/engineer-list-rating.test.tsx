@@ -10,18 +10,23 @@ import { kernelDisplay } from '../src/data/kernel-display'
 import { NO_FILTER } from '../src/engineer-filter'
 import { setLang } from '../src/i18n/i18n'
 import * as kernelClient from '../src/kernel/client'
+import type { PluginStatus } from '../src/kernel/types'
+import { kernelOf } from '../src/kernel/useKernel'
 import { EngineerList } from '../src/lists/EngineerList'
+import { SlotContextProvider } from '../src/slots/Slot'
 import type { Plan } from '../src/types'
 
 const rating = { score: 3.397436, count: 73, tier: 'lower', reviews: [] }
 const noop = () => undefined
+const kernel = kernelOf({ state: 'on', plugins: [{ enabled: true, manifest: { id: 'rating' } } as PluginStatus] })
 let root: Root
 let host: HTMLDivElement
 
 function list(plan: Plan) {
   const { scenario } = kernelDisplay(fixture('kernel.plan'), null)!
   scenario.engineers = [{ ...scenario.engineers[0], id: 'S-LEAD', name: 'S-LEAD', reserve: false, rating_count: 0, rating_score: undefined, rating_tier: undefined }]
-  return <EngineerList scenario={scenario} plan={plan} liveRoutes={null} selected="S-LEAD" selectedOrder={null} onSelect={noop} onSelectOrder={noop} simStates={null} unavailable={new Set()} group={null} onGoToPlace={noop} filter={NO_FILTER} onFilter={noop} onHover={noop} expandSelected={plan.params.travel_model === 'kernel'} />
+  const value = { dayId: plan.scenario_id, planId: plan.id, planVersion: 1, selection: { orders: [], engineers: [] }, at: null, workspace: 'planning' as const }
+  return <SlotContextProvider value={value} kernel={kernel}><EngineerList scenario={scenario} plan={plan} liveRoutes={null} selected="S-LEAD" selectedOrder={null} onSelect={noop} onSelectOrder={noop} simStates={null} unavailable={new Set()} group={null} onGoToPlace={noop} filter={NO_FILTER} onFilter={noop} onHover={noop} expandSelected={plan.params.travel_model === 'kernel'} /></SlotContextProvider>
 }
 
 beforeEach(() => {
@@ -41,6 +46,7 @@ afterEach(async () => {
 describe('engineer list rating', () => {
   it('shows the computed kernel rating in the list, inspector and candidates despite empty engineer fields', async () => {
     const { plan } = kernelDisplay(fixture('kernel.plan'), null)!
+    plan.params.plugins = [...plan.params.plugins!, 'rating']
     const candidate: KernelCandidate = {
       engineer_id: 'S-LEAD', feasible: true, reason: null, cause: null, position: 0,
       arrive: 600, start: 600, added_m: 0, donor_removed_m: 0, total_delta_m: 0,

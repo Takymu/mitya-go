@@ -327,6 +327,13 @@ export interface OrderView {
   service_min: number | null
 }
 
+/** Аргументы kernel.paths: день, план и необязательный список инженеров для загрузки геометрии частями. */
+export interface PathsArgs {
+  day_id: string
+  plan_id?: string | null
+  engineer_ids?: string[] | null
+}
+
 /** Линии маршрутов плана для карты: у инженера отрезок i ведёт к визиту i; точки линии [широта, долгота]. */
 export interface PathsView {
   plan: PlanRef | null
@@ -358,7 +365,7 @@ export interface Plan {
   time_limit_s: number | null
 }
 
-/** Аргументы kernel.plan и kernel.paths: день и план; без plan_id выбранный план дня или день без плана. */
+/** Аргументы kernel.plan: день и план; без plan_id выбранный план дня или день без плана. */
 export interface PlanArgs {
   day_id: string
   plan_id?: string | null
@@ -522,7 +529,7 @@ export interface KernelQueries {
   "kernel.field": { args: FieldArgs; result: FieldView }
   "kernel.tree": { args: NoArgs; result: PlanTree }
   "kernel.compare": { args: CompareArgs; result: CompareView }
-  "kernel.paths": { args: PlanArgs; result: PathsView }
+  "kernel.paths": { args: PathsArgs; result: PathsView }
   "kernel.card": { args: CardArgs; result: CardView }
   "kernel.settings": { args: NoArgs; result: SettingsView }
 }

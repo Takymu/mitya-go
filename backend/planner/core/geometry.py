@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -157,13 +158,15 @@ def split_legs(
     return legs
 
 
-def build(geo: Geo, plan: Plan, base_url: str | None = None) -> PlanGeometry:
-    """Геометрия всех маршрутов плана."""
+def build(
+    geo: Geo, plan: Plan, base_url: str | None = None, *, engineer_ids: Sequence[str] | None = None
+) -> PlanGeometry:
+    """Геометрия маршрутов плана, при заданных engineer_ids только для выбранных инженеров."""
     url = base_url or os.environ.get("OSRM_URL") or PUBLIC_OSRM
     tasks = {
         route.engineer_id: route_points(geo, plan, route.engineer_id)
         for route in plan.routes
-        if route.stops
+        if route.stops and (engineer_ids is None or route.engineer_id in engineer_ids)
     }
     tasks = {engineer_id: points for engineer_id, points in tasks.items() if len(points) >= 2}
     if not tasks:

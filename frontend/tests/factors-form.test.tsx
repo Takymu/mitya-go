@@ -164,6 +164,6 @@ describe('kernel factors form', () => {
     await flush()
 
     expect(host!.textContent).not.toContain('Сохранено, план пересчитывается')
-    expect(host!.textContent).toMatch(/kernel\.compute\.busy|Уже идут расчёты/)
+    expect(host!.textContent).toContain('Сервис планирования не выполнил запрос')
   })
 })

@@ -9,6 +9,7 @@ describe('kernel display', () => {
   it('shows the kernel plan as the planner scenario with the validator times', () => {
     expect(display).not.toBeNull()
     expect(display!.plan.id).toBe('p-0102')
+    expect(display!.plan.params.plugins).toEqual(fixture('kernel.plan').plan!.params.plugins)
     expect(display!.scenario.id).toBe('demo')
     expect(display!.scenario.orders).toHaveLength(fixture('kernel.plan').orders.length)
     expect(display!.scenario.engineers[0]).toMatchObject({ id: 'E01', skills: ['local', 'connection'], transport: 'public' })

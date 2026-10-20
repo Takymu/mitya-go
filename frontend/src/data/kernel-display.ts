@@ -21,7 +21,7 @@ export function kernelDisplay(view: PlanView, paths: PathsView | null): KernelDi
   const routeLegs = paths !== null && paths.plan !== null && paths.plan.id === view.plan.id && paths.plan.version === view.plan.version ? paths.legs : {}
   const plan = planOf(view, scenario, routeLegs)
 
-  return { plan, scenario, geometry: geometryOf(routeLegs) }
+  return { plan, scenario, geometry: { ...geometryOf(routeLegs), estimated: paths?.plan?.id === view.plan.id && paths.plan.version === view.plan.version ? paths.estimated : undefined } }
 }
 
 export function kernelScenario(view: PlanView): Scenario {
@@ -58,6 +58,7 @@ function planOf(view: PlanView, scenario: Scenario, routeLegs: Record<string, [n
       lunch: view.plan!.params.plugins.includes('lunch-break'),
       allow_reschedule: true,
       travel_model: 'kernel',
+      plugins: view.plan!.params.plugins,
       variable_duration: view.plan!.params.plugins.includes('duration-variable'),
       start_mode: 'existing',
     },

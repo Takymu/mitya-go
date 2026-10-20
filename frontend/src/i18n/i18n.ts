@@ -74,20 +74,20 @@ export function createTranslator(lang: Lang, dictionaries: Dictionaries): Transl
     return format
   }
 
-  function translate(key: string, params: Params): string {
+  function translate(key: string, params: Params, message = false): string {
     if (KEY_PATTERN.test(key) && !Object.hasOwn(dictionaries[lang], key)) {
       warnInDevelopment(`i18n: no ${lang} text for ${key}`)
     }
     const locale = [lang, FALLBACK_LANG].find((candidate) => Object.hasOwn(dictionaries[candidate], key))
     if (!locale) {
-      return key
+      return message || key.startsWith('kernel.') ? translate('ui.data.failed', {}) : key
     }
 
     try {
       return String(compile(locale, key).format(messageValues(locale, params)))
     } catch (error) {
       warnInDevelopment(`i18n: cannot format ${key}: ${error}`)
-      return key
+      return message || key.startsWith('kernel.') ? translate('ui.data.failed', {}) : key
     }
   }
 
@@ -95,7 +95,7 @@ export function createTranslator(lang: Lang, dictionaries: Dictionaries): Transl
     if (typeof keyOrMessage === 'string') {
       return translate(keyOrMessage, params)
     }
-    return translate(keyOrMessage.key, keyOrMessage.params ?? {})
+    return translate(keyOrMessage.key, keyOrMessage.params ?? {}, true)
   }
 }
 

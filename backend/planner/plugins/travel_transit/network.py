@@ -98,6 +98,7 @@ class Pattern:
     shape: np.ndarray
     shape_km: np.ndarray
     stop_km: np.ndarray
+    path_source: str = "line"
 
     @property
     def ring(self) -> bool:
@@ -126,6 +127,7 @@ class Leg:
     color: str = ""
     board: str = ""
     alight: str = ""
+    path_source: str = "estimated"
 
 
 @dataclass(frozen=True)
@@ -298,6 +300,7 @@ class Network:
             "color": pattern.color,
             "board": self._stop_name(node),
             "path": [],
+            "path_source": pattern.path_source,
         }
 
     def _extended(self, leg: dict, start: int, end: int, minutes: float) -> dict:
@@ -358,7 +361,13 @@ def _metro_pattern(raw: dict, metro: dict) -> Pattern:
 def _ground_pattern(raw: dict, ground: dict) -> Pattern:
     stops = [ground["stops"][i] for i in raw["stops"]]
     coords = np.array([stop[2:] for stop in stops], dtype=float)
-    along = cumulative_km(coords)
+    shape = np.asarray(raw.get("shape", coords), dtype=float)
+    along = cumulative_km(shape)
+    stop_km = []
+    position = 0
+    for coord in coords:
+        position += int(np.argmin(np.linalg.norm(shape[position:] - coord, axis=1)))
+        stop_km.append(along[position])
     return Pattern(
         mode=raw["mode"],
         line=raw["line"],
@@ -368,9 +377,10 @@ def _ground_pattern(raw: dict, ground: dict) -> Pattern:
         names=tuple(stop[1] for stop in stops),
         coords=coords,
         minutes=np.concatenate([[0.0], np.cumsum(raw["run_min"])]),
-        shape=coords,
+        shape=shape,
         shape_km=along,
-        stop_km=along,
+        stop_km=np.asarray(stop_km),
+        path_source="line" if "shape" in raw else "estimated",
     )
 
 

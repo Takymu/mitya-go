@@ -1,4 +1,4 @@
-import { haversineKm, orderPoint, startPoint, type LatLon } from '../geo'
+import { haversineKm, orderPoint, startPoint, type LatLon, type RoadLegLookup } from '../geo'
 import type { Detour, PathsView } from '../kernel/types'
 import { minutes } from '../time'
 import type { Engineer, Order, Plan, PlanGeometry, Scenario } from '../types'
@@ -8,6 +8,31 @@ const STRAIGHT_POINTS = 2
 
 export interface TrailDetour extends Detour {
   estimated: boolean
+}
+
+export function routeShapeSegments(engineerId: string, orderIds: string[], straight: LatLon[], geometry: PlanGeometry | null, roadLegs?: RoadLegLookup | null): { path: LatLon[]; estimated: boolean }[] {
+  if (roadLegs) {
+    return orderIds.flatMap((_, index) => {
+      const path = roadLegs(engineerId, orderIds, index)
+      return path === undefined ? [] : [{ path: path ?? straight.slice(index, index + 2), estimated: path === null }]
+    })
+  }
+  if (!geometry) {
+    return []
+  }
+  const legs = geometry.legs?.[engineerId]
+  if (legs) {
+    return legs.flatMap((line, index) => {
+      const estimated = geometry.estimated?.[engineerId]?.[index] ?? line.length <= STRAIGHT_POINTS
+      const path = line.length > 1 ? line : estimated ? straight.slice(index, index + 2) : line
+      return path.length > 1 ? [{ path, estimated }] : []
+    })
+  }
+  const path = geometry.routes[engineerId]
+  if (path?.length) {
+    return [{ path, estimated: !geometry.available || path.length <= STRAIGHT_POINTS }]
+  }
+  return geometry.source === 'kernel' || geometry.loading ? [] : [{ path: straight, estimated: true }]
 }
 
 export function parkingWalk(spot: LatLon, door: LatLon | null): LatLon[] {
@@ -87,6 +112,9 @@ function routeLegs(
   const lines: LatLon[][] = []
   const flags: boolean[] = []
   const drawn = geometry?.legs[engineer.id]
+  if (geometry && (geometry.loading || geometry.source === 'kernel') && !drawn) {
+    return { lines, flags }
+  }
   const road = drawn && drawn.length === route.stops.length && drawn.every((line) => line.length >= 1) ? drawn : null
   let previous = startPoint(engineer, scenario)
 
@@ -104,7 +132,7 @@ function routeLegs(
           : []
     const line = road ? road[index] : fallback
     lines.push(line)
-    flags.push(road ? line.length <= STRAIGHT_POINTS : !isRoad(stop))
+    flags.push(road ? geometry?.estimated?.[engineer.id]?.[index] ?? line.length <= STRAIGHT_POINTS : !isRoad(stop))
     previous = point
   })
 

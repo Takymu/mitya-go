@@ -18,6 +18,7 @@ class Settings(BaseModel):
     model_config = FROZEN
 
     data: str = Field(default="transit/moscow", json_schema_extra=DEPLOYER_ONLY)
+    external_shapes: bool = True
 
 
 MANIFEST = Manifest(
@@ -33,7 +34,7 @@ MANIFEST = Manifest(
 
 def register(api: PluginApi) -> None:
     """Читает сеть из папки данных (без читаемых файлов плагин выключается) и регистрирует travel-time:public и trip."""
-    transit = Transit(api.data_dir / Settings.model_validate(api.settings).data)
+    transit = Transit(api.data_dir / Settings.model_validate(api.settings).data, api.cache_dir)
     network.load(transit.folder)
     api.add("travel-time", transit, key=PUBLIC)
     api.add("queries", Query(transit.trip, TripArgs, TripAnswer), key="trip")

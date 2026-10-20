@@ -31,6 +31,16 @@ it('uses only returned walk and ride paths, with an existing path for a missing 
   ])
 })
 
+it('keeps estimated walk and ride legs distinct from successful road and rail shapes', () => {
+  const path: LatLon[] = [[1, 1], [2, 2]]
+  expect(publicTripSegments({ trips: [[
+    { mode: 'walk', path, estimated: true, path_source: 'estimated' },
+    { mode: 'bus', path, estimated: true, path_source: 'estimated' },
+    { mode: 'tram', path, estimated: false, path_source: 'road' },
+    { mode: 'metro', path, estimated: false, path_source: 'line' },
+  ]] }, [], []).map((segment) => segment.estimated)).toEqual([true, true, false, false])
+})
+
 it('ignores an old trip response after the route changes', async () => {
   const pending: Array<(answer: TripAnswer) => void> = []
   const query = vi.fn(() => new Promise<TripAnswer>((resolve) => pending.push(resolve)))

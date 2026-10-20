@@ -129,8 +129,10 @@ def no_network():
     """Тесты не ходят в интернет: travel-roads и геокодеры включены по умолчанию, а ответ сети не воспроизводим."""
     with pytest.MonkeyPatch.context() as patch:
         from planner.plugins.travel_basic import MANIFEST
+        from planner.plugins.travel_transit import MANIFEST as TRANSIT_MANIFEST
 
         patch.setitem(MANIFEST.settings["properties"]["external_shapes"], "default", False)
+        patch.setitem(TRANSIT_MANIFEST.settings["properties"]["external_shapes"], "default", False)
         offline(patch)
         yield
 

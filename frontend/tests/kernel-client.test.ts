@@ -13,6 +13,7 @@ import {
 } from '../src/kernel/client'
 import type { Committed } from '../src/kernel/types'
 import { loadKernel } from '../src/kernel/useKernel'
+import { setLang, setServerDictionaries } from '../src/i18n/i18n'
 import pluginsFixture from './fixtures/kernel/plugins.json'
 import i18nRu from './fixtures/kernel/i18n-ru.json'
 
@@ -63,6 +64,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setLang('ru')
+  setServerDictionaries({})
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -184,6 +187,28 @@ describe('kernel requests', () => {
 
 describe('kernel failures', () => {
   const move = { name: 'manual.move', plan_id: 'p1', expected_version: 3 }
+
+  it('localizes Error.message while preserving structured reasons', async () => {
+    setServerDictionaries({ ru: i18nRu })
+    const reason = { key: 'kernel.query.unknown', params: { name: 'rating.engineer' } }
+    stubFetch(answer(422, { detail: { reasons: [reason], violations: [] } }))
+
+    const error = await failure(query('rating.engineer', { plan_id: 'p1', engineer_id: 'E1' }))
+
+    expect(error.message).toBe('Запрос «rating.engineer» не найден')
+    expect(error.reasons).toEqual([reason])
+  })
+
+  it('localizes unknown reasons and reason-free errors without showing internal keys or status text', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(new KernelError(422, { reasons: [{ key: 'kernel.unknown', params: {} }] }).message).toBe('Сервис планирования не выполнил запрос')
+    expect(new KernelError(0).message).toBe('Сервис планирования не отвечает')
+    expect(new KernelError(503).message).toBe('Сервис планирования не отвечает')
+    setLang('en')
+    expect(new KernelError(422, { reasons: [{ key: 'rating.unknown', params: {} }] }).message).toBe('The planning service did not complete the request')
+    expect(new KernelError(500).message).toBe('The planning service did not complete the request')
+  })
 
   it('gives the conflict body on 409', async () => {
     const conflict = { plan_id: 'p1', expected: 3, actual: 5, reason: { key: 'kernel.conflict', params: { plan: 'p1', expected: 3, actual: 5 } } }

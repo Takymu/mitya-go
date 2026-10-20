@@ -171,6 +171,7 @@
   --col-l: 132px;
   --col-xl: 168px;
   --col-2xl: 220px;
+  --map-order-tooltip-max: var(--col-2xl);
   --col-3xl: 260px;
   --col-4xl: 320px;
 

@@ -137,7 +137,7 @@ describe('messages from the server', () => {
 })
 
 describe('missing texts', () => {
-  it('falls back from English to Russian and then to the key', async () => {
+  it('falls back from English to Russian and gives readable text for unknown kernel messages', async () => {
     const { tr, setLang, setServerDictionaries } = await freshI18n()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     setServerDictionaries(KERNEL)
@@ -147,18 +147,28 @@ describe('missing texts', () => {
     const key = tr({ key: 'kernel.nowhere', params: { x: 1 } })
 
     expect(russian).toBe('Только по-русски')
-    expect(key).toBe('kernel.nowhere')
+    expect(key).toBe('The planning service did not complete the request')
     expect(warn).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the key when a template cannot be formatted', async () => {
+  it('gives readable text when a kernel template cannot be formatted', async () => {
     const { tr, setLang, setServerDictionaries } = await freshI18n()
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     setServerDictionaries(KERNEL)
     setLang('en')
 
-    expect(tr('kernel.broken', { name: 'x' })).toBe('kernel.broken')
-    expect(tr('kernel.route.start')).toBe('kernel.route.start')
+    expect(tr('kernel.broken', { name: 'x' })).toBe('The planning service did not complete the request')
+    expect(tr('kernel.route.start')).toBe('The planning service did not complete the request')
+  })
+
+  it('uses a localized fallback for unknown structured plugin messages', async () => {
+    const { tr, setLang } = await freshI18n()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(tr({ key: 'rating.unknown', params: {} })).toBe('Сервис планирования не выполнил запрос')
+    setLang('en')
+    expect(tr({ key: 'rating.unknown', params: {} })).toBe('The planning service did not complete the request')
+    expect(tr('ui.missing')).toBe('ui.missing')
   })
 })
 

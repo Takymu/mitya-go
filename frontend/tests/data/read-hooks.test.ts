@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KernelError } from '../../src/kernel/client'
 import type { KernelQueries } from '../../src/kernel/types'
 import { fixture, fixtureTransport } from '../../src/data/fixture-transport'
-import { useCard, useCompare, useDayView, usePaths, usePlanTree, usePlanView, useSettingsView } from '../../src/data/hooks'
+import { useCard, useCompare, useDayView, usePlanTree, usePlanView, useSettingsView } from '../../src/data/hooks'
 import { createDataStore, queryKey, type Loaded } from '../../src/data/store'
 import { atUrl, render, settle } from './render'
 
@@ -13,7 +13,6 @@ const HOOKS: [string, () => Loaded<unknown>, keyof KernelQueries, Record<string,
   ['useDayView', () => useDayView('demo', 51600), 'kernel.day', { day_id: 'demo', at_s: 51600 }],
   ['usePlanTree', () => usePlanTree(), 'kernel.tree', {}],
   ['useCompare', () => useCompare('p-0101', 'p-0102'), 'kernel.compare', { a: 'p-0101', b: 'p-0102' }],
-  ['usePaths', () => usePaths('p-0102'), 'kernel.paths', { day_id: 'demo', plan_id: 'p-0102' }],
   [
     'useCard',
     () => useCard({ order_id: 'V-1' }),

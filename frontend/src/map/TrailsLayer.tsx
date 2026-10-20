@@ -113,7 +113,7 @@ export function TrailsLayer({ paths, engineers, dimmed, allLegs = false, selecte
         const simulated = paths.estimated[engineerId] ?? []
 
         return legs.map((line, index) => {
-          const estimated = !allLegs && simulated[index] === true
+          const estimated = simulated[index] === true
           if ((!allLegs && !estimated) || line.length < 2) {
             return null
           }

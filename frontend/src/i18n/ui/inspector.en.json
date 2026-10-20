@@ -10,5 +10,15 @@
   "status": "Status",
   "pending": "Awaiting assignment",
   "cancelledAt": "Cancelled at {time}",
-  "parking": "Parking: search ~{search} min, walk {walk} min"
+  "parking": "Parking: search ~{search} min, walk {walk} min",
+  "timeline.title": "Order status",
+  "timeline.accepted": "Accepted",
+  "timeline.assigned": "Assigned",
+  "timeline.departed": "Engineer departed",
+  "timeline.arrived": "Arrived",
+  "timeline.started": "Started work",
+  "timeline.finished": "Finished",
+  "timeline.cancelled": "Cancelled",
+  "timeline.unplaced": "Not placed",
+  "timeline.wait": "Waiting {minutes} min"
 }

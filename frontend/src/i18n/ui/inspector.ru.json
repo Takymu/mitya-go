@@ -10,5 +10,15 @@
   "status": "Статус",
   "pending": "Ожидает назначения",
   "cancelledAt": "Отменена в {time}",
-  "parking": "Парковка: поиск ~{search} мин, пешком {walk} мин"
+  "parking": "Парковка: поиск ~{search} мин, пешком {walk} мин",
+  "timeline.title": "Статусы заявки",
+  "timeline.accepted": "Принята",
+  "timeline.assigned": "Назначена",
+  "timeline.departed": "Инженер выехал",
+  "timeline.arrived": "Прибыл",
+  "timeline.started": "Начал работу",
+  "timeline.finished": "Закончил",
+  "timeline.cancelled": "Отменена",
+  "timeline.unplaced": "Не размещена",
+  "timeline.wait": "Ожидание {minutes} мин"
 }

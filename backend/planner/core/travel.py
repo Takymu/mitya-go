@@ -12,7 +12,7 @@ import numpy as np
 from planner.core.models import Transport
 from planner.core.text import short_number
 from planner.paths import CACHE_DIR
-from planner.plugins.travel_basic.geometry import osrm_cache_key
+from planner.kernel.route_geometry import osrm_cache_key
 
 EARTH_RADIUS_KM = 6371.0088
 

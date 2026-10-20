@@ -1,3 +1,4 @@
+import { tr } from '../i18n/i18n'
 import type {
   CommandCall,
   Committed,
@@ -33,7 +34,7 @@ export class KernelError extends Error {
     readonly status: number,
     details: KernelErrorDetails = {},
   ) {
-    super(details.reasons?.[0]?.key ?? `kernel answered with status ${status}`)
+    super(tr(details.reasons?.[0] ?? (status === 0 || status === 502 || status === 503 || status === 504 ? 'ui.data.unreachable' : 'ui.data.failed')))
     this.reasons = details.reasons ?? []
     this.violations = details.violations ?? []
     this.conflict = details.conflict ?? null

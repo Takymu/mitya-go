@@ -23,6 +23,7 @@ from planner.kernel.views import (
     FieldArgs,
     FieldView,
     NoArgs,
+    PathsArgs,
     PathsView,
     PlanArgs,
     PlanTree,
@@ -46,7 +47,7 @@ QUERIES: Mapping[str, ReadQuery] = MappingProxyType({
     "kernel.field": ReadQuery(FieldArgs, FieldView, field.read),
     "kernel.tree": ReadQuery(NoArgs, PlanTree, tree.read),
     "kernel.compare": ReadQuery(CompareArgs, CompareView, compare.read),
-    "kernel.paths": ReadQuery(PlanArgs, PathsView, paths.read),
+    "kernel.paths": ReadQuery(PathsArgs, PathsView, paths.read),
     "kernel.card": ReadQuery(CardArgs, CardView, card.read),
     "kernel.settings": ReadQuery(NoArgs, SettingsView, settings.read),
 })

@@ -5,6 +5,7 @@ import { DataContext } from '../data/hooks'
 import { useT } from '../i18n/I18nProvider'
 import { tr } from '../i18n/i18n'
 import { command, KernelError, query } from '../kernel/client'
+import { useSlotContext } from '../slots/Slot'
 import { hhmm, minutes } from '../time'
 import type { Engineer, NearestWindow, ObjectFactors, Order, Plan, PlanResponse, Stop } from '../types'
 import { EngineerReviews, type Review } from './EngineerReviews'
@@ -71,12 +72,17 @@ function RatingLine({ score, count, tier }: { score: number; count: number; tier
 
 export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: Engineer; plan: Plan; now: number | null; onChange?: ChangePlan }) {
   const t = useT()
+  const { kernel } = useSlotContext()
+  const ratingEnabled = plan.params.travel_model !== 'kernel' || (plan.params.plugins?.includes('rating') === true && kernel.enabled('rating'))
   const [rating, setRating] = useState<EngineerRating | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     setRating(null)
     setError('')
+    if (!ratingEnabled) {
+      return
+    }
     const request = plan.params.travel_model === 'kernel'
       ? query<EngineerRating>('rating.engineer', { day_id: plan.scenario_id, plan_id: plan.id, engineer_id: engineer.id })
       : api.rating(plan.id, engineer.id)
@@ -86,14 +92,14 @@ export function EngineerDetails({ engineer, plan, now, onChange }: { engineer: E
     return () => {
       active = false
     }
-  }, [plan.id, plan.scenario_id, plan.params.travel_model, engineer.id])
+  }, [plan.id, plan.scenario_id, plan.params.travel_model, engineer.id, ratingEnabled])
   const startMode = START_MODES.find((mode) => mode === engineer.start_mode) ?? 'existing'
 
   return (
     <div className="stage2-details">
-      <EngineerReviews key={`${plan.id}:${engineer.id}`} reviews={rating?.reviews ?? null} error={error}>
+      {ratingEnabled && <EngineerReviews key={`${plan.id}:${engineer.id}`} reviews={rating?.reviews ?? null} error={error}>
         <RatingLine score={rating?.score ?? engineer.rating_score ?? 0} count={rating?.count ?? engineer.rating_count ?? 0} tier={rating?.tier ?? engineer.rating_tier} />
-      </EngineerReviews>
+      </EngineerReviews>}
       <label className="field">
         <span className="field-label">{t('ui.planning.start.label')}</span>
         <select

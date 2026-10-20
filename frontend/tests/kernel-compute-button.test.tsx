@@ -187,7 +187,7 @@ describe('planning button on a kernel day', () => {
 
     expect(command).toHaveBeenCalledTimes(1)
     expect(toggle.getAttribute('aria-pressed')).toBe(before)
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('500')
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('Сервис планирования не выполнил запрос')
 
     await act(async () => {
       find<HTMLButtonElement>('.tr-project.is-current .tr-day-create').click()

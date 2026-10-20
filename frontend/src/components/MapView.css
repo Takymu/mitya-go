@@ -1,4 +1,6 @@
 .map-shell { position: relative; flex: 1; min-height: 0; }
+.mp-route-loading { position: absolute; left: 50%; bottom: var(--space-5); transform: translateX(-50%); z-index: var(--z-map); display: grid; gap: var(--space-2); width: var(--panel-left); max-width: calc(100% - var(--space-7)); padding: var(--space-3) var(--space-4); border: var(--line-1) solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); font-size: var(--font-12); box-shadow: var(--shadow); pointer-events: none; }
+.mp-route-loading progress { width: 100%; height: var(--space-2); accent-color: var(--signal); }
 .map-shell .leaflet-container { position: absolute; inset: 0; background: var(--surface-2); font: inherit; }
 .map-shell .leaflet-tile-pane { filter: var(--map-tiles-filter); }
 .leaflet-container.picking { cursor: crosshair; }
@@ -94,7 +96,9 @@
 .em-delayed { box-shadow: 0 0 0 var(--line-3) var(--bad); animation: pulse var(--dur-pulse) var(--ease-in-out) infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 var(--offset-3) color-mix(in srgb, var(--bad) 35%, transparent); } }
 
-.order-tip { width: max-content; max-width: var(--panel-left-max); white-space: normal; overflow-wrap: anywhere; font-size: var(--font-s); }
+.map-shell .leaflet-tooltip.order-tooltip { width: max-content; max-width: var(--map-order-tooltip-max); white-space: normal; box-sizing: border-box; padding: var(--space-2) var(--space-3); }
+.order-tip { display: grid; gap: var(--space-1); overflow-wrap: anywhere; font-size: var(--font-12); }
+.order-tip-id { min-width: 0; }
 .leaflet-container:has(.leaflet-popup) .leaflet-tooltip { display: none; }
 .tip-warn { color: var(--warn); }
 .leaflet-tooltip { font: inherit; }

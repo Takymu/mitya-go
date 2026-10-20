@@ -10,7 +10,7 @@ const MAX_CACHED_LEGS = 5000
 const scopeKey = (scope: LegScope) => `${scope.planId ?? ''}|${scope.scenarioId ?? ''}|${scope.engineerCount ?? ''}`
 
 const legKey = (scope: string, engineerId: string, orderIds: string[], index: number) =>
-  `${scope}|${index === 0 ? `@${engineerId}` : orderIds[index - 1]}>${orderIds[index]}`
+  `${scope}|${engineerId}|${index === 0 ? '@' : orderIds[index - 1]}>${orderIds[index]}`
 
 export function useRoadLegs(scope: LegScope | null, routes: Record<string, string[]> | null): RoadLegLookup | null {
   const cache = useRef(new Map<string, LatLon[]>())
@@ -41,6 +41,9 @@ export function useRoadLegs(scope: LegScope | null, routes: Record<string, strin
       })
       if (absent) {
         wanted[engineerId] = orderIds
+        if (Object.keys(wanted).length === 2) {
+          break
+        }
       }
     }
     if (!Object.keys(wanted).length) {
@@ -52,9 +55,10 @@ export function useRoadLegs(scope: LegScope | null, routes: Record<string, strin
       if (cache.current.size > MAX_CACHED_LEGS) {
         cache.current.clear()
       }
-      for (const [engineerId, legs] of Object.entries(response.legs)) {
-        legs.forEach((line, index) => {
-          const leg = legKey(currentKey, engineerId, wanted[engineerId], index)
+      for (const [engineerId, orderIds] of Object.entries(wanted)) {
+        orderIds.forEach((_, index) => {
+          const line = response.legs[engineerId]?.[index]
+          const leg = legKey(currentKey, engineerId, orderIds, index)
           if (line && line.length >= 2) {
             cache.current.set(leg, line)
           } else {
@@ -62,18 +66,15 @@ export function useRoadLegs(scope: LegScope | null, routes: Record<string, strin
           }
         })
       }
-      setVersion((v) => v + 1)
     } catch {
       for (const [engineerId, orderIds] of Object.entries(wanted)) {
         orderIds.forEach((_, index) => missed.current.set(legKey(currentKey, engineerId, orderIds, index), Date.now()))
       }
     } finally {
       inFlight.current = false
+      setVersion((v) => v + 1)
     }
-    const after = latest.current
-    if (after.routes !== currentRoutes || after.scope !== currentScope) {
-      void sync()
-    }
+    void sync()
   }, [])
 
   useEffect(() => {

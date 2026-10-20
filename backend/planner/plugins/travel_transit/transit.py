@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from itertools import pairwise
+from dataclasses import dataclass, replace
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -16,6 +16,7 @@ from planner.kernel import FROZEN
 from planner.kernel.api import Line, View
 from planner.kernel.messages import Message, message
 from planner.kernel.records import Point
+from planner.kernel.route_geometry import MAX_WAYPOINTS, osrm_route_shape
 from planner.kernel.vocabulary import TravelMatrix
 from planner.plugins.travel_transit import network
 from planner.plugins.travel_transit.network import Leg
@@ -48,6 +49,8 @@ class TripLeg(BaseModel):
     color: str
     path: tuple[tuple[float, float], ...]
     text: Message
+    estimated: bool
+    path_source: str
 
 
 class TripAnswer(BaseModel):
@@ -83,7 +86,15 @@ def trip_legs(legs: Sequence[Leg]) -> tuple[TripLeg, ...]:
     ends = np.rint(np.cumsum([(leg.wait_min, leg.minutes) for leg in legs]))
     whole = np.diff(ends, prepend=0.0).astype(int).reshape(-1, 2).tolist()
     return tuple(
-        TripLeg(mode=leg.mode, line=leg.line, color=leg.color, path=tuple(leg.path), text=leg_text(leg, *minutes))
+        TripLeg(
+            mode=leg.mode,
+            line=leg.line,
+            color=leg.color,
+            path=tuple(leg.path),
+            text=leg_text(leg, *minutes),
+            estimated=leg.path_source == "estimated",
+            path_source=leg.path_source,
+        )
         for leg, minutes in zip(legs, whole)
     )
 
@@ -109,6 +120,7 @@ class Transit:
     """Поставщик travel-time:public по частотному графу из папки данных; вне сети профиль скорости."""
 
     folder: Path
+    cache_dir: Path | None = None
 
     def matrix(self, points: Sequence[Point], view: View) -> TravelMatrix:
         """Минуты по графу у остановок, пара с точкой вне сети по профилю скорости с заметкой; метры по прямой."""
@@ -126,15 +138,35 @@ class Transit:
         """Линия каждого отрезка через участки поездки; отрезок вне сети None, база рисует его прямой."""
         return tuple(
             None if legs is None else tuple(point for leg in legs for point in leg.path)
-            for legs in self.legs(coords_of(points))
+            for legs in self.legs(coords_of(points), view)
         )
 
     def trip(self, args: Mapping[str, Any], view: View) -> TripAnswer:
         """Запрос trip: участки каждого отрезка с линией, цветом и подписью и подпись источников данных."""
         coords = TripArgs.model_validate(args).points
-        trips = tuple(trip_legs(legs or ()) for legs in self.legs(coords))
+        trips = tuple(trip_legs(legs or ()) for legs in self.legs(coords, view))
         return TripAnswer(trips=trips, attribution=message(PLUGIN, "attribution"))
 
-    def legs(self, coords: Sequence[tuple[float, float]]) -> list[list[Leg] | None]:
+    def legs(self, coords: Sequence[tuple[float, float]], view: View | None = None) -> list[list[Leg] | None]:
         graph = network.load(self.folder)
-        return [graph.trip(origin, target) for origin, target in pairwise(coords)]
+        trips = [graph.trip(origin, target) for origin, target in pairwise(coords)]
+        if self.cache_dir is None or view is None or not view.settings.get("external_shapes", True):
+            return trips
+        return [None if legs is None else [self.display_leg(leg) for leg in legs] for legs in trips]
+
+    def display_leg(self, leg: Leg) -> Leg:
+        """Геометрия карты через все точки участка без изменения его времени и ожидания."""
+        if leg.mode not in ("walk", "bus", "tram") or leg.path_source == "line":
+            return leg
+        points = [point for point, _ in groupby(leg.path)]
+        if len(points) < 2:
+            return leg
+        profile = "foot" if leg.mode == "walk" else "car"
+        path: list[tuple[float, float]] = []
+        for start in range(0, len(points) - 1, MAX_WAYPOINTS - 1):
+            span = points[start : start + MAX_WAYPOINTS]
+            shape = osrm_route_shape(span, profile, self.cache_dir)
+            if shape is None:
+                return leg
+            path.extend(shape[1:] if path else shape)
+        return replace(leg, path=path, path_source="routed-foot" if profile == "foot" else "road")

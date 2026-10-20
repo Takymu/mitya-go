@@ -26,6 +26,7 @@ import type { NearestWindow, OrderExplanation, Plan, Scenario } from '../types'
 import { AddressLink, Disclosure, EngineerName, LockIcon } from './common'
 import type { CandidatePreview } from './MapView'
 import { OrderTags } from '../inspector/OrderTags'
+import { OrderStatusSection } from '../inspector/OrderTimeline'
 import { useJobCandidates, type AssignResult } from './useJobCandidates'
 import { CandidateRating } from './CandidateRating'
 import { KernelFactors } from './KernelFactors'
@@ -136,6 +137,7 @@ export function JobPanel({ plan, scenario, orderId, change, changeText = null, b
   return (
     <div className="panel" aria-label={t('ui.planning.order.title', { id: order.id })}>
       <div className="panel-scroll">
+        <OrderStatusSection order={order} stop={ref?.stop} engineer={ref ? name(ref.engineerId) : undefined} now={now} />
         <div className="job-facts">
           <OrderTags order={order} planLabel={planLabel} />
           <div className="fact-grid">

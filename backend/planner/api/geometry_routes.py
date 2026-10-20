@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from planner.api import lookup
 from planner.api.schemas import LegsRequest
@@ -17,10 +17,10 @@ router = APIRouter()
 
 
 @router.get("/api/plans/{plan_id}/geometry")
-def plan_geometry(plan_id: str) -> dict:
+def plan_geometry(plan_id: str, engineer_ids: list[str] | None = Query(default=None)) -> dict:
     """Ломаные маршрутов по дорогам только для отрисовки на карте."""
     record = lookup.record(plan_id)
-    geometry = geometry_module.build(record.geo, record.plan)
+    geometry = geometry_module.build(record.geo, record.plan, engineer_ids=engineer_ids)
     from planner.api.store import store
     with store.lock:
         for route in record.plan.routes:

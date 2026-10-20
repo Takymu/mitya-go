@@ -176,6 +176,7 @@ export interface PlanParams {
   lunch: boolean
   allow_reschedule: boolean
   travel_model: string
+  plugins?: string[]
   required_orders?: string[]
   variable_duration?: boolean
   start_mode?: 'existing' | 'office' | 'home'
@@ -372,10 +373,12 @@ export interface Diff {
 
 export interface PlanGeometry {
   available: boolean
+  loading?: boolean
   source: string
   profile: string
   routes: Record<string, [number, number][]>
   legs: Record<string, [number, number][][]>
+  estimated?: Record<string, boolean[]>
   errors: string[]
 }
 

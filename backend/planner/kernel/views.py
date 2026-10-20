@@ -28,12 +28,22 @@ class NoArgs(BaseModel):
 
 
 class PlanArgs(BaseModel):
-    """Аргументы kernel.plan и kernel.paths: день и план; без plan_id выбранный план дня или день без плана."""
+    """Аргументы kernel.plan: день и план; без plan_id выбранный план дня или день без плана."""
 
     model_config = FROZEN
 
     day_id: str = Field(min_length=1)
     plan_id: str | None = None
+
+
+class PathsArgs(BaseModel):
+    """Аргументы kernel.paths: день, план и необязательный список инженеров для загрузки геометрии частями."""
+
+    model_config = FROZEN
+
+    day_id: str = Field(min_length=1)
+    plan_id: str | None = None
+    engineer_ids: tuple[str, ...] | None = None
 
 
 class DayArgs(BaseModel):
