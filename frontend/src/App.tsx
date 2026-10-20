@@ -83,7 +83,7 @@ export default function App() {
   const kernelDayView = useDayView(kernelDayId, null)
   const kernelClock = kernelDayView.data === null ? null : kernelDayView.data.clock_s / 60
   const map = useMapInteraction()
-  const previews = useVariantPreviews(plan?.id ?? null)
+  const previews = useVariantPreviews(plan?.id ?? null, kernelPlanView.data)
   const { hoverVariant, setHoverVariant, hovered } = previews
   const nav = useNavigation(activePlanId !== null)
   const { workspace, setWorkspace, tab, mapMode } = nav

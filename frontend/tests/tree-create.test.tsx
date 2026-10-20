@@ -110,6 +110,7 @@ it('keeps pending progress and cancellation under a collapsed day and removes it
   expect(host.querySelector('.tr-project-open')?.getAttribute('aria-expanded')).toBe('false')
   expect(host.querySelector('.tr-pending progress')?.getAttribute('value')).toBe('0.4')
   expect(host.querySelector('.tr-pending')?.textContent).toContain('40 %')
+  expect(host.querySelector('.tr-pending .is-spinning')).not.toBeNull()
   expect(host.querySelector('.tr-plan.is-running')).toBeNull()
   expect(host.querySelector<HTMLButtonElement>('.tr-day-create')?.disabled).toBe(true)
   act(() => host.querySelector<HTMLButtonElement>('.tr-pending button')!.click())

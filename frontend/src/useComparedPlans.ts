@@ -93,7 +93,8 @@ interface LoadedMatched {
 
 async function loadMatched(store: DataStore, id: string, dayId: string, kernelDay: boolean): Promise<LoadedMatched> {
   if (!kernelDay) {
-    return { version: null, matched: matchedFrom(await api.getPlan(id)) }
+    const response = id.startsWith('saved:') ? await api.previewSaved(id.slice('saved:'.length)) : await api.getPlan(id)
+    return { version: null, matched: matchedFrom(response) }
   }
 
   const target = await loadDisplay(store, dayId, id)

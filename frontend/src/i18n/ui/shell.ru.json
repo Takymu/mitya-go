@@ -124,5 +124,7 @@
   "context.address.map": "Показать на карте",
   "context.address.copy": "Копировать адрес",
   "context.order.unpin": "Открепить",
-  "context.copy.failed": "Не удалось скопировать в буфер обмена"
+  "context.copy.failed": "Не удалось скопировать в буфер обмена",
+  "run.variant": "{name}, {index} из {total}",
+  "run.remaining": "~{seconds} с"
 }

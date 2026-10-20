@@ -101,6 +101,11 @@ export function kernelComputeArgs(params: PlanParamsUi, base: KernelParams | nul
   kernel.time_limit_s = params.timeLimit
   kernel.no_improve_s = Math.min(params.timeLimit, Math.max(NO_IMPROVE_MIN_S, Math.floor(params.timeLimit / 3)))
 
+  if (params.objective === 'auto') {
+    const objectives = ['min_engineers', 'min_distance', 'balanced'] as const
+    const variants = objectives.map((objective) => kernelComputeArgs({ ...params, objective }, base))
+    return { plugins, settings, variants }
+  }
   return { plugins, settings }
 }
 

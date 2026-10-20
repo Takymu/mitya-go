@@ -257,9 +257,9 @@
 .sh-run b { font-weight: 600; color: var(--ink); }
 .sh-run-bar { position: relative; width: calc(var(--space-7) * 3); height: var(--space-2); border-radius: var(--radius-pill); background: var(--line-soft); overflow: hidden; }
 .sh-run-bar i { position: absolute; inset: 0 auto 0 0; background: var(--signal); }
-.sh-run-stop { display: grid; place-items: center; width: calc(var(--space-5) + var(--space-2)); height: calc(var(--space-5) + var(--space-2)); padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--bad); cursor: pointer; }
-.sh-run-stop:hover { background: var(--bad-soft); }
-.sh-run-stop .glyph { width: var(--space-4); height: var(--space-4); }
+.sh-run-stop { display: grid; place-items: center; width: var(--row-l); height: var(--row-l); padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); cursor: pointer; }
+.sh-run-stop:hover { background: var(--surface-2); color: var(--ink); }
+.sh-run-stop .glyph { width: var(--icon-s); height: var(--icon-s); }
 
 @media (max-width: 1366px) {
   .sh-ws { min-width: calc(var(--space-7) * 3); padding: 0 var(--space-4); flex-shrink: 0; }

@@ -820,6 +820,7 @@ def variant_outcomes(
     cancel: Cancel | None = None,
     report: Report | None = None,
     taken: Callable[[Entry], None] | None = None,
+    observe: Callable[[PlanRequest, Outcome | None], None] | None = None,
 ) -> tuple[tuple[PlanRequest, Outcome], ...] | Block:
     """check_params, события один раз (запись в taken), расчёт каждого варианта; ход i-го из n в report: (i + f) / n."""
     problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
@@ -833,9 +834,15 @@ def variant_outcomes(
     base, drafts, basis = prepared
     calculated: list[tuple[PlanRequest, Outcome]] = []
     for index, (variant, drafted) in enumerate(zip(requests, drafts, strict=True)):
-        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, share(report, index, len(requests)))
+        if observe is not None:
+            observe(variant, None)
+        variant_report = report if observe is not None else share(report, index, len(requests))
+        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, variant_report)
         if isinstance(outcome, Block):
             return outcome
+        if observe is not None:
+            outcome = _built(runtime, variant, outcome)
+            observe(variant, outcome)
         calculated.append((variant, outcome))
     return tuple(calculated)
 

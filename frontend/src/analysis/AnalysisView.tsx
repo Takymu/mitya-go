@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import { useKernelPlan } from '../data/hooks'
+import { useKernelPlan, usePlanTree } from '../data/hooks'
 import { comparePair } from '../derive'
 import { useT } from '../i18n/I18nProvider'
 import { useEditor } from '../shell/editor-context'
 import type { SimEvent } from '../sim'
 import { Slot, SlotContextProvider, useSlotContext } from '../slots/Slot'
-import type { Plan } from '../types'
+import type { Plan, SavedPlan } from '../types'
+import { fromKernelTree } from '../tree/project-tree'
 import { BASELINE } from '../useComparedPlans'
 import { AnalysisFullscreen } from './AnalysisFullscreen'
 import { CompareFlow } from './compare/CompareFlow'
@@ -19,13 +20,25 @@ import { verdictText } from './verdict'
 import './analysis.css'
 
 export function AnalysisView() {
-  const { plan, variants, mine, review, sim, analysisPair, compared, map, kernelDay } = useEditor()
+  const { dayId, actions, plan, variants, mine, review, sim, analysisPair, setAnalysisPair, compared, map, kernelDay } = useEditor()
+  const tree = usePlanTree()
   const slot = useSlotContext()
   const t = useAnalysisT()
   const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [savedState, setSavedState] = useState<{ dayId: string; items: SavedPlan[] }>({ dayId, items: [] })
   const currentId = plan?.id ?? null
+  const saved = savedState.dayId === dayId ? savedState.items : []
+  const dayPlans = kernelDay && tree.data ? fromKernelTree(tree.data).find((project) => project.id === dayId)?.plans ?? [] : []
+  const acceptedId = dayPlans.find((item) => item.status === 'selected' || item.status === 'executing')?.id
+  const baseId = dayPlans.find((item) => item.baseline)?.id
+  const defaultA = kernelDay ? acceptedId ?? baseId ?? BASELINE : BASELINE
+  const defaultB = currentId === defaultA ? dayPlans.find((item) => !item.running && item.id !== defaultA)?.id ?? currentId : currentId
+  const kernelTimes = kernelDay ? Object.fromEntries((tree.data?.folders ?? []).flatMap((folder) => folder.days).find((node) => node.day.id === dayId)?.plans.map((row) => [row.plan.id, row.plan.planned_from]) ?? []) : undefined
+  const legacyChoiceIds = kernelDay ? '' : [currentId, ...variants.map((item) => item.plan_id), mine?.planId, ...saved.map((item) => `saved:${item.id}`)].filter(Boolean).join(',')
+  const knownTimes = Object.fromEntries(Object.entries(compared.byId).map(([id, entry]) => [id, entry.optimized.planned_from]))
+  knownTimes[BASELINE] = currentId ? compared.byId[currentId]?.baseline?.planned_from ?? '' : ''
   const proposal: Side | null = review ? { plan: review.record.after, scenario: review.scenario } : null
-  const pair = currentId === null ? null : shownPair(analysisPair, currentId, proposal?.plan.id ?? null)
+  const pair = currentId === null ? null : shownPair(analysisPair, currentId, proposal?.plan.id ?? null, defaultA, defaultB ?? currentId)
   const loadA = pair && currentId ? sourceOf(pair.a, currentId, proposal) : null
   const loadB = pair && currentId ? sourceOf(pair.b, currentId, proposal) : null
   const slotCandidate = kernelDay && pair && pair.b !== BASELINE && pair.b !== proposal?.plan.id ? pair.b : null
@@ -36,6 +49,25 @@ export function AnalysisView() {
   const analysisPlugins = useMemo(() => kernelDay ? slot.plugins : slot.plugins.filter((plugin) => plugin.id !== 'emergency-stress'), [kernelDay, slot.plugins])
 
   useEffect(() => {
+    if (kernelDay || !dayId || !actions?.listSaved) {
+      return
+    }
+    let cancelled = false
+    actions.listSaved().then((items) => {
+      if (!cancelled) setSavedState({ dayId, items })
+    }).catch(() => {
+      if (!cancelled) setSavedState({ dayId, items: [] })
+    })
+    return () => { cancelled = true }
+  }, [kernelDay, dayId, currentId, actions?.listSaved])
+
+  useEffect(() => {
+    if (kernelDay && dayPlans.length > 0 && currentId && proposal === null && (analysisPair.a === null || analysisPair.b === null)) {
+      setAnalysisPair({ a: analysisPair.a ?? defaultA, b: analysisPair.b ?? defaultB ?? currentId })
+    }
+  }, [kernelDay, dayPlans.length, currentId, proposal, analysisPair.a, analysisPair.b, defaultA, defaultB, setAnalysisPair])
+
+  useEffect(() => {
     for (const id of [loadA, loadB]) {
       if (id !== null && compared.byId[id] === undefined) {
         compared.request(id)
@@ -43,10 +75,18 @@ export function AnalysisView() {
     }
   }, [loadA, loadB, compared.byId, compared.request])
 
+  useEffect(() => {
+    if (legacyChoiceIds) {
+      for (const id of legacyChoiceIds.split(',')) {
+        compared.request(id)
+      }
+    }
+  }, [legacyChoiceIds, compared.request])
+
   if (plan === null || currentId === null || pair === null) {
     return null
   }
-  const options = planOptions(t, { plan, variants, mine, proposal: proposal?.plan ?? null }, pair)
+  const options = planOptions(t, { plan, variants, mine, saved, proposal: proposal?.plan ?? null, treePlans: kernelDay ? dayPlans : undefined, kernelTimes, knownTimes, baselinePlan: compared.byId[currentId]?.baseline }, pair)
   const a = sideOf(pair.a, currentId, proposal, compared.byId)
   const b = sideOf(pair.b, currentId, proposal, compared.byId)
   const current = compared.byId[currentId]

@@ -111,5 +111,7 @@
   "accept.load-failed": "Не удалось загрузить сводку. Закройте окно и повторите попытку.",
   "accept.failed": "Не удалось принять план. Повторите попытку.",
   "plan.compare-accepted": "Сравнить с принятым планом",
-  "plan.copy": "Сохранить копию"
+  "plan.copy": "Сохранить копию",
+  "plan.variants-ready": ". Готово вариантов: {count}",
+  "plan.preview-open": "Показать на карте: {name}. {figures}"
 }

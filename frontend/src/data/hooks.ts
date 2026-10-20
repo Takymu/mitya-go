@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
 import type { CardArgs, CardView, CompareView, DayView, FieldView, PathsView, PlanTree, PlanView, SettingsView } from '../kernel/types'
 import { useUrlState } from '../state/useUrlState'
+import { useLastCompute } from './last-compute'
 import { createDataStore, queryKey, type DataStore, type Loaded, type QueryArgs, type QueryName, type QueryResult } from './store'
 
 export const DataContext = createContext<DataStore>(createDataStore())
@@ -17,7 +18,8 @@ export function usePlanView(planId: string | null): Loaded<PlanView> {
 }
 
 export function useKernelPlan(dayId: string | null, planId: string | null): Loaded<PlanView> {
-  return useQuery('kernel.plan', dayId === null ? NO_DAY : { day_id: dayId, plan_id: planId })
+  const preview = useOperationPreview(dayId, planId)
+  return useQuery('kernel.plan', preview ? NO_PLAN : dayId === null ? NO_DAY : { day_id: dayId, plan_id: planId })
 }
 
 export function useDayView(dayId: string | null, atSecond: number | null): Loaded<DayView> {
@@ -38,7 +40,8 @@ export function useCompare(a: string | null, b: string | null): Loaded<CompareVi
 
 export function usePaths(planId: string | null): Loaded<PathsView> {
   const [{ day }] = useUrlState()
-  return useQuery('kernel.paths', day === null ? NO_DAY : { day_id: day, plan_id: planId })
+  const preview = useOperationPreview(day, planId)
+  return useQuery('kernel.paths', preview ? NO_PLAN : day === null ? NO_DAY : { day_id: day, plan_id: planId })
 }
 
 export function useKernelPaths(dayId: string | null, planId: string | null): Loaded<PathsView> {
@@ -64,6 +67,11 @@ export function usePluginQuery<T>(name: PluginQueryName, args: Record<string, un
   const query = name as QueryName
   const answer = useQuery(query, args === null ? NO_PLAN : (args as QueryArgs<typeof query>))
   return answer as unknown as Loaded<T>
+}
+
+function useOperationPreview(dayId: string | null, planId: string | null): boolean {
+  const compute = useLastCompute()
+  return compute?.state === 'running' && compute.dayId === dayId && (compute.variants?.previews.some((preview) => preview.plan.id === planId) ?? false)
 }
 
 function useQuery<N extends QueryName>(name: N, args: QueryArgs<N> | Loaded<never>): Loaded<QueryResult<N>> {

@@ -34,8 +34,8 @@ def read(runtime: Runtime, actor: Actor, args: PlanArgs) -> PlanView | Rejected:
     return PlanView(
         day=view.get(Day, view.day.day_id),
         plan=plan,
-        orders=tuple(_order(order, instance) for order in view.all(Order)),
-        engineers=tuple(_engineer(view, engineer, instance) for engineer in view.all(Engineer)),
+        orders=tuple(order_view(order, instance) for order in view.all(Order)),
+        engineers=tuple(engineer_view(view, engineer, instance) for engineer in view.all(Engineer)),
         routes=dict(evaluation.routes),
         unassigned=_unplaced(view, evaluation),
         violations=evaluation.violations,
@@ -85,7 +85,7 @@ def mode_of(view: RuntimeView, engineer: Engineer) -> str:
     return vehicle.mode if vehicle else engineer.mode
 
 
-def _order(order: Order, instance: Instance) -> OrderView:
+def order_view(order: Order, instance: Instance) -> OrderView:
     spec = next((item for item in instance.orders if item.id == order.id), None)
     return OrderView(
         id=order.id,
@@ -96,7 +96,7 @@ def _order(order: Order, instance: Instance) -> OrderView:
     )
 
 
-def _engineer(view: RuntimeView, engineer: Engineer, instance: Instance) -> EngineerView:
+def engineer_view(view: RuntimeView, engineer: Engineer, instance: Instance) -> EngineerView:
     start = start_of(view, engineer)
     spec = next((item for item in instance.routes if item.id == engineer.id), None)
     return EngineerView(

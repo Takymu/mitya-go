@@ -1,7 +1,9 @@
+import { X } from 'lucide-react'
+
 import { StatusTray } from '../analysis/StatusTray'
-import { StopGlyph, useElapsed } from '../components/common'
+import { useElapsed } from '../components/common'
 import { useLastCompute } from '../data/last-compute'
-import type { ComputeStatus } from '../data/useCompute'
+import { computeProgressMessage, computeRemaining, type ComputeStatus } from '../data/useCompute'
 import type { Message } from '../kernel/types'
 import { useT } from '../i18n/I18nProvider'
 import type { RunningJob } from '../types'
@@ -52,18 +54,21 @@ function FinishedRun({ compute }: { compute: ComputeStatus }) {
 
 function ComputeProgress({ compute, onCancel }: { compute: ComputeStatus; onCancel: () => void }) {
   const t = useT()
-  const percent = compute.progress === null ? 0 : Math.round(compute.progress * 100)
+  const percent = compute.progress === null ? 0 : Math.min(99, Math.round(compute.progress * 100))
+  const remaining = computeRemaining(compute)
+  const label = t(computeProgressMessage(compute))
   const stop = t('ui.shell.run.stop')
 
   return (
     <div className="sh-run">
-      <span className="sh-run-bar" aria-hidden>
+      <span className="sh-run-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <i style={{ width: `${percent}%` }} />
       </span>
-      <b role="status">{t('ui.shell.run.plan')}</b>
+      <b>{label}</b>
       <span>{t('ui.shell.run.percent', { percent })}</span>
+      {remaining !== null && <span>{t('ui.shell.run.remaining', { seconds: remaining })}</span>}
       <button type="button" className="sh-run-stop" aria-label={stop} title={stop} onClick={onCancel}>
-        <StopGlyph />
+        <X className="glyph" strokeWidth="var(--line-2)" aria-hidden />
       </button>
     </div>
   )
@@ -87,7 +92,7 @@ function RunProgress({ job }: { job: RunningJob }) {
       {progress && <span>{t('ui.shell.run.assigned', { assigned: progress.assigned, total: progress.total })}</span>}
       {job.kind === 'plan' && (
         <button type="button" className="sh-run-stop" aria-label={stop} title={stop} onClick={actions.cancelRun}>
-          <StopGlyph />
+          <X className="glyph" strokeWidth="var(--line-2)" aria-hidden />
         </button>
       )}
     </div>
@@ -107,7 +112,7 @@ function UploadProgressLine({ upload }: { upload: Upload }) {
     <div className="sh-run" role="status">
       <b>{text}</b>
       <button type="button" className="sh-run-stop" aria-label={stop} title={stop} onClick={upload.cancel}>
-        <StopGlyph />
+        <X className="glyph" strokeWidth="var(--line-2)" aria-hidden />
       </button>
     </div>
   )

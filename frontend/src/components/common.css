@@ -261,3 +261,4 @@ button.link.eng-name-inline:hover { color: var(--signal); }
 @media (max-height: 820px) {
   .panel-head { padding: var(--space-3); }
 }
+.is-spinning { animation: spin var(--dur-long) var(--ease-linear) infinite; transform-origin: center; }

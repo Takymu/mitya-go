@@ -76,9 +76,10 @@ export function useWorkspaceView({
   }, [liveRoutes, hoveredRoutes, map.candidate, job?.kind, scenarioId, params.engineerCount, plan?.id])
   const shownRoutes = liveRoutes ?? hoveredRoutes
   const roadLegs = useRoadLegs(legScope, shownRoutes ?? map.candidate?.routes ?? null)
-  const displayPlan = display?.plan ?? reviewPlan ?? hovered ?? plan
+  const shownDisplay = previews.operationDisplay ?? display
+  const displayPlan = shownDisplay?.plan ?? reviewPlan ?? hovered ?? plan
 
-  const mapScenario = display?.scenario ?? dayScenario ?? review?.scenario ?? scenario ?? preview
+  const mapScenario = shownDisplay?.scenario ?? dayScenario ?? review?.scenario ?? scenario ?? preview
   const busy = job !== null || sim.busy || editing
   const activeMapMode: MapMode = plan && scenario ? mapMode : 'plan'
   const simMode = tab === 'map' && activeMapMode === 'sim'
@@ -87,7 +88,7 @@ export function useWorkspaceView({
     () => (workspaceScenario ? colorResolver(map.colorMode, workspaceScenario) : () => ''),
     [map.colorMode, workspaceScenario],
   )
-  const workspacePlan = display?.plan ?? (simMode ? reviewPlan ?? plan : displayPlan)
+  const workspacePlan = shownDisplay?.plan ?? (simMode ? reviewPlan ?? plan : displayPlan)
   const dimmedEngineers = useMemo(
     () => dimmedEngineerIds(workspaceScenario?.engineers ?? [], map.engineerFilter),
     [workspaceScenario, map.engineerFilter],
@@ -105,7 +106,7 @@ export function useWorkspaceView({
   const nowLabel = `симуляция ${hhmm(Math.floor(sim.clock))}`
 
   return {
-    roadsFor: display ? () => display.geometry : roadsFor,
+    roadsFor: shownDisplay ? () => shownDisplay.geometry : roadsFor,
     shownRoutes,
     roadLegs,
     displayPlan,

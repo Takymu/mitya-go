@@ -111,5 +111,7 @@
   "accept.load-failed": "Could not load the summary. Close this dialog and try again.",
   "accept.failed": "Could not accept the plan. Try again.",
   "plan.compare-accepted": "Compare with accepted plan",
-  "plan.copy": "Save a copy"
+  "plan.copy": "Save a copy",
+  "plan.variants-ready": ". Variants ready: {count}",
+  "plan.preview-open": "Show on map: {name}. {figures}"
 }

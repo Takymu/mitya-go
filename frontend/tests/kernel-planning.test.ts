@@ -11,6 +11,24 @@ function params(patch: Partial<PlanParamsUi> = {}): PlanParamsUi {
 }
 
 describe('kernel compute parameters', () => {
+  it('requests three objective variants in auto mode and keeps explicit objectives single', () => {
+    const auto = kernelComputeArgs(params({ objective: 'auto', timeLimit: 15, lunch: true }), BASE) as { variants: { plugins: string[]; settings: Record<string, Record<string, unknown>> }[] }
+    expect(auto.variants).toHaveLength(3)
+    expect(auto.variants[0].plugins).toContain('fleet-size')
+    expect(auto.variants[0].settings['fleet-size']).toMatchObject({ min_engineers: true, engineers: null })
+    expect(auto.variants[1].plugins).not.toContain('fleet-size')
+    expect(auto.variants[1].plugins).not.toContain('load-balance')
+    expect(auto.variants[2].plugins).toContain('load-balance')
+    for (const variant of auto.variants) {
+      expect(variant.settings.kernel.time_limit_s).toBe(15)
+      expect(variant.plugins).toContain('lunch-break')
+      expect(variant).not.toHaveProperty('variants')
+    }
+    for (const objective of ['min_engineers', 'min_distance', 'balanced', 'rating_priority'] as const) {
+      expect(kernelComputeArgs(params({ objective }), BASE)).not.toHaveProperty('variants')
+    }
+  })
+
   it('maps the planning form time limit and search stop to the kernel layer', () => {
     const args = kernelComputeArgs(params({ timeLimit: 35 }), BASE) as { plugins: string[]; settings: Record<string, Record<string, unknown>> }
 

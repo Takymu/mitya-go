@@ -6,9 +6,10 @@ from dataclasses import asdict, dataclass, replace
 from functools import cache
 
 from planner.kernel.changes import Block, Committed, Put
+from planner.kernel.editor import Operation
 from planner.kernel.messages import message
 from planner.kernel.records import Event, Plan, PositionFact
-from planner.kernel.runtime import loader
+from planner.kernel.runtime import commands, loader
 from planner.kernel.runtime.commands import operations, tick
 from planner.kernel.runtime.day import KERNEL_ACTOR, PlanRequest, commit, compute, select
 from planner.kernel.runtime.store import open_store
@@ -289,6 +290,70 @@ def test_progress_of_two_variants_never_goes_back_and_ends_at_one(runtime, searc
     assert progress == sorted(progress) and progress[-1] == 1
 
 
+def test_compute_progress_uses_actual_budgets_and_engine_fractions(runtime, monkeypatch):
+    runner = operations(runtime)
+    runner.states["progress"] = Operation(id="progress", kind="kernel.compute", actor=DISPATCHER)
+    progress = commands._ComputeProgress(runner, "progress", (2, 8))
+    progress.index, progress.started, progress.name = 1, 100, "search"
+    monkeypatch.setattr(commands.time, "monotonic", lambda: 101)
+
+    progress._publish()
+
+    state = runner.get("progress")
+    assert state.progress == 0.1
+    assert state.message.params == {"name": "search", "index": 1, "total": 2, "remaining_s": 9}
+    progress.report(0.75)
+    assert runner.get("progress").progress == 0.15
+    progress.report(0.25)
+    assert runner.get("progress").progress == 0.15
+    monkeypatch.setattr(commands.time, "monotonic", lambda: 120)
+    progress._publish()
+    assert runner.get("progress").progress == 0.2
+
+
+def test_completed_variants_are_visible_before_the_atomic_commit(runtime, monkeypatch):
+    first, second, release_first, release_second = (threading.Event() for _ in range(4))
+    calls = []
+
+    def wait_without_reporting(attempt, view):
+        calls.append(1)
+        arrived, release = (first, release_first) if len(calls) == 1 else (second, release_second)
+        arrived.set()
+        release.wait(5)
+        return attempt()
+
+    waiting = module("toy-wait", lambda api: api.add("strategy", wait_without_reporting))
+    monkeypatch.setitem(sys.modules, waiting.__name__, waiting)
+    client = serve(runtime)
+    journal = runtime.store.journal(DAY.id)
+    operation = started(client, {"plugins": [*PLUGINS, "toy-wait"], "variants": list(SEEDS)})
+    try:
+        assert first.wait(5)
+        time.sleep(0.15)
+        searching_state = client.get(f"/api/operations/{operation['id']}").json()
+        assert 0 < searching_state["progress"] < 1
+        release_first.set()
+        assert second.wait(5)
+        state = client.get(f"/api/operations/{operation['id']}").json()
+        preview = json.loads(state["result"])
+        assert state["state"] == "running" and 0 < state["progress"] < 1
+        assert (preview["variant_index"], preview["variant_total"]) == (2, 2)
+        assert len(preview["previews"]) == 1
+        built = preview["previews"][0]
+        assert built["variant_index"] == 1 and built["plan"]["id"]
+        assert built["routes"] and built["metrics"] and built["orders"] and built["engineers"]
+        assert {"fields", "window", "service_min"} <= built["orders"][0].keys()
+        assert {"mode", "vehicle_id", "fields", "ready_at", "window"} <= built["engineers"][0].keys()
+        assert runtime.store.journal(DAY.id) == journal
+        assert not list(runtime.store.records(DAY.id).all(Plan))
+    finally:
+        release_first.set()
+        release_second.set()
+    done = states(client, operation)[-1]
+    _, plans = plans_of(runtime, done)
+    assert plans[0].id == built["plan"]["id"] and done["progress"] == 1
+
+
 def test_variants_longer_together_than_one_compute_are_refused_before_the_search(runtime):
     journal = runtime.store.journal(DAY.id)
     variants = [{"settings": {"kernel": {"time_limit_s": 400, "seed": seed}}} for seed in (1, 2)]
@@ -459,12 +524,16 @@ def test_a_cancel_between_neighbours_writes_no_plan(tmp_path, monkeypatch):
 
     def cancel(operation_id):
         second.wait(5)
+        preview = json.loads(client.get(f"/api/operations/{operation_id}").json()["result"])
+        assert len(preview["previews"]) == 1
+        assert preview["variant_total"] == 3
         client.post(f"/api/operations/{operation_id}/cancel")
 
     args = {"settings": {"fleet-size": {"engineers": 2}}}
     state = states(client, started(client, args), while_running=cancel)[-1]
 
     assert state["state"] == "cancelled" and len(calls) == 2
+    assert state["result"] is None
     assert runtime.store.journal(DAY.id) == journal
     assert not list(runtime.store.records(DAY.id).all(Plan))
 

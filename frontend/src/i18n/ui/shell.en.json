@@ -124,5 +124,7 @@
   "context.address.map": "Show on map",
   "context.address.copy": "Copy address",
   "context.order.unpin": "Unpin",
-  "context.copy.failed": "Could not copy to clipboard"
+  "context.copy.failed": "Could not copy to clipboard",
+  "run.variant": "{name}, {index} of {total}",
+  "run.remaining": "~{seconds} s"
 }

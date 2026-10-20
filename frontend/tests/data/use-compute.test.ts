@@ -35,6 +35,18 @@ afterEach(() => {
 })
 
 describe('useCompute', () => {
+  it('publishes running variants and clears previews when the group commits', async () => {
+    const variants = { variant_total: 3, variant_index: 2, variant_label: 'Меньший пробег', previews: [] }
+    const { store } = computing({
+      startOperation: async () => operation('running', 0.6, { result: JSON.stringify(variants) }),
+      operation: async () => operation('done', 1, { result: JSON.stringify({ plan_id: 'p-0103' }) }),
+    })
+    await render(store, () => useCompute(PARAMS)).start()
+    expect(render(store, () => useCompute(PARAMS))).toMatchObject({ variants, planId: null })
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(render(store, () => useCompute(PARAMS))).toMatchObject({ variants: null, planId: 'p-0103' })
+  })
+
   it('follows the calculation to the new plan and refreshes the tree', async () => {
     const committed = { seq: 12, day_id: 'demo', plan_id: 'p-0103', version: 1, result: {} }
     const polls = [operation('running', 0.4), operation('done', 1, { result: JSON.stringify(committed) })]

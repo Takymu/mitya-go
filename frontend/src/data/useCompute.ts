@@ -1,6 +1,6 @@
 import { useCallback, useContext, useSyncExternalStore } from 'react'
 import { requestId, type CommandInput } from '../kernel/client'
-import type { Committed, Message, Operation } from '../kernel/types'
+import type { Committed, EngineerView, Message, Metric, Operation, OrderView, Plan, Route, Unplaced } from '../kernel/types'
 import { DataContext } from './hooks'
 import { rememberCompute } from './last-compute'
 import { isLost, messageOf, type DataStore } from './store'
@@ -10,12 +10,31 @@ export const POLL_MS = 500
 
 export type ComputeParams = Omit<CommandInput, 'name'>
 
+export interface ComputePreview {
+  variant_index: number
+  name: string
+  plan: Plan
+  metrics: Metric[]
+  routes: Record<string, Route>
+  unassigned: Unplaced[]
+  orders: OrderView[]
+  engineers: EngineerView[]
+}
+
+export interface ComputeVariants {
+  variant_total: number
+  variant_index: number
+  variant_label: string
+  previews: ComputePreview[]
+}
+
 export interface ComputeStatus {
   state: 'idle' | Operation['state']
   progress: number | null
   message: Message | null
   planId: string | null
   dayId?: string | null
+  variants?: ComputeVariants | null
 }
 
 export interface Compute extends ComputeStatus {
@@ -53,7 +72,8 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
     operationId = operation.id
     const done = operation.state === 'done'
     const planId = done ? planOf(operation.result) : null
-    show({ state: operation.state, progress: operation.progress, message: operation.message, planId })
+    const variants = operation.state === 'running' ? variantsOf(operation.result) : null
+    show({ state: operation.state, progress: operation.progress, message: operation.message, planId, variants })
     if (operation.state === 'running') {
       setTimeout(poll, POLL_MS, operation.id)
     }
@@ -99,6 +119,27 @@ function computation(store: DataStore, key: string, params: ComputeParams): Comp
       await store.transport.cancelOperation(operationId).catch(() => undefined)
     },
   }
+}
+
+function variantsOf(result: string | null): ComputeVariants | null {
+  try {
+    const value = JSON.parse(result ?? 'null') as ComputeVariants | null
+    return value !== null && Array.isArray(value.previews) ? value : null
+  } catch {
+    return null
+  }
+}
+
+export function computeProgressMessage(compute: ComputeStatus): Message {
+  const variants = compute.variants
+  return variants?.variant_label
+    ? { key: 'ui.shell.run.variant', params: { name: variants.variant_label, index: variants.variant_index, total: variants.variant_total } }
+    : { key: 'ui.shell.run.plan', params: {} }
+}
+
+export function computeRemaining(compute: ComputeStatus): number | null {
+  const value = compute.message?.params.remaining_s
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.ceil(value)) : null
 }
 
 function planOf(result: string | null): string | null {

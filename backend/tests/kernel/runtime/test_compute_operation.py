@@ -223,4 +223,6 @@ def test_compute_progress_reaches_the_operation_state(client, monkeypatch):
     state = computed(client, before_end=look, args={"plugins": [*PLUGINS, "toy-halfway"]})
 
     assert state["state"] == "done"
-    assert (seen[0]["progress"], seen[0]["message"]) == (0.5, {"key": "toy-halfway.searching", "params": {}})
+    assert seen[0]["progress"] >= 0.5
+    assert seen[0]["message"]["key"] == "kernel.compute.progress"
+    assert seen[0]["message"]["params"] == {"name": "Меньший пробег", "index": 1, "total": 1, "remaining_s": 10}

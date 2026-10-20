@@ -80,6 +80,15 @@
 .tr-pending { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3) var(--space-6); color: var(--muted); font-size: var(--font-12); }
 .tr-pending-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .tr-pending progress { width: 100%; height: var(--space-2); accent-color: var(--signal); }
+.tr-pending-head > .glyph { flex: none; width: var(--icon-s); height: var(--icon-s); }
+.tr-pending-head .tr-act { flex: none; width: var(--row-l); height: var(--row-l); }
+.tr-pending-values { display: flex; justify-content: space-between; gap: var(--space-3); font-variant-numeric: tabular-nums; }
+.tr-pending-live { position: absolute; width: var(--line-1); height: var(--line-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tr-pending-preview { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; min-height: var(--row-l); padding: var(--space-2); border: 0; border-radius: var(--radius-s); background: none; color: var(--ink); text-align: left; font-size: var(--font-12); }
+.tr-pending-preview > .glyph { flex: none; width: var(--icon-s); height: var(--icon-s); color: var(--muted); }
+.tr-pending-preview:hover { background: var(--surface-2); }
+.tr-pending-preview[aria-pressed='true'] { background: var(--signal-soft); color: var(--signal-ink); }
+.tr-pending-figures { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tr-project.is-drop-target > .tr-row { outline: var(--line-2) solid var(--signal); background: var(--signal-soft); }
 .tr-project.is-current > .tr-row .tr-project-open { font-weight: 600; }
 .tr-date { flex-shrink: 0; font-size: var(--font-xs); color: var(--faint); font-variant-numeric: tabular-nums; }

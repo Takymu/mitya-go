@@ -118,6 +118,23 @@ describe('last compute message', () => {
 })
 
 describe('the status line of a kernel compute', () => {
+  it('shows the active variant, determinate percent and remaining seconds with a labelled cancel icon', async () => {
+    const compute = computeStatus({
+      state: 'running', progress: 0.6,
+      message: { key: 'kernel.compute.progress', params: { remaining_s: 12 } },
+      variants: { variant_total: 3, variant_index: 2, variant_label: 'Меньший пробег', previews: [] },
+    })
+    act(() => rememberCompute(compute))
+    const line = await draw('planning', compute)
+    expect(line.textContent).toContain('Меньший пробег, 2 из 3')
+    expect(line.textContent).toContain('60 %')
+    expect(line.textContent).toContain('~12 с')
+    expect(line.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('60')
+    const cancel = line.querySelector<HTMLButtonElement>('.sh-run-stop')!
+    expect(cancel.title).toBe(cancel.getAttribute('aria-label'))
+    expect(cancel.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('shows a localized ready line instead of the operation message after a successful compute', async () => {
     const done: Message = { key: 'kernel.operation.done', params: { kind: COMPUTE } }
     act(() => rememberCompute({ state: 'done', progress: 1, message: done, planId: 'p-0102', dayId: 'demo' }))
