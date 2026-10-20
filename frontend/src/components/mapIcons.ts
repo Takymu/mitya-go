@@ -15,13 +15,14 @@ const PIN_BADGE =
 
 export const pinBadgeIcon = L.divIcon({ className: 'vm-wrap', html: PIN_BADGE, iconSize: [13, 13], iconAnchor: [-1, 14] })
 
-export function visitIcon(n: number, color: string, mods: string[]): L.DivIcon {
+export function visitIcon(n: number, color: string, mods: string[], engineer?: string): L.DivIcon {
   const cls = ['vm', ...mods].join(' ')
   const badge = mods.includes('pinned') ? PIN_BADGE : ''
-  return cachedIcon(`v|${n}|${color}|${cls}`, () =>
+  const eng = engineer ? `<span class="vm-eng">${escapeHtml(engineer)}</span>` : ''
+  return cachedIcon(`v|${n}|${color}|${cls}|${engineer ?? ''}`, () =>
     L.divIcon({
       className: 'vm-wrap',
-      html: `<div class="${cls}" style="--c:${color}">${n}${badge}</div>`,
+      html: `<div class="${cls}" style="--c:${color}">${n}${badge}${eng}</div>`,
       iconSize: [20, 20],
       iconAnchor: [10, 10],
     }),

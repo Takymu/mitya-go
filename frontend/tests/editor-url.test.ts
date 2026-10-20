@@ -12,6 +12,7 @@ function fakeEditor(plans: Record<string, string>) {
     planId: null as string | null,
     order: null as string | null,
     engineer: null as string | null,
+    engineers: [] as string[],
     at: null as number | null,
   }
   const getPlan = vi.fn(async (id: string) => {
@@ -34,6 +35,11 @@ function fakeEditor(plans: Record<string, string>) {
     },
     selectEngineer: (id: string | null) => {
       editor.engineer = id
+      editor.engineers = id === null ? [] : [id]
+    },
+    selectEngineers: (ids: string[]) => {
+      editor.engineers = ids
+      editor.engineer = ids[0] ?? null
     },
     setAt: (minute: number | null) => {
       editor.at = minute
@@ -64,14 +70,20 @@ describe('editor link', () => {
   it('restores day, plan, selection and time', async () => {
     const { editor, getPlan } = await openLink('?day=vostok&plan=p0042&orders=V-017&at=607', { p0042: 'vostok' })
 
-    expect(editor).toEqual({ dayId: 'vostok', planId: 'p0042', order: 'V-017', engineer: null, at: 607 })
+    expect(editor).toEqual({ dayId: 'vostok', planId: 'p0042', order: 'V-017', engineer: null, engineers: [], at: 607 })
     expect(getPlan).toHaveBeenCalledWith('p0042')
   })
 
   it('restores a selected engineer when no order is chosen', async () => {
     const { editor } = await openLink('?plan=p1&engineers=E03', { p1: 'demo' })
 
-    expect(editor).toMatchObject({ dayId: 'demo', planId: 'p1', engineer: 'E03', order: null, at: null })
+    expect(editor).toMatchObject({ dayId: 'demo', planId: 'p1', engineer: 'E03', engineers: ['E03'], order: null, at: null })
+  })
+
+  it('restores every selected engineer from the link', async () => {
+    const { editor } = await openLink('?plan=p1&engineers=E03,E07&at=600', { p1: 'demo' })
+
+    expect(editor).toMatchObject({ dayId: 'demo', planId: 'p1', engineers: ['E03', 'E07'], order: null, at: 600 })
   })
 
   it('keeps the current day when the link names an unknown one', async () => {

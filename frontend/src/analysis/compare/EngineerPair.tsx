@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 
+import { useEngineerFocus } from '../../colors'
 import { useT } from '../../i18n/I18nProvider'
 import { formatKm, formatNumber } from '../../i18n/format'
 import type { Engineer } from '../../types'
@@ -21,6 +22,8 @@ const nameOf = (engineers: Engineer[], id: string) => (id === UNPLACED ? '' : en
 
 export function EngineerPair({ model, engineers, from, to, focusOrder, beforeLabel, afterLabel, onPickOrder }: EngineerPairProps) {
   const t = useT()
+  const focus = useEngineerFocus()
+  const colorOf = (id: string) => (id === UNPLACED ? 'var(--bad)' : focus.colorOf(id))
   if (from === null || to === null) {
     return <p className="cf-empty cf-pair-hint">{t('ui.compare.pair.pick')}</p>
   }
@@ -39,7 +42,11 @@ export function EngineerPair({ model, engineers, from, to, focusOrder, beforeLab
   return (
     <div className="cf-pair">
       <header className="cf-pair-head">
-        <h3>{same ? t('ui.compare.pair.sameTitle', { name: sourceName }) : t('ui.compare.pair.title', { from: sourceName, to: targetName })}</h3>
+        <h3>
+          <i className="cf-label-dot" style={{ background: colorOf(from) }} aria-hidden />
+          {same ? t('ui.compare.pair.sameTitle', { name: sourceName }) : t('ui.compare.pair.title', { from: sourceName, to: targetName })}
+          {!same && <i className="cf-label-dot" style={{ background: colorOf(to) }} aria-hidden />}
+        </h3>
       </header>
       <dl className="cf-pair-stats">
         <div className="cf-pair-stat" data-kind={same ? 'kept' : 'moved'}>
@@ -56,8 +63,8 @@ export function EngineerPair({ model, engineers, from, to, focusOrder, beforeLab
         </div>
       </dl>
       <div className="cf-pair-eng">
-        <EngineerSide node={view.source} name={sourceName} beforeLabel={beforeLabel} afterLabel={afterLabel} />
-        <EngineerSide node={view.target} name={targetName} beforeLabel={beforeLabel} afterLabel={afterLabel} />
+        <EngineerSide node={view.source} name={sourceName} color={colorOf(from)} dimmed={focus.dimmed(from)} beforeLabel={beforeLabel} afterLabel={afterLabel} />
+        <EngineerSide node={view.target} name={targetName} color={colorOf(to)} dimmed={focus.dimmed(to)} beforeLabel={beforeLabel} afterLabel={afterLabel} />
       </div>
       {!same && (
         <>
@@ -94,11 +101,13 @@ export function EngineerPair({ model, engineers, from, to, focusOrder, beforeLab
 interface EngineerSideProps {
   node: EngineerNode | null
   name: string
+  color: string
+  dimmed: boolean
   beforeLabel: string
   afterLabel: string
 }
 
-function EngineerSide({ node, name, beforeLabel, afterLabel }: EngineerSideProps) {
+function EngineerSide({ node, name, color, dimmed, beforeLabel, afterLabel }: EngineerSideProps) {
   const t = useT()
   const rows = [
     { key: 'emergencies', before: formatNumber(node?.beforeEmergencies ?? 0), after: formatNumber(node?.afterEmergencies ?? 0) },
@@ -113,8 +122,9 @@ function EngineerSide({ node, name, beforeLabel, afterLabel }: EngineerSideProps
   ]
 
   return (
-    <section className="cf-pair-eng-side" aria-label={name}>
+    <section className="cf-pair-eng-side" aria-label={name} style={{ opacity: dimmed ? 0.5 : undefined }}>
       <div className="cf-pair-eng-head">
+        <i className="cf-label-dot" style={{ background: color }} aria-hidden />
         <b>{name}</b>
       </div>
       <div className="cf-facts cf-facts-pair">

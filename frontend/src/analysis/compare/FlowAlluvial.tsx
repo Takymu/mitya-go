@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
+import { useEngineerFocus, type EngineerFocus } from '../../colors'
 import { useT } from '../../i18n/I18nProvider'
 import type { Translator } from '../../i18n/i18n'
 import type { Engineer } from '../../types'
@@ -25,7 +26,6 @@ interface FlowAlluvialProps {
   beforeLabel: string
   afterLabel: string
   onPair: (pair: FlowPair) => void
-  onEngineer: (engineerId: string | null) => void
 }
 
 function nameOf(engineers: Engineer[], id: string): string {
@@ -72,7 +72,10 @@ function ribbonKind(ribbon: Ribbon): string {
   return ribbon.band.from === UNPLACED ? 'won' : 'moved'
 }
 
-function ribbonState(ribbon: Ribbon, pair: FlowPair, focusOrder: string | null): string {
+function ribbonState(ribbon: Ribbon, pair: FlowPair, focusOrder: string | null, focus: EngineerFocus): string {
+  if (focus.active) {
+    return focus.selected.has(ribbon.band.from) || focus.selected.has(ribbon.band.to) ? 'on' : 'neutral'
+  }
   if (focusOrder) {
     return ribbon.band.orders.includes(focusOrder) ? 'on' : 'dim'
   }
@@ -87,8 +90,17 @@ function ribbonState(ribbon: Ribbon, pair: FlowPair, focusOrder: string | null):
 
 const rowLabel = (t: Translator, id: string, engineers: Engineer[]) => (id === UNPLACED ? t('ui.compare.flow.unplaced') : nameOf(engineers, id))
 
-export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, afterLabel, onPair, onEngineer }: FlowAlluvialProps) {
+function ribbonIdentity(focus: EngineerFocus, ribbon: Ribbon): string | null {
+  if (!focus.active) {
+    return null
+  }
+  const id = focus.selected.has(ribbon.band.from) ? ribbon.band.from : focus.selected.has(ribbon.band.to) ? ribbon.band.to : null
+  return id === null ? null : focus.colorOf(id)
+}
+
+export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, afterLabel, onPair }: FlowAlluvialProps) {
   const t = useT()
+  const focus = useEngineerFocus()
   const ref = useRef<HTMLDivElement>(null)
   const size = useSize(ref)
   const width = size.width || FALLBACK_WIDTH
@@ -109,7 +121,6 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
 
   const pickEngineer = (side: 'source' | 'target', id: string) => {
     onPair(side === 'source' ? { from: id, to: pair.to } : { from: pair.from, to: id })
-    onEngineer(id === UNPLACED ? null : id)
   }
 
   return (
@@ -121,13 +132,15 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
       <div className="cf-flow-body" style={{ height: layout.height }}>
         <svg width={width} height={layout.height} role="img" aria-label={t('ui.compare.flow.label')}>
           {layout.ribbons.map((ribbon) => {
-            const state = ribbonState(ribbon, pair, focusOrder)
+            const state = ribbonState(ribbon, pair, focusOrder, focus)
             const count = ribbon.band.orders.length
+            const identity = ribbonIdentity(focus, ribbon)
             return (
               <path
                 key={`${ribbon.band.from}>${ribbon.band.to}`}
                 d={ribbonPath(ribbon, x0, x1)}
-                className={`cf-ribbon ${ribbonKind(ribbon)} ${state}`}
+                className={`cf-ribbon ${ribbonKind(ribbon)} ${state}${identity === null ? '' : ' ident'}`}
+                style={identity === null ? undefined : { ['--rc' as string]: identity }}
                 role="button"
                 tabIndex={0}
                 aria-label={t('ui.compare.flow.band', { from: text(ribbon.band.from), to: text(ribbon.band.to), count })}
@@ -141,12 +154,15 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
               />
             )
           })}
-          {layout.nodes.map((node) => (
-            <g key={node.id} className={`cf-node${node.id === pair.from || node.id === pair.to ? ' on' : ''}${node.id === UNPLACED ? ' unplaced' : ''}`}>
-              <rect x={x0 - NODE_WIDTH} y={node.top} width={NODE_WIDTH} height={Math.max(2, node.before * layout.unit)} />
-              <rect x={x1} y={node.top} width={NODE_WIDTH} height={Math.max(2, node.after * layout.unit)} />
-            </g>
-          ))}
+          {layout.nodes.map((node) => {
+            const color = node.id === UNPLACED ? undefined : focus.colorOf(node.id)
+            return (
+              <g key={node.id} className={`cf-node${node.id === pair.from || node.id === pair.to ? ' on' : ''}${node.id === UNPLACED ? ' unplaced' : ''}${focus.dimmed(node.id) ? ' focus-dim' : ''}`}>
+                <rect x={x0 - NODE_WIDTH} y={node.top} width={NODE_WIDTH} height={Math.max(2, node.before * layout.unit)} style={color ? { fill: color } : undefined} />
+                <rect x={x1} y={node.top} width={NODE_WIDTH} height={Math.max(2, node.after * layout.unit)} style={color ? { fill: color } : undefined} />
+              </g>
+            )
+          })}
         </svg>
         {layout.nodes.map((node) => (
           <div key={node.id} className="cf-flow-labels" style={{ top: node.top }}>
@@ -157,6 +173,8 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
               name={text(node.id)}
               count={node.before}
               selected={pair.from === node.id}
+              dimmed={focus.dimmed(node.id)}
+              color={node.id === UNPLACED ? 'var(--bad)' : focus.colorOf(node.id)}
               title={t('ui.compare.flow.node', { name: text(node.id), before: node.before, after: node.after })}
               onSelect={() => pickEngineer('source', node.id)}
             />
@@ -167,6 +185,8 @@ export function FlowAlluvial({ model, engineers, pair, focusOrder, beforeLabel, 
               name={text(node.id)}
               count={node.after}
               selected={pair.to === node.id}
+              dimmed={focus.dimmed(node.id)}
+              color={node.id === UNPLACED ? 'var(--bad)' : focus.colorOf(node.id)}
               title={t('ui.compare.flow.node', { name: text(node.id), before: node.before, after: node.after })}
               onSelect={() => pickEngineer('target', node.id)}
             />
@@ -184,15 +204,17 @@ interface NodeLabelProps {
   name: string
   count: number
   selected: boolean
+  dimmed: boolean
+  color: string
   title: string
   onSelect: () => void
 }
 
-function NodeLabel({ side, id, label, name, count, selected, title, onSelect }: NodeLabelProps) {
+function NodeLabel({ side, id, label, name, count, selected, dimmed, color, title, onSelect }: NodeLabelProps) {
   return (
     <button
       type="button"
-      className={`cf-label ${side}${selected ? ' on' : ''}${id === UNPLACED ? ' unplaced' : ''}`}
+      className={`cf-label ${side}${selected ? ' on' : ''}${id === UNPLACED ? ' unplaced' : ''}${dimmed ? ' focus-dim' : ''}`}
       style={{ width: label - 8 }}
       aria-pressed={selected}
       aria-label={title}
@@ -202,6 +224,7 @@ function NodeLabel({ side, id, label, name, count, selected, title, onSelect }: 
     >
       {side === 'source' && <span className="cf-label-n">{count}</span>}
       <span className="cf-label-name">{name}</span>
+      <i className="cf-label-dot" style={{ background: color }} aria-hidden />
       {side === 'target' && <span className="cf-label-n">{count}</span>}
     </button>
   )

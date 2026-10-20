@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from './api'
-import { EngineerColorContext } from './colors'
+import { EngineerColorContext, EngineerSelectionContext } from './colors'
 import { useUndoCommand } from './commands/undo'
 import { DataContext, useKernelPlan, useKernelPaths, usePlanTree, useSettingsView } from './data/hooks'
 import { kernelDisplay } from './data/kernel-display'
@@ -103,7 +103,7 @@ export default function App() {
   const [cursorAt, setAt] = useState<number | null>(null)
   const at = workspace === 'day' && simTouched ? Math.floor(sim.clock) : cursorAt
   const cursor = useCursorStates(at)
-  const selection = useMemo(() => selectionOf(map.selectedOrder, map.selectedEngineer), [map.selectedOrder, map.selectedEngineer])
+  const selection = useMemo(() => selectionOf(map.selectedOrder, map.selectedEngineers), [map.selectedOrder, map.selectedEngineers])
   const kernel = useKernel(activePlanId)
   const kernelDayId = kernelDayActive ? scenarioId : kernelPlanDay(tree.data, activePlanId)
   const tags = useDayTags(kernelDayId, kernel)
@@ -233,6 +233,7 @@ export default function App() {
     openPlan,
     focusOrder: map.focusOrder,
     selectEngineer: map.selectEngineer,
+    selectEngineers: map.selectEngineers,
     setAt,
   })
 
@@ -344,20 +345,22 @@ export default function App() {
       <SlotContextProvider value={slotProps} kernel={kernel}>
         <EditorContext.Provider value={editor}>
           <EngineerColorContext.Provider value={colorOf}>
-            <EditorShell>{review && eventReview.details && <EventReviewSchedule review={review} onClose={() => eventReview.setDetails(false)} />}</EditorShell>
-            <Toasts
-              error={error}
-              notice={editNotice}
-              canRetry={!catalog.scenarios.length}
-              onRetry={catalog.reload}
-              onCloseError={() => setError(null)}
-              onCloseNotice={() => setEditNotice(null)}
-            />
-            {pendingSwitch && (
-              <div className="sh-confirm">
-                <SwitchConfirm clock={sim.clock} onConfirm={confirmSwitch} onCancel={() => setPendingSwitch(null)} />
-              </div>
-            )}
+            <EngineerSelectionContext.Provider value={map.selectedEngineers}>
+              <EditorShell>{review && eventReview.details && <EventReviewSchedule review={review} onClose={() => eventReview.setDetails(false)} />}</EditorShell>
+              <Toasts
+                error={error}
+                notice={editNotice}
+                canRetry={!catalog.scenarios.length}
+                onRetry={catalog.reload}
+                onCloseError={() => setError(null)}
+                onCloseNotice={() => setEditNotice(null)}
+              />
+              {pendingSwitch && (
+                <div className="sh-confirm">
+                  <SwitchConfirm clock={sim.clock} onConfirm={confirmSwitch} onCancel={() => setPendingSwitch(null)} />
+                </div>
+              )}
+            </EngineerSelectionContext.Provider>
           </EngineerColorContext.Provider>
         </EditorContext.Provider>
       </SlotContextProvider>

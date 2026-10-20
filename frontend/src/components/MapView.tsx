@@ -14,7 +14,7 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-import { useEngineerColor, useMapColors, type ColorMode } from '../colors'
+import { useEngineerColor, useEngineerFocus, useMapColors, type ColorMode } from '../colors'
 import { displayAddress, ordersById } from '../derive'
 import { orderPoint, routePieces, startPlaces, straightPath, type LatLon, type RoadLegLookup } from '../geo'
 import { usePaths } from '../data/hooks'
@@ -28,6 +28,7 @@ import { useActiveTool } from '../tools/registry'
 import { ToolMapLayer } from '../tools/ToolBar'
 import type { Engineer, Order, Plan, PlanGeometry, Scenario, Stop, Unassigned } from '../types'
 import { goToPoint } from '../map-focus'
+import { mapFaded } from '../map/fade'
 import { TrailLegend } from '../map/TrailLegend'
 import { TrailsLayer } from '../map/TrailsLayer'
 import { pathsFromPlan } from '../map/trailPaths'
@@ -180,18 +181,18 @@ function RepaintOnChange({ renderer, signal }: RepaintOnChangeProps) {
 }
 
 interface FitSelectedRouteProps {
-  engineerId: string | null
+  frame: string | null
   points: LatLon[]
   keepView: boolean
 }
 
-function FitSelectedRoute({ engineerId, points, keepView }: FitSelectedRouteProps) {
+function FitSelectedRoute({ frame, points, keepView }: FitSelectedRouteProps) {
   const map = useMap()
   const saved = useRef<{ center: L.LatLng; zoom: number } | null>(null)
   const latest = useRef({ points, keepView })
   latest.current = { points, keepView }
   useEffect(() => {
-    if (!engineerId) {
+    if (!frame) {
       if (saved.current && !latest.current.keepView) {
         map.setView(saved.current.center, saved.current.zoom)
       }
@@ -203,7 +204,7 @@ function FitSelectedRoute({ engineerId, points, keepView }: FitSelectedRouteProp
     }
     saved.current ??= { center: map.getCenter(), zoom: map.getZoom() }
     map.fitBounds(L.latLngBounds(latest.current.points), { padding: [48, 48] })
-  }, [engineerId, map])
+  }, [frame, map])
   return null
 }
 
@@ -299,6 +300,7 @@ interface MapViewProps {
 
 const EMPTY = new Set<string>()
 const DIM_OPACITY = 0.12
+const FOCUS_OPACITY = 0.35
 
 type VisitInfo = { engineerId: string; n: number }
 type StopInfo = Stop & { engineerId: string }
@@ -385,6 +387,7 @@ function MapViewInner({
   const t = useT()
   const tokens = useMapColors()
   const colorOf = useEngineerColor()
+  const focus = useEngineerFocus()
   const orders = useMemo(() => ordersById(scenario), [scenario])
   const pathsView = usePaths(plan?.id ?? null).data
   const trails = useMemo(
@@ -423,28 +426,12 @@ function MapViewInner({
       stop: stop && stop.engineerId === engineer.id ? stop : null,
     }
   }
-  const focus =
+  const focusedEngineer =
     selectedEngineer ?? (selectedOrder && !preview ? shown[selectedOrder]?.engineerId ?? null : null)
   const group = sim?.group ?? null
   const loneOrder = selectedOrder && !preview && !shown[selectedOrder] ? selectedOrder : null
-  const faded = (id: string) => {
-    if (affected) {
-      return !affected.has(id)
-    }
-    if (hoverEngineer) {
-      return hoverEngineer !== id
-    }
-    if (dimmed.has(id)) {
-      return true
-    }
-    if (loneOrder) {
-      return true
-    }
-    if (focus !== null) {
-      return focus !== id
-    }
-    return group !== null && !group.has(id)
-  }
+  const fadeState = { affected, hoverEngineer, dimmed, loneOrder: loneOrder !== null, focus, focusedEngineer, group }
+  const faded = (id: string) => mapFaded(id, fadeState)
   const clickEngineer = (id: string, point: L.LatLng) => {
     if (tool?.onEngineerClick) {
       tool.onEngineerClick(id, slotProps)
@@ -494,10 +481,10 @@ function MapViewInner({
   const routePath = (id: string, list: string[], ownPlanRoute: boolean): LatLon[][] =>
     routePieces(id, list, straightPath(id, list, scenario, orders), ownPlanRoute ? { geometry } : { roadLegs })
 
-  const selectedRoutePoints = useMemo(
-    () => (selectedEngineer && sequences[selectedEngineer] ? straightPath(selectedEngineer, sequences[selectedEngineer], scenario, orders) : []),
-    [selectedEngineer, sequences, scenario, orders],
-  )
+  const selectedRoutePoints = useMemo(() => {
+    const ids = focus.active ? [...focus.selected] : selectedEngineer ? [selectedEngineer] : []
+    return ids.flatMap((id) => (sequences[id] ? straightPath(id, sequences[id], scenario, orders) : []))
+  }, [focus.active, focus.selected, selectedEngineer, sequences, scenario, orders])
 
   const simDone = useMemo(() => completedOrderIdsAt(plan, sim?.clock ?? null), [sim, plan])
 
@@ -526,7 +513,7 @@ function MapViewInner({
         <RedrawWhileMoving renderer={renderer} />
         <NoWheelZoomWhileDragging />
         <RepaintOnChange renderer={renderer} signal={[sequences, geometry, roadLegs, plan, preview]} />
-        <FitSelectedRoute engineerId={selectedEngineer} points={selectedRoutePoints} keepView={selectedOrder !== null} />
+        <FitSelectedRoute frame={focus.active ? [...focus.selected].join(',') : selectedEngineer} points={selectedRoutePoints} keepView={selectedOrder !== null} />
         <PickMapPoint onPick={pickPoint ?? clickMap} />
         <ClearOnEmptyClick onClear={pickPoint || clickMap ? null : clearSelection} />
         <Slot name="map-layer" />
@@ -535,7 +522,7 @@ function MapViewInner({
         {movingFrom && <MovingLine from={movingFrom} color={tokens.signal} />}
 
         {Object.entries(sequences).map(([id, list]) => {
-          const color = colorOf(id)
+          const color = focus.colorOf(id)
           const isAffected = affected?.has(id)
           const positions = routePath(id, list, !routesOverride)
           if (!positions.length) {
@@ -548,9 +535,9 @@ function MapViewInner({
               positions={positions}
               pathOptions={{
                 color,
-                weight: isAffected ? 2.5 : focus === id || hoverEngineer === id ? trail.weight + 1.5 : trail.weight,
-                opacity: isAffected ? 0.5 : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
-                dashArray: isAffected ? '6 7' : trail.dashArray,
+                weight: isAffected ? 2.5 : focusedEngineer === id || hoverEngineer === id ? trail.weight + 1.5 : trail.weight,
+                opacity: isAffected ? 0.5 : focus.dimmed(id) ? FOCUS_OPACITY : faded(id) ? DIM_OPACITY : hoverEngineer === id ? 1 : sim ? 0.7 : 0.8,
+                dashArray: isAffected ? '6 7' : focus.cueOf(id) === 'alt' ? '10 5' : trail.dashArray,
               }}
               bubblingMouseEvents={false}
               eventHandlers={{ click: (event) => clickEngineer(id, event.latlng) }}
@@ -563,7 +550,7 @@ function MapViewInner({
             <Polyline
               key={`p-${id}`}
               positions={routePath(id, list, false)}
-              pathOptions={{ color: colorOf(id), weight: 5, opacity: 0.95 }}
+              pathOptions={{ color: focus.colorOf(id), weight: 5, opacity: focus.dimmed(id) ? FOCUS_OPACITY : 0.95 }}
             />
           ))}
 
@@ -610,7 +597,7 @@ function MapViewInner({
                     dashArray: picked === order.id ? '4 3' : undefined,
                     opacity: quiet ? 0.6 : 1,
                     fillColor: open ? tokens.faint : tokens['warn-soft'],
-                    fillOpacity: quiet ? 0.45 : affected || focus ? 0.5 : 0.95,
+                    fillOpacity: quiet ? 0.45 : affected || focusedEngineer || focus.active ? 0.5 : 0.95,
                   }}
                   bubblingMouseEvents={false}
                   eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
@@ -621,7 +608,8 @@ function MapViewInner({
               </Fragment>
             )
           }
-          const color = colorOf(info.engineerId)
+          const color = focus.colorOf(info.engineerId)
+          const engineer = info.n === 1 ? engineersById[info.engineerId] : null
           const mods: string[] = []
           const stop = stopInfo[order.id]
           if (stop?.locked) {
@@ -652,7 +640,7 @@ function MapViewInner({
             <Marker
               key={`o-${order.id}`}
               position={p}
-              icon={visitIcon(info.n, color, mods)}
+              icon={visitIcon(info.n, color, mods, engineer ? shortName(engineer.name) : undefined)}
               zIndexOffset={selected ? 1000 : mods.includes('faint') ? -500 : 0}
               keyboard={false}
               eventHandlers={{ click: (event) => clickOrder(order.id, event.latlng) }}
@@ -690,7 +678,7 @@ function MapViewInner({
             <Marker
               key={`em-${state.engineerId}`}
               position={state.position}
-              icon={engineerIcon(shortName(engineer.name), colorOf(engineer.id), state.status, faded(engineer.id))}
+              icon={engineerIcon(shortName(engineer.name), focus.colorOf(engineer.id), state.status, faded(engineer.id))}
               zIndexOffset={faded(engineer.id) ? 1500 : 2000}
               keyboard={false}
               eventHandlers={{ click: (event) => clickEngineer(engineer.id, event.latlng) }}

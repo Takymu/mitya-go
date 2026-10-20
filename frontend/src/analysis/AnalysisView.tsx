@@ -63,7 +63,7 @@ export function AnalysisView() {
             afterLabel={titleOf(options, pair.b)}
             selectedOrder={map.selectedOrder}
             onSelectOrder={map.selectOrder}
-            onSelectEngineer={map.selectEngineer}
+            onSelectEngineers={map.selectEngineers}
           />
           <SlotContextProvider value={slotProps} kernel={slot.kernel} plugins={slot.plugins}>
             <div className="an-slot an-kpi-cards">

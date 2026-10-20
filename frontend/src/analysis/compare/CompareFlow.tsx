@@ -7,7 +7,7 @@ import type { Plan, Scenario } from '../../types'
 import { changesBetween, planChanges } from '../../variant-diff'
 import { EngineerPair } from './EngineerPair'
 import { FlowAlluvial, type FlowPair } from './FlowAlluvial'
-import { bandOfOrder, buildFlowModel, mostChanged, orderMatches, sortOrders } from './flow'
+import { UNPLACED, bandOfOrder, buildFlowModel, mostChanged, orderMatches, sortOrders } from './flow'
 import { OrderTrace } from './OrderTrace'
 import './compare.css'
 
@@ -19,10 +19,10 @@ interface CompareFlowProps {
   afterLabel: string
   selectedOrder: string | null
   onSelectOrder: (orderId: string | null) => void
-  onSelectEngineer: (engineerId: string | null) => void
+  onSelectEngineers: (engineerIds: string[]) => void
 }
 
-export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, selectedOrder, onSelectOrder, onSelectEngineer }: CompareFlowProps) {
+export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, selectedOrder, onSelectOrder, onSelectEngineers }: CompareFlowProps) {
   const t = useT()
   const model = useMemo(() => buildFlowModel(before, after, scenario), [before, after, scenario])
   const [pair, setPair] = useState<FlowPair>(() => mostChanged(model) ?? { from: null, to: null })
@@ -74,6 +74,8 @@ export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, 
   const pickPair = (next: FlowPair) => {
     setFocusOrder(null)
     setPair(next)
+    const ids = [next.from, next.to].filter((id): id is string => id !== null && id !== UNPLACED)
+    onSelectEngineers([...new Set(ids)])
   }
 
   const clearSearch = () => {
@@ -127,7 +129,6 @@ export function CompareFlow({ before, after, scenario, beforeLabel, afterLabel, 
             beforeLabel={beforeLabel}
             afterLabel={afterLabel}
             onPair={pickPair}
-            onEngineer={onSelectEngineer}
           />
         </section>
         <section className="cf-col cf-orders-col">

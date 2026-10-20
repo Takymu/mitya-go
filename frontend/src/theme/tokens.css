@@ -15,6 +15,7 @@
   --signal-soft: #e2eef2;
   --on-fill: #ffffff;
   --on-mark: #ffffff;
+  --on-eng: #ffffff;
   --on-bright: #1a1a1a;
 
   --good: #2e7550;
@@ -33,6 +34,7 @@
   --tier1: #c9513e;
   --tier2: #3f76c4;
   --tier3: #2f8f7a;
+  --eng-neutral: #8a949e;
 
   --panel: #f8fafb;
   --divider: #d0d7de;
@@ -62,6 +64,7 @@
   --signal-soft: #173c47;
   --on-fill: #0f1419;
   --on-mark: #ffffff;
+  --on-eng: #1a1a1a;
   --on-bright: #1a1a1a;
 
   --good: #6cc597;
@@ -80,6 +83,7 @@
   --tier1: #d9705e;
   --tier2: #5b8fd9;
   --tier3: #45a88f;
+  --eng-neutral: #7d8994;
 
   --panel: #141b22;
   --divider: #2c3640;
@@ -101,15 +105,96 @@
   --space-6: 24px;
   --space-7: 32px;
 
-  --font-2xs: 10.5px;
-  --font-xs: 11.5px;
-  --font-s: 12.5px;
-  --font-m: 13px;
-  --font-base: 14px;
-  --font-l: 15px;
-  --font-xl: 17px;
-  --font-2xl: 22px;
-  --font-display: 30px;
+  --font-family-ui: 'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --font-11: 11px;
+  --font-12: 12px;
+  --font-13: 13px;
+  --font-14: 14px;
+  --font-17: 17px;
+  --font-22: 22px;
+
+  --font-2xs: calc(var(--font-11) - 0.5px);
+  --font-xs: calc(var(--font-12) - 0.5px);
+  --font-s: calc(var(--font-13) - 0.5px);
+  --font-m: var(--font-13);
+  --font-base: var(--font-14);
+  --font-l: calc(var(--font-14) + 1px);
+  --font-xl: var(--font-17);
+  --font-2xl: var(--font-22);
+  --font-display: calc(var(--font-22) + 8px);
+
+  --line-1: 1px;
+  --line-2: 2px;
+  --line-3: 3px;
+  --line-4: 4px;
+
+  --row-s: 18px;
+  --row-m: 22px;
+  --row-l: 24px;
+  --row-xl: 30px;
+
+  --control-s: 22px;
+  --control-m: 30px;
+  --control-l: 40px;
+
+  --icon-s: 14px;
+  --icon-m: 16px;
+  --icon-l: 18px;
+
+  --marker-xs: 8px;
+  --marker-s: 12px;
+  --marker-m: 16px;
+  --marker-l: 22px;
+  --marker-xl: 28px;
+  --marker-2xl: 40px;
+
+  --panel-left-min: 220px;
+  --panel-left: 240px;
+  --panel-left-max: 300px;
+  --panel-right-min: 300px;
+  --panel-right: 320px;
+  --panel-right-max: 400px;
+  --panel-dialog: 640px;
+  --panel-dialog-wide: 900px;
+  --page-min: 1000px;
+
+  --col-s: 64px;
+  --col-m: 96px;
+  --col-l: 132px;
+  --col-xl: 168px;
+  --col-2xl: 220px;
+  --col-3xl: 260px;
+  --col-4xl: 320px;
+
+  --offset-1: 2px;
+  --offset-2: 4px;
+  --offset-3: 6px;
+  --offset-4: 8px;
+  --offset-5: 12px;
+  --offset-6: 16px;
+
+  --z-row: 1;
+  --z-sticky: 10;
+  --z-map: 800;
+  --z-tools: 1000;
+  --z-overlay: 1100;
+  --z-popover: 1200;
+  --z-dialog: 1500;
+  --z-command: 2500;
+  --z-toast: 3000;
+
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 350ms;
+  --dur-long: 800ms;
+  --dur-pulse: 1200ms;
+  --dur-cycle: 1600ms;
+  --dur-idle: 3000ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-linear: linear;
 
   --radius-2xs: 2px;
   --radius-xs: 2px;

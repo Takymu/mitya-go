@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { cx } from '../classes'
-import { useEngineerColor } from '../colors'
+import { useEngineerFocus } from '../colors'
 import { displayAddress, ordersById } from '../derive'
 import { formatDuration, formatKm } from '../i18n/format'
 import { useT } from '../i18n/I18nProvider'
@@ -91,7 +91,7 @@ export function RouteTable({
   onSelectEngineer,
 }: RouteTableProps) {
   const t = useT()
-  const colorOf = useEngineerColor()
+  const focus = useEngineerFocus()
   const table = useRef<HTMLTableElement>(null)
   const [sort, setSort] = useState<SortState | null>(null)
   useEffect(() => {
@@ -103,8 +103,9 @@ export function RouteTable({
   }, [selectedOrder, selectedEngineer])
 
   const orders = ordersById(scenario)
+  const shown = focus.active ? focus.selected : selectedEngineer === null ? null : new Set([selectedEngineer])
   const routes = scenario.engineers
-    .filter((engineer) => selectedEngineer === null || engineer.id === selectedEngineer)
+    .filter((engineer) => shown === null || shown.has(engineer.id))
     .flatMap((engineer) => {
       const route = plan.routes.find((r) => r.engineer_id === engineer.id)
       return route?.stops.length ? [{ engineer, route }] : []
@@ -115,7 +116,7 @@ export function RouteTable({
   if (!routes.length) {
     return (
       <div className="empty-note">
-        {t(selectedEngineer ? 'ui.planning.routes.emptyEngineer' : 'ui.planning.routes.empty')}
+        {t(shown ? 'ui.planning.routes.emptyEngineer' : 'ui.planning.routes.empty')}
       </div>
     )
   }
@@ -164,7 +165,7 @@ export function RouteTable({
                         type="button"
                         className="group-head"
                         onClick={() => onSelectEngineer(selectedEngineer === engineer.id ? null : engineer.id)}
-                        style={{ borderLeftColor: colorOf(engineer.id) }}
+                        style={{ borderLeftColor: focus.colorOf(engineer.id) }}
                       >
                         <b>{engineer.name}</b>
                         <span className="muted">{t('ui.planning.routes.engineerShift', { transport: TRANSPORT_RU[engineer.transport], start: engineer.shift_start, end: engineer.shift_end })}</span>

@@ -19,6 +19,7 @@
 
 .vm-wrap, .em-wrap { background: none; border: none; }
 .vm {
+  position: relative;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -37,8 +38,27 @@
 .vm.urgent { border-color: var(--bad); border-width: 2px; }
 .vm.locked { background: var(--frozen); color: var(--on-fill); }
 .vm.changed { box-shadow: 0 0 0 3px var(--changed), 0 1px 3px var(--overlay); }
-.vm.pinned { position: relative; }
 .vm .pin-badge { position: absolute; top: -7px; right: -8px; width: 13px; height: 13px; }
+.vm-eng {
+  position: absolute;
+  left: 13px;
+  bottom: -8px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border: 1.5px solid var(--c);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-2xs);
+  font-weight: 700;
+  line-height: 11px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 3px var(--overlay);
+  pointer-events: none;
+}
 .pin-badge { display: block; width: 13px; height: 13px; filter: drop-shadow(0 1px 1px var(--overlay)); }
 .pin-badge circle { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
 .pin-badge path { fill: var(--surface); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }

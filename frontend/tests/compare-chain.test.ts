@@ -261,7 +261,7 @@ function CompareHarness() {
       afterLabel: 'План B',
       selectedOrder: selection.orders[0] ?? null,
       onSelectOrder: selectOrder,
-      onSelectEngineer: selectEngineer,
+      onSelectEngineers: () => undefined,
     }),
     createElement(Inspector),
   )
@@ -270,7 +270,7 @@ function CompareHarness() {
 describe('compare flow view', () => {
   it('selects two engineers and shows both directions plus the shared engineer selection', () => {
     const onSelectOrder = vi.fn()
-    const onSelectEngineer = vi.fn()
+    const onSelectEngineers = vi.fn()
     const box = mount(
       createElement(CompareFlow, {
         before,
@@ -280,7 +280,7 @@ describe('compare flow view', () => {
         afterLabel: 'План B',
         selectedOrder: null,
         onSelectOrder,
-        onSelectEngineer,
+        onSelectEngineers,
       }),
     )
 
@@ -292,8 +292,7 @@ describe('compare flow view', () => {
     expect(box.querySelector('[data-kind="moved"] dd')?.textContent).toBe('2')
     expect(button(box, 'source', 'E1').getAttribute('aria-pressed')).toBe('true')
     expect(button(box, 'target', 'E2').getAttribute('aria-pressed')).toBe('true')
-    expect(onSelectEngineer).toHaveBeenCalledWith('E1')
-    expect(onSelectEngineer).toHaveBeenCalledWith('E2')
+    expect(onSelectEngineers).toHaveBeenLastCalledWith(['E1', 'E2'])
 
     const directions = [...box.querySelectorAll('[data-kind="moved"] h4, [data-kind="received"] h4')].map((head) => head.textContent)
     expect(directions[0]).toContain('Анна → Борис')

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { cx } from '../classes'
-import { useEngineerColor } from '../colors'
+import { useEngineerFocus } from '../colors'
 import { displayAddress, ordersById } from '../derive'
 import { useT } from '../i18n/I18nProvider'
 import { departureMin, hhmm, minutes } from '../time'
@@ -121,7 +121,7 @@ export function Gantt({
   describe,
 }: GanttProps) {
   const t = useT()
-  const colorOf = useEngineerColor()
+  const focus = useEngineerFocus()
   const [dragging, setDragging] = useState<{ orderId: string; from: string } | null>(null)
   const [over, setOver] = useState<string | null>(null)
 
@@ -187,8 +187,10 @@ export function Gantt({
         }
         const engineer = line.engineer
         const route = plan.routes.find((r) => r.engineer_id === engineer.id)
-        const color = colorOf(engineer.id)
-        const dim = selectedEngineer !== null && selectedEngineer !== engineer.id
+        const color = focus.colorOf(engineer.id)
+        const dim = focus.dimmed(engineer.id)
+        const cue = focus.cueOf(engineer.id)
+        const nameSelected = focus.active ? focus.selected.has(engineer.id) : selectedEngineer === engineer.id
         const isOver = over === engineer.id && dragging && dragging.from !== engineer.id
         const verdictKnown = dragging !== null && carried?.orderId === dragging.orderId && dragging.from !== engineer.id
         const allowed = verdictKnown && canTake(carried.rows, engineer.id)
@@ -220,7 +222,7 @@ export function Gantt({
           >
             <button
               type="button"
-              className={`g-name ${selectedEngineer === engineer.id ? 'on' : ''}`}
+              className={`g-name ${nameSelected ? 'on' : ''}`}
               onClick={() => onSelectEngineer(selectedEngineer === engineer.id ? null : engineer.id)}
             >
               <i className="dot" style={{ background: route?.stops.length ? color : 'transparent', borderColor: color }} />
@@ -270,6 +272,7 @@ export function Gantt({
                   order?.priority === 'urgent' || order?.skill === 'emergency' ? 'urgent' : '',
                   added?.has(stop.order_id) ? 'added' : '',
                   received?.has(stop.order_id) ? 'received' : '',
+                  cue === 'alt' ? 'cue-alt' : '',
                   detailed ? 'detailed' : '',
                 ].filter(Boolean).join(' ')
                 return (

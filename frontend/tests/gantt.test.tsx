@@ -6,6 +6,7 @@ vi.mock('leaflet', () => ({
 vi.mock('react-leaflet', () => ({}))
 
 import { renderToString } from 'react-dom/server'
+import { EngineerColorContext, EngineerSelectionContext } from '../src/colors'
 import { Gantt } from '../src/components/Gantt'
 import type { Plan, Scenario } from '../src/types'
 
@@ -143,6 +144,38 @@ const gantt = (shownScenario: Scenario) =>
 describe('gantt view', () => {
   it('не тратит строку на заголовок, когда все инженеры выезжают из одного места', () => {
     expect(gantt(scenario)).not.toContain('class="g-group"')
+  })
+
+  it('держит в фокусе обоих выбранных инженеров и приглушает остальных', () => {
+    const second = { ...scenario.engineers[0], id: 'E2', name: 'Инженер 2' }
+    const third = { ...scenario.engineers[0], id: 'E3', name: 'Инженер 3' }
+    const three = { ...scenario, engineers: [scenario.engineers[0], second, third] } as Scenario
+    const colorOf = (id: string) => (id === 'E1' ? '#111111' : id === 'E2' ? '#222222' : '#333333')
+    const html = renderToString(
+      <EngineerSelectionContext.Provider value={['E1', 'E2']}>
+        <EngineerColorContext.Provider value={colorOf}>
+          <Gantt
+            scenario={three}
+            plan={plan}
+            now={null}
+            nowLabel=""
+            selectedOrder={null}
+            selectedEngineer="E1"
+            changed={new Set()}
+            unavailable={new Set()}
+            onSelectOrder={noop}
+            onSelectEngineer={noop}
+            onDropVisit={noop}
+            onCarryVisit={noop}
+            carried={null}
+            dropTarget={null}
+          />
+        </EngineerColorContext.Provider>
+      </EngineerSelectionContext.Provider>,
+    )
+
+    expect(html.match(/g-row dim/g)).toHaveLength(1)
+    expect(html.match(/g-name on/g)).toHaveLength(2)
   })
 
   it('делит инженеров по местам выезда, когда мест несколько', () => {

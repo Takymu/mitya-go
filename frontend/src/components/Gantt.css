@@ -55,7 +55,7 @@
   height: 20px;
   background: var(--c);
   border-radius: var(--radius-xs);
-  color: var(--on-mark);
+  color: var(--on-eng);
   font-size: var(--font-2xs);
   font-weight: 600;
   display: flex;
@@ -90,6 +90,7 @@
 }
 .g-ghost.removed { border-color: var(--muted); background: repeating-linear-gradient(135deg, var(--line) 0 3px, transparent 3px 6px); opacity: 0.9; }
 .g-ghost.removed::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--muted); }
+.g-work.cue-alt { outline: 2px dashed var(--on-eng); outline-offset: -3px; }
 .g-work.added { outline: 2px solid var(--good); outline-offset: 1px; }
 .g-work.received { outline: 2px solid var(--signal); outline-offset: 1px; }
 .g-group { display: flex; align-items: center; gap: var(--space-3); height: 30px; padding: 0 var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line-soft); font-size: var(--font-s); position: sticky; left: 0; }

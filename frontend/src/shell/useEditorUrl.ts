@@ -13,6 +13,7 @@ export interface EditorUrlTarget {
   openPlan: (id: string) => Promise<void>
   focusOrder: (id: string) => void
   selectEngineer: (id: string | null) => void
+  selectEngineers?: (ids: string[]) => void
   setAt: (minute: number | null) => void
 }
 
@@ -78,11 +79,15 @@ export async function applyRestore(step: Extract<RestoreStep, { kind: 'open' }>,
   }
 
   const order = step.selection.orders[0]
-  const engineer = step.selection.engineers[0]
+  const engineers = step.selection.engineers
   if (order !== undefined) {
     target.focusOrder(order)
-  } else if (engineer !== undefined) {
-    target.selectEngineer(engineer)
+  } else if (engineers.length > 0) {
+    if (target.selectEngineers) {
+      target.selectEngineers(engineers)
+    } else {
+      target.selectEngineer(engineers[0])
+    }
   }
   target.setAt(step.at)
 }
@@ -100,8 +105,9 @@ export function editorUrl<S extends UrlState>(previous: S, editor: { dayId: stri
   return { ...previous, day: editor.dayId, plan: editor.planId, selection: editor.selection, at: editor.at }
 }
 
-export function selectionOf(order: string | null, engineer: string | null): Selection {
-  return { orders: order === null ? [] : [order], engineers: engineer === null ? [] : [engineer] }
+export function selectionOf(order: string | null, engineers: string | readonly string[] | null): Selection {
+  const list = engineers === null ? [] : typeof engineers === 'string' ? [engineers] : [...engineers]
+  return { orders: order === null ? [] : [order], engineers: list }
 }
 
 export function pageFromSearch(search: string, plugins?: FrontendPlugin[]): ComponentType<{ url: UrlState }> | null {
