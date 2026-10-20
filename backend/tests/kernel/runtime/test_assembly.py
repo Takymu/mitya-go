@@ -1,3 +1,4 @@
+import json
 from types import MappingProxyType
 
 from planner.kernel.api import Nodes, StartPoint
@@ -17,8 +18,10 @@ from planner.kernel.runtime.assembly import (
     initial,
     merge,
     ranked,
+    tier_weights,
 )
-from planner.kernel.runtime.loader import Contribution, Registry
+from planner.kernel.runtime.loader import KERNEL_I18N, Contribution, Registry
+from planner.kernel.runtime.view import render
 from planner.kernel.settings import KernelSettings, VariantParams
 from planner.kernel.terms import (
     Allowed,
@@ -59,6 +62,7 @@ from planner.kernel.vocabulary import (
     TravelMatrix,
     Window,
     ZoneSpec,
+    cost_bound,
 )
 from tests.kernel.fakes import FakeView
 
@@ -196,9 +200,9 @@ def test_folding_weighs_a_higher_tier_above_every_cost_below():
         per_m={"main": 1},
     )
 
-    result = fold_tiers(given, "rust", EVERYTHING)
+    result, notes = fold_tiers(given, "rust", EVERYTHING)
 
-    assert result.tiers == ("main",)
+    assert result.tiers == ("main",) and notes == ()
     assert [spec.drop for spec in result.orders] == [{"main": 103_441_000}, {"main": 103_441_000}]
     assert result.orders[0].soft_upper == SoftBound(at=600, tier="main", per_min=1)
     assert result.routes[0].fixed == {"main": 100_000}
@@ -225,6 +229,126 @@ def test_weights_beyond_int64_refuse_with_tier_overflow():
     )
 
     assert fold_tiers(given, "rust", EVERYTHING) == Message(key="kernel.tier.overflow", params={"engine": "rust"})
+
+
+LADDER = ("pin", "cover", "rate", "fleet", "dist")
+MERGES = {"rate": "bounded", "pin": "weighted"}
+
+
+def ladder(pinned=True):
+    """Ярусы закрепления, покрытия (10 и 100), рейтинга пар (30), инженера (1) и метра; строго сумма 81 292 625."""
+    pin = {"pin": 1} if pinned else {}
+    return instance(
+        tiers=LADDER,
+        orders=(
+            OrderSpec(id="o1", node=1, service_min=30, drop={"cover": 10, **pin}),
+            OrderSpec(id="o2", node=1, service_min=30, drop={"cover": 100}),
+        ),
+        routes=tuple(RouteSpec(id=id, mode="car", start_node=0, fixed={"fleet": 1}) for id in ("e1", "e2")),
+        pairs=(
+            PairSpec(route="e1", order="o1", price={"rate": 30}),
+            PairSpec(route="e2", order="o2", price={"rate": 30}),
+        ),
+        per_m={"dist": 1},
+    )
+
+
+def capped(total):
+    return Supports(features=FEATURES, limits=Limits(total=total))
+
+
+def test_a_fold_that_fits_keeps_the_strict_weights_and_merges_nothing():
+    assert tier_weights(ladder(), 81_292_625, MERGES) == (
+        {"dist": 1, "fleet": 2001, "rate": 6003, "cover": 366_183, "pin": 40_646_313},
+        (),
+    )
+
+
+def test_a_tier_without_prices_is_not_merged_and_not_noted():
+    weights, notes = tier_weights(ladder(pinned=False), 2_000_000, {"pin": "weighted", "rate": "bounded"})
+
+    assert weights["rate"] == 33
+    assert notes == (Message(key="kernel.tier.bounded", params={"tier": "rate", "into": "fleet"}),)
+
+
+def test_an_overflowing_fold_first_weighs_the_bounded_tier_within_one_unit_of_the_tier_below():
+    folded, notes = fold_tiers(ladder(), "rust", capped(1_772_225), MERGES)
+    weights, _ = tier_weights(ladder(), 1_772_225, MERGES)
+
+    assert weights == {"dist": 1, "fleet": 2001, "rate": 33, "cover": 7983, "pin": 886_113}
+    assert cost_bound(folded) == 1_772_225
+    assert notes == (Message(key="kernel.tier.bounded", params={"tier": "rate", "into": "fleet"}),)
+
+
+def test_a_still_overflowing_fold_then_weighs_one_pinned_unit_as_k_units_of_the_tier_below():
+    folded, notes = fold_tiers(ladder(), "rust", capped(1_500_000), MERGES)
+
+    assert cost_bound(folded) == 1_444_922
+    assert [spec.drop for spec in folded.orders] == [{"dist": 79_830 + 7 * 79_830}, {"dist": 798_300}]
+    assert notes == (
+        Message(key="kernel.tier.bounded", params={"tier": "rate", "into": "fleet"}),
+        Message(key="kernel.tier.weighted", params={"tier": "pin", "into": "cover", "k": 7}),
+    )
+
+
+def test_a_fold_that_overflows_after_every_merge_is_refused_as_before():
+    given = instance(
+        tiers=("emergency", "coverage", "main"),
+        orders=(OrderSpec(id="o1", node=1, service_min=30, drop={"emergency": 2**40, "coverage": 2**40}),),
+        routes=(RouteSpec(id="e1", mode="car", start_node=0, fixed={"main": 2**40}),),
+    )
+
+    assert fold_tiers(ladder(), "rust", capped(1_000_000), MERGES) == Message(
+        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 1_045_772, "max": 1_000_000}
+    )
+    assert fold_tiers(given, "rust", EVERYTHING, {"coverage": "weighted"}) == Message(
+        key="kernel.tier.overflow", params={"engine": "rust"}
+    )
+
+
+def adjacent():
+    """Ярусы a, b, c: четыре пары по 500 в a, две заявки по 1 в b, два маршрута по 1 в c; строго сумма 18 008."""
+    return instance(
+        tiers=("a", "b", "c"),
+        orders=tuple(OrderSpec(id=id, node=1, service_min=30, drop={"b": 1}) for id in ("o1", "o2")),
+        routes=tuple(RouteSpec(id=id, mode="car", start_node=0, fixed={"c": 1}) for id in ("e1", "e2")),
+        pairs=tuple(
+            PairSpec(route=route, order=order, price={"a": 500}) for route in ("e1", "e2") for order in ("o1", "o2")
+        ),
+    )
+
+
+def test_a_bounded_tier_raises_the_tier_below_until_the_whole_tier_weighs_one_unit_of_it():
+    assert tier_weights(adjacent(), 6002, {"a": "bounded"}) == (
+        {"c": 1, "b": 2000, "a": 1},
+        (Message(key="kernel.tier.bounded", params={"tier": "a", "into": "b"}),),
+    )
+
+
+def test_a_bounded_tier_merged_into_a_merged_tier_still_weighs_at_most_one_unit_of_it_or_is_refused():
+    chained = {"a": "bounded", "b": "bounded"}
+    weighted = {"a": "bounded", "b": "weighted"}
+
+    assert tier_weights(adjacent(), 6001, chained)[0] == {"c": 4000, "b": 2000, "a": 1}
+    assert tier_weights(adjacent(), 6001, weighted)[0] == {"c": 1000, "b": 2000, "a": 1}
+    assert fold_tiers(adjacent(), "rust", capped(6001), chained) == Message(
+        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 14_000, "max": 6001}
+    )
+    assert fold_tiers(adjacent(), "rust", capped(6001), weighted) == Message(
+        key="kernel.engine.limit", params={"engine": "rust", "limit": "total", "value": 8000, "max": 6001}
+    )
+
+
+def test_the_weighted_note_agrees_the_number_of_units_in_russian():
+    template = json.loads((KERNEL_I18N / "ru.json").read_text(encoding="utf-8"))["tier.weighted"]
+    tails = [render(template, {"tier": "pinned", "into": "coverage", "k": k}).split(": ")[1] for k in (2, 5, 12, 21)]
+
+    assert tails == [
+        "одна единица pinned весит как 2 единицы coverage",
+        "одна единица pinned весит как 5 единиц coverage",
+        "одна единица pinned весит как 12 единиц coverage",
+        "одна единица pinned весит как 21 единица coverage",
+    ]
 
 
 def test_frame_builds_nodes_from_starts_and_orders():

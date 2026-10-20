@@ -259,6 +259,17 @@ def cost_bound(instance: Instance, tier: str | None = None) -> int:
     return sum(value * count for _, item_tier, value, count in _terms(instance) if tier is None or item_tier == tier)
 
 
+def tier_costs(instance: Instance) -> tuple[dict[str, int], dict[str, int]]:
+    """cost_bound и единица каждого яруса за один проход; единица это самая малая штучная цена, без неё 1."""
+    bounds = dict.fromkeys(instance.tiers, 0)
+    units: dict[str, int] = {}
+    for _, tier, value, count in _terms(instance):
+        bounds[tier] = bounds.get(tier, 0) + value * count
+        if count == 1 and value:
+            units[tier] = min(units.get(tier, value), value)
+    return bounds, {tier: units.get(tier, 1) for tier in bounds}
+
+
 def merge_soft_bounds(
     bounds: Iterable[SoftBound], side: Literal["lower", "upper"], tiers: Sequence[str]
 ) -> SoftBound | None:

@@ -1,8 +1,11 @@
 import json
 
+from planner.kernel import KERNEL
+from planner.kernel.messages import message
 from planner.kernel.runtime.loader import deployer_layer, load
 from planner.kernel.settings import merge_layers
 from planner.paths import DATA_DIR
+from planner.plugins.engine_external.engine import found
 
 TRACKED = {
     "plugins": ["engine-ortools", "engineer-link"],
@@ -42,6 +45,9 @@ def test_every_plugin_of_the_deployer_file_loads_together_with_the_guards(tmp_pa
 
     registry = load(merge_layers((deployer,)).plugins, deployer, DATA_DIR, tmp_path)
 
+    solver = deployer.settings.get("engine-external", {}).get("command", "vrp")
+    missing = {"engine-external": (message(KERNEL, "plugin.missing", plugin="engine-external"),)}
     assert {"engine-ortools", "data-beeline", "engineer-link", "field-http"} <= set(registry.plugins)
     assert {"engineer-link", "field-http"} <= set(deployer.required)
-    assert {plugin_id: status.reasons for plugin_id, status in registry.statuses.items() if not status.enabled} == {}
+    assert deployer.plugins.index("engine-external") == deployer.plugins.index("engine-ortools") + 1
+    assert {plugin_id: status.reasons for plugin_id, status in registry.statuses.items() if not status.enabled} == ({} if found(solver) else missing)

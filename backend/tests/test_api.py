@@ -201,12 +201,45 @@ def test_urgent_order_stays_usable_after_replanning(client):
     response = client.post(
         f"/api/plans/{new_id}/manual", json={"order_id": "REGRESS-1", "engineer_id": None}
     )
+    departed = any(
+        s["order_id"] == "REGRESS-1" and s["departure"] <= new_plan["planned_from"]
+        for r in new_plan["routes"] for s in r["stops"]
+    )
+    if departed:
+        assert response.status_code == 409, response.text
+        assert "Начатый или выполненный визит" in response.json()["detail"]
+        return
     assert response.status_code == 200, response.text
     body = response.json()["optimized"]
     assert any(u["order_id"] == "REGRESS-1" for u in body["unassigned"])
     covered = {s["order_id"] for r in body["routes"] for s in r["stops"]} | {
         u["order_id"] for u in body["unassigned"]
     }
+    assert len(covered) == len(response.json()["scenario"]["orders"])
+
+
+@pytest.mark.slow
+def test_order_added_by_an_event_can_be_unassigned_manually(client):
+    """Регрессия: заявку из события можно снять вручную, план покрывает все заявки."""
+    created = client.post("/api/plans", json={"scenario_id": "demo", "params": FAST}).json()
+    anchor = created["scenario"]["orders"][0]
+    order = {
+        "id": "REGRESS-2", "address": "новая заявка после события", "lat": anchor["lat"], "lon": anchor["lon"],
+        "skill": "local", "duration_min": 30, "window_start": "16:00", "window_end": "18:00",
+    }
+    replanned = client.post(f"/api/plans/{created['optimized']['id']}/events",
+                            json={"type": "new_order", "time": "12:30", "order": order})
+    assert replanned.status_code == 200, replanned.text
+    new_plan = replanned.json()["plan"]
+    assert "REGRESS-2" in {s["order_id"] for r in new_plan["routes"] for s in r["stops"]}
+    assert client.post(f"/api/plans/{new_plan['id']}/select").status_code == 200
+
+    response = client.post(f"/api/plans/{new_plan['id']}/manual", json={"order_id": "REGRESS-2", "engineer_id": None})
+
+    assert response.status_code == 200, response.text
+    body = response.json()["optimized"]
+    assert any(u["order_id"] == "REGRESS-2" for u in body["unassigned"])
+    covered = {s["order_id"] for r in body["routes"] for s in r["stops"]} | {u["order_id"] for u in body["unassigned"]}
     assert len(covered) == len(response.json()["scenario"]["orders"])
 
 

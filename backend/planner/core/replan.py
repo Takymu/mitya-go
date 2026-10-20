@@ -300,7 +300,7 @@ def replan(
     search_params = _search_params(plan, event, params)
     at_min = hhmm_to_min(event.time)
     frozen = freeze(geo, plan, at_min)
-    if at_min < hhmm_to_min(plan.planned_from):
+    if at_min < _executed_until(plan):
         raise ReplanError("Время события раньше уже исполненной части дня.")
     old_geo = geo
     geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min, search_params.variable_duration)
@@ -343,7 +343,7 @@ def replan_variants(
     search_params = _search_params(plan, event, params)
     at_min = hhmm_to_min(event.time)
     frozen = freeze(geo, plan, at_min)
-    if at_min < hhmm_to_min(plan.planned_from):
+    if at_min < _executed_until(plan):
         raise ReplanError("Время события раньше уже исполненной части дня.")
     old_geo = geo
     geo, pool, caption = apply_event(scenario, geo, frozen, event, at_min, search_params.variable_duration)
@@ -370,6 +370,12 @@ def replan_variants(
         attempt.id = attempt_id
         results.append(_finish(geo, plan, attempt, event, frozen, caption, at_min))
     return results
+
+
+def _executed_until(plan: Plan) -> int:
+    """Минута, до которой день плана уже исполнен; у плана с нуля исполненного прошлого нет."""
+    started = plan.event or any(stop.locked for route in plan.routes for stop in route.stops)
+    return hhmm_to_min(plan.planned_from) if started else 0
 
 
 def _search_params(plan: Plan, event: Event, params: PlanParams | None) -> PlanParams:

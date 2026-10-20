@@ -57,7 +57,8 @@ def solve(geo, params, starts, order_ids, previous, on_progress):
     locked = {s.order_id for state in starts.values() for s in state.locked_stops}
     pool = [geo.orders[oid] for oid in (order_ids if order_ids is not None else geo.orders)
             if oid not in locked and not geo.orders[oid].attributes.get("cancelled_at") and not geo.orders[oid].attributes.get("postponed_until")]
-    pool.sort(key=lambda o: (1 if o.priority is Priority.URGENT else o.priority_tier,
+    pinned = set(params.required_orders)
+    pool.sort(key=lambda o: (o.id not in pinned, 1 if o.priority is Priority.URGENT else o.priority_tier,
                              o.window_end_min, o.window_start_min, o.id))
     assignment = {e.id: [] for e in geo.scenario.engineers}
     required = {state.required_first: eid for eid, state in starts.items() if state.required_first}

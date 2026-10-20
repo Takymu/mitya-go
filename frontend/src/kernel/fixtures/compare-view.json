@@ -61,6 +61,32 @@
       "verdict": "worse"
     },
     {
+      "key": "kernel.distance-spent",
+      "label": {
+        "key": "kernel.metric.distance-spent",
+        "params": {}
+      },
+      "unit": "m",
+      "better": null,
+      "a": 0.0,
+      "b": 41479.0,
+      "delta": 41479.0,
+      "verdict": null
+    },
+    {
+      "key": "kernel.distance-remaining",
+      "label": {
+        "key": "kernel.metric.distance-remaining",
+        "params": {}
+      },
+      "unit": "m",
+      "better": "lower",
+      "a": 53574.0,
+      "b": 28131.0,
+      "delta": -25443.0,
+      "verdict": "better"
+    },
+    {
       "key": "kernel.time",
       "label": {
         "key": "kernel.metric.time",
@@ -72,6 +98,32 @@
       "b": 139.0,
       "delta": 32.0,
       "verdict": "worse"
+    },
+    {
+      "key": "kernel.time-spent",
+      "label": {
+        "key": "kernel.metric.time-spent",
+        "params": {}
+      },
+      "unit": "min",
+      "better": null,
+      "a": 0.0,
+      "b": 83.0,
+      "delta": 83.0,
+      "verdict": null
+    },
+    {
+      "key": "kernel.time-remaining",
+      "label": {
+        "key": "kernel.metric.time-remaining",
+        "params": {}
+      },
+      "unit": "min",
+      "better": "lower",
+      "a": 107.0,
+      "b": 56.0,
+      "delta": -51.0,
+      "verdict": "better"
     }
   ],
   "violations_added": [],

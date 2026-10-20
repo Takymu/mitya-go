@@ -7,9 +7,11 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from planner.kernel import KERNEL
 from planner.kernel.api import Line, Moment, View
 from planner.kernel.changes import Change, Put
 from planner.kernel.evaluation import Evaluation
+from planner.kernel.messages import Message, message
 from planner.kernel.records import (
     DEPARTED,
     INTERRUPTED,
@@ -24,9 +26,11 @@ from planner.kernel.records import (
     Vehicle,
     Visit,
 )
-from planner.plugins.emergency_dispatch.order import URGENT_ORDER, created
+from planner.plugins.emergency_dispatch.order import ID, URGENT_ORDER, created
 
 SOURCE = "emergency-dispatch"
+RANKS = {"excellent": 0, "good": 1, "lower": 2}
+REFUSED = f"{KERNEL}.violation.allowed"
 EARTH_RADIUS_M = 6_371_000
 
 
@@ -41,6 +45,15 @@ class Dispatch:
 
 
 @dataclass(frozen=True)
+class Unserved:
+    """Авария, которую некому взять: id это id аварийной заявки, reason это причина из пробной оценки."""
+
+    id: str
+    at: int
+    reason: Message
+
+
+@dataclass(frozen=True)
 class Detour:
     """Инженер-кандидат в минуту события: визиты, которые остаются за ним, и черновые факты его разворота."""
 
@@ -50,24 +63,85 @@ class Detour:
 
 
 def choose_executor(moment: Moment, view: View) -> Sequence[Change] | None:
-    """after:event: авария достаётся кандидату с самым ранним допустимым началом по валидатору, затем ближнему."""
+    """after:event: сначала в памяти раздаются аварии событий раньше этой без исполнителя, затем эта авария."""
     event = moment.event
     order = emergency_of(event, view)
     if event is None or order is None:
         return None
+    settled: tuple[Change, ...] = ()
+    for earlier, emergency in unsettled(view, event, order.id):
+        settled = (*settled, *dispatched(view, earlier, emergency, settled))
+    return dispatched(view, event, order, settled)
+
+
+def dispatched(view: View, event: Event, order: Order, settled: tuple[Change, ...]) -> tuple[Change, ...]:
+    """Авария кандидату с самым ранним допустимым началом за его ждущими авариями, затем ближнему; иначе отказ."""
     marked = (Put(reported(order, event)),)
     detours = {
         engineer_id: detour(view, state, event.at)
         for engineer_id, state in view.day.engineers.items()
         if not state.closed
     }
-    routes = {engineer_id: (*item.kept, order.id) for engineer_id, item in detours.items()}
-    drafted = (*marked, *(change for item in detours.values() for change in item.changes))
-    chosen = earliest(view.evaluate(routes, drafted), routes, order.id)
+    queued = {engineer_id: [other.id for other in waiting(view, engineer_id, settled)] for engineer_id in detours}
+    routes = {
+        engineer_id: (*item.kept, *(other for other in queued[engineer_id] if other != order.id), order.id)
+        for engineer_id, item in detours.items()
+    }
+    drafted = (*settled, *marked, *(change for item in detours.values() for change in item.changes))
+    evaluation = view.evaluate(routes, drafted)
+    chosen = earliest(evaluation, routes, order.id, view.query("rating", "tiers", {}) or {})
     if chosen is None:
-        return marked
+        return (*marked, Put(Unserved(order.id, event.at, refusal(evaluation, routes, order.id))))
     taken = detours[chosen]
     return (*marked, *taken.changes, Put(Dispatch(order.id, chosen, event.at, taken.released)))
+
+
+def unsettled(view: View, event: Event, order_id: str) -> tuple[tuple[Event, Order], ...]:
+    """Живые аварии событий раньше event без исполнителя и отказа: after:event не видит записей соседей по запросу."""
+    events = tuple(view.all(Event))
+    ids = [item.id for item in events]
+    known = {order_id, *(item.id for item in (*view.all(Dispatch), *view.all(Unserved)))}
+    pending = alive(view)
+    found: dict[str, tuple[Event, Order]] = {}
+    for item in events[: ids.index(event.id)] if event.id in ids else ():
+        order = emergency_of(item, view)
+        if order is not None and order.id not in known and (order.id in pending or view.get(Order, order.id) is None):
+            found.setdefault(order.id, (item, order))
+    return tuple(found.values())
+
+
+def announced(view: View) -> set[str]:
+    """Аварийные заявки, о которых в дне есть событие: после нового запуска дня событий нет."""
+    return {order.id for event in view.all(Event) if (order := emergency_of(event, view)) is not None}
+
+
+def waiting(view: View, engineer_id: str, settled: Sequence[Change] = ()) -> tuple[Dispatch, ...]:
+    """Ждущие аварии инженера по порядку назначения; чья авария, решает план-основа, без неё запись Dispatch."""
+    known = announced(view) & alive(view)
+    routes = view.plan.routes if view.plan else {}
+    holder = {order_id: key for key, orders in routes.items() for order_id in orders}
+    drafted = (change.record for change in settled if isinstance(change, Put) and isinstance(change.record, Dispatch))
+    items = (*(item for item in view.all(Dispatch) if item.id in known), *drafted)
+    return tuple(item for item in items if holder.get(item.id, item.engineer_id) == engineer_id)
+
+
+def alive(view: View) -> set[str]:
+    """Заявки pool, к которым ещё не выехали: отменённые и отложенные событиями из pool уже ушли."""
+    return set(view.day.pool) - frozen(view)
+
+
+def frozen(view: View) -> set[str]:
+    """Заявки, к которым инженеры уже выехали (done)."""
+    return {visit.order_id for state in view.day.engineers.values() for visit in state.done}
+
+
+def refusal(evaluation: Evaluation, routes: dict[str, tuple[str, ...]], order_id: str) -> Message:
+    """Нарушение кандидата, которому аварию можно отдать, сначала по ней самой; таких нет: no-engineer."""
+    refused = {
+        item.engineer_id for item in evaluation.violations if item.order_id == order_id and item.message.key == REFUSED
+    }
+    found = [item for item in evaluation.violations if item.engineer_id in routes and item.engineer_id not in refused]
+    return min(found, key=lambda item: item.order_id != order_id).message if found else message(ID, "no-engineer")
 
 
 def emergency_of(event: Event | None, view: View) -> Order | None:
@@ -109,17 +183,24 @@ def detour(view: View, state: EngineerState, at: int) -> Detour:
     ):
         return Detour(done)
     stop = StatusFact(state.engineer_id, visit.order_id, INTERRUPTED, view.day.at_s, SOURCE)
-    marks = () if tracked(view, state.engineer_id, visit) else (Put(position(view, state, visit)),)
-    return Detour(done[:-1], (Put(stop), *marks), visit.order_id)
+    left = StatusFact(state.engineer_id, visit.order_id, DEPARTED, visit.depart * 60, SOURCE)
+    started = (Put(left),) if not statuses(view, state.engineer_id, visit) else ()
+    marks = () if tracked(view, state.engineer_id, visit) else trail(view, state, visit)
+    return Detour(done[:-1], (*started, Put(stop), *marks), visit.order_id)
 
 
-def on_the_way(view: View, engineer_id: str, visit: Visit) -> bool:
-    """В пути к визиту: по фактам последний статус departed, без фактов минута до планового начала работ."""
-    facts = [
+def statuses(view: View, engineer_id: str, visit: Visit) -> list[StatusFact]:
+    """Факты статуса визита до минуты вида."""
+    return [
         fact
         for fact in view.all(StatusFact)
         if (fact.engineer_id, fact.order_id) == (engineer_id, visit.order_id) and fact.at_s <= view.day.at_s
     ]
+
+
+def on_the_way(view: View, engineer_id: str, visit: Visit) -> bool:
+    """В пути к визиту: по фактам последний статус departed, без фактов минута до планового начала работ."""
+    facts = statuses(view, engineer_id, visit)
     if facts:
         return max(facts, key=lambda fact: fact.at_s).status == DEPARTED
     return view.day.at < visit.start
@@ -133,11 +214,21 @@ def tracked(view: View, engineer_id: str, visit: Visit) -> bool:
     )
 
 
-def position(view: View, state: EngineerState, visit: Visit) -> PositionFact:
-    """Отметка в минуту события на пути к визиту по доле пути; свой carrier не занимает id отметки телефона."""
+def trail(view: View, state: EngineerState, visit: Visit) -> tuple[Change, ...]:
+    """Отметки в точке отъезда и в минуту события: фактический прерванный визит получает метры по прямой."""
     engineer = view.get(Engineer, state.engineer_id)
     target = view.get(Order, visit.order_id).point
     origin = departure(view, state, engineer) or target
+    here = Put(position(view, state, visit, engineer, origin, target))
+    if visit.depart * 60 >= view.day.at_s:
+        return (here,)
+    return (Put(PositionFact(state.engineer_id, visit.depart * 60, origin, carrier=SOURCE, source=SOURCE)), here)
+
+
+def position(
+    view: View, state: EngineerState, visit: Visit, engineer: Engineer, origin: Point, target: Point
+) -> PositionFact:
+    """Отметка в минуту события на пути к визиту по доле пути; свой carrier не занимает id отметки телефона."""
     mode = mode_of(view, engineer)
     line = view.path(mode, (origin, target))[0]
     share = travelled(state, visit, view.day.at, visit.travel_min or leg_min(view, mode, origin, target, visit))
@@ -199,11 +290,13 @@ def metres(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(half))
 
 
-def earliest(evaluation: Evaluation, routes: dict[str, tuple[str, ...]], order_id: str) -> str | None:
-    """Кандидат без нарушений с самым ранним началом аварии, затем с самым коротким переездом, затем по id."""
+def earliest(
+    evaluation: Evaluation, routes: dict[str, tuple[str, ...]], order_id: str, tiers: dict[str, str]
+) -> str | None:
+    """Кандидат без нарушений с самым ранним началом аварии, затем с лучшим ярусом рейтинга, переездом, по id."""
     blocked = {violation.engineer_id for violation in evaluation.violations}
     options = [
-        (visit.start, visit.travel_m, engineer_id)
+        (visit.start, RANKS.get(tiers.get(engineer_id, ""), len(RANKS)), visit.travel_m, engineer_id)
         for engineer_id in routes
         if engineer_id not in blocked and engineer_id in evaluation.routes
         for visit in evaluation.routes[engineer_id].visits

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields
 from types import MappingProxyType
 from typing import Any, Literal
@@ -14,7 +14,7 @@ from planner.kernel.messages import Message, message
 from planner.kernel.records import Engineer, Order, Plan, Point, Vehicle
 from planner.kernel.runtime import loader
 from planner.kernel.runtime.loader import Registry, Scope
-from planner.kernel.settings import KernelSettings
+from planner.kernel.settings import KernelSettings, Merge
 from planner.kernel.terms import (
     Allowed,
     Break,
@@ -61,6 +61,7 @@ from planner.kernel.vocabulary import (
     exceeded_limit,
     incompatibility,
     merge_soft_bounds,
+    tier_costs,
     write_instance,
 )
 
@@ -133,10 +134,11 @@ def assemble(registry: Registry, view: View, scope: Scope, engine_id: str | None
     merged = merge(base, terms, starting, view.kernel, supports, engine_id or "")
     if supports is None:
         return merged
-    folded = fold_tiers(merged.instance, engine_id, supports)
+    folded = fold_tiers(merged.instance, engine_id, supports, view.kernel.tier_merges)
     if isinstance(folded, Message):
         return folded
-    return Assembled(instance=folded, nodes=merged.nodes, notes=merged.notes)
+    single, fold_notes = folded
+    return Assembled(instance=single, nodes=merged.nodes, notes=(*merged.notes, *fold_notes))
 
 
 def frame(view: View) -> Frame:
@@ -239,15 +241,12 @@ def canonical(instance: Instance) -> Instance:
     return instance.model_copy(update={"orders": orders, "routes": routes})
 
 
-def fold_tiers(instance: Instance, engine_id: str, supports: Supports) -> Instance | Message:
-    """Один ярус: множитель больше cost_bound ярусов ниже, затем exceeded_limit; переполнение kernel.tier.overflow."""
-    weights: dict[str, int] = {}
-    below = 0
-    for tier in reversed(instance.tiers):
-        weights[tier] = below + 1
-        below += weights[tier] * cost_bound(instance, tier)
-    if below > INT64_MAX:
-        return message(KERNEL, "tier.overflow", engine=engine_id)
+def fold_tiers(
+    instance: Instance, engine_id: str, supports: Supports, merges: Mapping[str, Merge] = MappingProxyType({})
+) -> tuple[Instance, tuple[Message, ...]] | Message:
+    """Один ярус по tier_weights до предела total движка, затем exceeded_limit; больше int64: kernel.tier.overflow."""
+    total = supports.limits.total
+    weights, notes = tier_weights(instance, INT64_MAX if total is None else min(total, INT64_MAX), merges)
     folded = _Fold(instance.tiers[-1], weights)
     single = instance.model_copy(
         update={
@@ -261,7 +260,23 @@ def fold_tiers(instance: Instance, engine_id: str, supports: Supports) -> Instan
             "zone_return": folded.zone(instance.zone_return),
         }
     )
-    return exceeded_limit(engine_id, single, supports) or single
+    if cost_bound(single) > INT64_MAX:
+        return message(KERNEL, "tier.overflow", engine=engine_id)
+    return exceeded_limit(engine_id, single, supports) or (single, notes)
+
+
+def tier_weights(
+    instance: Instance, cap: int, merges: Mapping[str, Merge]
+) -> tuple[dict[str, int], tuple[Message, ...]]:
+    """Строгие множители (больше cost_bound ниже); сумма больше cap: ярусы merges с ценами по одному к ярусу ниже."""
+    bounds, units = tier_costs(instance)
+    lower = dict(zip(instance.tiers, instance.tiers[1:], strict=False))
+    steps = [tier for tier in merges if tier in lower and bounds[tier]]
+    stages = [{tier: merges[tier] for tier in steps[:count]} for count in range(len(steps) + 1)]
+    fits = (stage for stage in stages if _total(_stage(instance.tiers, bounds, units, stage, cap)[0], bounds) <= cap)
+    active = next(fits, stages[-1])
+    weights, k = _stage(instance.tiers, bounds, units, active, cap)
+    return weights, tuple(_merge_note(tier, lower[tier], rule, k) for tier, rule in active.items())
 
 
 def incompatible(registry: Registry, engine_id: str) -> Mapping[str, Message]:
@@ -610,6 +625,72 @@ def _travel(
         else:
             travel[mode] = matrix
     return travel, tuple(notes)
+
+
+def _stage(
+    tiers: Sequence[str], bounds: Mapping[str, int], units: Mapping[str, int], active: Mapping[str, Merge], cap: int
+) -> tuple[dict[str, int], int]:
+    """Множители при слияниях active и самое большое k от 2, при котором сумма не больше cap."""
+    if "weighted" not in active.values():
+        return _weights(tiers, bounds, units, active, 1), 1
+    k = _largest(lambda k: _total(_weights(tiers, bounds, units, active, k), bounds) <= cap, cap)
+    return _weights(tiers, bounds, units, active, k), k
+
+
+def _weights(
+    tiers: Sequence[str], bounds: Mapping[str, int], units: Mapping[str, int], active: Mapping[str, Merge], k: int
+) -> dict[str, int]:
+    """Снизу вверх от _needs: строгий больше всего ниже; bounded весь в единице ниже; weighted как k единиц ниже."""
+    needs = _needs(tiers, bounds, units, active, k)
+    weights: dict[str, int] = {}
+    below = 0
+    for tier, lower in reversed(tuple(zip(tiers, (*tiers[1:], None), strict=True))):
+        rule = active.get(tier)
+        if rule == "bounded":
+            weights[tier] = weights[lower] * units[lower] // bounds[tier]
+        elif rule == "weighted":
+            weights[tier] = -(-k * weights[lower] * units[lower] // units[tier])
+        else:
+            weights[tier] = max(below + 1, needs[tier])
+        below += weights[tier] * bounds[tier]
+    return weights
+
+
+def _needs(
+    tiers: Sequence[str], bounds: Mapping[str, int], units: Mapping[str, int], active: Mapping[str, Merge], k: int
+) -> dict[str, int]:
+    """Сверху вниз наименьший множитель яруса, при котором слитые над ним ярусы держат правило и весят не меньше 1."""
+    needs: dict[str, int] = {}
+    for upper, tier in zip((None, *tiers[:-1]), tiers, strict=True):
+        rule = active.get(upper)
+        if rule == "bounded":
+            needs[tier] = -(-needs[upper] * bounds[upper] // units[tier])
+        elif rule == "weighted":
+            needs[tier] = (needs[upper] - 1) * units[upper] // (k * units[tier]) + 1
+        else:
+            needs[tier] = 1
+    return needs
+
+
+def _total(weights: Mapping[str, int], bounds: Mapping[str, int]) -> int:
+    return sum(weight * bounds[tier] for tier, weight in weights.items())
+
+
+def _largest(fits: Callable[[int], bool], cap: int) -> int:
+    """Самое большое k от 2 до cap, при котором fits; не подходит и 2: 2."""
+    low, high = 2, max(cap, 2)
+    if not fits(low):
+        return low
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if fits(middle) else (low, middle - 1)
+    return low
+
+
+def _merge_note(tier: str, into: str, rule: Merge, k: int) -> Message:
+    if rule == "bounded":
+        return message(KERNEL, "tier.bounded", tier=tier, into=into)
+    return message(KERNEL, "tier.weighted", tier=tier, into=into, k=k)
 
 
 @dataclass(frozen=True)

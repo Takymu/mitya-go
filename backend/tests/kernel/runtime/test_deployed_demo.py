@@ -1,18 +1,37 @@
+import functools
 import json
+import operator
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
+from planner.api import kernel
 from planner.api.app import app
 from planner.core.models import Priority
 from planner.core.validate import Geo
 from planner.core.validate import evaluate as core_evaluate
 from planner.ingest.store import load
+from planner.kernel.runtime.day import KERNEL_ACTOR
+from planner.kernel.runtime.read.plan import open_plan
 
 MORNING_S = 8 * 3600
 SEARCH = {"kernel": {"time_limit_s": 3, "no_improve_s": 1}}
 WAIT_S = 60
+ENGINE_PLAN = {
+    "E01": ("V-057", "V-058", "V-047", "V-056", "V-001"),
+    "E02": ("V-051", "V-050", "V-052", "V-021", "V-035", "V-011", "V-054", "V-036", "V-039"),
+    "E03": ("V-046", "V-022", "V-061", "V-065", "V-060", "V-032", "V-006", "V-066"),
+    "E04": ("V-025", "V-026", "V-014", "V-002"),
+    "E05": ("V-028", "V-027", "V-030", "V-003"),
+    "E06": ("V-019", "V-029", "V-024", "V-004"),
+    "E07": ("V-037", "V-064", "V-031", "V-041", "V-005", "V-063"),
+    "E08": ("V-062", "V-020", "V-013", "V-007"),
+    "E09": ("V-023", "V-012", "V-008", "V-059", "V-033"),
+    "E10": ("V-034", "V-009", "V-010", "V-038", "V-042", "V-040"),
+    "E12": ("V-017", "V-016", "V-015", "V-018", "V-044", "V-043"),
+}
+HALF_WAY_ROUTE = {"E01": ("V-008", "V-032", "V-001")}
 
 
 def finished(client, operation):
@@ -72,13 +91,13 @@ def test_the_demo_day_goes_from_import_to_the_selected_plan_through_the_kernel_a
 
 
 def km_like_core(visits):
-    """Км маршрута по отрезкам ядра в целых метрах, сложенные и округлённые так, как core/validate."""
-    return round(sum(visit["travel_m"] / 1000 for visit in visits), 2)
+    """Км маршрута как в core/validate: отрезки по одному прибавляются к 0.0, не точным sum Python 3.12, и сотые."""
+    return round(functools.reduce(operator.add, (visit.travel_m / 1000 for visit in visits), 0.0), 2)
 
 
-def kernel_numbers(view):
-    metrics = {metric["key"]: metric["value"] for metric in view["metrics"]}
-    used = {engineer_id: route["visits"] for engineer_id, route in view["routes"].items() if route["visits"]}
+def kernel_numbers(evaluation):
+    metrics = {metric.key: metric.value for metric in evaluation.metrics}
+    used = {engineer_id: route.visits for engineer_id, route in evaluation.routes.items() if route.visits}
     routes = {engineer_id: km_like_core(visits) for engineer_id, visits in used.items()}
     keys = ("kernel.placed", "coverage-tiers.emergency", "kernel.engineers")
     return (*(int(metrics[key]) for key in keys), routes)
@@ -94,11 +113,20 @@ def core_numbers(routes):
     return len(placed), len(placed & urgent), len(used), {route.engineer_id: route.distance_km for route in used}
 
 
-def test_the_kernel_validator_counts_the_demo_plan_like_core_validate(demo):
+@pytest.mark.parametrize("routes", [ENGINE_PLAN, HALF_WAY_ROUTE], ids=["engine-plan", "half-way-km"])
+def test_the_kernel_validator_counts_the_demo_plan_like_core_validate(demo, routes):
+    _, _, _, _, day_id, plan_id = demo
+
+    evaluation = open_plan(kernel.runtime(), KERNEL_ACTOR, day_id, plan_id).evaluate(routes)
+    legs = sum(visit.travel_m for route in evaluation.routes.values() for visit in route.visits)
+
+    assert kernel_numbers(evaluation) == core_numbers(routes)
+    assert {metric.key: metric.value for metric in evaluation.metrics}["kernel.distance"] == legs
+
+
+def test_the_default_plan_of_the_demo_day_keeps_every_soft_bound(demo):
     client, _, _, _, day_id, plan_id = demo
 
-    view = query(client, "kernel.plan", day_id=day_id, plan_id=plan_id).json()
-    legs = sum(visit["travel_m"] for route in view["routes"].values() for visit in route["visits"])
+    plan = query(client, "kernel.plan", day_id=day_id, plan_id=plan_id).json()["plan"]
 
-    assert kernel_numbers(view) == core_numbers(view["plan"]["routes"])
-    assert {metric["key"]: metric["value"] for metric in view["metrics"]}["kernel.distance"] == legs
+    assert [note for note in plan["notes"] if note["key"] == "kernel.soft.dropped"] == []

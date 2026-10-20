@@ -8,15 +8,17 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from planner.kernel.changes import Committed, Put
+from planner.kernel.changes import Actor, CommandCall, Committed, Put
 from planner.kernel.messages import message
-from planner.kernel.records import Plan, StatusFact
-from planner.kernel.runtime import commands, http
+from planner.kernel.records import Plan, PositionFact, StatusFact
+from planner.kernel.runtime import commands, day, http
 from tests.kernel.runtime import test_end_to_end as end_to_end
-from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DISPATCHER, PLUGINS, module
+from planner.kernel.settings import Layer
+from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DEPOT, DISPATCHER, PLUGINS, module
 
 runtime = end_to_end.runtime
 selected = end_to_end.selected
+NOTE = PositionFact("e2", 36000, DEPOT)
 
 
 def serve(runtime):
@@ -52,6 +54,19 @@ def test_compute_from_scratch_commits_a_new_plan_and_names_it(runtime, client):
     assert state["state"] == "done"
     assert (committed.day_id, committed.version, committed.seq) == (DAY.id, plan.version, entry.seq)
     assert entry.action == "kernel.commit" and plan.parent_id is None
+
+
+def test_the_before_command_answers_of_a_compute_are_written_with_its_plan(runtime, monkeypatch):
+    noting = module("toy-note", lambda api: api.on("before:command", lambda moment, view: [Put(NOTE)]))
+    monkeypatch.setitem(sys.modules, noting.__name__, noting)
+    client = serve(replace(runtime, deployer=Layer(name="deployer", plugins=(*PLUGINS, "toy-note"))))
+
+    state = computed(client)
+
+    commit, note = runtime.store.journal(DAY.id)[-2:]
+    assert state["state"] == "done" and Committed.model_validate_json(state["result"]).seq == commit.seq
+    assert commit.action == "kernel.commit" and note.changes == (Put(NOTE),)
+    assert (note.action, note.actor, note.cause) == ("before:command", Actor("plugin", "toy-note"), commit.seq)
 
 
 def test_compute_from_a_base_plan_takes_the_settings_overrides(runtime, client, selected):
@@ -142,6 +157,26 @@ def test_a_failed_compute_runs_again_under_the_same_request_id(runtime, client):
     again = computed(client)
 
     assert failed["state"] == "failed" and again["state"] == "done" and again["id"] != failed["id"]
+
+
+def test_two_starts_of_one_compute_request_at_once_run_one_operation(runtime):
+    operations = commands.operations(runtime)
+    call = CommandCall(name="kernel.compute", day_id=DAY.id, request_id="c1")
+    ids = []
+    starts = [threading.Thread(target=lambda: ids.append(operations.start(call, DISPATCHER).id)) for _ in range(2)]
+
+    with day.QUEUE:
+        for thread in starts:
+            thread.start()
+        time.sleep(0.2)
+    for thread in starts:
+        thread.join(5)
+    deadline = time.monotonic() + 5
+    while any(operations.get(id).state == "running" for id in ids) and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+    assert len(ids) == 2 and len(set(ids)) == 1
+    assert len(runtime.store.records(DAY.id).all(Plan)) == 1
 
 
 def test_a_compute_repeated_after_a_restart_returns_the_first_plan(runtime, client):

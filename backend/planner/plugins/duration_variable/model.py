@@ -1,4 +1,4 @@
-"""Коэффициент сложности k по характеристикам дома: ручные из записи заявки или синтетические по устойчивому seed."""
+"""Коэффициент сложности k по характеристикам дома: ручные, из полей импорта или синтетические по устойчивому seed."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from functools import reduce
 from operator import add
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from planner.kernel import FROZEN
 from planner.kernel.messages import Message, message
@@ -21,6 +21,9 @@ from planner.kernel.records import Order
 PLUGIN = "duration-variable"
 CONNECTION = "connection"
 EMERGENCY = "emergency"
+HOUSE = ("floor", "elevator", "entrances", "apartments", "wiring")
+
+Source = Literal["manual", "import", "synthetic", "none"]
 
 Delta = Annotated[float, Field(ge=-1.0, le=5.0)]
 
@@ -55,6 +58,9 @@ class Factors:
     gigabit: bool | None = None
 
 
+FACTORS = TypeAdapter(Factors)
+
+
 def stable_seed(value: str, seed: int) -> int:
     """Seed из строки и общего seed, одинаковый между запусками."""
     return int.from_bytes(hashlib.sha256(f"{seed}|{value}".encode()).digest()[:8], "big")
@@ -74,6 +80,26 @@ def synthetic(order: Order, seed: int) -> Factors:
     wiring = task.choices(["ready", "normal", "complex"], [0.25, 0.50, 0.25])[0]
     gigabit = order.fields.get("gigabit")
     return Factors(order.id, floor, elevator, entrances, apartments, wiring, gigabit if isinstance(gigabit, bool) else None)
+
+
+def imported(order: Order) -> Factors | None:
+    """Характеристики дома из полей заявки, если импорт дал хоть одну годную; значение вне пределов считается пустым."""
+    given = {name: order.fields[name] for name in HOUSE if valid(order.id, name, order.fields.get(name))}
+    if not given:
+        return None
+    gigabit = order.fields.get("gigabit")
+    return FACTORS.validate_python({**given, "id": order.id, "gigabit": gigabit if isinstance(gigabit, bool) else None})
+
+
+def valid(order_id: str, name: str, value: Any) -> bool:
+    """Значение характеристики дома задано и в пределах Factors."""
+    if value is None:
+        return False
+    try:
+        FACTORS.validate_python({"id": order_id, name: value})
+    except ValidationError:
+        return False
+    return True
 
 
 def text(order: Order, name: str) -> str:
@@ -102,11 +128,11 @@ def adjustments(order: Order, factors: Factors, settings: Settings) -> tuple[tup
 
 
 def coefficient(order: Order, factors: Factors | None, settings: Settings) -> tuple[float, tuple[Message, ...]]:
-    """k как 1 плюс поправки по порядку, в пределах настроек, до 4 знаков; и строки поправок."""
+    """k как 1 плюс поправки по порядку, в пределах настроек, до 4 знаков; и строки поправок, без данных строка о том."""
     found = adjustments(order, factors, settings) if factors else ()
     total = reduce(add, (delta for delta, _ in found), 1.0)
     k = round(max(settings.minimum_factor, min(settings.maximum_factor, total)), 4)
-    return k, tuple(line for _, line in found)
+    return k, tuple(line for _, line in found) if factors else (message(PLUGIN, "no-data"),)
 
 
 def minutes(split: Mapping[str, Any], k: float) -> int:

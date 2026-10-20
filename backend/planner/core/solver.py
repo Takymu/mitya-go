@@ -41,15 +41,7 @@ logger = logging.getLogger(__name__)
 
 
 class PlanningConflict(ValueError):
-    """Закреплённые заявки не удалось разместить без нарушения ограничений."""
-
-DROP_PENALTY_BY_TIER = {
-    1: 10_000_000,
-    2: 2_000_000,
-    3: 1_000_000,
-}
-
-REQUIRED_DROP_PENALTY = 1_000_000_000
+    """Набор заявок не помещается в целочисленные цены поиска."""
 
 ENGINEER_FIXED_COST = 100_000
 
@@ -111,12 +103,9 @@ def vehicle_distance_matrix(
     return adjusted
 
 
-def _drop_penalty(order: Order, required: bool = False) -> int:
-    """Цена отказа от заявки: обязательную дороже всех, иначе чем выше ярус, тем дороже."""
-    if required:
-        return REQUIRED_DROP_PENALTY
-    tier = 1 if order.priority is Priority.URGENT else order.priority_tier
-    return DROP_PENALTY_BY_TIER[tier]
+def _tier(order: Order) -> int:
+    """Ярус приоритета: авария первая, остальные по типу работ."""
+    return 1 if order.priority is Priority.URGENT else order.priority_tier
 
 
 def _lateness_weight(order: Order) -> int:
@@ -247,7 +236,7 @@ def _add_order_constraints(
     orders: list[Order],
     node_of_order: dict[str, int],
     required: set[str],
-    penalties: dict[int, int] | None = None,
+    penalties: dict[int, int],
 ) -> None:
     for order in orders:
         allowed = [
@@ -256,10 +245,8 @@ def _add_order_constraints(
         ]
         index = manager.NodeToIndex(node_of_order[order.id])
         routing.VehicleVar(index).SetValues([-1, *allowed])
-        tier = 1 if order.priority is Priority.URGENT else order.priority_tier
-        routing.AddDisjunction([index], penalties[tier] if penalties else _drop_penalty(order, order.id in required))
-        if order.id in required:
-            routing.ActiveVar(index).SetValue(1)
+        pinned = penalties[0] if order.id in required else 0
+        routing.AddDisjunction([index], pinned + penalties[_tier(order)])
 
 
 def _add_equipment_constraints(
@@ -456,9 +443,12 @@ def _build_model(
     other = secondary_bound + 1
     connection = (count + 1) * other
     emergency = (count + 1) * connection
-    if count * emergency > 2 ** 62:
+    penalties = {1: emergency, 2: connection, 3: other}
+    pinned = set(params.required_orders) & set(node_of_order)
+    penalties[0] = other + sum(penalties[_tier(order)] for order in servable)
+    if (len(pinned) + 1) * penalties[0] > 2 ** 62:
         raise PlanningConflict("Набор слишком велик для безопасных целочисленных весов. Разделите его по дням или участкам.")
-    _add_order_constraints(routing, manager, engineers, servable, node_of_order, set(params.required_orders), {1: emergency, 2: connection, 3: other})
+    _add_order_constraints(routing, manager, engineers, servable, node_of_order, pinned, penalties)
     for vehicle, engineer in enumerate(engineers):
         state = starts.get(engineer.id)
         if state and state.required_first in node_of_order:
@@ -630,11 +620,17 @@ def _add_lunch_breaks(routing, manager, time_dim, engineers, service_min, starts
 AUTO_OBJECTIVES = ("min_engineers", "min_distance")
 
 
+def _pins_placed(plan: Plan) -> int:
+    return len(set(plan.params.required_orders) & plan.assignment.keys())
+
+
 def best_index(attempts: list[Plan]) -> int:
-    """Номер лучшего плана по is_better; при равенстве тот, что раньше в списке."""
+    """Номер лучшего плана: больше размещённых закреплений, затем is_better; при равенстве раньше в списке."""
     best = 0
     for index in range(1, len(attempts)):
-        if metrics_module.is_better(attempts[index].metrics, attempts[best].metrics):
+        ours, current = attempts[index], attempts[best]
+        pins = _pins_placed(ours) - _pins_placed(current)
+        if pins > 0 or (pins == 0 and metrics_module.is_better(ours.metrics, current.metrics)):
             best = index
     return best
 
@@ -690,11 +686,6 @@ def plan(
         raise AssertionError(
             "солвер вернул недопустимый план: " + "; ".join(v.text for v in violations[:3])
         )
-
-    assigned_ids = {stop.order_id for route in routes for stop in route.stops}
-    missing_required = set(params.required_orders) - assigned_ids
-    if missing_required:
-        raise PlanningConflict("Не удалось разместить закреплённые заявки без нарушения ограничений: " + ", ".join(sorted(missing_required)) + ". Снимите конфликтующие закрепления или измените условия.")
 
     unassigned = reasons.diagnose_all(geo, result.unassigned_ids, routes, starts, params.lunch)
     unassigned.extend(Unassigned(order_id=o.id, reason_code=ReasonCode.MANUAL,

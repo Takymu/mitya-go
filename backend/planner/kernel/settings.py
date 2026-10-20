@@ -37,13 +37,17 @@ class VariantParams(BaseModel):
     settings: dict[str, dict[str, Any]] = {}
 
 
+Merge = Literal["bounded", "weighted"]
+
+
 class KernelSettings(BaseModel):
-    """Настройки пространства kernel: движок, порядок ярусов (только деплойер), бюджет поиска, план с нуля."""
+    """Настройки пространства kernel: движок, порядок ярусов и их слияние (только деплойер), поиск, план с нуля."""
 
     model_config = FROZEN
 
     engine: str | None = None
     tiers: tuple[str, ...] = Field(default=("main",), json_schema_extra=DEPLOYER_ONLY)
+    tier_merges: dict[str, Merge] = Field(default={}, json_schema_extra=DEPLOYER_ONLY)
     from_scratch: bool = False
     time_limit_s: int = Field(default=20, ge=1, le=600)
     no_improve_s: int = Field(default=6, ge=1, le=600)

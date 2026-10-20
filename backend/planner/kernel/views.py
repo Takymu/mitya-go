@@ -170,12 +170,13 @@ class DayView(BaseModel):
 
 
 class PlanRow(BaseModel):
-    """Строка плана в дереве: запись плана (статус, родитель, группа, движок, порядок) и показатели для подсказки."""
+    """Строка плана в дереве: запись плана, показатели для подсказки и признак рекомендуемого в группе из 2 и больше."""
 
     model_config = FROZEN
 
     plan: Plan
     metrics: tuple[Metric, ...]
+    recommended: bool = False
 
 
 class DayNode(BaseModel):

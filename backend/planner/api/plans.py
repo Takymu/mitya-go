@@ -296,6 +296,8 @@ def _calculate_event(plan_id: str, event: Event, on_progress=None) -> ReplanResp
     completed_until = max((work["finished_at"] for work in personnel.facts(record.scenario)), default="00:00")
     if event.time < completed_until:
         raise HTTPException(409, f"Уже подтверждены работы до {completed_until}. Событие не может менять выполненное прошлое.")
+    if event.time < (record.edited_at or "00:00"):
+        raise HTTPException(409, "Время события раньше уже исполненной части дня.")
     working = record.scenario.model_copy(deep=True)
     geo = Geo(working)
     objectives = _event_objectives(record)

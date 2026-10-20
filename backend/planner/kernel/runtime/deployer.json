@@ -25,6 +25,7 @@
     "export",
     "kpi-industry",
     "engine-ortools",
+    "engine-external",
     "emergency-dispatch",
     "engineer-link",
     "field-http",
@@ -34,7 +35,8 @@
   "required": ["engineer-link", "field-http"],
   "settings": {
     "kernel": {
-      "tiers": ["emergency", "pinned", "coverage", "rating", "engineers", "km"]
+      "tiers": ["emergency", "pinned", "coverage", "rating", "engineers", "km"],
+      "tier_merges": {"rating": "bounded", "pinned": "weighted"}
     },
     "duration-variable": {
       "synthesize": false

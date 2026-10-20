@@ -1,11 +1,11 @@
-"""Плагин time-windows: окна клиента, смены инженеров и цена ожидания аварии или переноса за окно."""
+"""Плагин time-windows: окна клиента, смены инженеров и цена переноса за окно; ожидание аварии ценит coverage-tiers."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from planner.kernel import FROZEN, KERNEL
 from planner.kernel.api import Nodes, PluginApi, View
@@ -25,17 +25,27 @@ from planner.kernel.terms import (
 PLUGIN = "time-windows"
 MINUTE = {"type": "integer"}
 Tried = tuple[Visit, str | None]
+FORMER = frozenset({"urgent_late_per_min"})
+EMERGENCY_WAIT = "emergency-wait"
+WAIT_PRICED = "wait-priced"
 
 
 class Settings(BaseModel):
-    """Перенос за окно при пересчёте, цены минуты переноса и ожидания аварии, ярус этих цен (только деплойер)."""
+    """Перенос за окно при пересчёте, цена минуты переноса и её ярус (только деплойер)."""
 
     model_config = FROZEN
 
     reschedule: bool = False
     reschedule_per_min: int = Field(default=5_000, ge=0)
-    urgent_late_per_min: int = Field(default=50, ge=0)
     tier: str = Field(default="km", json_schema_extra=DEPLOYER_ONLY)
+
+    @model_validator(mode="before")
+    @classmethod
+    def without_former_keys(cls, values: Any) -> Any:
+        """Ключи прежних версий из параметров сохранённых планов принимаются и ничего не меняют."""
+        if not isinstance(values, Mapping):
+            return values
+        return {key: value for key, value in values.items() if key not in FORMER}
 
 
 MANIFEST = Manifest(
@@ -43,10 +53,16 @@ MANIFEST = Manifest(
     version="1.0.0",
     contract="1.0",
     provides=("time-windows",),
+    optional=(EMERGENCY_WAIT,),
     uses=("order-window", "route-window"),
     settings=Settings.model_json_schema(),
     fields={
-        "order": {"window_start": MINUTE, "window_end": MINUTE, "priority": {"type": "string"}},
+        "order": {
+            "window_start": MINUTE,
+            "window_end": MINUTE,
+            "priority": {"type": "string"},
+            "priority_tier": {"type": "integer"},
+        },
         "engineer": {"shift_start": MINUTE, "shift_end": MINUTE},
     },
     i18n=PLUGIN,
@@ -62,31 +78,31 @@ def register(api: PluginApi) -> None:
 
 
 def constraints(view: View, nodes: Nodes) -> Iterator[Constraint]:
-    """Смена каждого инженера и окно клиента; при пересчёте с переносом окно тянется до конца последней смены."""
+    """Смена и окно клиента; при переносе окно тянется до конца последней смены, у аварии если её ожидание оценено."""
     shifts = {engineer_id: shift_of(view.get(Engineer, engineer_id)) for engineer_id in nodes.start_node}
     for engineer_id, shift in shifts.items():
         if shift is not None:
             yield RouteWindow(engineer_id, *shift)
     latest = max((shift[1] for shift in shifts.values() if shift is not None), default=0)
     stretched = rescheduling(view)
-    for order_id in nodes.order_node:
-        window = window_of(view.get(Order, order_id))
-        if window is not None:
-            yield OrderWindow(order_id, window[0], max(window[1], latest) if stretched else window[1])
-
-
-def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
-    """Минута ожидания аварии от первого свободного инженера, а при переносе минута за концом окна клиента."""
-    settings = Settings.model_validate(view.settings)
-    earliest = min((ready(view, view.get(Engineer, engineer_id)) for engineer_id in nodes.start_node), default=0)
+    waits_priced = view.query(EMERGENCY_WAIT, WAIT_PRICED, {}) is True
     for order_id in nodes.order_node:
         order = view.get(Order, order_id)
         window = window_of(order)
-        if window is None:
-            continue
-        if order.fields.get("priority") == "urgent":
-            yield SoftStart(order_id, "upper", max(window[0], earliest), settings.tier, settings.urgent_late_per_min)
-        elif rescheduling(view):
+        if window is not None:
+            moves = stretched and (waits_priced or not emergency(order))
+            yield OrderWindow(order_id, window[0], max(window[1], latest) if moves else window[1])
+
+
+def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
+    """При переносе минута за концом окна клиента; аварии границы переноса нет, её ожидание ценит coverage-tiers."""
+    if not rescheduling(view):
+        return
+    settings = Settings.model_validate(view.settings)
+    for order_id in nodes.order_node:
+        order = view.get(Order, order_id)
+        window = window_of(order)
+        if window is not None and not emergency(order):
             yield SoftStart(order_id, "upper", window[1], settings.tier, settings.reschedule_per_min)
 
 
@@ -213,11 +229,9 @@ def rescheduling(view: View) -> bool:
     return Settings.model_validate(view.settings).reschedule and view.replanning and priced
 
 
-def ready(view: View, engineer: Engineer) -> int:
-    """Минута, с которой инженер свободен: начало смены или конец замороженной работы."""
-    state = view.day.engineers.get(engineer.id)
-    shift = shift_of(engineer)
-    return max(shift[0] if shift else 0, state.free_at if state else view.day.at)
+def emergency(order: Order) -> bool:
+    """Авария, как у coverage-tiers: приоритет urgent или первый ярус priority_tier."""
+    return order.fields.get("priority") == "urgent" or order.fields.get("priority_tier") in (1, "1")
 
 
 def shift_of(engineer: Engineer) -> tuple[int, int] | None:

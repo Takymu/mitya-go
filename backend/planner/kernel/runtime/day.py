@@ -46,10 +46,13 @@ from planner.kernel.vocabulary import Instance, Solution, solution_problem
 HookChanges = tuple[tuple[str, tuple[Change, ...]], ...]
 Report = Callable[[float, Message | None], None]
 OVERFLOW = f"{KERNEL}.tier.overflow"
+LIMITED = f"{KERNEL}.search.limited"
+LIMIT_MARGIN_S = 0.5
 SELECTED = "selected"
 KERNEL_ACTOR = Actor(kind="kernel", id=KERNEL)
 RUN_KINDS = (Day, Plan, Event, PositionFact, StatusFact)
 EVENT_STEPS = ("kernel.select", "before:event", "after:event")
+CLOCK_FIELD = "clock_s"
 QUEUE = threading.RLock()
 
 
@@ -78,14 +81,23 @@ class Solved:
 
 
 def state_at(
-    runtime: Runtime, day_id: str, at_s: int, changes: Sequence[Change] = (), plan_id: str | None = None
+    runtime: Runtime,
+    day_id: str,
+    at_s: int,
+    changes: Sequence[Change] = (),
+    plan_id: str | None = None,
+    basis: int | None = None,
 ) -> DayState:
-    """store.day_state по фактам, слоям плана plan_id, changes и расписанию выбранного, затем apply_events."""
-    records = runtime.store.records(day_id, plan_id, None, changes)
-    basis = max((entry.seq for entry in runtime.store.journal(day_id)), default=0)
+    """store.day_state на записи журнала basis (None последняя) со слоями plan_id и changes, затем apply_events."""
+    records = runtime.store.records(day_id, plan_id, basis, changes)
+    basis = _head(runtime, day_id) if basis is None else basis
     selected = _selected(records)
     planned = {} if selected is None else schedule(runtime, records, selected).routes
     return _state(records, planned, at_s, basis)
+
+
+def _head(runtime: Runtime, day_id: str) -> int:
+    return max((entry.seq for entry in runtime.store.journal(day_id)), default=0)
 
 
 def _selected(records: Records) -> Plan | None:
@@ -106,14 +118,14 @@ def schedule(runtime: Runtime, records: Records, plan: Plan) -> Evaluation:
         return evaluation
 
 
-def _scheduled(runtime: Runtime, plan: Plan) -> Evaluation:
-    """Оценка как при записи плана: записи со слоями на basis, расписание выбранного тогда плана, события расчёта."""
+def _scheduled(runtime: Runtime, plan: Plan, params: VariantParams | None = None) -> Evaluation:
+    """Оценка как при записи плана, по params или по своим параметрам: записи со слоями на basis, события расчёта."""
     records = runtime.store.records(plan.day_id, plan.id, plan.basis)
     selected = _selected(records)
     planned = {} if selected is None or selected.id == plan.id else schedule(runtime, records, selected).routes
     state = _state(records, planned, plan.planned_from * 60, plan.basis)
     events = tuple(found for found in (records.get(Event, event_id) for event_id in plan.events) if found)
-    view = open_view(runtime, KERNEL_ACTOR, state, plan.params, plan)
+    view = open_view(runtime, KERNEL_ACTOR, state, params or plan.params, plan)
     return replace(view, events=events).evaluate(plan.routes)
 
 
@@ -129,14 +141,15 @@ def _state(records: Records, planned: Mapping[str, Route], at_s: int, basis: int
 
 
 def apply_events(state: DayState, events: Sequence[Event]) -> DayState:
-    """Пять видов базы до state.at: заявки входят и выходят из pool, unavailable закрывает, delayed сдвигает free_at."""
+    """Пять видов базы до state.at: pool без заявок из done, unavailable закрывает, delayed сдвигает free_at."""
     pool = dict.fromkeys(state.pool)
     engineers = dict(state.engineers)
+    frozen = {visit.order_id for engineer in engineers.values() for visit in engineer.done}
     for event in sorted(events, key=lambda item: item.at):
         if event.at > state.at or event.kind not in EVENT_DATA:
             continue
         data = EVENT_DATA[event.kind].model_validate(event.data)
-        if event.kind == ORDER_ADDED:
+        if event.kind == ORDER_ADDED and data.order_id not in frozen:
             pool[data.order_id] = None
         elif event.kind == ORDER_CANCELLED or (event.kind == ORDER_POSTPONED and data.until > state.at):
             pool.pop(data.order_id, None)
@@ -153,15 +166,35 @@ def _available(current: EngineerState | None, event: Event, data: Any, at: int) 
 
 
 def take_events(view: RuntimeView, events: Sequence[Event]) -> tuple[Entry, tuple[Change, ...]] | Block:
-    """Шаг event: before:event, Put событий одной записью журнала, after:event; изменения хуков черновые, не в день."""
-    before = _before_events(view, events)
-    if isinstance(before, Block):
-        return before
-    entry = view.store.apply(view.day.day_id, view.actor, "kernel.event", [Put(item) for item in events], view.now)
+    """Шаг event: before:event, Put событий одной записью, after:event; хуки черновые; id дня с другим телом: taken."""
+    taken = _take_events((view,), events)
+    return taken if isinstance(taken, Block) else (taken[0], taken[1][0])
+
+
+def _take_events(
+    views: Sequence[RuntimeView], events: Sequence[Event]
+) -> tuple[Entry, tuple[tuple[Change, ...], ...]] | Block:
+    """take_events для вариантов: before:event набора каждого вида до записи, события один раз, after:event каждого."""
+    first = views[0]
+    records = first.store.records(first.day.day_id)
+    rewritten = next((item for item in events if records.get(Event, item.id) not in (None, item)), None)
+    if rewritten is not None:
+        return Block(message(KERNEL, "event.taken", event=rewritten.id))
+    befores: list[HookChanges] = []
+    for view in views:
+        before = _before_events(view, events)
+        if isinstance(before, Block):
+            return before
+        befores.append(before)
+    entry = first.store.apply(first.day.day_id, first.actor, "kernel.event", [Put(item) for item in events], first.now)
+    return entry, tuple(_after_events(view, entry, before, events) for view, before in zip(views, befores, strict=True))
+
+
+def _after_events(view: RuntimeView, entry: Entry, before: HookChanges, events: Sequence[Event]) -> tuple[Change, ...]:
     drafted = _flat(before)
     later = replace(view, day=replace(view.day, basis=entry.seq), changes=(*view.changes, *drafted))
     after = (run_hooks(later, "after:event", Moment("after:event", event=item)) for item in events)
-    return entry, (*drafted, *(change for answer in after for change in _flat(answer)))
+    return (*drafted, *(change for answer in after for change in _flat(answer)))
 
 
 def _before_events(view: RuntimeView, events: Sequence[Event]) -> Block | HookChanges:
@@ -194,14 +227,21 @@ def _journal(view: RuntimeView, action: str, answers: HookChanges, cause: int) -
 
 
 def pull_facts(view: RuntimeView, since_s: int, until_s: int) -> Entry | None:
-    """Часы дня: field-sources по порядку конфига за [since_s, until_s), факты записью от kernel; нет фактов: None."""
+    """Часы дня: field-sources по порядку конфига за [since_s, until_s), годные факты записью от kernel; нет: None."""
     answers = loader.collect(
         view.registry, "field-sources", view.scoped, lambda source, scoped: source(since_s, until_s, scoped)
     )
-    facts = tuple(Put(fact) for _, found in answers for fact in found)
+    facts = tuple(Put(fact) for _, found in answers for fact in found if _in_window(fact, since_s, until_s))
     if not facts:
         return None
     return view.store.apply(view.day.day_id, KERNEL_ACTOR, "kernel.facts", facts, view.now)
+
+
+def _in_window(fact: Any, since_s: int, until_s: int) -> bool:
+    """Факт с поля в окне [since_s, until_s), у точки широта и долгота в пределах земли."""
+    if not isinstance(fact, (PositionFact, StatusFact)) or not since_s <= fact.at_s < until_s:
+        return False
+    return not isinstance(fact, PositionFact) or (abs(fact.point.lat) <= 90 and abs(fact.point.lon) <= 180)
 
 
 def run_hooks(view: RuntimeView, hook: str, moment: Moment) -> Block | tuple[tuple[str, tuple[Change, ...]], ...]:
@@ -372,13 +412,18 @@ def run_strategy(view: RuntimeView, attempt: Attempt) -> Outcome | Block:
 
 
 def compute(
-    runtime: Runtime, request: PlanRequest, cancel: Cancel | None = None, report: Report | None = None
+    runtime: Runtime,
+    request: PlanRequest,
+    cancel: Cancel | None = None,
+    report: Report | None = None,
+    taken: Callable[[Entry], None] | None = None,
 ) -> Outcome | Block:
-    """Расчёт: take_events пишет только события, хуки в Outcome.changes; ход view.report плагинов идёт в report."""
-    prepared = _prepared(runtime, request)
+    """Расчёт: take_events пишет только события (запись в taken), хуки в Outcome.changes; ход плагинов в report."""
+    prepared = _prepared(runtime, (request,), taken)
     if isinstance(prepared, Block):
         return prepared
-    return _calculate(runtime, request, *prepared, cancel, report)
+    base, (drafted,), basis = prepared
+    return _calculate(runtime, request, base, drafted, basis, cancel, report)
 
 
 def _base(runtime: Runtime, request: PlanRequest) -> Plan | Block | None:
@@ -394,15 +439,25 @@ def _at_s(request: PlanRequest) -> int:
     return 60 * min((item.at for item in request.events), default=0)
 
 
-def _prepared(runtime: Runtime, request: PlanRequest) -> tuple[Plan | None, tuple[Change, ...]] | Block:
+def _prepared(
+    runtime: Runtime, requests: Sequence[PlanRequest], taken: Callable[[Entry], None] | None = None
+) -> tuple[Plan | None, tuple[tuple[Change, ...], ...], int] | Block:
+    """План-основа, события один раз (запись в taken) с черновиками хуков каждого варианта и basis после событий."""
+    request = requests[0]
     base = _base(runtime, request)
     if isinstance(base, Block):
         return base
     if not request.events:
-        return base, ()
-    state = state_at(runtime, request.day_id, _at_s(request), plan_id=request.base_id)
-    taken = take_events(_drafting(runtime, request, state, base), request.events)
-    return taken if isinstance(taken, Block) else (base, taken[1])
+        return base, ((),) * len(requests), _head(runtime, request.day_id)
+    with QUEUE:
+        state = state_at(runtime, request.day_id, _at_s(request), plan_id=request.base_id)
+        views = tuple(_drafting(runtime, item, state, base) for item in requests)
+        answer = _take_events(views, request.events)
+    if isinstance(answer, Block):
+        return answer
+    if taken is not None:
+        taken(answer[0])
+    return base, answer[1], answer[0].seq
 
 
 def _drafting(runtime: Runtime, request: PlanRequest, state: DayState, base: Plan | None) -> RuntimeView:
@@ -418,11 +473,12 @@ def _calculate(
     request: PlanRequest,
     base: Plan | None,
     drafted: tuple[Change, ...],
+    basis: int,
     cancel: Cancel | None,
     report: Report | None = None,
 ) -> Outcome | Block:
     notes: list[Message] = []
-    state = state_at(runtime, request.day_id, _at_s(request), drafted, request.base_id)
+    state = state_at(runtime, request.day_id, _at_s(request), drafted, request.base_id, basis)
     view = replace(
         _drafting(runtime, request, state, base),
         changes=drafted,
@@ -432,9 +488,12 @@ def _calculate(
         on_report=report,
     )
     view = view if cancel is None else replace(view, cancel=cancel)
-    outcome = run_strategy(view, make_attempt(view, time.monotonic() + view.kernel.time_limit_s))
+    deadline = time.monotonic() + view.kernel.time_limit_s
+    outcome = run_strategy(view, make_attempt(view, deadline))
     if isinstance(outcome, Block):
         return outcome
+    if time.monotonic() >= deadline - LIMIT_MARGIN_S:
+        notes.append(message(KERNEL, "search.limited", seconds=view.kernel.time_limit_s))
     noted = (*_disabled(view.registry), *outcome.plan.notes, *notes)
     unique = tuple(note for index, note in enumerate(noted) if note not in noted[:index])
     return replace(outcome, plan=replace(outcome.plan, notes=unique), changes=(*drafted, *outcome.changes))
@@ -453,6 +512,13 @@ def commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | B
 
 
 def _commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | Block | Conflict:
+    admitted = _admitted(runtime, request, outcome)
+    return admitted if isinstance(admitted, (Block, Conflict)) else _written(runtime, request, outcome, *admitted)
+
+
+def _admitted(
+    runtime: Runtime, request: PlanRequest, outcome: Outcome
+) -> tuple[RuntimeView, HookChanges] | Block | Conflict:
     draft = outcome.plan
     clash = stale(runtime, request.day_id, draft.basis, request.base_id or "")
     if clash is not None:
@@ -463,8 +529,11 @@ def _commit(runtime: Runtime, request: PlanRequest, outcome: Outcome) -> Plan | 
         "before:commit", plan=draft, instance=outcome.instance, solution=outcome.solution, evaluation=outcome.evaluation
     )
     gate = run_hooks(view, "before:commit", moment)
-    if isinstance(gate, Block):
-        return gate
+    return gate if isinstance(gate, Block) else (view, gate)
+
+
+def _written(runtime: Runtime, request: PlanRequest, outcome: Outcome, view: RuntimeView, gate: HookChanges) -> Plan:
+    draft = outcome.plan
     plan_id = uuid.uuid4().hex
     plan = replace(
         draft,
@@ -547,7 +616,7 @@ def _lineage(records: Records, plan: Plan) -> tuple[str, ...]:
 
 
 def restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
-    """Новый запуск дня: новый Day.id с run_of, копия входов без планов, событий, фактов и заявок из событий."""
+    """Новый запуск: Day.id с run_of без часов симуляции, входы без планов, событий, фактов и заявок из событий."""
     records = runtime.store.records(day_id)
     old = records.get(Day, day_id)
     if old is None:
@@ -557,7 +626,8 @@ def restart(runtime: Runtime, actor: Actor, day_id: str) -> Day | Block:
     kinds = (*(cls for cls in RECORD_KINDS.values() if cls not in RUN_KINDS), *own)
     brought = _brought(runtime, day_id, records)
     inputs = (item for kind in kinds for item in records.all(kind) if not (kind is Order and item.id in brought))
-    run = replace(old, id=uuid.uuid4().hex, run_of=day_id)
+    fields = {key: value for key, value in old.fields.items() if key != CLOCK_FIELD}
+    run = replace(old, id=uuid.uuid4().hex, run_of=day_id, fields=fields)
     runtime.store.apply(run.id, KERNEL_ACTOR, "kernel.restart", (Put(run), *map(Put, inputs)), runtime.clock())
     runtime.store.save()
     return run
@@ -588,23 +658,80 @@ def params_for(runtime: Runtime, layers: Sequence[Layer]) -> VariantParams | Blo
 
 
 def variants(
-    runtime: Runtime, request: PlanRequest, params: Sequence[VariantParams], report: Report | None = None
+    runtime: Runtime,
+    request: PlanRequest,
+    params: Sequence[VariantParams],
+    report: Report | None = None,
+    cancel: Cancel | None = None,
 ) -> tuple[Plan, ...] | Block | Conflict:
-    """Варианты одного расчёта с общим group_id после loader.check_params; ход каждого расчёта идёт в report."""
+    """Варианты одного расчёта с общим group_id: variant_outcomes, затем commit_variants."""
+    calculated = variant_outcomes(runtime, request, params, cancel, report)
+    return calculated if isinstance(calculated, Block) else commit_variants(runtime, calculated)
+
+
+def variant_outcomes(
+    runtime: Runtime,
+    request: PlanRequest,
+    params: Sequence[VariantParams],
+    cancel: Cancel | None = None,
+    report: Report | None = None,
+    taken: Callable[[Entry], None] | None = None,
+) -> tuple[tuple[PlanRequest, Outcome], ...] | Block:
+    """check_params, события один раз (запись в taken), расчёт каждого варианта; ход i-го из n в report: (i + f) / n."""
     problems = tuple(found for item in params for found in loader.check_params(runtime.registry(item.plugins), item))
     if problems:
         return Block(problems[0])
-    prepared = _prepared(runtime, request)
+    group_id = request.group_id or (uuid.uuid4().hex if len(params) > 1 else None)
+    requests = tuple(replace(request, params=item, group_id=group_id) for item in params)
+    prepared = _prepared(runtime, requests, taken)
     if isinstance(prepared, Block):
         return prepared
-    group_id = request.group_id or uuid.uuid4().hex
-    requests = tuple(replace(request, params=item, group_id=group_id) for item in params)
-    outcomes = tuple(_calculate(runtime, item, *prepared, None, report) for item in requests)
-    blocked = next((item for item in outcomes if isinstance(item, Block)), None)
-    if blocked is not None:
-        return blocked
-    plans = tuple(commit(runtime, item, outcome) for item, outcome in zip(requests, outcomes, strict=True))
-    return next((item for item in plans if not isinstance(item, Plan)), plans)
+    base, drafts, basis = prepared
+    calculated: list[tuple[PlanRequest, Outcome]] = []
+    for index, (variant, drafted) in enumerate(zip(requests, drafts, strict=True)):
+        outcome = _calculate(runtime, variant, base, drafted, basis, cancel, _share(report, index, len(requests)))
+        if isinstance(outcome, Block):
+            return outcome
+        calculated.append((variant, outcome))
+    return tuple(calculated)
+
+
+def _share(report: Report | None, index: int, count: int) -> Report | None:
+    if report is None:
+        return None
+    return lambda fraction, note=None: report((index + fraction) / count, note)
+
+
+def commit_variants(
+    runtime: Runtime, calculated: Sequence[tuple[PlanRequest, Outcome]]
+) -> tuple[Plan, ...] | Block | Conflict:
+    """commit вариантов под одной QUEUE: stale и before:commit всех до записи, при отказе любого не пишется ни один."""
+    with QUEUE:
+        admitted: list[tuple[RuntimeView, HookChanges]] = []
+        for request, outcome in calculated:
+            found = _admitted(runtime, request, outcome)
+            if isinstance(found, (Block, Conflict)):
+                return found
+            admitted.append(found)
+        pairs = zip(calculated, admitted, strict=True)
+        return tuple(_written(runtime, request, outcome, *gate) for (request, outcome), gate in pairs)
+
+
+def recommended(runtime: Runtime, plans: Sequence[Plan]) -> Plan:
+    """Рекомендуемый план группы: минимум цены валидатора по ярусам в шкале параметров первого плана (Р11)."""
+    return min(plans, key=lambda plan: _tiered_cost(runtime, plan, plans[0].params))
+
+
+def _tiered_cost(runtime: Runtime, plan: Plan, scale: VariantParams) -> tuple[int, ...]:
+    own = _prices(plan.params) == _prices(scale)
+    evaluation = runtime.store.cached(plan.id, plan.version) if own else _scheduled(runtime, plan, scale)
+    if evaluation is None:
+        return (1,)
+    return (0, *(evaluation.cost.get(tier, 0) for tier in plan.tiers))
+
+
+def _prices(params: VariantParams) -> tuple[tuple[str, ...], dict[str, dict[str, Any]]]:
+    return params.plugins, {namespace: values for namespace, values in params.settings.items() if namespace != KERNEL}
 
 
 def replan(view: RuntimeView, events: Sequence[Event], changes: Sequence[Change] = ()) -> Outcome | Block:

@@ -15,6 +15,7 @@ MANIFEST = Manifest(
     contract="1.1",
     provides=(PLUGIN,),
     requires=("travel-time", "start-point"),
+    optional=("rating",),
     settings=Settings.model_json_schema(),
     i18n=PLUGIN,
     queries={key: query_spec(args, answer) for key, (_, args, answer) in ANSWERS.items()},

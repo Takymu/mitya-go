@@ -12,5 +12,12 @@
   "unknown-engineer": "Engineer {engineer} is not among the engineers of the day",
   "source.feedback": "Client reviews",
   "source.synthetic": "Synthetic history",
-  "source.none": "No reviews"
+  "source.none": "No reviews",
+  "metric.unrated": "Share of visits by engineers without reviews",
+  "metric.reviews-used": "Reviews used",
+  "below.skill": "\"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers are not admitted to this order.",
+  "below.materials": "\"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers do not have enough stock or work limit left for this order.",
+  "below.shift": "The shift of \"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers does not overlap the order window.",
+  "below.emergency": "An emergency goes to the engineer who arrives first; the \"{tier, select, excellent {excellent} good {good} other {basic}}\" class does not count here.",
+  "below.window": "The time of \"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers within the order window is taken by other orders and travel."
 }

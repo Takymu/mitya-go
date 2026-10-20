@@ -1,6 +1,5 @@
 import json
 
-import pytest
 from planner.kernel.changes import Put
 from planner.kernel.records import StatusFact
 from planner.kernel.runtime import day
@@ -34,12 +33,6 @@ def test_the_kernel_exports_a_replanned_plan_with_times_and_the_parent_compariso
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="база: этапы визита в работе после последнего факта берутся из плана не раньше этого факта (a9de2d5) "
-    "без сдвига на плановый переезд и работу, поэтому выезд после планового конца даёт начало_работ, "
-    "равное выезду, и 0 мин работы",
-)
 def test_a_late_departure_keeps_the_planned_travel_and_work_time(tmp_path, monkeypatch):
     runtime = make_runtime(tmp_path, monkeypatch, ("export",))
     plan = committed(runtime)

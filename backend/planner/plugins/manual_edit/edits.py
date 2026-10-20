@@ -143,11 +143,11 @@ def blocked(order_id: str, engineer_id: str | None, view: View) -> Message | Non
 
 
 def placed(
-    routes: Routes, engineer_id: str, order_id: str, view: View, before: Evaluation, allowed: bool = True
+    routes: Routes, engineer_id: str, order_id: str, view: View, before: Evaluation
 ) -> tuple[Routes, Evaluation] | Message:
-    """Место без новых против before нарушений с самым коротким маршрутом; без допуска одна проба ради причины."""
+    """Место без новых против before нарушений с самым коротким маршрутом."""
     current = routes.get(engineer_id, ())
-    first = min(frozen(view, engineer_id), len(current)) if allowed else len(current)
+    first = min(frozen(view, engineer_id), len(current))
     tried = [
         (option, view.evaluate(option))
         for option in (inserted(routes, engineer_id, order_id, position) for position in range(first, len(current) + 1))

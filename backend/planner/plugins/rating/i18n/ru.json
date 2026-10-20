@@ -12,5 +12,12 @@
   "unknown-engineer": "Инженера {engineer} нет среди инженеров дня",
   "source.feedback": "Отзывы клиентов",
   "source.synthetic": "Синтетическая история",
-  "source.none": "Нет отзывов"
+  "source.none": "Нет отзывов",
+  "metric.unrated": "Доля визитов инженеров без отзывов",
+  "metric.reviews-used": "Учтено отзывов",
+  "below.skill": "Инженеры класса «{tier, select, excellent {отличный} good {хороший} other {базовый}}» не допущены к этой заявке.",
+  "below.materials": "Инженерам класса «{tier, select, excellent {отличный} good {хороший} other {базовый}}» не хватает запаса или лимита работ на эту заявку.",
+  "below.shift": "Смена инженеров класса «{tier, select, excellent {отличный} good {хороший} other {базовый}}» не совпадает с окном заявки.",
+  "below.emergency": "Аварийную заявку получает инженер, который приедет раньше; класс «{tier, select, excellent {отличный} good {хороший} other {базовый}}» здесь не учитывается.",
+  "below.window": "Время инженеров класса «{tier, select, excellent {отличный} good {хороший} other {базовый}}» в окне заявки занято другими заявками и дорогой."
 }

@@ -117,11 +117,18 @@ def resolve(host, *args, **kwargs):
     return RESOLVE(host, *args, **kwargs)
 
 
+def offline(patch: pytest.MonkeyPatch) -> None:
+    """Имена только этой машины и без прокси окружения: прокси на loopback сам разрешил бы имя и вышел наружу."""
+    patch.setattr(socket, "getaddrinfo", resolve)
+    for name in [name for name in os.environ if name.lower().endswith("_proxy")]:
+        patch.delenv(name)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def no_network():
     """Тесты не ходят в интернет: travel-roads и геокодеры включены по умолчанию, а ответ сети не воспроизводим."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(socket, "getaddrinfo", resolve)
+        offline(patch)
         yield
 
 

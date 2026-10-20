@@ -89,3 +89,17 @@ def test_rating_reserve_covers_simultaneous_work_with_separate_specialists(tmp_p
     assert plan.metrics.rating_by_tier["excellent"] >= 1
     assert plan.metrics.rating_by_tier["good"] >= 1  # отличный резерв занят, нужен хороший
     assert not plan.diagnostics["technical_limit_reached"]
+
+
+def test_rating_mode_places_a_pinned_order_before_a_higher_tier():
+    from planner.core import rating_solver
+    window = ("10:00", "11:00")
+    connection = make_order("CONN", 1, Skill.CONNECTION, window, duration=55).model_copy(update={"priority_tier": 2})
+    repair = make_order("REP", 12, Skill.LOCAL, window, duration=55)
+    scenario = make_scenario([connection, repair], [make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION])])
+    params = PlanParams(objective="rating_priority", required_orders=["REP"])
+
+    result = rating_solver.solve(Geo(scenario), params, {}, None, {}, None)
+
+    assert result.assignment == {"E01": ["REP"]}
+    assert result.unassigned_ids == ["CONN"]

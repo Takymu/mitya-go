@@ -12,5 +12,9 @@
   "started": "Work on order {order} has already started or finished: its duration cannot change",
   "bad-factors": "Building details for order {order} are out of range",
   "metric.complex": "Complex sites",
-  "metric.simple": "Simple sites"
+  "metric.simple": "Simple sites",
+  "no-data": "No building data: factor 1",
+  "metric.base-min": "Normative service time, min",
+  "metric.work-min": "Adjusted service time, min",
+  "stale": "Building details of order {order} changed after the plan was computed: recalculate the plan"
 }

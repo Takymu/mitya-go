@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
+import os
 import secrets
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -22,8 +27,11 @@ from planner.kernel.settings import DEPLOYER_ONLY
 PLUGIN = "engineer-link"
 DEVICE = "device"
 PAGE = "engineer-app.day"
-FIELD_COMMANDS = frozenset({"field-http.push", "field-http.tracker", "engineer-app.mark"})
+TRACKER = "field-http.tracker"
+FIELD_COMMANDS = frozenset({"field-http.push", TRACKER, "engineer-app.mark"})
 MIN_SECRET = 32
+SECRET_FILE = "secret"
+LOG = logging.getLogger(__name__)
 
 
 class Settings(BaseModel):
@@ -77,15 +85,18 @@ class Presence(BaseModel):
     message: Message
 
 
-def issue(args: Mapping[str, Any], view: View) -> Reply | Block:
+def issue(folder: Path, args: Mapping[str, Any], view: View) -> Reply | Block:
     """Новая привязка с новым токеном, ссылка с токеном только в ответе; прежний токен перестаёт действовать."""
     engineer_id = str(args.get("engineer_id", ""))
     if view.get(Engineer, engineer_id) is None:
         return Block(message(PLUGIN, "unknown-engineer", engineer=engineer_id))
-    secret = secret_of(view)
-    if secret is None:
+    settings = Settings.model_validate(view.settings)
+    secret = secret_of(settings, folder)
+    if secret is None and settings.secret.get_secret_value():
         return Block(message(PLUGIN, "secret.missing", length=MIN_SECRET))
-    base = Settings.model_validate(view.settings).link_base.rstrip("/")
+    if secret is None:
+        return Block(message(PLUGIN, "secret.unavailable"))
+    base = settings.link_base.rstrip("/")
     if not base.startswith(("http://", "https://")):
         return Block(message(PLUGIN, "link-base.missing"))
     device_id = secrets.token_hex(8)
@@ -146,12 +157,12 @@ def badge(linked: bool, online: bool, silent_s: int | None) -> Message:
     return message(PLUGIN, "offline", minutes=max(1, silent_s // 60))
 
 
-def resolve_device(token: str, view: View) -> Actor | None:
+def resolve_device(folder: Path, token: str, view: View) -> Actor | None:
     """Лицо устройства по хешу токена и HMAC текущего секрета, сравнение за постоянное время; иначе None."""
-    secret = secret_of(view)
     digest = sha256(token).encode()
     links = view.all(DeviceLink)
     found = next((item for item in links if hmac.compare_digest(item.token_sha256.encode(), digest)), None)
+    secret = secret_of(Settings.model_validate(view.settings), folder) if found else None
     if found is None or secret is None:
         return None
     if not hmac.compare_digest(token_for(secret, found.id, found.device_id).encode(), token.encode()):
@@ -160,7 +171,7 @@ def resolve_device(token: str, view: View) -> Actor | None:
 
 
 def own_engineer_only(moment: Moment, view: View) -> Block | None:
-    """before:command и before:import: устройство живой привязки шлёт только команды поля за своего инженера."""
+    """before:command и before:import: устройство живой привязки шлёт команды поля за своего инженера и его экипаж."""
     call = moment.command
     if view.actor.kind != DEVICE:
         return None
@@ -170,7 +181,10 @@ def own_engineer_only(moment: Moment, view: View) -> Block | None:
         return None
     if call is None or call.name not in FIELD_COMMANDS:
         return Block(message(PLUGIN, "token.command"))
-    if acts_for(view.actor, engineers_named(call.args)):
+    named = engineers_named(call.args)
+    if call.name == TRACKER and set(named) <= crew_of(view.actor, view):
+        return None
+    if acts_for(view.actor, named):
         return None
     return Block(message(PLUGIN, "token.other-engineer"))
 
@@ -179,6 +193,14 @@ def still_linked(actor: Actor, view: View) -> bool:
     """Привязка инженера устройства та же, по которой база впустила запрос: её не сняли и не выдали заново."""
     found = view.get(DeviceLink, actor.subject or "")
     return found is not None and found.device_id == actor.id
+
+
+def crew_of(actor: Actor, view: View) -> set[str | None]:
+    """Инженер устройства и экипаж его машины парка: трекер пишет факты только им, пустой ответ никого не называет."""
+    own = view.get(Engineer, actor.subject or "")
+    vehicle = own.vehicle_id if own else None
+    crew = {engineer.id for engineer in view.all(Engineer) if vehicle and engineer.vehicle_id == vehicle}
+    return {actor.subject} | crew
 
 
 def acts_for(actor: Actor, engineers: list[Any]) -> bool:
@@ -196,10 +218,78 @@ def engineers_named(value: Any) -> list[Any]:
     return []
 
 
-def secret_of(view: View) -> bytes | None:
-    """Секрет деплойера, если он не короче MIN_SECRET символов."""
-    secret = Settings.model_validate(view.settings).secret.get_secret_value()
-    return secret.encode() if len(secret) >= MIN_SECRET else None
+def secret_of(settings: Settings, folder: Path) -> bytes | None:
+    """Секрет деплойера не короче MIN_SECRET символов, а без него файл в папке кэша при каждом вызове; иначе None."""
+    configured = settings.secret.get_secret_value()
+    if configured:
+        return configured.encode() if len(configured) >= MIN_SECRET else None
+    try:
+        secret = stored_secret(folder)
+    except OSError as error:
+        LOG.warning("engineer-link: no token secret in %s: %s", folder, error.strerror)
+        return None
+    if len(secret) < MIN_SECRET:
+        LOG.warning("engineer-link: token secret %s is shorter than %d bytes", folder / SECRET_FILE, MIN_SECRET)
+        return None
+    return secret
+
+
+def stored_secret(folder: Path) -> bytes:
+    """Секрет из файла SECRET_FILE, права сужаются до 0600; нет файла: 32 случайных байта в файле, он только один."""
+    path = folder / SECRET_FILE
+    if not path.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        secret = secrets.token_bytes(MIN_SECRET)
+        draft = folder / f".{SECRET_FILE}.{secrets.token_hex(8)}"
+        try:
+            written(draft, secret)
+            published(draft, path, secret)
+        finally:
+            draft.unlink(missing_ok=True)
+    secret = path.read_bytes()
+    if path.stat().st_mode & 0o077:
+        closed(path)
+    return secret
+
+
+def closed(path: Path) -> None:
+    """Права файла сужаются до 0600 с предупреждением; не сужаются: одно предупреждение на файл за процесс."""
+    with suppress(OSError):
+        path.chmod(0o600)
+    if path.stat().st_mode & 0o077:
+        left_open(path)
+    else:
+        LOG.warning("engineer-link: token secret %s was readable by other users, its mode is now 0600", path)
+
+
+@cache
+def left_open(path: Path) -> None:
+    """Одно предупреждение на файл: права не сужаются, секрет могут прочитать другие пользователи."""
+    LOG.warning("engineer-link: token secret %s is readable by other users and its mode cannot be set to 0600", path)
+
+
+def published(draft: Path, path: Path, secret: bytes) -> None:
+    """Черновик атомарно становится path; без жёстких ссылок path пишется сразу; path уже есть: остаётся он."""
+    try:
+        os.link(draft, path)
+    except FileExistsError:
+        pass
+    except OSError:
+        with suppress(FileExistsError):
+            written(path, secret)
+
+
+def written(path: Path, secret: bytes) -> None:
+    """Новый файл path с правами 0600 и секретом на диске; path уже есть: FileExistsError; сбой записи: path удаляется."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(secret)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def token_for(secret: bytes, engineer_id: str, device_id: str) -> str:

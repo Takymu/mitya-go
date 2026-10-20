@@ -1,8 +1,9 @@
 import sys
 from functools import cache
+from typing import Any
 
 import pytest
-from planner.kernel.api import StartPoint
+from planner.kernel.api import Query, StartPoint, query_spec
 from planner.kernel.changes import Actor, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Event, Order, Plan, Point, PositionFact, StatusFact
@@ -13,6 +14,7 @@ from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, OrderWindow, RouteWindow, SyncVisit
 
 from tests.kernel.runtime.test_end_to_end import TOYS, StraightLine, metres, module
+from tests.plugins.rating.test_rating import MINE, ReviewsArgs
 
 DAY = Day(id="d1", date="2026-10-19")
 CLOCK = "2026-10-19T08:00:00+03:00"
@@ -52,22 +54,32 @@ def rules(view, nodes):
             yield RouteWindow(engineer_id, *fields["shift"])
 
 
+ODD_RATING = {"answer": lambda: None}
+
+
+def odd_rating(api):
+    """Заглушка rating: запрос engineer отвечает тем, что лежит в ODD_RATING."""
+    api.add("queries", Query(lambda args, view: ODD_RATING["answer"](), ReviewsArgs, Any), key="engineer")
+
+
 STUBS = (
     module("toy-place", lambda api: api.add("start-point", place), provides=("start-point",)),
     module("toy-rules", lambda api: api.add("constraints", rules)),
+    module("toy-odd-rating", odd_rating, provides=("rating",), queries={"engineer": query_spec(ReviewsArgs, Any)}),
 )
 PLUGINS = ("toy-place", "toy-travel", "toy-duration", "toy-rules", "reachability")
+RATED = (*PLUGINS, "toy-reviews", "rating")
 
 
-def make_runtime(tmp_path, monkeypatch, orders=ORDERS, routes=ROUTES):
+def make_runtime(tmp_path, monkeypatch, orders=ORDERS, routes=ROUTES, plugins=PLUGINS):
     """Исполнение базы с плагином из пакета и заглушками; день, инженеры, заявки и план p1 уже в хранилище."""
-    for plugin in (*TOYS, *STUBS):
+    for plugin in (*TOYS, *STUBS, *MINE):
         monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
-    deployer = Layer(name="deployer", plugins=PLUGINS)
+    deployer = Layer(name="deployer", plugins=plugins)
     registry = cache(lambda plugins: loader.load(plugins, deployer, tmp_path / "data", tmp_path / "cache"))
-    store = open_store(tmp_path / "store", registry(PLUGINS).record_types())
+    store = open_store(tmp_path / "store", registry(plugins).record_types())
     runtime = Runtime(store=store, registry=registry, deployer=deployer, clock=lambda: CLOCK)
-    params = day.params_for(runtime, (Layer(name="plan", plugins=PLUGINS),))
+    params = day.params_for(runtime, (Layer(name="plan", plugins=plugins),))
     plan = Plan(id="p1", day_id=DAY.id, version=1, routes=routes, params=params)
     records = [Put(DAY), *map(Put, ENGINEERS), *map(Put, orders), Put(plan)]
     store.apply(DAY.id, DISPATCHER, "kernel.import", records, CLOCK)
@@ -108,6 +120,7 @@ def test_each_engineer_gets_the_cheapest_insertion_and_the_donor_saving(runtime)
             {"order_id": "o3", "from_start": 544, "to_start": 577},
         ],
         "preview": {"e2": ["o1", "o3"], "e1": ["o2"]},
+        "rating": None,
     }
     assert (own["engineer_id"], own["total_delta_m"], own["shifted"], own["preview"]) == (
         "e1",
@@ -122,6 +135,47 @@ def test_each_engineer_gets_the_cheapest_insertion_and_the_donor_saving(runtime)
 def late(order_id, start, late_min):
     """Нарушение окна заявки от валидатора базы."""
     return message("kernel", "violation.order-window", order_id=order_id, start=start, late_min=late_min)
+
+
+@pytest.mark.parametrize(
+    ("plugins", "expected"),
+    [
+        (
+            RATED,
+            {
+                "e1": {"tier": "lower", "score": 3.5, "count": 5},
+                "e2": {"tier": "good", "score": 4.4, "count": 20},
+                "e3": {"tier": "excellent", "score": 4.8, "count": 20},
+            },
+        ),
+        (
+            tuple(plugin for plugin in RATED if plugin != "toy-reviews"),
+            {key: {"tier": "lower", "score": 4.0, "count": 0} for key in ("e1", "e2", "e3")},
+        ),
+        (PLUGINS, dict.fromkeys(("e1", "e2", "e3"))),
+    ],
+    ids=["reviews", "no-reviews", "no-rating"],
+)
+def test_candidates_carry_rating_tier_score_and_review_count(tmp_path, monkeypatch, plugins, expected):
+    runtime = make_runtime(tmp_path, monkeypatch, plugins=plugins)
+
+    rows = ask(runtime, "candidates", order_id="o1")
+
+    assert {row["engineer_id"]: row["rating"] for row in rows} == expected
+
+
+def refused():
+    raise ValueError(message("toy-odd-rating", "broken"))
+
+
+@pytest.mark.parametrize("answer", [lambda: {"tier": "good"}, refused], ids=["other-shape", "refused"])
+def test_an_odd_or_refused_rating_answer_leaves_the_rating_empty(tmp_path, monkeypatch, answer):
+    monkeypatch.setitem(ODD_RATING, "answer", answer)
+    runtime = make_runtime(tmp_path, monkeypatch, plugins=(*PLUGINS, "toy-odd-rating"))
+
+    rows = ask(runtime, "candidates", order_id="o1")
+
+    assert {row["engineer_id"]: row["rating"] for row in rows} == dict.fromkeys(("e1", "e2", "e3"))
 
 
 def test_a_refusal_names_the_order_window_or_the_visit_the_insertion_would_push(tmp_path, monkeypatch):

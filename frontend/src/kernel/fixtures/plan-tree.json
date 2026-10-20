@@ -136,6 +136,26 @@
                   "unit": "m"
                 },
                 {
+                  "key": "kernel.distance-spent",
+                  "value": 0.0,
+                  "label": {
+                    "key": "kernel.metric.distance-spent",
+                    "params": {}
+                  },
+                  "better": null,
+                  "unit": "m"
+                },
+                {
+                  "key": "kernel.distance-remaining",
+                  "value": 53574.0,
+                  "label": {
+                    "key": "kernel.metric.distance-remaining",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "m"
+                },
+                {
                   "key": "kernel.time",
                   "value": 107.0,
                   "label": {
@@ -144,8 +164,29 @@
                   },
                   "better": "lower",
                   "unit": "min"
+                },
+                {
+                  "key": "kernel.time-spent",
+                  "value": 0.0,
+                  "label": {
+                    "key": "kernel.metric.time-spent",
+                    "params": {}
+                  },
+                  "better": null,
+                  "unit": "min"
+                },
+                {
+                  "key": "kernel.time-remaining",
+                  "value": 107.0,
+                  "label": {
+                    "key": "kernel.metric.time-remaining",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "min"
                 }
-              ]
+              ],
+              "recommended": false
             },
             {
               "plan": {
@@ -275,6 +316,26 @@
                   "unit": "m"
                 },
                 {
+                  "key": "kernel.distance-spent",
+                  "value": 41479.0,
+                  "label": {
+                    "key": "kernel.metric.distance-spent",
+                    "params": {}
+                  },
+                  "better": null,
+                  "unit": "m"
+                },
+                {
+                  "key": "kernel.distance-remaining",
+                  "value": 28131.0,
+                  "label": {
+                    "key": "kernel.metric.distance-remaining",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "m"
+                },
+                {
                   "key": "kernel.time",
                   "value": 139.0,
                   "label": {
@@ -283,8 +344,29 @@
                   },
                   "better": "lower",
                   "unit": "min"
+                },
+                {
+                  "key": "kernel.time-spent",
+                  "value": 83.0,
+                  "label": {
+                    "key": "kernel.metric.time-spent",
+                    "params": {}
+                  },
+                  "better": null,
+                  "unit": "min"
+                },
+                {
+                  "key": "kernel.time-remaining",
+                  "value": 56.0,
+                  "label": {
+                    "key": "kernel.metric.time-remaining",
+                    "params": {}
+                  },
+                  "better": "lower",
+                  "unit": "min"
                 }
-              ]
+              ],
+              "recommended": false
             }
           ]
         },
@@ -379,7 +461,8 @@
                   "better": "higher",
                   "unit": "count"
                 }
-              ]
+              ],
+              "recommended": true
             },
             {
               "plan": {
@@ -457,7 +540,8 @@
                   "better": "higher",
                   "unit": "count"
                 }
-              ]
+              ],
+              "recommended": false
             }
           ]
         }

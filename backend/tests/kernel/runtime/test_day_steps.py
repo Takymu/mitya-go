@@ -6,17 +6,24 @@ from fastapi.testclient import TestClient
 
 from planner.kernel.changes import Block, Put
 from planner.kernel.messages import message
-from planner.kernel.records import StatusFact
+from planner.kernel.records import PositionFact, StatusFact
 from planner.kernel.runtime import commands, day, http
 from planner.kernel.settings import Layer
 from tests.kernel.runtime import test_end_to_end as end_to_end
-from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DISPATCHER, PLUGINS, module, stored
+from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DEPOT, DISPATCHER, PLUGINS, module, stored
 
 runtime = end_to_end.runtime
 GUARD = module(
     "toy-guard",
     lambda api: api.on("before:command", lambda moment, view: Block(message("toy-guard", "device.other"))),
 )
+
+
+def note(moment, view):
+    return [Put(PositionFact("e2", 36000, DEPOT))]
+
+
+NOTE = module("toy-note", lambda api: (api.on("before:select", note), api.on("before:command", note)))
 
 
 @pytest.fixture
@@ -48,6 +55,20 @@ def test_select_through_the_command_route_makes_the_draft_the_day_plan(runtime, 
     assert response.status_code == 200
     assert response.json() == {"seq": entry.seq, "day_id": DAY.id, "plan_id": plan.id, "version": 1, "result": {}}
     assert entry.action == "kernel.select" and shown["plan"]["status"] == "selected"
+
+
+def test_select_answers_with_its_own_entry_when_a_before_select_hook_writes_after_it(runtime, client, monkeypatch):
+    monkeypatch.setitem(sys.modules, NOTE.__name__, NOTE)
+    plan = draft(runtime, "toy-note")
+
+    response = select(client, plan)
+
+    entry = next(entry for entry in runtime.store.journal(DAY.id) if entry.action == "kernel.select")
+    assert response.status_code == 200 and response.json()["seq"] == entry.seq
+    assert [(later.action, later.cause) for later in runtime.store.journal(DAY.id, entry.seq)] == [
+        ("before:select", entry.seq),
+        ("before:command", entry.seq),
+    ]
 
 
 def test_a_repeated_select_returns_the_same_answer_without_a_new_entry(runtime, client):

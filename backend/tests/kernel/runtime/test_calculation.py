@@ -286,7 +286,7 @@ def test_a_calculation_passes_the_progress_of_its_plugins_to_the_caller(tmp_path
     plans = day.variants(runtime, request(runtime), (request(runtime).params,) * 2, lambda *step: reports.append(step))
 
     assert len(plans) == 2
-    assert reports == [(0.5, HALF)] * 3
+    assert reports == [(0.5, HALF), (0.25, HALF), (0.75, HALF)]
 
 
 def test_a_new_run_of_the_day_leaves_out_the_orders_that_events_brought(tmp_path, monkeypatch):

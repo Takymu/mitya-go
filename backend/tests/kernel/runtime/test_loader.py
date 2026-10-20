@@ -477,7 +477,7 @@ def test_locked_keys_name_the_deployer_keys_of_every_namespace(installed, tmp_pa
 
     registry = load(["road", "kpi"], None, tmp_path, tmp_path)
 
-    assert locked_keys(registry) == {"kernel": {"tiers"}, "road": {"binary"}, "kpi": set()}
+    assert locked_keys(registry) == {"kernel": {"tiers", "tier_merges"}, "road": {"binary"}, "kpi": set()}
 
 
 def test_load_adds_the_deployer_guards_after_the_listed_plugins(installed, tmp_path):
@@ -658,3 +658,6 @@ def test_the_runtime_deployer_file_orders_six_strict_tiers(tmp_path):
     assert kernel_settings(registry, VariantParams()).tiers == (
         "emergency", "pinned", "coverage", "rating", "engineers", "km"
     )
+    assert list(kernel_settings(registry, VariantParams()).tier_merges.items()) == [
+        ("rating", "bounded"), ("pinned", "weighted")
+    ]

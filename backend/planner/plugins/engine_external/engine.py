@@ -42,15 +42,15 @@ ReadLine = Callable[[int], bytes]
 
 
 class Settings(BaseModel):
-    """Команда решателя или адрес сервера (только деплойер), потоки и потолки времени расчёта и пересчёта."""
+    """Команда решателя, адрес сервера и необязательные потолки расчёта и пересчёта (только деплойер), потоки."""
 
     model_config = FROZEN
 
     command: str = Field(default="vrp", min_length=1, json_schema_extra=DEPLOYER_ONLY)
     url: str = Field(default="", json_schema_extra=DEPLOYER_ONLY)
     threads: int = Field(default=4, ge=1, le=64)
-    time_cap_s: int = Field(default=10, ge=1, le=600)
-    replan_cap_s: int = Field(default=5, ge=1, le=600)
+    time_cap_s: int | None = Field(default=None, ge=1, le=600, json_schema_extra=DEPLOYER_ONLY)
+    replan_cap_s: int | None = Field(default=None, ge=1, le=600, json_schema_extra=DEPLOYER_ONLY)
     exit_margin_s: float = Field(default=10, ge=0, le=60)
 
     @field_validator("url")
@@ -122,9 +122,10 @@ def found(command: str) -> bool:
 
 
 def capped(instance: Instance, settings: Settings, replanning: bool) -> Instance:
-    """Экземпляр с бюджетом не выше потолка движка; после события потолок ниже."""
+    """Экземпляр с бюджетом ядра, урезанным потолком деплойера, если он задан; после события свой потолок."""
     cap = settings.replan_cap_s if replanning else settings.time_cap_s
-    search = instance.search.model_copy(update={"time_limit_s": min(instance.search.time_limit_s, cap)})
+    limit = instance.search.time_limit_s if cap is None else min(instance.search.time_limit_s, cap)
+    search = instance.search.model_copy(update={"time_limit_s": limit})
     return instance.model_copy(update={"search": search})
 
 

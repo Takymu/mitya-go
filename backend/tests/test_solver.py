@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from planner.core import baseline, metrics, solver
-from planner.core.models import Order, PlanParams, Priority, Skill, Transport
+from planner.core.models import Order, Plan, PlanParams, Priority, Skill, Transport
 from planner.core.validate import Geo, evaluate
 from planner.ingest import store
 from tests.conftest import make_engineer, make_order, make_scenario
@@ -223,24 +223,33 @@ def test_beats_baseline_on_real_data(real, region):
     assert ours.metrics.distance_per_order_km < base.metrics.distance_per_order_km
 
 
+def _drop_prices(orders: list[Order], required: list[str] | None = None) -> dict[str, int]:
+    """Цены отказа от заявок в модели OR-Tools, без поиска."""
+    scenario = make_scenario(orders, [make_engineer("E01", [Skill.LOCAL, Skill.CONNECTION, Skill.EMERGENCY])])
+    node_of_order = {order.id: node for node, order in enumerate(scenario.orders)}
+    params = FAST.model_copy(update={"required_orders": required or []})
+    model = solver._build_model(scenario, Geo(scenario), params, {}, {}, scenario.engineers, scenario.orders, node_of_order)
+    return {order_id: model.routing.GetDisjunctionPenalty(node) for order_id, node in node_of_order.items()}
+
+
 def test_priority_order_is_emergency_then_connection_then_the_rest():
     """Авария → Подключение → Ремонт и дозаказ (ответ экспертов, п.15)."""
-    from planner.core.solver import _drop_penalty
     from planner.ingest.normatives import classify
 
-    penalties = {}
-    for label, (work_type, hd) in {
+    orders = []
+    for east_km, (label, (work_type, hd)) in enumerate({
         "авария": ("Глобальная проблема", "Авария"),
         "подключение": ("Подключение", "Конвергенция абонента"),
         "дозаказ": ("Дозаказ", "Дозаказ оборудования"),
         "ремонт": ("Локальная заявка", "Нет линка"),
-    }.items():
+    }.items(), start=1):
         norm = classify(work_type, hd)
-        order = make_order(label, 1, norm.skill, duration=norm.duration_min)
-        order = order.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier})
-        penalties[label] = _drop_penalty(order)
+        order = make_order(label, east_km, norm.skill, duration=norm.duration_min)
+        orders.append(order.model_copy(update={"priority": norm.priority, "priority_tier": norm.priority_tier}))
+    penalties = _drop_prices(orders)
 
-    assert penalties["авария"] > penalties["подключение"] > penalties["дозаказ"]
+    assert penalties["авария"] > penalties["подключение"] + penalties["дозаказ"] + penalties["ремонт"]
+    assert penalties["подключение"] > penalties["дозаказ"]
     assert penalties["дозаказ"] == penalties["ремонт"], "дозаказ и ремонт в одном ярусе"
 
 
@@ -298,8 +307,42 @@ def test_required_order_that_cannot_fit_is_reported_not_crashing():
     assert [u.order_id for u in plan.unassigned] == ["LATE"]
 
 
-def test_required_order_costs_more_than_any_tier():
-    from planner.core.solver import DROP_PENALTY_BY_TIER, _drop_penalty
+def test_pinned_order_outweighs_all_unpinned_orders_and_keeps_its_tier():
+    """Закрепление дороже всех незакреплённых вместе; среди закреплений авария дороже ремонта."""
+    connection = make_order("CONN", 2, Skill.CONNECTION).model_copy(update={"priority_tier": 2})
+    orders = [
+        make_order("EMG", 1, Skill.EMERGENCY, priority=Priority.URGENT),
+        connection,
+        make_order("P-REP", 3),
+        make_order("P-REP2", 4),
+        make_order("P-EMG", 5, Skill.EMERGENCY, priority=Priority.URGENT),
+    ]
+    prices = _drop_prices(orders, ["P-REP", "P-REP2", "P-EMG"])
 
-    order = make_order("X", 1, Skill.LOCAL)
-    assert _drop_penalty(order, required=True) > 10 * max(DROP_PENALTY_BY_TIER.values())
+    assert prices["P-REP"] > prices["EMG"] + prices["CONN"]
+    assert prices["P-EMG"] > prices["P-REP"], "закреплённая авария важнее закреплённого ремонта"
+    assert prices["P-REP"] + prices["P-REP2"] > prices["P-EMG"], "два закрепления важнее одного"
+
+
+def test_pins_on_a_large_day_fit_integer_prices():
+    """Несколько закреплений на большом дне не упираются в разрядность цен."""
+    orders = [make_order(f"O{index:03}", index % 50) for index in range(500)]
+    prices = _drop_prices(orders, [order.id for order in orders[:20]])
+
+    assert prices["O000"] > sum(prices[order.id] for order in orders[20:])
+
+
+def test_best_plan_keeps_more_pins_before_more_emergencies():
+    """Вариант, который потерял закрепление ради аварии, не становится лучшим."""
+    window = ("10:00", "11:00")
+    emergency = make_order("EMG", 1, Skill.EMERGENCY, window, duration=55, priority=Priority.URGENT)
+    repair = make_order("REP", 12, Skill.LOCAL, window, duration=55)
+    scenario = make_scenario([emergency, repair], [make_engineer("E01", [Skill.LOCAL, Skill.EMERGENCY])])
+    geo = Geo(scenario)
+
+    def plan_with(order_id: str) -> Plan:
+        routes, _ = evaluate(geo, {"E01": [order_id]})
+        return Plan(id=order_id, scenario_id=scenario.id, params=PlanParams(required_orders=["REP"]),
+                    routes=routes, metrics=metrics.compute(scenario, routes, []))
+
+    assert solver.best_index([plan_with("EMG"), plan_with("REP")]) == 1

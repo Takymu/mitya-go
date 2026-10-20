@@ -5,10 +5,11 @@ from functools import cache
 import pytest
 from planner.kernel.changes import UNDO, Actor, CommandCall, Committed, Conflict, Put
 from planner.kernel.messages import message
-from planner.kernel.records import Event, Plan
+from planner.kernel.records import Event, Order, Plan, Point
 from planner.kernel.runtime import commands, day, loader
+from planner.kernel.runtime.read import answer
 from planner.kernel.runtime.store import open_store
-from planner.kernel.runtime.view import Runtime, RuntimeView, open_view
+from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, SyncVisit
 from planner.kernel.vocabulary import Solution, Supports
@@ -49,6 +50,11 @@ class TwoCrews:
 SYNC = module(
     "toy-sync", lambda api: api.add("constraints", lambda view, nodes: [SyncVisit("o3", 600)]), uses=("sync-visit",)
 )
+URGENT_SYNC = module(
+    "toy-urgent-sync",
+    lambda api: api.add("constraints", lambda view, nodes: [SyncVisit("o5", 600)]),
+    uses=("sync-visit",),
+)
 CREWS = module(
     "toy-crews",
     lambda api: api.add("engine", TwoCrews()),
@@ -59,7 +65,7 @@ CREWS = module(
 
 
 def opened(tmp_path, monkeypatch, plugins):
-    for plugin in (*TOYS, RULES, ENGINE, SYNC, CREWS):
+    for plugin in (*TOYS, RULES, ENGINE, SYNC, URGENT_SYNC, CREWS):
         monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
     deployer = Layer(name="deployer", plugins=plugins, settings={"kernel": {"tiers": ["pinned", "main"]}})
     registry = cache(lambda plugins: loader.load(plugins, deployer, tmp_path / "data", tmp_path / "cache"))
@@ -105,6 +111,13 @@ def edit(runtime, plan, name, request_id="r1", at=None, **args):
 def test_the_computed_day_places_every_order(runtime, plan):
     assert runtime.registry(PLUGINS).statuses["manual-edit"].enabled
     assert plan.routes == {"e1": ("o1", "o3"), "e2": ("o2", "o4")}
+
+
+def test_move_candidates_come_only_from_reachability(runtime):
+    registry = runtime.registry(PLUGINS)
+
+    assert not registry.statuses["manual-edit"].manifest.queries
+    assert [item.name for item in registry.points.get("queries", ()) if item.plugin_id == "manual-edit"] == []
 
 
 def test_a_move_to_the_best_place_takes_the_shortest_route_without_violations(runtime, plan):
@@ -170,10 +183,8 @@ def test_a_violation_elsewhere_does_not_hide_the_room_the_move_has(runtime, plan
     gone = Event(id="e1-off", at=470, kind="engineer-unavailable", data={"engineer_id": "e1"})
     runtime.store.apply(DAY.id, DISPATCHER, "kernel.event", [Put(gone)], CLOCK)
 
-    rows = {row["engineer_id"]: row for row in candidates(runtime, plan, "o3")}
     refused = edit(runtime, plan, "move", order_id="o3", engineer_id="e2")
 
-    assert rows["e2"]["feasible"] is True and rows["e2"]["preview"]["e2"] == ["o2", "o3", "o4"]
     assert reasons(refused) == []
     assert [(item.message.key, item.order_id) for item in refused.violations] == [("kernel.violation.allowed", "o1")]
 
@@ -182,14 +193,9 @@ def test_a_two_crew_order_moves_one_crew_and_keeps_the_other(tmp_path, monkeypat
     runtime = opened(tmp_path, monkeypatch, (*PLUGINS[:4], "toy-sync", "toy-crews", "manual-edit"))
     plan = computed(runtime)
 
-    rows = {row["engineer_id"]: row for row in candidates(runtime, plan, "o3")}
     moved = edit(runtime, plan, "move", order_id="o3", engineer_id="e2", position=1)
 
     assert plan.routes == {"e1": ("o1", "o3"), "e2": ("o3", "o2", "o4")}
-    assert [(rows[key]["feasible"], rows[key]["preview"]) for key in ("e1", "e2")] == [
-        (True, {"e1": ["o1", "o3"]}),
-        (True, {"e2": ["o2", "o3", "o4"]}),
-    ]
     assert moved.version == plan.version + 1
     assert stored(runtime, plan.id).routes == {"e1": ("o1", "o3"), "e2": ("o2", "o3", "o4")}
 
@@ -316,81 +322,6 @@ def test_a_pinned_order_the_calculation_did_not_place_is_named(runtime, plan):
     assert lines == {"o3": "Закреплённая заявка не поставлена в этом расчёте"}
 
 
-def candidates(runtime, plan, order_id, **args):
-    query = {"plan_id": plan.id, "order_id": order_id, **args}
-    return commands.ask(runtime, "manual-edit.candidates", query, DISPATCHER)
-
-
-def test_candidates_show_each_engineer_best_place_and_its_cost_cheapest_first(runtime, plan):
-    rows = candidates(runtime, plan, "o3")
-
-    assert rows == [
-        {
-            "engineer_id": "e2",
-            "feasible": True,
-            "reason": None,
-            "position": 1,
-            "arrive": 578,
-            "start": 578,
-            "added_m": 0,
-            "removed_m": 2220,
-            "shifted": [{"order_id": "o4", "before": 580, "after": 611}],
-            "preview": {"e1": ["o1"], "e2": ["o2", "o3", "o4"]},
-        },
-        {
-            "engineer_id": "e1",
-            "feasible": True,
-            "reason": None,
-            "position": 1,
-            "arrive": 578,
-            "start": 578,
-            "added_m": 2220,
-            "removed_m": 2220,
-            "shifted": [],
-            "preview": {"e1": ["o1", "o3"]},
-        },
-    ]
-
-
-def test_a_candidate_that_breaks_a_rule_carries_the_reason(runtime, plan):
-    rows = {row["engineer_id"]: row for row in candidates(runtime, plan, "o1")}
-
-    assert rows["e2"]["feasible"] is False and rows["e2"]["reason"]["key"] == "kernel.violation.allowed"
-    assert rows["e1"]["feasible"] is True
-
-
-def test_candidates_shift_only_the_starts_the_move_changes_after_a_delay(runtime, plan):
-    late = Event(id="e1-late", at=500, kind="engineer-delayed", data={"engineer_id": "e1", "minutes": 60})
-    runtime.store.apply(DAY.id, DISPATCHER, "kernel.event", [Put(late)], CLOCK)
-
-    rows = {row["engineer_id"]: row for row in candidates(runtime, plan, "o4", at=520)}
-
-    assert rows["e1"]["preview"]["e1"] == ["o1", "o3", "o4"]
-    assert rows["e1"]["shifted"] == [{"order_id": "o4", "before": 580, "after": 631}]
-
-
-def test_candidates_probe_an_engineer_without_access_once(runtime, plan, monkeypatch):
-    probes = []
-    evaluate = RuntimeView.evaluate
-
-    def spy(view, routes, *rest, **named):
-        probes.append(routes)
-        return evaluate(view, routes, *rest, **named)
-
-    monkeypatch.setattr(RuntimeView, "evaluate", spy)
-
-    rows = {row["engineer_id"]: row for row in candidates(runtime, plan, "o1")}
-
-    assert rows["e2"]["reason"]["key"] == "kernel.violation.allowed"
-    assert [routes["e2"] for routes in probes if "o1" in routes["e2"]] == [("o2", "o4", "o1")]
-
-
-def test_candidates_at_the_cursor_see_started_visits(runtime, plan):
-    rows = candidates(runtime, plan, "o1", at=560)
-
-    assert {row["reason"]["key"] for row in rows} == {"manual-edit.move.frozen"}
-
-
 def test_an_edit_of_a_stale_version_is_a_conflict(runtime, plan):
     edit(runtime, plan, "move", order_id="o3", engineer_id="e2")
     call = CommandCall(
@@ -403,3 +334,92 @@ def test_an_edit_of_a_stale_version_is_a_conflict(runtime, plan):
 
     assert isinstance(commands.execute(runtime, call, DISPATCHER), Conflict)
     assert stored(runtime, plan.id).routes == {"e1": ("o1",), "e2": ("o2", "o3", "o4")}
+
+
+@dataclass(frozen=True)
+class FullDay:
+    routes: tuple[tuple[str, tuple[str, ...]], ...]
+
+    def solve(self, instance, progress, view):
+        given = {spec.id for spec in instance.orders}
+        return Solution(instance_id=instance.id, routes={key: tuple(i for i in ids if i in given) for key, ids in self.routes})
+
+
+def full(routes):
+    return module(
+        "toy-full",
+        lambda api: api.add("engine", FullDay(tuple(routes.items()))),
+        provides=("engine",),
+        requires=("instance", "travel-time"),
+        supports=Supports(features=frozenset({"order-window", "route-window", "drop-price", "allowed", "sync-visit"})),
+    )
+
+
+def replanned(runtime, monkeypatch, plan, routes=None, plugins=PLUGINS[:5]):
+    engine = full(routes or {"e1": ("o1", "o5"), "e2": ("o2", "o4")})
+    monkeypatch.setitem(sys.modules, engine.__name__, engine)
+    params = day.params_for(runtime, (Layer(name="plan", plugins=(*plugins, "toy-full", "manual-edit")),))
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params, base_id=plan.id)
+    child = day.commit(runtime, request, day.compute(runtime, request))
+    view = answer(runtime, DISPATCHER, "kernel.plan", {"day_id": DAY.id, "plan_id": child.id})
+    found = answer(runtime, DISPATCHER, "kernel.card", {"day_id": DAY.id, "plan_id": child.id, "order_id": "o3"})
+    lines = [line.message for line in found.explanations if line.topic == "manual-edit"]
+    return view, lines
+
+
+def test_unplaced_pin_names_the_emergency_that_took_its_place(runtime, plan, monkeypatch):
+    pin(runtime, order_id="o3")
+    emergency = Order(id="o5", point=Point(55.80, 37.60), fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(emergency)], CLOCK)
+
+    view, lines = replanned(runtime, monkeypatch, plan)
+
+    assert view.plan.routes == {"e1": ("o1", "o5"), "e2": ("o2", "o4")} and view.violations == ()
+    assert lines == [message("manual-edit", "pin.not-placed"), message("manual-edit", "pin.emergency", order="o5")]
+
+
+def test_unplaced_pin_without_an_emergency_names_no_one(runtime, plan, monkeypatch):
+    pin(runtime, order_id="o3")
+
+    view, lines = replanned(runtime, monkeypatch, plan)
+
+    assert view.plan.routes == {"e1": ("o1",), "e2": ("o2", "o4")} and view.violations == ()
+    assert lines == [message("manual-edit", "pin.not-placed")]
+
+
+def test_an_emergency_on_another_engineer_did_not_take_the_pinned_place(runtime, plan, monkeypatch):
+    pin(runtime, order_id="o3")
+    emergency = Order(id="o5", point=Point(55.80, 37.60), fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(emergency)], CLOCK)
+
+    view, lines = replanned(runtime, monkeypatch, plan, {"e1": ("o1",), "e2": ("o2", "o4", "o5")})
+
+    assert view.plan.routes == {"e1": ("o1",), "e2": ("o2", "o4", "o5")} and view.violations == ()
+    assert lines == [message("manual-edit", "pin.not-placed")]
+
+
+def test_a_two_crew_emergency_in_both_places_of_a_two_crew_pin_is_named_once(tmp_path, monkeypatch):
+    runtime = opened(tmp_path, monkeypatch, (*PLUGINS[:4], "toy-sync", "toy-crews", "manual-edit"))
+    plan = computed(runtime)
+    pin(runtime, order_id="o3")
+    emergency = Order(id="o5", point=Point(55.80, 37.60), fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(emergency)], CLOCK)
+
+    routes = {"e1": ("o1", "o5"), "e2": ("o5", "o2", "o4")}
+    view, lines = replanned(runtime, monkeypatch, plan, routes, (*PLUGINS[:4], "toy-urgent-sync"))
+
+    assert plan.routes == {"e1": ("o1", "o3"), "e2": ("o3", "o2", "o4")}
+    assert view.plan.routes == routes and view.violations == ()
+    assert lines == [message("manual-edit", "pin.not-placed"), message("manual-edit", "pin.emergency", order="o5")]
+
+
+def test_an_emergency_that_stood_beside_the_pin_in_the_parent_did_not_take_its_place(runtime, plan, monkeypatch):
+    pin(runtime, order_id="o3")
+    standing = Order(id="o1", point=Point(55.76, 37.60), fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(standing)], CLOCK)
+
+    view, lines = replanned(runtime, monkeypatch, plan)
+
+    assert plan.routes["e1"] == ("o1", "o3")
+    assert view.plan.routes == {"e1": ("o1",), "e2": ("o2", "o4")} and view.violations == ()
+    assert lines == [message("manual-edit", "pin.not-placed")]

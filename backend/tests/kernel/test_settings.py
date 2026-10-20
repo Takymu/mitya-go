@@ -41,7 +41,8 @@ def test_kernel_settings_schema_gives_the_default_layer():
     defaults = schema_defaults(KernelSettings.model_json_schema())
 
     assert defaults == {
-        "engine": None, "tiers": ["main"], "from_scratch": False, "time_limit_s": 20, "no_improve_s": 6, "seed": 42,
+        "engine": None, "tiers": ["main"], "tier_merges": {}, "from_scratch": False, "time_limit_s": 20,
+        "no_improve_s": 6, "seed": 42,
     }
     assert KernelSettings.model_validate(defaults) == KernelSettings()
 
@@ -57,7 +58,7 @@ def test_deployer_only_keys_stay_out_of_the_variant():
         locked,
     )
 
-    assert locked == {"kernel": frozenset({"tiers"})}
+    assert locked == {"kernel": frozenset({"tiers", "tier_merges"})}
     assert params.settings == {"kernel": {"seed": 7, "time_limit_s": 5}}
 
 

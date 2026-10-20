@@ -63,6 +63,23 @@ def test_facts_from_the_field_are_kept_and_only_the_missing_stages_are_added(run
 
 
 def test_added_stages_never_come_before_a_fact_from_the_field(runtime):
+    field = [
+        Put(StatusFact("e1", "o1", "departed", 540 * 60, "field")),
+        Put(StatusFact("e1", "o1", "arrived", 545 * 60 + 30, "field")),
+    ]
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.facts", field, CLOCK)
+
+    complete(runtime, "o1", 600)
+
+    assert {fact.status: fact.at_s for fact in facts(runtime)} == {
+        "departed": 540 * 60,
+        "arrived": 545 * 60 + 30,
+        "started": 545 * 60 + 30,
+        "finished": 575 * 60,
+    }
+
+
+def test_a_late_departure_is_confirmed_with_the_planned_travel_and_work(runtime):
     departed = StatusFact("e1", "o1", "departed", 543 * 60 + 30, "field")
     runtime.store.apply(DAY.id, DISPATCHER, "kernel.facts", [Put(departed)], CLOCK)
 
@@ -70,9 +87,9 @@ def test_added_stages_never_come_before_a_fact_from_the_field(runtime):
 
     assert {fact.status: fact.at_s for fact in facts(runtime)} == {
         "departed": 543 * 60 + 30,
-        "arrived": 543 * 60 + 30,
-        "started": 543 * 60 + 30,
-        "finished": 573 * 60,
+        "arrived": 546 * 60,
+        "started": 546 * 60,
+        "finished": 576 * 60,
     }
 
 
@@ -99,9 +116,9 @@ def test_a_second_attempt_after_an_interruption_gets_all_its_own_stages(runtime)
     complete(runtime, "o1", 600)
 
     assert [(fact.status, fact.at_s // 60) for fact in facts(runtime) if fact.source == "execution-facts"] == [
-        ("arrived", 550),
-        ("started", 550),
-        ("finished", 580),
+        ("arrived", 553),
+        ("started", 553),
+        ("finished", 583),
     ]
 
 

@@ -48,10 +48,10 @@ def test_customer_windows_and_shifts_bound_the_plan(runtime):
     }
 
 
-def test_an_emergency_waits_at_a_price_from_the_earliest_free_engineer(runtime):
+def test_the_initial_plan_prices_no_start_and_leaves_the_emergency_wait_to_coverage_tiers(runtime):
     orders, _ = specs(view_of(runtime))
 
-    assert orders["o3"].soft_upper == SoftBound(at=600, tier="km", per_min=50)
+    assert orders["o3"].window == Window(start=540, end=1320) and orders["o3"].soft_upper is None
     assert orders["o1"].soft_upper is None
 
 
@@ -68,7 +68,57 @@ def test_a_replan_may_move_a_visit_past_the_window_at_a_price_when_the_dispatche
 
     assert orders["o1"].window == Window(start=600, end=1320)
     assert orders["o1"].soft_upper == SoftBound(at=720, tier="km", per_min=5_000)
-    assert orders["o3"].soft_upper == SoftBound(at=600, tier="km", per_min=50)
+    assert orders["o3"].soft_upper is None
+
+
+MORNING_WINDOW = {"skill": "local", "window_start": 600, "window_end": 720}
+EMERGENCIES = pytest.mark.parametrize(
+    "emergency", [{"priority": "urgent"}, {"priority": "normal", "priority_tier": 1}], ids=["urgent", "first-tier"]
+)
+
+
+def rescheduled_urgent(tmp_path, monkeypatch, emergency, plugins=(), kernel=None):
+    order = Order(id="o3", point=URGENT.point, fields={**MORNING_WINDOW, **emergency})
+    runtime = make_runtime(tmp_path, monkeypatch, ENGINEERS, (order,), engines=plugins, kernel=kernel)
+    orders, _ = specs(replace(view_of(runtime, {"time-windows": {"reschedule": True}}), replanning=True))
+    return orders["o3"]
+
+
+@EMERGENCIES
+def test_a_replan_keeps_an_emergency_window_hard_when_nothing_prices_the_emergency_wait(
+    tmp_path, monkeypatch, emergency
+):
+    urgent = rescheduled_urgent(tmp_path, monkeypatch, emergency)
+
+    assert urgent.window == Window(start=600, end=720) and urgent.soft_upper is None
+
+
+@EMERGENCIES
+def test_a_replan_moves_an_emergency_past_its_window_only_at_the_wait_price_of_coverage_tiers(
+    tmp_path, monkeypatch, emergency
+):
+    urgent = rescheduled_urgent(tmp_path, monkeypatch, emergency, ("coverage-tiers",))
+
+    assert urgent.window == Window(start=600, end=1320)
+    assert urgent.soft_upper == SoftBound(at=600, tier="km", per_min=50)
+
+
+@pytest.mark.parametrize("tiers", [("coverage", "engineers", "km"), ("emergency", "coverage", "engineers")])
+def test_a_replan_keeps_an_emergency_window_hard_when_the_tiers_drop_the_wait_price_of_coverage_tiers(
+    tmp_path, monkeypatch, tiers
+):
+    urgent = rescheduled_urgent(tmp_path, monkeypatch, {"priority": "urgent"}, ("coverage-tiers",), {"tiers": tiers})
+
+    assert urgent.window == Window(start=600, end=720) and urgent.soft_upper is None
+
+
+def test_a_plan_saved_with_the_former_emergency_price_still_opens_and_the_price_changes_nothing(runtime):
+    saved = {"time-windows": {"reschedule": True, "urgent_late_per_min": 50}}
+
+    orders, _ = specs(replace(view_of(runtime, saved), replanning=True))
+
+    assert orders["o1"].soft_upper == SoftBound(at=720, tier="km", per_min=5_000)
+    assert orders["o3"].soft_upper is None
 
 
 def test_an_engine_that_cannot_price_lateness_keeps_customer_windows_hard_in_a_replan(runtime):

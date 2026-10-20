@@ -9,6 +9,7 @@ from planner.kernel.changes import Actor
 from planner.kernel.evaluation import Metric
 from planner.kernel.records import Day, Plan
 from planner.kernel.runtime.commands import Rejected
+from planner.kernel.runtime.day import recommended
 from planner.kernel.runtime.view import Runtime
 from planner.kernel.views import DayNode, Folder, NoArgs, PlanRow, PlanTree
 
@@ -26,7 +27,17 @@ def _folder(runtime: Runtime, name: str | None, days: Iterable[Day]) -> Folder:
 
 def _node(runtime: Runtime, day: Day) -> DayNode:
     plans = runtime.store.records(day.id).all(Plan)
-    return DayNode(day=day, plans=tuple(PlanRow(plan=plan, metrics=_metrics(runtime, plan)) for plan in plans))
+    best = _recommended(runtime, plans)
+    rows = (PlanRow(plan=plan, metrics=_metrics(runtime, plan), recommended=plan.id in best) for plan in plans)
+    return DayNode(day=day, plans=tuple(rows))
+
+
+def _recommended(runtime: Runtime, plans: Iterable[Plan]) -> set[str]:
+    """Рекомендуемый план каждой группы из 2 и больше планов."""
+    groups: dict[str, list[Plan]] = {}
+    for plan in plans:
+        groups.setdefault(plan.group_id or plan.id, []).append(plan)
+    return {recommended(runtime, group).id for group in groups.values() if len(group) > 1}
 
 
 def _metrics(runtime: Runtime, plan: Plan) -> tuple[Metric, ...]:

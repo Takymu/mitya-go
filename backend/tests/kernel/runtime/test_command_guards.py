@@ -43,6 +43,25 @@ def test_a_secret_result_reaches_the_client_once_and_stays_out_of_the_replay_cac
     assert all("t0p" not in str(kept.result) for kept in world.store.replies.values())
 
 
+def test_a_secret_operation_result_reaches_the_client_once(world):
+    issue = Reply((Put(Link("e1", "hash")),), {"link": "https://x/#token=t0p"}, secret=True)
+    world.add("operations", "edit.issue", lambda args, view: issue)
+    operations = commands.operations(world.runtime)
+    started = operations.start(link_call(), DISPATCHER)
+    deadline = time.monotonic() + 5
+    state = started
+    while state.state == "running" and time.monotonic() < deadline:
+        time.sleep(0.005)
+        state = operations.get(started.id)
+
+    again = operations.get(started.id)
+    retried = operations.start(link_call(), DISPATCHER)
+
+    assert state.state == "done" and "t0p" in state.result
+    assert retried.id == again.id == started.id
+    assert "t0p" not in again.result and "t0p" not in retried.result
+
+
 def irreversible(world, *keys):
     manifest = Manifest(id="edit", version="1.0.0", contract="1.0", irreversible=keys)
     statuses = {"edit": PluginStatus(manifest=manifest, enabled=True)}

@@ -318,21 +318,21 @@ def test_day_state_takes_visits_with_facts_from_facts_and_the_rest_from_the_sele
         engineers={
             "e1": EngineerState(
                 engineer_id="e1",
-                free_at=680,
+                free_at=690,
                 position=B,
                 done=(
                     Visit("o1", 525, 545, 545, 610, travel_min=20, frozen=True),
-                    Visit("o2", 600, 620, 620, 680, travel_min=20, travel_m=4000, frozen=True),
+                    Visit("o2", 610, 630, 630, 690, travel_min=20, travel_m=4000, frozen=True),
                 ),
                 load_min=165,
                 distance_m=4000,
             ),
             "e2": EngineerState(
                 engineer_id="e2",
-                free_at=700,
+                free_at=705,
                 position=C,
-                done=(Visit("o3", 605, 625, 625, 700, travel_min=20, frozen=True),),
-                load_min=95,
+                done=(Visit("o3", 605, 625, 625, 705, travel_min=20, frozen=True),),
+                load_min=100,
             ),
         },
         at_s=37800,
@@ -354,8 +354,47 @@ def test_interrupted_visit_is_unfrozen_and_the_engineer_continues_from_the_mark_
     state = day_state(records, planned, at_s=9 * 3600 + 600, basis=3)
 
     assert state.pool == ("o1",)
-    assert state.engineers["e1"] == EngineerState(engineer_id="e1", free_at=550, position=C)
+    assert state.engineers["e1"] == EngineerState(engineer_id="e1", free_at=550, position=C, load_min=10)
     assert state.engineers["e2"] == EngineerState(engineer_id="e2", free_at=550)
+
+
+def test_day_state_keeps_the_spent_part_of_an_interrupted_trip(tmp_path):
+    records = _day_with(
+        tmp_path,
+        Engineer("e1", "Ivanov", "car"),
+        Order("o1", A),
+        Order("o2", B),
+        _status("e1", "o2", "departed", 8, 0),
+        _status("e1", "o2", "arrived", 8, 20),
+        _status("e1", "o2", "finished", 8, 50),
+        _status("e1", "o1", "departed", 9, 0),
+        PositionFact("e1", 9 * 3600, Point(55.70, 37.60)),
+        PositionFact("e1", 9 * 3600 + 900, Point(55.71, 37.60)),
+        _status("e1", "o1", "interrupted", 9, 15),
+    )
+
+    state = day_state(records, {}, at_s=9 * 3600 + 900, basis=3)
+
+    assert state.pool == ("o1",)
+    assert [visit.order_id for visit in state.engineers["e1"].done] == ["o2"]
+    assert state.engineers["e1"].load_min == 20 + 30 + 15
+    assert state.engineers["e1"].distance_m == 1112
+
+
+def test_a_trip_under_way_keeps_the_planned_road_until_the_engineer_arrives(tmp_path):
+    records = _day_with(
+        tmp_path,
+        Engineer("e1", "Ivanov", "car"),
+        Order("o1", A),
+        _status("e1", "o1", "departed", 9, 0),
+        PositionFact("e1", 9 * 3600, Point(55.70, 37.60)),
+        PositionFact("e1", 9 * 3600 + 600, Point(55.75, 37.60)),
+    )
+    planned = {"e1": Route("e1", (_planned_visit("o1", 540, 30, 30),))}
+
+    state = day_state(records, planned, at_s=9 * 3600 + 600, basis=1)
+
+    assert state.engineers["e1"].done == (Visit("o1", 540, 570, 570, 600, 30, 6000, frozen=True),)
 
 
 @pytest.mark.parametrize(("mark_minute", "position"), [(620, C), (570, A)])
@@ -400,3 +439,19 @@ def test_day_state_keeps_the_planned_break_once_it_has_begun(tmp_path):
     state = day_state(records, planned, at_s=740 * 60, basis=1)
 
     assert (state.engineers["e1"].break_span, state.engineers["e2"].break_span) == ((720, 750), None)
+
+
+@pytest.mark.parametrize(
+    ("departed", "stages"),
+    [((9, 50), (590, 610, 620, 680)), ((10, 30), (630, 650, 650, 710))],
+    ids=["window-still-closed", "after-the-planned-finish"],
+)
+def test_a_late_departure_keeps_the_planned_travel_window_wait_and_work(tmp_path, departed, stages):
+    records = _day_with(
+        tmp_path, Engineer("e1", "Ivanov", "car"), Order("o1", A), _status("e1", "o1", "departed", *departed)
+    )
+    planned = {"e1": Route("e1", (Visit("o1", 540, 560, 620, 680, travel_min=20, travel_m=4000),))}
+
+    state = day_state(records, planned, at_s=stages[0] * 60 + 60, basis=1)
+
+    assert state.engineers["e1"].done == (Visit("o1", *stages, travel_min=20, travel_m=4000, frozen=True),)

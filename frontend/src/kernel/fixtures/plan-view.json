@@ -655,10 +655,50 @@
       "unit": "m"
     },
     {
+      "key": "kernel.distance-spent",
+      "value": 41479.0,
+      "label": {
+        "key": "kernel.metric.distance-spent",
+        "params": {}
+      },
+      "better": null,
+      "unit": "m"
+    },
+    {
+      "key": "kernel.distance-remaining",
+      "value": 28131.0,
+      "label": {
+        "key": "kernel.metric.distance-remaining",
+        "params": {}
+      },
+      "better": "lower",
+      "unit": "m"
+    },
+    {
       "key": "kernel.time",
       "value": 139.0,
       "label": {
         "key": "kernel.metric.time",
+        "params": {}
+      },
+      "better": "lower",
+      "unit": "min"
+    },
+    {
+      "key": "kernel.time-spent",
+      "value": 83.0,
+      "label": {
+        "key": "kernel.metric.time-spent",
+        "params": {}
+      },
+      "better": null,
+      "unit": "min"
+    },
+    {
+      "key": "kernel.time-remaining",
+      "value": 56.0,
+      "label": {
+        "key": "kernel.metric.time-remaining",
         "params": {}
       },
       "better": "lower",

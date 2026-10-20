@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from planner.kernel.api import Query, query_spec
+from planner.kernel.api import Query, StartPoint, query_spec
 from planner.kernel.changes import Block, Delete, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Day, Engineer, Order, Point, StatusFact
@@ -14,11 +14,11 @@ from planner.kernel.runtime import day, loader, read
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
-from planner.kernel.terms import DropPrice, SoftStart
+from planner.kernel.terms import Allowed, Capacity, Demand, DropPrice, OrderWindow, RouteWindow, SoftStart
 from planner.kernel.vocabulary import Solution, Supports
 from planner.plugins.rating import DROPPED
 
-from tests.kernel.runtime.test_end_to_end import CLOCK, DISPATCHER, TOYS, module
+from tests.kernel.runtime.test_end_to_end import CLOCK, DEPOT, DISPATCHER, READY_AT, TOYS, module
 
 TIERS = ("emergency", "pinned", "coverage", "rating", "engineers", "km")
 DAY = Day(id="d1", date="2026-10-19")
@@ -31,6 +31,7 @@ ORDERS = (
 )
 REVIEWS = {"e1": [3] * 5, "e2": [5] * 10 + [4] * 10, "e3": [5] * 20}
 FEEDBACK = {}
+ASKED = {"ids": []}
 
 
 class ReviewsArgs(BaseModel):
@@ -45,6 +46,7 @@ class Review(BaseModel):
 
 def reviews_of(args, view):
     engineer_id = args["engineer_id"]
+    ASKED["ids"].append(engineer_id)
     return [*({"stars": stars} for stars in REVIEWS.get(engineer_id, [])), *FEEDBACK.get(engineer_id, [])]
 
 
@@ -67,6 +69,13 @@ def coverage(api):
     api.add("objective", drop_prices)
 
 
+LIMITS = {"terms": ()}
+
+
+def limits(view, nodes):
+    return LIMITS["terms"]
+
+
 def emergency_wait(view, nodes):
     return [SoftStart("o1", "upper", 540, "km", 50)]
 
@@ -81,11 +90,21 @@ class Cheapest:
         return Solution(instance_id=instance.id, routes={route: tuple(ids) for route, ids in routes.items()})
 
 
+def start_without_e3(engineer, view):
+    return None if engineer.id == "e3" else StartPoint(DEPOT, ready_at=READY_AT)
+
+
 MINE = (
+    module("toy-start-without-e3", lambda api: api.add("start-point", start_without_e3), provides=("start-point",)),
     module("toy-reviews", reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, list[Review])}),
     module("toy-odd-reviews", odd_reviews, provides=("reviews",), queries={"of": query_spec(ReviewsArgs, Any)}),
     module("toy-tiers", coverage, uses=("drop-price",)),
     module("toy-wait", lambda api: api.add("objective", emergency_wait)),
+    module(
+        "toy-limits",
+        lambda api: api.add("constraints", limits),
+        uses=("allowed", "capacity", "order-window", "route-window"),
+    ),
     module(
         "toy-cheapest",
         lambda api: api.add("engine", Cheapest()),
@@ -217,6 +236,15 @@ def test_quality_priority_prices_each_pair_of_a_good_or_lower_engineer_and_a_pla
     }
 
 
+def test_quality_priority_leaves_an_order_of_the_first_tier_to_the_emergency_wait(runtime):
+    first_tier = Order(id="o2", point=Point(55.77, 37.60), fields={"priority": "normal", "priority_tier": 1})
+    runtime.store.apply(DAY.id, DISPATCHER, "kernel.import", [Put(first_tier)], CLOCK)
+
+    instance = view_of(runtime, settings=PRIORITY).instance()
+
+    assert {pair.order for pair in instance.pairs} == {"o3", "o4"}
+
+
 @pytest.mark.parametrize(
     ("plugins", "settings"), [(PLUGINS, None), (WITHOUT_REVIEWS, PRIORITY)], ids=["off", "no-reviews"]
 )
@@ -262,6 +290,8 @@ def test_the_plan_counts_visits_by_engineer_class_and_averages_the_score_per_vis
         "rating.good": 0,
         "rating.lower": 2,
         "rating.average": 4.15,
+        "rating.unrated": 0.0,
+        "rating.reviews-used": 25,
     }
 
 
@@ -273,6 +303,8 @@ def test_a_middle_class_visit_count_has_no_better_direction(runtime):
         "rating.good": None,
         "rating.lower": None,
         "rating.average": "higher",
+        "rating.unrated": "lower",
+        "rating.reviews-used": None,
     }
 
 
@@ -289,6 +321,8 @@ def test_the_plan_counts_a_done_visit_of_an_engineer_removed_in_a_draft(runtime)
         "rating.good": 0,
         "rating.lower": 1,
         "rating.average": 4.15,
+        "rating.unrated": 0.0,
+        "rating.reviews-used": 25,
     }
 
 
@@ -307,6 +341,8 @@ def test_reviews_of_another_shape_count_as_no_reviews(runtime, monkeypatch, answ
         "rating.good": 0,
         "rating.lower": 1,
         "rating.average": 4.0,
+        "rating.unrated": 1.0,
+        "rating.reviews-used": 0,
     }
 
 
@@ -318,7 +354,8 @@ def test_without_reviews_the_plan_has_no_rating_metrics(runtime):
 
 def rating_lines(view):
     lines = view.explain(view.evaluate({"e3": ("o1", "o3"), "e2": ("o2",)}))
-    return {(line.order_id, line.engineer_id): view.text(line.message) for line in lines if line.topic == "rating"}
+    tier = [line for line in lines if line.message.key == "rating.explain.tier"]
+    return {(line.order_id, line.engineer_id): view.text(line.message) for line in tier}
 
 
 def test_with_quality_priority_the_card_of_a_planned_order_names_the_class_of_its_engineer(runtime):
@@ -365,14 +402,14 @@ def test_the_deployed_plugin_steers_the_planned_orders_of_a_day_to_the_excellent
     assert outcome.evaluation.unassigned == ()
 
 
-def test_priority_steers_with_the_six_deployer_tiers(runtime):
+def test_priority_steers_with_the_six_deployer_tiers(runtime_for):
+    runtime = runtime_for(loader.deployer_layer().settings["kernel"]["tiers"])
     params = day.params_for(runtime, (Layer(name="plan", settings=PRIORITY),))
     request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=params)
     plan = day.commit(runtime, request, day.compute(runtime, request))
 
     card = read.answer(runtime, DISPATCHER, "kernel.card", {"day_id": DAY.id, "plan_id": plan.id, "order_id": "o2"})
 
-    assert runtime.deployer.settings["kernel"]["tiers"] == list(TIERS)
     assert not [note for note in plan.notes if note.key in DROPPED and note.params.get("plugin") == "rating"]
     assert "rating.explain.tier" in {line.message.key for line in card.explanations}
 
@@ -400,4 +437,125 @@ def test_the_order_card_names_the_class_only_when_the_kernel_kept_the_quality_pr
 
     assert {engineer for engineer, orders in outcome.plan.routes.items() if orders} == takers
     assert {note.key for note in outcome.plan.notes if note.params.get("plugin") == "rating"} == noted
-    assert explained(view, outcome.evaluation) == (set() if noted else {("o2", "e3"), ("o3", "e3"), ("o4", "e3")})
+    assert explained(view, outcome.evaluation) == (
+        set() if noted else {("o1", "e1"), ("o2", "e3"), ("o3", "e3"), ("o4", "e3")}
+    )
+
+
+def test_metrics_count_unrated_share_and_reviews_used(runtime, monkeypatch):
+    monkeypatch.setitem(REVIEWS, "e1", [])
+
+    evaluation = view_of(runtime).evaluate({"e1": ("o1",), "e3": ("o2", "o3", "o4")})
+
+    assert {
+        key: value
+        for key, value in rating_metrics(evaluation).items()
+        if key in ("rating.unrated", "rating.reviews-used")
+    } == {
+        "rating.unrated": 0.25,
+        "rating.reviews-used": 20,
+    }
+
+
+@pytest.mark.parametrize(
+    ("terms", "order_id", "reason"),
+    [
+        ((Allowed("o2", frozenset({"e1", "e2"})),), "o2", "skill"),
+        ((Demand("o2", "cable", 2), Capacity("e2", "cable", 2), Capacity("e3", "cable", 1)), "o2", "materials"),
+        ((OrderWindow("o2", 540, 600), RouteWindow("e3", 700, 1000)), "o2", "shift"),
+        ((), "o1", "emergency"),
+        ((), "o2", "window"),
+    ],
+    ids=["skill", "materials", "shift", "emergency", "window"],
+)
+def test_choice_below_top_tier_names_the_reason(runtime, monkeypatch, terms, order_id, reason):
+    monkeypatch.setitem(LIMITS, "terms", terms)
+    view = view_of(runtime, (*PLUGINS, "toy-limits"), PRIORITY)
+    rest = tuple(order for order in ("o1", "o2", "o3", "o4") if order != order_id)
+
+    lines = view.explain(view.evaluate({"e2": (order_id,), "e3": rest}))
+    below = {(line.order_id, line.engineer_id, line.message.key) for line in lines if ".below." in line.message.key}
+
+    assert below == {(order_id, "e2", f"rating.below.{reason}")}
+    assert "«отличный»" in view.text(next(line.message for line in lines if ".below." in line.message.key))
+
+
+def test_without_quality_priority_no_order_gets_a_below_line(runtime):
+    view = view_of(runtime)
+
+    lines = view.explain(view.evaluate({"e2": ("o2",), "e1": ("o1",)}))
+
+    assert not [line for line in lines if ".below." in line.message.key]
+
+
+def below_lines(view, routes, changes=()):
+    lines = view.explain(view.evaluate(routes, changes))
+    return {(line.order_id, line.engineer_id, line.message.key) for line in lines if ".below." in line.message.key}
+
+
+def test_the_reason_below_the_top_tier_is_one_that_closes_every_top_engineer(runtime, monkeypatch):
+    monkeypatch.setitem(REVIEWS, "e1", [5] * 20)
+    window = (OrderWindow("o2", 540, 600), RouteWindow("e1", 700, 1000), RouteWindow("e3", 700, 1000))
+    monkeypatch.setitem(LIMITS, "terms", (Allowed("o2", frozenset({"e2", "e3"})), *window))
+    view = view_of(runtime, (*PLUGINS, "toy-limits"), PRIORITY)
+
+    assert below_lines(view, {"e2": ("o2",)}) == {("o2", "e2", "rating.below.shift")}
+
+
+def test_an_idle_top_engineer_is_not_called_busy_in_the_order_window(runtime):
+    view = view_of(runtime, settings=PRIORITY)
+
+    assert below_lines(view, {"e2": ("o2",)}) == set()
+    assert below_lines(view, {"e2": ("o2",), "e3": ("o3",)}) == {("o2", "e2", "rating.below.window")}
+
+
+def test_a_draft_engineer_above_the_top_tier_of_the_day_gets_no_below_line(runtime, monkeypatch):
+    monkeypatch.setitem(REVIEWS, "e3", [5] * 10 + [4] * 10)
+    monkeypatch.setitem(REVIEWS, "X", [5] * 20)
+    view = view_of(runtime, settings=PRIORITY)
+    draft = Engineer(id="X", name="Резерв", mode="car")
+
+    assert below_lines(view, {"X": ("o2",), "e2": ("o3",), "e3": ("o4",)}, [Put(draft)]) == set()
+
+
+def test_a_top_engineer_left_out_of_the_calculation_does_not_set_the_top_tier(runtime):
+    plugins = tuple("toy-start-without-e3" if plugin == "toy-start" else plugin for plugin in PLUGINS)
+    view = view_of(runtime, plugins, PRIORITY)
+
+    assert below_lines(view, {"e2": ("o2",), "e1": ("o3",)}) == {("o3", "e1", "rating.below.window")}
+
+
+def test_the_order_card_asks_for_the_reviews_of_each_engineer_once(runtime, monkeypatch):
+    view = view_of(runtime, settings=PRIORITY)
+    evaluation = view.evaluate({"e2": ("o2",), "e3": ("o1", "o3", "o4")})
+    monkeypatch.setitem(ASKED, "ids", [])
+
+    view.explain(evaluation)
+
+    assert sorted(ASKED["ids"]) == ["e1", "e2", "e3"]
+
+
+@pytest.mark.parametrize(
+    ("terms", "text"),
+    [
+        ((Allowed("o2", frozenset({"e1", "e2"})),), "Инженеры класса «отличный» не допущены к этой заявке."),
+        (
+            (
+                Demand("o2", "emergency-reserve", 30),
+                Capacity("e2", "emergency-reserve", 30),
+                Capacity("e3", "emergency-reserve", 10),
+            ),
+            "Инженерам класса «отличный» не хватает запаса или лимита работ на эту заявку.",
+        ),
+    ],
+    ids=["crew-or-reserve-or-skill", "work-limit-or-stock"],
+)
+def test_a_top_engineer_kept_off_the_order_is_not_blamed_on_a_cause_the_instance_does_not_hold(
+    runtime, monkeypatch, terms, text
+):
+    monkeypatch.setitem(LIMITS, "terms", terms)
+    view = view_of(runtime, (*PLUGINS, "toy-limits"), PRIORITY)
+
+    lines = view.explain(view.evaluate({"e2": ("o2",), "e3": ("o1", "o3", "o4")}))
+
+    assert [view.text(line.message) for line in lines if ".below." in line.message.key] == [text]

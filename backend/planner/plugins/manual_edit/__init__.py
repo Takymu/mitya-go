@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from planner.kernel.api import Nodes, PluginApi, Query, View, query_spec
+from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import RecordType
+from planner.kernel.records import Order, Plan, RecordType
 from planner.kernel.terms import DropPrice
-from planner.plugins.manual_edit.candidates import Candidate, CandidatesArgs, candidates
 from planner.plugins.manual_edit.edits import ID, Pin, Settings, move, pin, unassign, unpin
 
 MANIFEST = Manifest(
@@ -19,19 +18,18 @@ MANIFEST = Manifest(
     contract="1.1",
     uses=("drop-price",),
     settings=Settings.model_json_schema(),
+    fields={"order": {"priority": {"type": "string"}}},
     i18n=ID,
-    queries={"candidates": query_spec(CandidatesArgs, list[Candidate])},
 )
 
 
 def register(api: PluginApi) -> None:
-    """Записи закреплений, команды правок, кандидаты переноса, цена закрепления и строки карточки заявки."""
+    """Записи закреплений, команды правок, цена закрепления и строки карточки заявки."""
     api.add("records", RecordType(f"{ID}.pin", Pin))
     api.add("commands", move, "move")
     api.add("commands", unassign, "unassign")
     api.add("commands", pin, "pin")
     api.add("commands", unpin, "unpin")
-    api.add("queries", Query(candidates, CandidatesArgs, list[Candidate]), "candidates")
     api.add("objective", pinned_price)
     api.add("explanations", explain)
 
@@ -48,5 +46,20 @@ def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
     for order_id in evaluation.unassigned:
         if view.get(Pin, order_id):
             yield Explanation(message(ID, "pin.not-placed"), order_id=order_id, topic=ID)
+            for emergency in _displacing(order_id, evaluation, view):
+                yield Explanation(message(ID, "pin.emergency", order=emergency), order_id=order_id, topic=ID)
         elif view.plan and removed.get(order_id) == view.plan.id:
             yield Explanation(message(ID, "removed"), order_id=order_id, topic=ID)
+
+
+def _displacing(order_id: str, evaluation: Evaluation, view: View) -> Iterator[str]:
+    """Аварии, которых не было в родительском плане, на маршрутах, где там стояла закреплённая заявка."""
+    parent = view.get(Plan, view.plan.parent_id) if view.plan and view.plan.parent_id else None
+    routes = parent.routes if parent else {}
+    before = {item for ids in routes.values() for item in ids}
+    holders = (evaluation.routes.get(engineer_id) for engineer_id, ids in routes.items() if order_id in ids)
+    taken = dict.fromkeys(visit.order_id for route in holders if route for visit in route.visits)
+    for item in taken:
+        order = view.get(Order, item)
+        if item not in before and order and order.fields.get("priority") == "urgent":
+            yield item

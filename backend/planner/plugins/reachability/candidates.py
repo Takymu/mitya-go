@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise, takewhile
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from planner.kernel import FROZEN
 from planner.kernel.api import View
@@ -38,8 +38,18 @@ class Shift(BaseModel):
     to_start: int
 
 
+class Rating(BaseModel):
+    """Ярус, балл и число отзывов инженера из запроса rating.engineer; count 0 значит отзывов нет."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    tier: str
+    score: float
+    count: int
+
+
 class Candidate(BaseModel):
-    """Строка инженера: можно ли отдать и почему нет, позиция, времена, пробег в метрах, сдвиги и новый порядок."""
+    """Строка инженера: можно ли отдать и почему нет, позиция, времена, пробег, сдвиги, новый порядок и рейтинг."""
 
     model_config = FROZEN
 
@@ -55,6 +65,7 @@ class Candidate(BaseModel):
     total_delta_m: int | None = None
     shifted: tuple[Shift, ...] = ()
     preview: dict[str, tuple[str, ...]] = {}
+    rating: Rating | None = None
 
 
 @dataclass(frozen=True)
@@ -95,8 +106,19 @@ def candidates(args: Mapping[str, Any], view: View) -> tuple[Candidate, ...]:
         frozen=frozenset(visit.order_id for state in view.day.engineers.values() for visit in state.done),
         instance=view.instance(),
     )
-    rows = (candidate(engineer, move, view) for engineer in view.all(Engineer))
+    rows = (
+        candidate(engineer, move, view).model_copy(update={"rating": rating(engineer.id, view)})
+        for engineer in view.all(Engineer)
+    )
     return tuple(sorted(rows, key=lambda row: (not row.feasible, row.total_delta_m or 0)))
+
+
+def rating(engineer_id: str, view: View) -> Rating | None:
+    """Живой рейтинг инженера от rating, как в карточке инженера; нет поставщика, отказ или другой ответ: None."""
+    try:
+        return Rating.model_validate(view.query("rating", "engineer", {"engineer_id": engineer_id}))
+    except ValueError:
+        return None
 
 
 def walked(view: View) -> dict[str, tuple[str, ...]]:

@@ -9,7 +9,7 @@ import pytest
 
 from planner.kernel.manifest import validate_manifest
 from planner.kernel.runtime import loader
-from planner.kernel.settings import KernelSettings, Layer
+from planner.kernel.settings import KernelSettings, Layer, deployer_keys, merge_layers
 from planner.kernel.vocabulary import Instance, OrderSpec, RouteSpec, Search, Supports, TravelMatrix, exceeded_limit
 from planner.plugins import engine_external
 from planner.plugins.engine_external import HttpEngine, ProcessEngine, engine
@@ -61,11 +61,36 @@ def test_an_empty_instance_is_answered_without_starting_the_solver():
     assert solution.routes == {}
 
 
-def test_the_budget_is_capped_by_the_engine_and_lower_when_replanning():
-    assert ProcessEngine().solve(toy(), lambda _: None, view(fake("greedy"))).stats["time_limit_s"] == 8
-    assert ProcessEngine().solve(toy(), lambda _: None, view(fake("greedy"), time_cap_s=6)).stats["time_limit_s"] == 6
-    replanning = replace(view(fake("greedy")), replanning=True)
-    assert ProcessEngine().solve(toy(), lambda _: None, replanning).stats["time_limit_s"] == 5
+LONG = toy(search=Search(time_limit_s=60, no_improve_s=1, seed=0))
+
+
+def budget(settings, replanning=False):
+    view_ = replace(view(fake("greedy"), **settings), replanning=replanning)
+    return ProcessEngine().solve(LONG, lambda _: None, view_).stats["time_limit_s"]
+
+
+def test_without_a_cap_the_solver_gets_the_whole_kernel_budget():
+    assert budget({}) == 60
+    assert budget({}, replanning=True) == 60
+
+
+def test_a_deployer_cap_limits_the_budget_and_the_replan_cap_applies_after_an_event():
+    caps = {"time_cap_s": 25, "replan_cap_s": 7}
+
+    assert budget(caps) == 25
+    assert budget(caps, replanning=True) == 7
+    assert budget({"time_cap_s": 90}) == 60
+
+
+def test_a_variant_cannot_lift_the_deployer_caps():
+    locked = {"engine-external": deployer_keys(engine.Settings.model_json_schema())}
+    caps = {"time_cap_s": 30, "replan_cap_s": 10}
+    layers = [
+        Layer(name="deployer", settings={"engine-external": caps}),
+        Layer(name="plan", settings={"engine-external": {"time_cap_s": 600, "replan_cap_s": 600, "threads": 2}}),
+    ]
+
+    assert merge_layers(layers, locked).settings == {"engine-external": {"threads": 2}}
 
 
 def test_threads_stay_within_the_processors_of_the_process():

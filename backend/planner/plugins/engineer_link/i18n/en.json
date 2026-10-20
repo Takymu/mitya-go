@@ -3,6 +3,7 @@
   "description": "Links an engineer's phone by a link or QR code and shows whether the engineer is online",
   "unknown-engineer": "Engineer \"{engineer}\" is not in this day",
   "secret.missing": "Links are not issued: the deployment settings have no secret of at least {length} characters",
+  "secret.unavailable": "Links are not issued: the server could not read or create its link secret file",
   "link-base.missing": "Links are not issued: the deployment settings have no server address with http:// or https://",
   "not-linked": "No device linked",
   "token.missing": "The request did not come from a linked device",

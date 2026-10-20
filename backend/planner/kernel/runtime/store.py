@@ -9,7 +9,8 @@ import math
 import os
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, fields, replace
+from contextlib import suppress
+from dataclasses import asdict, dataclass, field, fields, replace
 from functools import cache, wraps
 from pathlib import Path
 from types import MappingProxyType
@@ -50,6 +51,7 @@ P = ParamSpec("P")
 BASE_MIGRATIONS: Mapping[str, Mapping[int, Migration]] = MappingProxyType({})
 EARTH_RADIUS_M = 6_371_000
 STAGES = (DEPARTED, ARRIVED, STARTED, FINISHED)
+COMMIT_MARK = "commit.json"
 
 
 class Records(Protocol):
@@ -194,14 +196,35 @@ def _read_json(path: Path) -> dict[str, Any] | None:
     return data
 
 
+def _temporary(path: Path) -> Path:
+    return path.with_name(f".{path.name}.tmp")
+
+
 def _write_json(path: Path, data: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    with temporary.open("w", encoding="utf-8") as file:
+    with path.open("w", encoding="utf-8") as file:
         json.dump({"schema": SCHEMA_VERSION, **data}, file, ensure_ascii=False)
         file.flush()
         os.fsync(file.fileno())
-    temporary.replace(path)
+
+
+def _restorer(mapping: dict[Any, Any], key: Any) -> Callable[[], None]:
+    """Шаг отмены: mapping[key] снова нынешний или снова без ключа."""
+    if key in mapping:
+        value = mapping[key]
+        return lambda: mapping.__setitem__(key, value)
+    return lambda: mapping.pop(key, None)
+
+
+@dataclass(frozen=True, eq=False)
+class _Pending:
+    """Изменение памяти, которого ещё нет на диске: файлы, шаги отмены, запись-причина, своя запись журнала, поток."""
+
+    files: frozenset[str | None]
+    undo: list[Callable[[], None]]
+    cause: tuple[str, int] | None = None
+    entry: tuple[str, int] | None = None
+    thread: int = field(default_factory=threading.get_ident)
 
 
 def _schedule_json(evaluation: Evaluation) -> dict[str, Any]:
@@ -254,11 +277,12 @@ class _FileStore:
         self._cache: dict[tuple[str, int], Evaluation] = {}
         self._stored_journals: dict[str, list[dict[str, Any]]] = {}
         self._stored_layers: dict[str, list[dict[str, Any]]] = {}
-        self._dirty: set[str | None] = set()
+        self._pending: list[_Pending] = []
         self.lock = threading.RLock()
 
     def load(self) -> None:
-        """Прочитать store.json и days/*.json из root с миграцией записей."""
+        """Довести прерванную запись по метке, затем прочитать store.json и days/*.json из root с миграцией записей."""
+        self._finish()
         head = _read_json(self._root / "store.json") or {}
         self._global = self._decode_state(head.get("records", ()))
         self._last = {(item["kind"], item["id"]): (item["day"], item["seq"]) for item in head.get("last", ())}
@@ -281,11 +305,69 @@ class _FileStore:
 
     @_locked
     def save(self) -> None:
-        for day_id in sorted(self._dirty - {None}, key=str):
-            _write_json(self._root / "days" / f"{day_id}.json", self._day_file(day_id))
-        if None in self._dirty:
-            _write_json(self._root / "store.json", self._head_file())
-        self._dirty.clear()
+        try:
+            self._finish()
+            self._commit()
+        except OSError:
+            self._roll_back()
+            raise
+        self._pending.clear()
+        with suppress(OSError):
+            self._finish()
+
+    def _commit(self) -> None:
+        """Временные файлы изменённых дней и store.json, затем метка с их списком: с меткой запись уже состоялась."""
+        dirty = {name for item in self._pending for name in item.files}
+        days = sorted(dirty - {None}, key=str)
+        files = {self._root / "days" / f"{day_id}.json": self._day_file(day_id) for day_id in days}
+        if None in dirty:
+            files[self._root / "store.json"] = self._head_file()
+        if not files:
+            return
+        mark = self._root / COMMIT_MARK
+        try:
+            for path, data in files.items():
+                _write_json(_temporary(path), data)
+            _write_json(_temporary(mark), {"files": [path.relative_to(self._root).as_posix() for path in files]})
+            os.replace(_temporary(mark), mark)
+        except OSError:
+            for path in (*files, mark):
+                with suppress(OSError):
+                    _temporary(path).unlink(missing_ok=True)
+            raise
+
+    def _finish(self) -> None:
+        """Временные файлы из метки на свои места, затем метку удалить; уже заменённые пропускаются."""
+        mark = self._root / COMMIT_MARK
+        data = _read_json(mark)
+        if data is None:
+            return
+        for name in data["files"]:
+            if _temporary(self._root / name).exists():
+                os.replace(_temporary(self._root / name), self._root / name)
+        mark.unlink()
+
+    def _roll_back(self) -> None:
+        """Отмена несохранённых изменений этого потока, кроме следствий записи с диска; чужие ждут своего save."""
+        unsaved = {item.entry for item in self._pending}
+        own = [
+            item
+            for item in self._pending
+            if item.thread == threading.get_ident() and (item.cause is None or item.cause in unsaved)
+        ]
+        for item in reversed(own):
+            for step in reversed(item.undo):
+                step()
+        self._pending = [item for item in self._pending if item not in own]
+
+    def _track(
+        self,
+        files: Iterable[str | None],
+        *undo: Callable[[], None],
+        cause: tuple[str, int] | None = None,
+        entry: tuple[str, int] | None = None,
+    ) -> None:
+        self._pending.append(_Pending(frozenset(files), list(undo), cause, entry))
 
     def _day_file(self, day_id: str) -> dict[str, Any]:
         records = self._encode_state(self._days.get(day_id, {}))
@@ -399,8 +481,9 @@ class _FileStore:
 
     @_locked
     def remember(self, request_id: str, committed: Committed, actor: Actor | None = None) -> None:
+        cause = None if committed.day_id is None else (committed.day_id, committed.seq)
+        self._track({None}, _restorer(self._replies, (actor, request_id)), cause=cause)
         self._replies[(actor, request_id)] = committed
-        self._dirty.add(None)
 
     def cached(self, plan_id: str, version: int) -> Evaluation | None:
         return self._cache.get((plan_id, version))
@@ -409,17 +492,17 @@ class _FileStore:
     def cache(self, plan_id: str, version: int, evaluation: Evaluation) -> None:
         if (plan_id, version) in self._cache:
             return
+        self._track({None}, _restorer(self._cache, (plan_id, version)))
         self._cache[(plan_id, version)] = evaluation
-        self._dirty.add(None)
 
     def layer(self, plan_id: str) -> tuple[Change, ...]:
         return self._layers.get(plan_id, ())
 
     @_locked
     def set_layer(self, plan_id: str, changes: Sequence[Change]) -> None:
+        self._track({None}, _restorer(self._stored_layers, plan_id), _restorer(self._layers, plan_id))
         self._stored_layers[plan_id] = self._encode_changes(changes)
         self._layers[plan_id] = tuple(changes)
-        self._dirty.add(None)
 
     @_locked
     def journal(self, day_id: str, since: int = 0) -> tuple[Entry, ...]:
@@ -442,7 +525,7 @@ class _FileStore:
         keys = [self._key(change) for change in changes]
         journal = self._journals.setdefault(day_id, [])
         entry = Entry(
-            seq=len(journal) + 1,
+            seq=journal[-1].seq + 1 if journal else 1,
             day_id=day_id,
             actor=actor,
             action=action,
@@ -454,26 +537,38 @@ class _FileStore:
             digest=digest,
             reverts=reverts,
         )
+        undo = [lambda: self._forget_empty(day_id)]
         for key, change in zip(keys, changes, strict=True):
-            self._write(day_id, entry.seq, key, change)
+            undo += self._write(day_id, entry.seq, key, change)
+        stored, encoded = self._stored_journals.setdefault(day_id, []), self._encode_entry(entry)
         journal.append(entry)
-        self._stored_journals.setdefault(day_id, []).append(self._encode_entry(entry))
-        self._dirty.add(day_id)
+        stored.append(encoded)
+        undo += [lambda: journal.remove(entry), lambda: stored.remove(encoded)]
+        files = {day_id, *(None for kind, _ in keys if kind in self._global_kinds)}
+        self._track(files, *undo, cause=None if cause is None else (day_id, cause), entry=(day_id, entry.seq))
         return entry
+
+    def _forget_empty(self, day_id: str) -> None:
+        if not self._journals.get(day_id):
+            for place in (self._days, self._journals, self._stored_journals):
+                place.pop(day_id, None)
 
     def last_change(self, kind: type, id: str) -> tuple[str, int] | None:
         return self._last.get((self._kinds.get(kind, ""), id))
 
-    def _write(self, day_id: str, seq: int, key: Key, change: Change) -> None:
+    def _write(self, day_id: str, seq: int, key: Key, change: Change) -> list[Callable[[], None]]:
         state = self._days.setdefault(day_id, {})
+        undo: list[Callable[[], None]] = []
         if key[0] in self._global_kinds:
             state = self._global
+            undo.append(_restorer(self._last, key))
             self._last[key] = (day_id, seq)
-            self._dirty.add(None)
+        undo.append(_restorer(state, key))
         if isinstance(change, Put):
             state[key] = change.record
         else:
             state.pop(key, None)
+        return undo
 
 
 def actual_routes(records: Records, until_s: int) -> Mapping[str, Route]:
@@ -554,7 +649,7 @@ def _haversine_m(a: Point, b: Point) -> float:
 
 
 def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: int) -> DayState:
-    """Состояние по визитам в at_s: факты, иначе planned, заморозка, начатый перерыв и положение; pool без заморозки."""
+    """Состояние в at_s: визиты по фактам, иначе planned; заморозка, перерыв, место, нагрузка с прерванной дорогой."""
     actual = actual_routes(records, at_s)
     orders = {order.id: order for order in records.all(Order)}
     statuses = sorted((fact for fact in records.all(StatusFact) if fact.at_s <= at_s), key=lambda fact: fact.at_s)
@@ -567,13 +662,15 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
         reached = {order: STAGES.index(status) for (whose, order), status in latest.items() if whose == engineer.id}
         done = _frozen_visits(own, plan, reached, at_s)
         mark = next((fact for fact in reversed(marks) if fact.engineer_id == engineer.id), None)
+        cut = [visit for visit in own.visits if not visit.frozen]
         engineers[engineer.id] = EngineerState(
             engineer_id=engineer.id,
             free_at=max([at_s // 60] + [visit.finish for visit in done]),
             position=_position(done, mark, orders),
             done=done,
-            load_min=sum(visit.travel_min + visit.finish - visit.start for visit in done),
-            distance_m=sum(visit.travel_m for visit in done),
+            load_min=sum(visit.travel_min + visit.finish - visit.start for visit in done)
+            + sum(visit.travel_min for visit in cut),
+            distance_m=sum(visit.travel_m for visit in (*done, *cut)),
             break_span=plan.break_span if plan.break_span and plan.break_span[0] * 60 <= at_s else None,
         )
     frozen = {visit.order_id for state in engineers.values() for visit in state.done}
@@ -589,29 +686,42 @@ def day_state(records: Records, planned: Mapping[str, Route], at_s: int, basis: 
 
 
 def _frozen_visits(actual: Route, planned: Route, reached: Mapping[str, int], at_s: int) -> tuple[Visit, ...]:
+    """Визиты с фактами по фактам, без фактов по плану, но выезд не раньше конца предыдущего визита."""
     with_facts = {visit.order_id for visit in actual.visits}
     plan = {visit.order_id: visit for visit in planned.visits}
-    from_facts = [
-        _rest_from_plan(visit, plan[visit.order_id], reached[visit.order_id]) if visit.order_id in plan else visit
+    done = [
+        _rest_from_plan(visit, plan[visit.order_id], reached[visit.order_id], planned.break_span)
+        if visit.order_id in plan
+        else visit
         for visit in actual.visits
         if visit.frozen
     ]
-    from_plan = [
-        replace(visit, frozen=True)
-        for visit in planned.visits
-        if visit.order_id not in with_facts and visit.depart * 60 <= at_s
-    ]
-    return tuple(sorted(from_facts + from_plan, key=lambda visit: (visit.depart, visit.finish)))
+    ends = {visit.order_id: visit.finish for visit in done}
+    free = 0
+    for visit in planned.visits:
+        if visit.order_id in with_facts:
+            free = max(free, ends.get(visit.order_id, free))
+            continue
+        depart = max(visit.depart, free)
+        if depart * 60 <= at_s:
+            moved = replace(visit, depart=depart, frozen=True)
+            if depart > visit.depart:
+                moved = _rest_from_plan(moved, visit, STAGES.index(DEPARTED), planned.break_span)
+            done.append(moved)
+            free = moved.finish
+    return tuple(sorted(done, key=lambda visit: (visit.depart, visit.finish)))
 
 
-def _rest_from_plan(visit: Visit, planned: Visit, reached: int) -> Visit:
-    """Визит в работе: этапы после последнего факта из планового визита, но не раньше этого факта."""
-    times = (visit.depart, visit.arrive, visit.start, visit.finish)
-    plan = (planned.depart, planned.arrive, planned.start, planned.finish)
-    _, arrive, start, finish = (
-        time if index <= reached else max(plan[index], times[reached]) for index, time in enumerate(times)
-    )
-    return replace(visit, arrive=arrive, start=start, finish=finish, travel_min=arrive - visit.depart)
+def _rest_from_plan(visit: Visit, planned: Visit, reached: int, pause: tuple[int, int] | None) -> Visit:
+    """Визит в работе: этапы после последнего факта по плановым дороге и работе от него, начало не раньше планового."""
+    rested = pause is not None and pause[0] <= visit.depart
+    leg = planned.travel_min if rested else planned.arrive - planned.depart
+    arrive = visit.arrive if reached >= STAGES.index(ARRIVED) else visit.depart + leg
+    start = visit.start if reached >= STAGES.index(STARTED) else max(arrive, planned.start)
+    finish = visit.finish if reached >= STAGES.index(FINISHED) else start + planned.finish - planned.start
+    travel_m = visit.travel_m if reached >= STAGES.index(ARRIVED) else planned.travel_m
+    travel_min = arrive - visit.depart
+    return replace(visit, arrive=arrive, start=start, finish=finish, travel_min=travel_min, travel_m=travel_m)
 
 
 def _position(done: tuple[Visit, ...], mark: PositionFact | None, orders: Mapping[str, Order]) -> Point | None:

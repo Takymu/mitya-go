@@ -7,13 +7,15 @@ from collections.abc import Iterator, Mapping
 from planner.kernel.api import Nodes, PluginApi, View
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.manifest import Manifest
-from planner.kernel.messages import message
-from planner.kernel.records import Event, RecordType
+from planner.kernel.messages import Message, message
+from planner.kernel.records import Engineer, RecordType, Visit
 from planner.kernel.terms import FirstVisit
 from planner.plugins.emergency_dispatch.dispatch import (
     Dispatch,
+    Unserved,
+    announced,
     choose_executor,
-    emergency_of,
+    waiting,
 )
 from planner.plugins.emergency_dispatch.order import ID, check_event
 
@@ -27,6 +29,7 @@ MANIFEST = Manifest(
     contract="1.1",
     provides=(ID,),
     requires=("start-point", "engine"),
+    optional=("rating",),
     uses=("first-visit",),
     fields={
         "order": {
@@ -43,6 +46,7 @@ MANIFEST = Manifest(
 def register(api: PluginApi) -> None:
     """Вклады плагина."""
     api.add("records", RecordType(f"{ID}.dispatch", Dispatch))
+    api.add("records", RecordType(f"{ID}.unserved", Unserved))
     api.on("before:event", check_event)
     api.on("after:event", choose_executor)
     api.add("constraints", first_visit)
@@ -50,29 +54,22 @@ def register(api: PluginApi) -> None:
     api.add("explanations", explain)
 
 
-def pinned(view: View, nodes: Nodes) -> tuple[Dispatch, ...]:
-    """Аварии из событий дня, которых нет в плане-основе и которые ждут выезда исполнителя, по минуте и id."""
+def queues(view: View, nodes: Nodes) -> dict[str, tuple[str, ...]]:
+    """Ждущие аварии инженеров, у которых есть авария не из плана-основы; новая не обгоняет прежние."""
     planned = {order_id for orders in (view.plan.routes.values() if view.plan else ()) for order_id in orders}
-    fresh = announced(view) - planned
-    waiting = (item for item in view.all(Dispatch) if item.id in fresh and item.id in nodes.order_node)
-    return tuple(sorted(waiting, key=lambda item: (item.at, item.id)))
-
-
-def announced(view: View) -> set[str]:
-    """Аварийные заявки, о которых в дне есть событие: после нового запуска дня событий нет."""
-    return {order.id for event in view.all(Event) if (order := emergency_of(event, view)) is not None}
+    engineers = sorted({item.engineer_id for item in view.all(Dispatch) if item.id not in planned})
+    found = {key: tuple(item.id for item in waiting(view, key) if item.id in nodes.order_node) for key in engineers}
+    return {key: orders for key, orders in found.items() if set(orders) - planned}
 
 
 def first_visit(view: View, nodes: Nodes) -> Iterator[FirstVisit]:
-    """Авария это первый незамороженный визит своего исполнителя; две у одного инженера база видит конфликтом."""
-    return (FirstVisit(item.engineer_id, item.id) for item in pinned(view, nodes))
+    """Самая ранняя ждущая авария это первый незамороженный визит своего исполнителя."""
+    return (FirstVisit(engineer_id, orders[0]) for engineer_id, orders in queues(view, nodes).items())
 
 
 def seed(view: View, nodes: Nodes) -> Mapping[str, tuple[str, ...]] | None:
-    """Стартовое решение: план-основа, у исполнителя его аварии впереди остальных визитов; без аварии None."""
-    chosen: dict[str, tuple[str, ...]] = {}
-    for item in pinned(view, nodes):
-        chosen[item.engineer_id] = (*chosen.get(item.engineer_id, ()), item.id)
+    """Стартовое решение: план-основа, у исполнителя его ждущие аварии по очереди впереди остальных визитов."""
+    chosen = queues(view, nodes)
     if not chosen or view.plan is None or view.kernel.from_scratch:
         return None
     taken = {order_id for orders in chosen.values() for order_id in orders}
@@ -81,14 +78,46 @@ def seed(view: View, nodes: Nodes) -> Mapping[str, tuple[str, ...]] | None:
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
-    """Почему авария у этого инженера и откуда он едет, пока она его первый незамороженный визит и её событие в дне."""
+    """Почему авария у этого инженера, за какой аварией она ждёт и откуда он едет; почему аварию некому взять."""
     known = announced(view)
+    placed = {visit.order_id for route in evaluation.routes.values() for visit in route.visits}
+    for lost in view.all(Unserved):
+        if lost.id in known and lost.id not in placed:
+            yield Explanation(message(ID, "nobody"), order_id=lost.id, topic=TOPIC)
+            yield Explanation(lost.reason, order_id=lost.id, topic=TOPIC)
+    emergencies = {other.id for other in view.all(Dispatch) if other.id in known}
     for item in view.all(Dispatch):
         route = evaluation.routes.get(item.engineer_id)
-        first = next((visit for visit in route.visits if not visit.frozen), None) if route else None
-        if first is None or first.order_id != item.id or item.id not in known:
+        ahead = [visit.order_id for visit in route.visits if not visit.frozen] if route else []
+        if item.id not in known or item.id not in ahead:
+            continue
+        before = [order_id for order_id in ahead[: ahead.index(item.id)] if order_id in emergencies]
+        if before:
+            queued = message(ID, "queued", order=before[-1])
+            yield Explanation(queued, order_id=item.id, engineer_id=item.engineer_id, topic=TOPIC)
+        line = executor(view, item, route.visits)
+        yield Explanation(line, order_id=item.id, engineer_id=item.engineer_id, topic=TOPIC)
+        if ahead[0] != item.id:
             continue
         yield Explanation(message(ID, "chosen"), order_id=item.id, engineer_id=item.engineer_id, topic=TOPIC)
         if item.released:
             found = message(ID, "from-current-point", order=item.released)
             yield Explanation(found, order_id=item.id, engineer_id=item.engineer_id, topic=TOPIC)
+
+
+def executor(view: View, item: Dispatch, visits: tuple[Visit, ...]) -> Message:
+    """Исполнитель, его состояние в минуту события по начатым визитам оценки, прибытие и начало аварийного визита."""
+    engineer = view.get(Engineer, item.engineer_id)
+    visit = next(visit for visit in visits if visit.order_id == item.id)
+    busy = next((v for v in visits if v.frozen and v.depart <= item.at < v.finish), None)
+    if item.released:
+        state, order = "on-the-way", item.released
+    elif busy is None:
+        state, order = "free", None
+    else:
+        state, order = ("on-the-way" if item.at < busy.arrive else "at-work"), busy.order_id
+    where = {"order": order} if order else {}
+    name = engineer.name if engineer else item.engineer_id
+    return message(
+        ID, "executor", engineer=name, at=item.at, state=state, start=visit.start, arrive=visit.arrive, **where
+    )

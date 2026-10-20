@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -12,8 +12,9 @@ from planner.kernel.api import Nodes, PluginApi, Query, View, query_spec
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
-from planner.kernel.records import Engineer, Order
+from planner.kernel.records import Engineer, Order, Route
 from planner.kernel.terms import Objective, PairPrice
+from planner.kernel.vocabulary import OrderSpec, RouteSpec
 
 PLUGIN = "rating"
 RATING = "rating"
@@ -21,6 +22,8 @@ URGENT = "urgent"
 DROPPED = ("kernel.tier.plugin", "kernel.engine.dropped")
 
 Tier = Literal["excellent", "good", "lower"]
+RANKS: tuple[Tier, ...] = get_args(Tier)
+BARRIERS = ("skill", "materials", "shift")
 Source = Literal["feedback", "synthetic", "none"]
 
 
@@ -115,32 +118,90 @@ def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
 
 
 def urgent(order: Order | None) -> bool:
-    """Авария: заявка с приоритетом urgent."""
-    return order is not None and order.fields.get("priority") == URGENT
+    """Авария, как у coverage-tiers: заявка с приоритетом urgent или первого яруса priority_tier."""
+    fields = order.fields if order else {}
+    return fields.get("priority") == URGENT or fields.get("priority_tier") in (1, "1")
 
 
 def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:
-    """Визиты по классу инженера и средний балл инженера на визит; без поставщика отзывов показателей нет."""
+    """Визиты по классу, средний балл на визит, доля визитов без отзывов и число учтённых отзывов; без отзывов пусто."""
     if not view.provided("reviews"):
         return
-    rated = routed(evaluation, view)
+    rated = routed(evaluation, view, {})
     visits = [line for engineer_id, line in rated.items() for _ in evaluation.routes[engineer_id].visits]
     for tier, better in (("excellent", "higher"), ("good", None), ("lower", None)):
         count = sum(visit.tier == tier for visit in visits)
         yield Metric(f"{PLUGIN}.{tier}", count, message(PLUGIN, f"metric.{tier}"), better, "count")
     average = round(sum(visit.score for visit in visits) / len(visits), 3) if visits else 0.0
     yield Metric(f"{PLUGIN}.average", average, message(PLUGIN, "metric.average"), "higher")
+    unrated = round(sum(not visit.count for visit in visits) / len(visits), 3) if visits else 0.0
+    yield Metric(f"{PLUGIN}.unrated", unrated, message(PLUGIN, "metric.unrated"), "lower", "share")
+    used = sum(line.count for line in rated.values())
+    yield Metric(f"{PLUGIN}.reviews-used", used, message(PLUGIN, "metric.reviews-used"), None, "count")
 
 
 def explain(evaluation: Evaluation, view: View) -> Iterator[Explanation]:
     """При приоритете качества у каждой поставленной заявки, кроме аварии, строка с классом её инженера."""
     if not steered(view):
         return
-    for engineer_id, line in routed(evaluation, view).items():
+    day = ratings(view)
+    rated = routed(evaluation, view, day)
+    for engineer_id, line in rated.items():
         text = message(PLUGIN, "explain.tier", tier=line.tier, score=round(line.score, 2), count=line.count)
         visits = evaluation.routes[engineer_id].visits
         planned = (visit.order_id for visit in visits if not urgent(view.get(Order, visit.order_id)))
         yield from (Explanation(text, order_id, engineer_id, PLUGIN) for order_id in planned)
+    yield from below_top(evaluation, view, day, rated)
+
+
+def below_top(
+    evaluation: Evaluation, view: View, day: Mapping[str, Rating], rated: Mapping[str, Rating]
+) -> Iterator[Explanation]:
+    """У заявки инженера ниже верхнего класса работающих в расчёте инженеров дня строка причины по данным экземпляра."""
+    instance = view.instance()
+    routes = {spec.id: spec for spec in instance.routes}
+    working = {engineer_id: line.tier for engineer_id, line in day.items() if engineer_id in routes}
+    if not working:
+        return
+    top = min(working.values(), key=RANKS.index)
+    best = [routes[engineer_id] for engineer_id, tier in working.items() if tier == top]
+    orders = {spec.id: spec for spec in instance.orders}
+    for engineer_id, line in rated.items():
+        if RANKS.index(line.tier) <= RANKS.index(top):
+            continue
+        for visit in evaluation.routes[engineer_id].visits:
+            spec = orders.get(visit.order_id)
+            if spec and (reason := below_reason(spec, best, evaluation, view)):
+                text = message(PLUGIN, f"below.{reason}", tier=top)
+                yield Explanation(text, visit.order_id, engineer_id, PLUGIN)
+
+
+def below_reason(order: OrderSpec, best: list[RouteSpec], evaluation: Evaluation, view: View) -> str | None:
+    """Первая причина, закрывающая каждого лучшего; иначе авария, занятость всех лучших в окне заявки или ничего."""
+    shared = set.intersection(*(barriers(order, route) for route in best))
+    if common := next((reason for reason in BARRIERS if reason in shared), None):
+        return common
+    if urgent(view.get(Order, order.id)):
+        return "emergency"
+    return "window" if all(busy(order, evaluation.routes.get(route.id)) for route in best) else None
+
+
+def busy(order: OrderSpec, route: Route | None) -> bool:
+    """У инженера в плане есть визит с дорогой в окне заявки; у заявки без окна любой визит дня."""
+    window = order.window
+    visits = route.visits if route else ()
+    return any(not window or (visit.depart <= window.end and window.start <= visit.finish) for visit in visits)
+
+
+def barriers(order: OrderSpec, route: RouteSpec) -> set[str]:
+    """Причины из данных экземпляра, по которым инженер не берёт заявку: нет допуска, мал запас, смена вне окна."""
+    window = order.window
+    found = {
+        "skill": order.allowed is not None and route.id not in order.allowed,
+        "materials": any(route.capacity.get(kind, 0) < amount for kind, amount in order.demand.items()),
+        "shift": bool(window and route.window and (window.end < route.window.start or route.window.end < window.start)),
+    }
+    return {reason for reason, closes in found.items() if closes}
 
 
 def engineer_rating(args: Mapping[str, Any], view: View) -> Rating:
@@ -168,10 +229,12 @@ def steered(view: View) -> bool:
     return prioritised(view) and RATING in view.kernel.tiers and not dropped
 
 
-def routed(evaluation: Evaluation, view: View) -> dict[str, Rating]:
-    """Рейтинг инженера каждого маршрута с визитами, и того, кого нет в записях вида, например из черновика."""
+def routed(evaluation: Evaluation, view: View, known: Mapping[str, Rating]) -> dict[str, Rating]:
+    """Рейтинг инженера каждого маршрута с визитами из known или по отзывам, если его нет в записях вида."""
     return {
-        engineer_id: rating_of(engineer_id, view) for engineer_id, route in evaluation.routes.items() if route.visits
+        engineer_id: known.get(engineer_id) or rating_of(engineer_id, view)
+        for engineer_id, route in evaluation.routes.items()
+        if route.visits
     }
 
 

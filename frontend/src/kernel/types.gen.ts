@@ -183,10 +183,11 @@ export interface Folder {
   days: DayNode[]
 }
 
-/** Настройки пространства kernel: движок, порядок ярусов (только деплойер), бюджет поиска, план с нуля. */
+/** Настройки пространства kernel: движок, порядок ярусов и их слияние (только деплойер), поиск, план с нуля. */
 export interface KernelSettings {
   engine: string | null
   tiers: string[]
+  tier_merges: Record<string, "bounded" | "weighted">
   from_scratch: boolean
   time_limit_s: number
   no_improve_s: number
@@ -324,10 +325,11 @@ export interface PlanRef {
   version: number
 }
 
-/** Строка плана в дереве: запись плана (статус, родитель, группа, движок, порядок) и показатели для подсказки. */
+/** Строка плана в дереве: запись плана, показатели для подсказки и признак рекомендуемого в группе из 2 и больше. */
 export interface PlanRow {
   plan: Plan
   metrics: Metric[]
+  recommended: boolean
 }
 
 /** Левая панель: папки, в них проекты (дни) по дате, в проектах планы. */

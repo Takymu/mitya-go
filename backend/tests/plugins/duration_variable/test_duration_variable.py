@@ -1,12 +1,17 @@
 import math
+import time
 from dataclasses import replace
 from functools import cache
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from planner.ingest import store
 from planner.kernel.changes import Block, CommandCall, Put
 from planner.kernel.records import StatusFact
-from planner.kernel.runtime import commands, loader
+from planner.kernel.runtime import commands, day, http, loader
+from planner.plugins.duration_variable import MANIFEST
+from planner.plugins.duration_variable.model import imported
 
 from tests.plugins.duration_normative.kernel import (
     CLOCK,
@@ -32,6 +37,8 @@ ORDERS = (
     order("repair", work_type="Локальная заявка", hd_type="Разрывы", skill="local"),
     order("given", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", duration_min=95),
 )
+HOUSE_EDIT = {"floor": 12, "elevator": False, "wiring": "complex"}
+HOUSE = {"floor": 12, "elevator": False, "entrances": 2, "apartments": 80, "wiring": "complex"}
 
 
 @pytest.fixture
@@ -175,7 +182,7 @@ def test_an_unchanged_normative_is_explained_once_by_the_formula(runtime):
         "Этаж 6, без лифта: +20%",
         "Проводка подготовлена: -20%",
     ]
-    assert lines["repair"] == ["30 мин работ × 1 + 0 мин документов = 30 мин"]
+    assert lines["repair"] == ["30 мин работ × 1 + 0 мин документов = 30 мин", "Данных о доме нет: коэффициент 1"]
 
 
 def test_with_the_normative_answering_first_the_card_names_the_normative(runtime):
@@ -229,3 +236,149 @@ def test_the_deployer_keeps_the_demo_normatives_and_a_plan_layer_brings_syntheti
 
     assert service((*VARIABLE, *SOLVING)) == normative
     assert service((*VARIABLE, *SOLVING), {"duration-variable": {"synthesize": True}}) != normative
+
+
+def committed(runtime, settings):
+    """Записанный план варианта с плагинами длительности и игрушками расчёта."""
+    request = day.PlanRequest(day_id="d1", actor=DISPATCHER, params=params(runtime, (*VARIABLE, *SOLVING), settings))
+    return day.commit(runtime, request, day.compute(runtime, request))
+
+
+def ask_factors(runtime, plan, order_id):
+    app = FastAPI()
+    app.include_router(http.router(runtime, commands.operations(runtime)))
+    client = TestClient(app, headers={"X-Session": "s1"})
+    body = {"day_id": "d1", "plan_id": plan.id, "order_id": order_id}
+    return client.post("/api/queries/duration-variable.factors", json=body).json()
+
+
+def test_factors_query_returns_source_and_model(runtime):
+    set_factors(runtime, "connection", **HOUSE_EDIT)
+    plain, synthetic = committed(runtime, PLAIN), committed(runtime, {})
+
+    manual = ask_factors(runtime, plain, "connection")
+    sources = [ask_factors(runtime, plan, "repair")["source"] for plan in (plain, synthetic)]
+
+    assert manual["source"] == "manual" and manual["model"] == MANIFEST.version
+    assert {name: manual["factors"][name] for name in ("floor", "elevator", "wiring")} == HOUSE_EDIT
+    assert sources == ["none", "synthetic"]
+    assert ask_factors(runtime, plain, "repair")["factors"] is None
+
+
+def test_missing_factors_give_k_one_and_a_no_data_line(runtime):
+    view = view_of(runtime, (*VARIABLE, *SOLVING), PLAIN)
+
+    lines = card(runtime)
+
+    assert {spec.id: spec.service_min for spec in view.instance().orders if spec.id != "given"} == {
+        "connection": 70,
+        "gigabit": 70,
+        "accident": 80,
+        "repair": 30,
+    }
+    assert lines["accident"][1:] == ["Данных о доме нет: коэффициент 1"]
+    assert "Данных о доме нет: коэффициент 1" not in lines["given"]
+
+
+def test_imported_fields_are_used_before_synthetic(tmp_path, monkeypatch):
+    house = order("house", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", **HOUSE)
+    runtime = make_runtime(tmp_path, monkeypatch, (house,))
+    plan = committed(runtime, {})
+
+    answer = ask_factors(runtime, plan, "house")
+
+    assert answer["source"] == "import"
+    assert {name: answer["factors"][name] for name in HOUSE} == HOUSE
+    assert view_of(runtime, VARIABLE).duration(house) == 103
+
+
+def test_an_imported_value_out_of_range_drops_only_itself(tmp_path, monkeypatch):
+    fields = {**HOUSE, "apartments": 20000}
+    house = order("house", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", **fields)
+    runtime = make_runtime(tmp_path, monkeypatch, (house,))
+
+    answer = ask_factors(runtime, committed(runtime, {}), "house")
+
+    assert answer["source"] == "import"
+    assert {name: answer["factors"][name] for name in HOUSE} == {**HOUSE, "apartments": None}
+    assert view_of(runtime, VARIABLE).duration(house) == 103
+
+
+def test_reading_imported_fields_stays_cheap_for_every_order_lookup():
+    house = order("house", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", **HOUSE)
+    started = time.perf_counter()
+
+    for _ in range(200):
+        imported(house)
+
+    assert time.perf_counter() - started < 0.05
+
+
+def test_a_manual_edit_replaces_only_the_imported_fields_it_names(tmp_path, monkeypatch):
+    house = order("house", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", **HOUSE)
+    runtime = make_runtime(tmp_path, monkeypatch, (house,))
+    set_factors(runtime, "house", floor=3, elevator=True)
+
+    answer = ask_factors(runtime, committed(runtime, {}), "house")
+
+    assert answer["source"] == "manual"
+    assert {name: answer["factors"][name] for name in HOUSE} == {**HOUSE, "floor": 3, "elevator": True}
+    assert view_of(runtime, VARIABLE).duration(house) == 82
+
+
+def test_clearing_the_manual_record_brings_back_the_imported_fields(tmp_path, monkeypatch):
+    house = order("house", work_type="Подключение", hd_type="Конвергенция абонента", skill="connection", **HOUSE)
+    runtime = make_runtime(tmp_path, monkeypatch, (house,))
+    set_factors(runtime, "house", floor=3, elevator=True)
+    clear = CommandCall(
+        name="duration-variable.set-factors", args={"order_id": "house", "factors": None}, day_id="d1", request_id="r2"
+    )
+
+    cleared = commands.execute(runtime, clear, DISPATCHER)
+
+    assert not isinstance(cleared, commands.Rejected), cleared
+    assert ask_factors(runtime, committed(runtime, {}), "house")["source"] == "import"
+    assert view_of(runtime, VARIABLE).duration(house) == 103
+
+
+def test_a_second_manual_edit_keeps_the_fields_of_the_first(runtime):
+    set_factors(runtime, "connection", floor=12, elevator=False)
+    set_factors(runtime, "connection", "r2", wiring="complex")
+
+    assert view_of(runtime, VARIABLE, PLAIN).duration(by_id("connection")) == 103
+
+
+def test_metrics_base_and_adjusted_work_minutes(runtime):
+    set_factors(runtime, "connection", floor=12, elevator=False, wiring="complex")
+
+    metrics = {item.key: item for item in compute(runtime, (*VARIABLE, *SOLVING), PLAIN).evaluation.metrics}
+
+    assert (metrics["duration-variable.base-min"].value, metrics["duration-variable.work-min"].value) == (250, 283)
+    assert metrics["duration-variable.work-min"].unit == "min"
+
+
+def test_adjusted_work_minutes_take_the_actual_time_of_finished_work(runtime):
+    request = day.PlanRequest(day_id="d1", actor=DISPATCHER, params=params(runtime, (*VARIABLE, *SOLVING), PLAIN))
+    outcome = day.compute(runtime, request)
+    plan = day.commit(runtime, request, outcome)
+    day.select(runtime, DISPATCHER, plan.id)
+    visits = ((route.engineer_id, item) for route in outcome.evaluation.routes.values() for item in route.visits)
+    engineer_id, visit = next((engineer_id, item) for engineer_id, item in visits if item.order_id == "connection")
+    steps = {"departed": visit.depart, "arrived": visit.arrive, "started": visit.start, "finished": visit.start + 120}
+    facts = [Put(StatusFact(engineer_id, "connection", status, minute * 60)) for status, minute in steps.items()]
+    runtime.store.apply(DAY.id, DISPATCHER, "test.facts", facts, CLOCK)
+
+    replanned = day.compute(runtime, replace(request, base_id=plan.id, at_s=(visit.start + 130) * 60))
+
+    metrics = {item.key: item.value for item in replanned.evaluation.metrics}
+    assert (metrics["duration-variable.base-min"], metrics["duration-variable.work-min"]) == (250, 300)
+
+
+def test_minute_metrics_are_named_as_time_on_orders_with_the_paperwork(runtime):
+    view = view_of(runtime, (*VARIABLE, *SOLVING), PLAIN)
+    metrics = compute(runtime, (*VARIABLE, *SOLVING), PLAIN).evaluation.metrics
+
+    labels = {item.key: view.text(item.label) for item in metrics}
+
+    assert labels["duration-variable.base-min"] == "Время на заявках по нормативу, мин"
+    assert labels["duration-variable.work-min"] == "Время на заявках с поправками, мин"

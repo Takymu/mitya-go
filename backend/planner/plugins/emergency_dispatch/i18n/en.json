@@ -3,6 +3,10 @@
   "description": "The emergency goes to the engineer who can start work first; an engineer already driving to another order is turned around where he is, and the emergency becomes his first visit",
   "chosen": "The emergency is the first free visit of the assigned engineer; he was chosen by the earliest feasible start of work given his current job and the plan rules",
   "from-current-point": "Leaves from the current point; the trip to order {order} is interrupted",
+  "queued": "The emergency is queued behind emergency {order} of the same engineer: he starts it after that work ends",
+  "executor": "Assigned engineer {engineer}: at {at, time} {state, select, on-the-way {on the way to order {order}} at-work {at work on order {order}} other {free}}; expected arrival {arrive, time}, work starts {start, time}",
+  "nobody": "Nobody can take the emergency",
+  "no-engineer": "No engineer with the emergency skill is on shift",
   "bad-event": "The emergency was not accepted: it needs coordinates, a window that starts no later than it ends, and a work duration",
   "order-exists": "The emergency was not accepted: order {order} is already in the day",
   "window-closed": "The emergency was not accepted: its window ended at {end, time}, before the event at {at, time}"

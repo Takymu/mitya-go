@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from planner.kernel.api import PluginApi, Query, query_spec
 from planner.kernel.manifest import Manifest
 from planner.kernel.records import RecordType
@@ -39,8 +41,8 @@ MANIFEST = Manifest(
 def register(api: PluginApi) -> None:
     """Запись привязки, лицо по токену, команды выдачи и снятия, запросы и хуки своего инженера у команд и импорта."""
     api.add("records", RecordType(f"{PLUGIN}.device", DeviceLink, scope="global"))
-    api.add("actor", resolve_device)
-    api.add("commands", issue, key="issue")
+    api.add("actor", partial(resolve_device, api.cache_dir))
+    api.add("commands", partial(issue, api.cache_dir), key="issue")
     api.add("commands", revoke, key="revoke")
     api.add("queries", Query(me, NoArgs, Me), key="me")
     api.add("queries", Query(presence, NoArgs, list[Presence]), key="presence")

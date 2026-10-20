@@ -1,19 +1,21 @@
 import json
 import sys
 import time
+from collections import Counter
 from dataclasses import replace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from planner.kernel.changes import Put
-from planner.kernel.records import Event, Plan, PositionFact
-from planner.kernel.runtime import commands, http
+from planner.kernel.changes import Block, Put
+from planner.kernel.messages import message
+from planner.kernel.records import Event, Order, Plan, Point, PositionFact
+from planner.kernel.runtime import commands, day, http
 from planner.kernel.settings import Layer
 from tests.kernel.runtime import test_end_to_end as end_to_end
 from tests.kernel.runtime.test_day_steps import GUARD
-from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DEPOT, DISPATCHER, PLUGINS
+from tests.kernel.runtime.test_end_to_end import CLOCK, DAY, DEPOT, DISPATCHER, PLUGINS, module, stored
 
 runtime = end_to_end.runtime
 selected = end_to_end.selected
@@ -78,10 +80,60 @@ def test_a_compute_with_an_event_body_records_the_event_and_names_it_in_the_plan
     assert runtime.store.records(DAY.id).get(Event, "ev2") == Event(**CANCEL)
 
 
+def test_a_compute_writes_its_events_under_the_command_queue(runtime, client, selected, monkeypatch):
+    take_events = day._take_events
+    owned = []
+    monkeypatch.setattr(day, "_take_events", lambda *args: owned.append(day.QUEUE._is_owned()) or take_events(*args))
+
+    state = finished(client, started(client, selected, [CANCEL]))
+
+    assert state["state"] == "done" and owned == [True]
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "failed"])
+def test_a_compute_that_ends_without_a_plan_takes_its_events_back(runtime, monkeypatch, ending):
+    def end(attempt, view):
+        while ending == "cancelled" and not view.cancel.is_set():
+            time.sleep(0.001)
+        return attempt() if ending == "cancelled" else Block(message("toy-end", "none"))
+
+    ender = module("toy-end", lambda api: api.add("strategy", end))
+    monkeypatch.setitem(sys.modules, ender.__name__, ender)
+    client = serve(replace(runtime, deployer=Layer(name="deployer", plugins=(*PLUGINS, "toy-end"))))
+    response = started(client, None, [CANCEL])
+    if ending == "cancelled":
+        client.post(f"/api/operations/{response.json()['id']}/cancel")
+
+    state = finished(client, response)
+
+    assert state["state"] == ending
+    assert runtime.store.records(DAY.id).get(Event, "ev2") is None
+
+
+def test_an_event_body_that_rewrites_a_day_event_fails_and_keeps_the_event(runtime, client, selected):
+    runtime.store.apply(DAY.id, DISPATCHER, "toy-edit.fire", [Put(DELAY)], CLOCK)
+
+    state = finished(client, started(client, selected, [CANCEL | {"id": "ev1"}]))
+
+    assert state["state"] == "failed"
+    assert state["message"] == {"key": "kernel.event.taken", "params": {"event": "ev1"}}
+    assert runtime.store.records(DAY.id).get(Event, "ev1") == DELAY
+    assert runtime.store.records(DAY.id).all(Plan) == (stored(runtime, selected.id),)
+
+
 def test_an_event_body_outside_the_day_is_422_and_starts_nothing(runtime, client):
     response = started(client, None, [CANCEL | {"at": 2000}])
 
     assert response.status_code == 422 and response.json()["detail"]["key"] == "kernel.request.invalid"
+    assert client.get("/api/notifications").json() == []
+
+
+def test_more_events_than_the_cap_are_422_and_start_nothing(runtime, client):
+    bodies = [CANCEL | {"id": f"ev{index}"} for index in range(65)]
+
+    response = started(client, None, bodies)
+
+    assert response.status_code == 422 and response.json()["detail"]["params"]["fields"] == ["args.events"]
     assert client.get("/api/notifications").json() == []
 
 
@@ -104,3 +156,21 @@ def test_a_before_command_guard_blocks_a_compute_before_it_starts(runtime, monke
     assert response.json()["detail"]["reasons"] == [{"key": "toy-guard.device.other", "params": {}}]
     assert client.get("/api/notifications").json() == []
     assert runtime.store.records(DAY.id).get(Event, "ev2") is None
+
+
+def added(runtime, base, order_id, at):
+    runtime.store.apply(DAY.id, DISPATCHER, "toy-edit.order", [Put(Order(order_id, Point(55.80, 37.60)))], CLOCK)
+    event = Event(id=f"add-{order_id}", at=at, kind="order-added", data={"order_id": order_id})
+    request = day.PlanRequest(DAY.id, DISPATCHER, base.params, events=(event,), base_id=base.id)
+    plan = day.commit(runtime, request, day.compute(runtime, request))
+    day.select(runtime, DISPATCHER, plan.id)
+    return plan
+
+
+def test_an_order_added_by_an_earlier_event_and_already_departed_for_stays_once_in_the_plan(runtime, selected):
+    first = added(runtime, selected, "o5", 530)
+
+    plan = added(runtime, first, "o6", 700)
+
+    assert "o5" in first.routes["e1"] + first.routes["e2"]
+    assert max(Counter(order_id for route in plan.routes.values() for order_id in route).values()) == 1

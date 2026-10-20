@@ -9,7 +9,10 @@ from planner.kernel.changes import Actor, Put
 from planner.kernel.messages import message
 from planner.kernel.records import (
     ENGINEER_DELAYED,
+    ENGINEER_UNAVAILABLE,
     ORDER_ADDED,
+    ORDER_CANCELLED,
+    ORDER_POSTPONED,
     Day,
     Engineer,
     Event,
@@ -19,15 +22,24 @@ from planner.kernel.records import (
     StatusFact,
 )
 from planner.kernel.runtime import day, loader
+from planner.kernel.runtime.read.card import read as read_card
+from planner.kernel.runtime.read.day import read as read_day
 from planner.kernel.runtime.store import open_store
 from planner.kernel.runtime.view import Runtime, open_view
 from planner.kernel.settings import Layer
 from planner.kernel.terms import Allowed, DistancePrice, DropPrice
+from planner.kernel.views import CardArgs, DayArgs
+from planner.kernel.vocabulary import FEATURES as ALL_FEATURES
 from planner.kernel.vocabulary import Solution, Supports
-from planner.plugins.emergency_dispatch import Dispatch
+from planner.paths import DATA_DIR
+from planner.plugins.data_beeline.records import DayPresets
+from planner.plugins.data_beeline.systems import import_scenario_json
+from planner.plugins.emergency_dispatch import Dispatch, Unserved
 from planner.plugins.emergency_dispatch.dispatch import detour
 from planner.plugins.emergency_dispatch.order import URGENT_ORDER
 
+from tests.acceptance.toy import DAYS
+from tests.kernel.fakes import FakeView, empty_day
 from tests.kernel.runtime.test_end_to_end import DEPOT, TOYS, module
 
 DAY = Day(id="d1", date="2026-10-19")
@@ -36,21 +48,21 @@ DISPATCHER = Actor(kind="session", id="s1")
 ORDERS = tuple(Order(id=f"o{index}", point=Point(55.75 + index / 100, 37.60)) for index in range(1, 9))
 ENGINEERS = (Engineer(id="e1", name="Иванов", mode="car"), Engineer(id="e2", name="Петров", mode="car"))
 SOS = Order(id="SOS", point=DEPOT, fields={"priority": "urgent"})
-FEATURES = frozenset({"route-window", "allowed", "drop-price", "distance-price", "first-visit", "initial-solution"})
 BASE = ("toy-start", "toy-travel", "toy-duration", "toy-cost")
 CALL = {"lat": 55.75, "lon": 37.60, "address": "У базы", "window_start": 540, "window_end": 1200, "duration_min": 30}
 
 
 @dataclass(frozen=True)
 class Seeded:
-    """Движок для теста: стартовое решение как есть, остальные заявки в конец самого короткого маршрута."""
+    """Движок для теста: стартовое решение как есть, остальные заявки в конец самого короткого допустимого маршрута."""
 
     def solve(self, instance, progress, view):
         routes = {spec.id: list(instance.initial.get(spec.id, ())) for spec in instance.routes}
         placed = {order_id for orders in routes.values() for order_id in orders}
         for spec in instance.orders:
-            if spec.id not in placed and spec.allowed != ():
-                min(routes.values(), key=len).append(spec.id)
+            allowed = [orders for key, orders in routes.items() if spec.allowed is None or key in spec.allowed]
+            if spec.id not in placed and allowed:
+                min(allowed, key=len).append(spec.id)
         return Solution(instance_id=instance.id, routes={key: tuple(orders) for key, orders in routes.items()})
 
 
@@ -66,7 +78,12 @@ OWN_TOYS = (
         lambda api: api.add("engine", Seeded()),
         provides=("engine",),
         requires=("instance",),
-        supports=Supports(features=FEATURES),
+        supports=Supports(features=ALL_FEATURES),
+    ),
+    module(
+        "toy-minutes",
+        lambda api: api.add("duration", lambda order, view: order.fields.get("duration_min", 30)),
+        provides=("duration",),
     ),
     module(
         "toy-nobody",
@@ -193,6 +210,7 @@ def test_the_order_card_says_why_this_engineer(runtime, replanned):
     lines = [view.text(line.message) for line in view.explain(outcome.evaluation) if line.order_id == SOS.id]
 
     assert lines == [
+        "Исполнитель Иванов: в 09:20 на работе по заявке o1; ожидаемое прибытие 09:36, начало работ 09:36",
         (
             "Авария стоит первым свободным визитом назначенного инженера; "
             "он выбран по самому раннему допустимому началу работ с учётом текущей работы и правил плана"
@@ -208,22 +226,66 @@ def test_the_card_of_a_turned_around_engineer_names_only_the_interrupted_trip(ru
     assert line == "Выезд из текущей точки; поездка к заявке o1 прервана"
 
 
-def test_two_emergencies_of_one_request_on_one_engineer_are_a_conflict_and_only_the_first_is_carded(
-    runtime, selected
-):
+def test_two_emergencies_of_one_request_on_one_engineer_queue_without_a_conflict(runtime, selected):
     second = Order(id="SOS2", point=Point(55.751, 37.60), fields={"priority": "urgent"})
-    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(second)], CLOCK)
+    away = Event(id="away", at=550, kind=ENGINEER_UNAVAILABLE, data={"engineer_id": "e2"})
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(second), Put(away)], CLOCK)
     events = tuple(Event(id=item.id, at=560, kind=ORDER_ADDED, data={"order_id": item.id}) for item in (SOS, second))
     request = replace(emergency_at(runtime, selected, 560), events=events)
 
     outcome = day.compute(runtime, request)
     plan = day.commit(runtime, request, outcome)
     view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, 560 * 60, plan_id=plan.id), plan.params, plan)
-    lines = view.explain(outcome.evaluation)
-    carded = [line.order_id for line in lines if line.message.key == "emergency-dispatch.chosen"]
+    lines = [(line.order_id, line.message.key) for line in view.explain(outcome.evaluation)]
 
-    assert "kernel.first-visit.conflict" in [note.key for note in plan.notes]
-    assert carded == [first_open_visit(outcome.evaluation, "e1").order_id]
+    assert "kernel.first-visit.conflict" not in [note.key for note in plan.notes]
+    assert first_open_visit(outcome.evaluation, "e1").order_id == SOS.id
+    assert (SOS.id, "emergency-dispatch.chosen") in lines
+    assert (second.id, "emergency-dispatch.queued") in lines
+
+
+def test_the_second_emergency_of_one_request_is_tried_behind_the_first(runtime, selected):
+    second = Order(id="SOS2", point=Point(55.751, 37.60), fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(second)], CLOCK)
+    events = tuple(Event(id=item.id, at=560, kind=ORDER_ADDED, data={"order_id": item.id}) for item in (SOS, second))
+
+    outcome = day.compute(runtime, replace(emergency_at(runtime, selected, 560), events=events))
+    records = [change.record for change in outcome.changes]
+    dispatched = {record.id: record.engineer_id for record in records if isinstance(record, Dispatch)}
+
+    assert dispatched == {SOS.id: "e1", second.id: "e2"}
+    assert (first_open_visit(outcome.evaluation, "e2").order_id, first_open_visit(outcome.evaluation, "e2").start) == (
+        second.id,
+        580,
+    )
+
+
+def sent(runtime, base, *events):
+    """События одним запросом от плана base: план записан и выбран."""
+    request = day.PlanRequest(day_id=DAY.id, actor=DISPATCHER, params=base.params, events=events, base_id=base.id)
+    outcome = day.compute(runtime, request)
+    plan = day.commit(runtime, request, outcome)
+    day.select(runtime, DISPATCHER, plan.id)
+    return outcome, plan
+
+
+@pytest.mark.parametrize(
+    ("kind", "data"),
+    [(ORDER_CANCELLED, {"order_id": SOS.id}), (ORDER_POSTPONED, {"order_id": SOS.id, "until": 1300})],
+    ids=["cancelled", "postponed"],
+)
+def test_an_emergency_that_left_the_day_does_not_hold_its_engineer(runtime, selected, kind, data):
+    _, plan = sent(runtime, selected, *emergency_at(runtime, selected, 560).events)
+    away = Event(id="away", at=561, kind=ENGINEER_UNAVAILABLE, data={"engineer_id": "e2"})
+    _, plan = sent(runtime, plan, Event(id="gone", at=561, kind=kind, data=data), away)
+    second = Order(id="SOS2", point=DEPOT, fields={"priority": "urgent"})
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(second)], CLOCK)
+
+    outcome, _ = sent(runtime, plan, Event(id="sos2", at=562, kind=ORDER_ADDED, data={"order_id": second.id}))
+    visit = first_open_visit(outcome.evaluation, "e1")
+
+    assert Dispatch(second.id, "e1", 562) in [change.record for change in outcome.changes]
+    assert (visit.order_id, visit.start) == (second.id, 576)
 
 
 def test_an_emergency_nobody_can_take_goes_to_the_common_calculation(runtime, selected):
@@ -262,11 +324,14 @@ def test_an_engineer_on_the_way_by_field_facts_is_stopped_where_he_has_got_to(ru
     found = detour(view, state.engineers["e1"], 542)
     marks = [change.record for change in found.changes if isinstance(change.record, PositionFact)]
 
-    assert (found.released, len(marks)) == (("o1", 1) if turned else (None, 0))
+    assert (found.released, [mark.at_s for mark in marks]) == (("o1", [540 * 60, 542 * 60]) if turned else (None, []))
     if turned:
         stop = StatusFact("e1", "o1", "interrupted", 542 * 60, "emergency-dispatch")
         assert stop in [change.record for change in found.changes]
-        assert marks[0].point.lat == pytest.approx(55.75 + 0.01 * 2 / 3)
+        assert [change.record.status for change in found.changes if isinstance(change.record, StatusFact)] == [
+            "interrupted"
+        ]
+        assert marks[-1].point.lat == pytest.approx(55.75 + 0.01 * 2 / 3)
 
 
 def reported_at(selected, at):
@@ -359,6 +424,127 @@ def test_an_emergency_without_an_order_goes_first_to_the_engineer_who_can_start_
     visit = first_open_visit(outcome.evaluation, "e1")
 
     assert (visit.order_id, visit.start) == ("SOS-009", 576)
+
+
+def test_interrupted_trip_without_field_facts_keeps_spent_minutes_and_metres(runtime, selected):
+    request = emergency_at(runtime, selected, 542)
+    day.select(runtime, DISPATCHER, day.commit(runtime, request, day.compute(runtime, request)).id)
+
+    seen = read_day(runtime, DISPATCHER, DayArgs(day_id=DAY.id, at_s=542 * 60))
+    [trip] = [visit for visit in seen.actual["e1"].visits if visit.order_id == "o1"]
+
+    assert (trip.frozen, trip.travel_min) == (False, 542 - 540)
+    assert trip.travel_m > 0
+
+
+RULES = ("data-beeline", "start-office", "travel-basic", "travel-roads", "toy-minutes", "skills-equipment", "time-windows")
+TIERS = {"kernel": {"tiers": ["emergency", "coverage", "engineers", "km"]}}
+
+
+def toy_day(tmp_path, monkeypatch, name):
+    """Runtime с настоящими правилами и днём name из data-beeline (toy-* или встроенный); заготовки событий дня."""
+    for plugin in OWN_TOYS:
+        monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
+    plugins = (*RULES, "coverage-tiers", "toy-seeded", "emergency-dispatch")
+    deployer = Layer(name="deployer", plugins=plugins, settings=TIERS)
+    registry = cache(lambda chosen: loader.load(chosen, deployer, DATA_DIR, tmp_path / "cache"))
+    store = open_store(tmp_path / "store", registry(plugins).record_types())
+    files = {name: DAYS.get(name, b"")}
+    changes = import_scenario_json(DATA_DIR, files, FakeView(records=(DAY,), day=empty_day(DAY.id)))
+    store.apply(DAY.id, DISPATCHER, "kernel.import", changes, CLOCK)
+    [presets] = [change.record for change in changes if isinstance(change.record, DayPresets)]
+    return Runtime(store=store, registry=registry, deployer=deployer, clock=lambda: CLOCK), presets.presets
+
+
+def fire(runtime, base, presets, index):
+    """Заготовка index приходит событием: расчёт от плана base, план записан и выбран."""
+    preset = presets[index]
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.order", [Put(preset.order)], CLOCK)
+    return sent(runtime, base, Event(id=f"preset-{index}", at=preset.at, kind=preset.kind, data=dict(preset.data)))
+
+
+def card(runtime, plan, outcome, order_id, at):
+    view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, at * 60, plan_id=plan.id), plan.params, plan)
+    return [line.message for line in view.explain(outcome.evaluation) if line.order_id == order_id]
+
+
+def visits_after(outcome, engineer_id, at):
+    return [visit for visit in outcome.evaluation.routes[engineer_id].visits if visit.finish > at]
+
+
+@pytest.mark.parametrize("fired", [(0, 1), (1, 0)], ids=["by-id", "against-id"])
+def test_second_emergency_waits_for_the_first(tmp_path, monkeypatch, fired):
+    runtime, presets = toy_day(tmp_path, monkeypatch, "toy-two-emergencies")
+    _, plan = fire(runtime, select_first_plan(runtime), presets, fired[0])
+
+    outcome, plan = fire(runtime, plan, presets, fired[1])
+    visits = [visit for visit in outcome.evaluation.routes["TE-E"].visits if not visit.frozen]
+    names = tuple(presets[index].order.id for index in fired)
+    first, second = (next(visit for visit in visits if visit.order_id == name) for name in names)
+
+    assert visits[0].order_id == names[0]
+    assert second.start >= first.finish
+    assert message("emergency-dispatch", "queued", order=names[0]) in card(runtime, plan, outcome, names[1], 600)
+
+
+def test_nobody_can_take_the_emergency(tmp_path, monkeypatch):
+    runtime, presets = toy_day(tmp_path, monkeypatch, "toy-two-emergencies")
+    selected = select_first_plan(runtime)
+    away = Event(id="away", at=570, kind=ENGINEER_UNAVAILABLE, data={"engineer_id": "TE-E"})
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.event", [Put(away)], CLOCK)
+
+    outcome, plan = fire(runtime, selected, presets, 0)
+    lines = card(runtime, plan, outcome, "TE-U1", 600)
+    nobody = lines.index(message("emergency-dispatch", "nobody"))
+
+    assert [change.record for change in outcome.changes if isinstance(change.record, Dispatch)] == []
+    assert "TE-U1" in outcome.evaluation.unassigned
+    assert [visit.order_id for visit in visits_after(outcome, "TE-E", 570) if not visit.frozen] == []
+    assert lines[nobody + 1] == message("emergency-dispatch", "no-engineer")
+    reopened = open_store(tmp_path / "store", runtime.registry(plan.params.plugins).record_types())
+    assert reopened.records(DAY.id).all(Unserved) == runtime.store.records(DAY.id).all(Unserved) != ()
+
+
+def test_the_first_emergency_of_stage2_demo_stays_first_after_the_second(tmp_path, monkeypatch):
+    runtime, presets = toy_day(tmp_path, monkeypatch, "stage2-demo")
+    _, plan = fire(runtime, select_first_plan(runtime), presets, 0)
+
+    outcome, _ = fire(runtime, plan, presets, 1)
+    visits = visits_after(outcome, "S-LEAD", presets[1].at)
+
+    assert [visit.order_id for visit in visits[:2]] == ["S-U1", "S-U2"]
+    assert visits[1].start >= visits[0].finish
+
+
+@pytest.mark.parametrize(
+    ("at", "facts", "state"),
+    [(545, (), "on-the-way"), (545, (("departed", 540), ("arrived", 544)), "at-work"), (560, (), "at-work")],
+    ids=["on-the-way", "on-site-by-facts", "on-site-by-plan"],
+)
+def test_the_card_names_the_executor_state_start_and_arrival(tmp_path, monkeypatch, at, facts, state):
+    runtime, presets = toy_day(tmp_path, monkeypatch, "stage2-demo")
+    selected = select_first_plan(runtime)
+    marks = [Put(StatusFact("S-LEAD", "S-A", status, minute * 60)) for status, minute in facts]
+    runtime.store.apply(DAY.id, DISPATCHER, "toy.fact", marks, CLOCK)
+
+    outcome, plan = fire(runtime, selected, (replace(presets[0], at=at),), 0)
+    card = read_card(runtime, DISPATCHER, CardArgs(day_id=DAY.id, plan_id=plan.id, order_id="S-U1"))
+    [line] = [item.message for item in card.explanations if item.message.key == "emergency-dispatch.executor"]
+    route = outcome.evaluation.routes["S-LEAD"].visits
+    emergency, current = (next(visit for visit in route if visit.order_id == name) for name in ("S-U1", "S-A"))
+    view = open_view(runtime, DISPATCHER, day.state_at(runtime, DAY.id, at * 60, plan_id=plan.id), plan.params, plan)
+    texts = [view.text(item.message) for item in card.explanations]
+
+    assert line.params == {
+        "engineer": "Старший инженер · автомобиль",
+        "at": at,
+        "state": state,
+        "order": "S-A",
+        "start": emergency.start,
+        "arrive": emergency.arrive,
+    }
+    assert state == "on-the-way" or emergency.start >= current.finish
+    assert not [text for text in texts if "гарантир" in text.lower() or "sla" in text.lower()]
 
 
 @pytest.mark.slow

@@ -3,22 +3,25 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator
-from typing import Literal
+from collections.abc import Iterator, Mapping
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from planner.kernel import FROZEN
-from planner.kernel.api import Nodes, PluginApi, View
+from planner.kernel.api import Nodes, PluginApi, Query, View, query_spec
 from planner.kernel.evaluation import Evaluation, Explanation, Metric
 from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Order
 from planner.kernel.terms import DistancePrice, DropPrice, Objective, SoftStart
+from planner.kernel.views import NoArgs
 
 EMERGENCY = "emergency"
 COVERAGE = "coverage"
 KM = "km"
+TIERS = (EMERGENCY, COVERAGE, KM)
+WAIT_PRICED = "wait-priced"
 REPAIR = 10
 LATE_PER_MIN_MAX = 1000
 RESPONSE_NORM_MIN = 120
@@ -41,7 +44,9 @@ MANIFEST = Manifest(
     id="coverage-tiers",
     version="1.0.0",
     contract="1.1",
+    provides=("emergency-wait",),
     uses=("drop-price", "distance-price"),
+    queries={WAIT_PRICED: query_spec(NoArgs, bool)},
     settings=Settings.model_json_schema(),
     fields={
         "order": {
@@ -64,6 +69,7 @@ def register(api: PluginApi) -> None:
     api.add("objective", objective)
     api.add("metrics", metrics)
     api.add("explanations", explain)
+    api.add("queries", Query(wait_priced, NoArgs, bool), key=WAIT_PRICED)
 
 
 def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
@@ -82,6 +88,11 @@ def objective(view: View, nodes: Nodes) -> Iterator[Objective]:
             weight = settings.connection_weight if tier == 2 else 1.0
             yield DropPrice(order_id, COVERAGE, round(REPAIR * weight))
     yield DistancePrice(KM, 1)
+
+
+def wait_priced(args: Mapping[str, Any], view: View) -> bool:
+    """Ожидание аварии оценено: все ярусы цели есть в порядке ярусов базы, иначе база отбрасывает цель целиком."""
+    return set(TIERS) <= set(view.kernel.tiers)
 
 
 def metrics(evaluation: Evaluation, view: View) -> Iterator[Metric]:

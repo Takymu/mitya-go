@@ -16,5 +16,6 @@
   "move.no-room": "{engineer} cannot take order {order}: it does not fit into the route",
   "unassign.pinned": "Order {order} is pinned: unpin it first",
   "pin.not-placed": "The pinned order was not placed in this run",
+  "pin.emergency": "Emergency {order} took its place",
   "removed": "Removed from the route by the dispatcher"
 }

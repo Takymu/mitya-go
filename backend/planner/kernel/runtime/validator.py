@@ -58,7 +58,7 @@ def evaluate(
         routes=MappingProxyType(merged),
         violations=(*carried, *found, *_sync(merged, instance), *_duplicates(merged, instance)),
         unassigned=tuple(order_id for order_id in waiting if order_id not in placed),
-        metrics=base_metrics(merged, instance),
+        metrics=base_metrics(merged, instance, state),
         cost=MappingProxyType(cost(merged, instance, nodes)),
     )
 
@@ -72,18 +72,40 @@ def cost(routes: Mapping[str, Route], instance: Instance, nodes: Nodes) -> dict[
     return total
 
 
-def base_metrics(routes: Mapping[str, Route], instance: Instance) -> tuple[Metric, ...]:
-    """Показатели без правил ТЗ: kernel.placed, kernel.engineers (count), kernel.distance (m), kernel.time (min)."""
+def base_metrics(routes: Mapping[str, Route], instance: Instance, state: DayState) -> tuple[Metric, ...]:
+    """Показатели без правил ТЗ: заявки, инженеры, пробег и время в пути с прерванной дорогой, пройденное и остаток."""
     used = [route for route in routes.values() if route.visits]
     placed = len({visit.order_id for route in used for visit in route.visits})
-    distance = sum(route.distance_m for route in used)
-    travel = sum(route.travel_min for route in used)
+    engineers = state.engineers.values()
+    done = [visit for engineer in engineers for visit in engineer.done]
+    cut_m = sum(engineer.distance_m for engineer in engineers) - sum(visit.travel_m for visit in done)
+    cut_min = sum(engineer.load_min for engineer in engineers) - sum(visit.travel_min + _work(visit) for visit in done)
+    behind = [_behind(visit, state.at) for visit in done]
+    distance = sum(route.distance_m for route in used) + cut_m
+    travel = sum(route.travel_min for route in used) + cut_min
+    spent_m = cut_m + sum(metres for _, metres in behind)
+    spent_min = cut_min + sum(minutes for minutes, _ in behind)
+    left_m, left_min = distance - spent_m, travel - spent_min
     return (
         Metric("kernel.placed", placed, message(KERNEL, "metric.placed"), "higher", "count"),
         Metric("kernel.engineers", len(used), message(KERNEL, "metric.engineers"), "lower", "count"),
         Metric("kernel.distance", distance, message(KERNEL, "metric.distance"), "lower", "m"),
+        Metric("kernel.distance-spent", spent_m, message(KERNEL, "metric.distance-spent"), None, "m"),
+        Metric("kernel.distance-remaining", left_m, message(KERNEL, "metric.distance-remaining"), "lower", "m"),
         Metric("kernel.time", travel, message(KERNEL, "metric.time"), "lower", "min"),
+        Metric("kernel.time-spent", spent_min, message(KERNEL, "metric.time-spent"), None, "min"),
+        Metric("kernel.time-remaining", left_min, message(KERNEL, "metric.time-remaining"), "lower", "min"),
     )
+
+
+def _work(visit: Visit) -> int:
+    return visit.finish - visit.start
+
+
+def _behind(visit: Visit, at: int) -> tuple[int, int]:
+    """Минуты и метры дороги к визиту, пройденные к минуте at; у дороги в пути метры по доле минут."""
+    minutes = min(max(at - visit.depart, 0), visit.travel_min)
+    return minutes, round(visit.travel_m * minutes / visit.travel_min) if visit.travel_min else visit.travel_m
 
 
 def admit(solution: Solution, instance: Instance) -> Mapping[str, tuple[str, ...]] | Message:

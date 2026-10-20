@@ -12,7 +12,7 @@ from planner.core import personnel
 from planner.api.app import app
 from planner.api.store import PlanRecord, PlanStore
 from planner.core.metrics import compute
-from planner.core.models import CancelOrderEvent, Plan
+from planner.core.models import CancelOrderEvent, Plan, Skill
 from planner.core.replan import freeze
 from planner.core.timeutil import hhmm_to_min
 from planner.core.validate import Geo, evaluate
@@ -174,3 +174,23 @@ def test_completed_day_can_continue_or_restart_without_losing_reviews(working, m
     assert personnel.feedback_for(identity)["stars"] == 5
     assert personnel.completion(storage.get(first_id).scenario, stop["order_id"])["id"] == identity
     assert storage._index()["execution_log"][-1]["action"] == "start_day"
+
+
+def test_event_before_the_continue_time_is_refused(isolated_store, monkeypatch):
+    """Продолжение дня в 11:00 фиксирует прошлое, даже если до 11:00 никто не выезжал."""
+    scenario = make_scenario(
+        [make_order("C1", 1, Skill.CONNECTION, ("15:00", "19:00"), duration=60)],
+        [make_engineer("M1", shift=("08:00", "17:00")), make_engineer("L1", [Skill.CONNECTION], shift=("14:00", "20:00"))],
+    )
+    monkeypatch.setattr(plans, "_resized_working_copy", lambda *args: scenario.model_copy(deep=True))
+    client = TestClient(app)
+    request = {"scenario_id": scenario.id, "params": {"objective": "min_distance", "time_limit_s": 1, "no_improve_s": 1}}
+    first = client.post("/api/plans", json=request).json()
+    continued = client.post("/api/plans", json={**request, "resume_plan_id": first["optimized"]["id"], "at_time": "11:00"})
+    assert continued.status_code == 200, continued.text
+
+    early = client.post(f"/api/plans/{continued.json()['optimized']['id']}/events",
+                        json={"type": "cancel_order", "time": "09:00", "order_id": "C1"})
+
+    assert early.status_code == 409, early.text
+    assert "раньше уже исполненной части дня" in early.json()["detail"]
