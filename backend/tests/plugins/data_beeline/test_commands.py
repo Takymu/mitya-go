@@ -4,7 +4,7 @@ from planner.ingest import store as legacy_store
 from planner.kernel.changes import Block, Delete, Put
 from planner.kernel.messages import message
 from planner.kernel.records import Engineer, Event, Order
-from planner.plugins.data_beeline.systems import fire_preset, import_scenario_json, resize_crew
+from planner.plugins.data_beeline.systems import add_order, fire_preset, import_scenario_json, resize_crew
 
 from tests.kernel.fakes import FakeView
 from tests.plugins.data_beeline.test_scenario import DATA, VIEW, legacy_engineer, puts, stage2_demo_with
@@ -74,3 +74,70 @@ def test_a_preset_after_its_order_window_closed_is_refused():
     view = imported("day.json", stage2_demo_with(("events", 0, "time"), "11:30"))
 
     assert fire_preset({"index": 0}, view) == Block(message("data-beeline", "preset.window-closed", order="S-U1"))
+
+
+NEW_ORDER = {
+    "event_id": "ui.new.NEW-100",
+    "at": 750,
+    "order": {
+        "id": "NEW-100",
+        "address": "Новая улица, 1",
+        "lat": 55.75,
+        "lon": 37.62,
+        "geocode_quality": "manual",
+        "skill": "local",
+        "work_type": "Ремонт",
+        "duration_min": 45,
+        "window_start": "12:00",
+        "window_end": "14:00",
+    },
+}
+
+
+def test_a_new_order_command_adds_the_order_and_its_event_together():
+    changes = add_order(NEW_ORDER, imported("demo"))
+
+    assert [change.record.id for change in changes] == ["NEW-100", "ui.new.NEW-100"]
+    assert changes[0].record.fields["window_start"] == 720
+    assert changes[0].record.fields["priority"] == "normal"
+    assert changes[1] == Put(Event("ui.new.NEW-100", 750, "order-added", {"order_id": "NEW-100"}))
+
+
+def test_a_matching_new_order_command_can_be_retried():
+    view = imported("demo")
+    changes = add_order(NEW_ORDER, view)
+    fired = FakeView(records=(*view.records, *(change.record for change in changes)))
+
+    assert add_order(NEW_ORDER, fired) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"at": 1440}, "add-order.bad-input"),
+        ({"order": {**NEW_ORDER["order"], "priority": "urgent"}}, "add-order.bad-input"),
+        ({"order": {**NEW_ORDER["order"], "lat": None}}, "add-order.bad-input"),
+        ({"order": {**NEW_ORDER["order"], "id": "NEW:100"}}, "add-order.bad-input"),
+        ({"order": {**NEW_ORDER["order"], "window_end": "11:00"}}, "add-order.bad-input"),
+        ({"at": 850}, "add-order.window-closed"),
+    ],
+)
+def test_a_bad_new_order_is_refused(change, reason):
+    answer = add_order({**NEW_ORDER, **change}, imported("demo"))
+
+    expected = message("data-beeline", reason, order="NEW-100") if reason.endswith("window-closed") else message("data-beeline", reason)
+    assert answer == Block(expected)
+
+
+def test_a_new_order_command_does_not_overwrite_an_existing_order_or_event():
+    view = imported("demo")
+    changes = add_order(NEW_ORDER, view)
+    fired = FakeView(records=(*view.records, *(change.record for change in changes)))
+
+    assert add_order({**NEW_ORDER, "event_id": "ui.other"}, fired) == Block(
+        message("data-beeline", "add-order.order-exists", order="NEW-100")
+    )
+    other_order = {**NEW_ORDER["order"], "id": "NEW-101"}
+    assert add_order({**NEW_ORDER, "order": other_order}, fired) == Block(
+        message("data-beeline", "add-order.event-exists", event="ui.new.NEW-100")
+    )

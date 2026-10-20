@@ -87,6 +87,30 @@ def test_a_builtin_demo_imported_through_the_kernel_keeps_its_date_and_section(r
     assert (today.date, today.folder) == ("2026-08-17", "Восток")
 
 
+def test_a_new_order_command_is_available_through_the_kernel(runtime):
+    runner = commands.operations(runtime)
+    finished(runner, runner.start_import("data-beeline.scenario-json", {"demo": b""}, DISPATCHER, None).id)
+    [today] = runtime.store.days()
+    args = {
+        "event_id": "ui.new.NEW-100",
+        "at": 750,
+        "order": {
+            "id": "NEW-100", "address": "Новая улица, 1", "lat": 55.75, "lon": 37.62,
+            "geocode_quality": "manual", "skill": "local", "duration_min": 45,
+            "window_start": "12:00", "window_end": "14:00",
+        },
+    }
+
+    result = call(runtime, "add-order", args, today.id)
+    records = runtime.store.records(today.id)
+
+    assert isinstance(result, Committed)
+    assert records.get(Order, "NEW-100") is not None
+    assert records.get(Event, "ui.new.NEW-100") == Event(
+        "ui.new.NEW-100", 750, "order-added", {"order_id": "NEW-100"}
+    )
+
+
 @pytest.mark.parametrize(
     ("importer", "files"),
     [

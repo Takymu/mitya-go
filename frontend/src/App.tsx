@@ -103,12 +103,12 @@ export default function App() {
   const { roadsFor, resetRoads } = useRoads(display ? null : reviewPlan ?? plan, display ? {} : previews.variantPlans)
   const [analysisPair, setAnalysisPair] = useState<AnalysisPair>({ a: null, b: null })
   useEffect(() => setAnalysisPair({ a: null, b: null }), [scenarioId, state.initial])
-  const compareTarget = analysisPair.b ?? (review ? eventReview.shownId : hoverVariant ?? plan?.id ?? null)
+  const compareTarget = analysisPair.b ?? (review ? eventReview.shownId : hoverVariant ?? activePlanId)
   const compared = useComparedPlans({ tab, targetId: compareTarget, dayId: kernelDayId ?? scenarioId, kernelDay: kernelDayId !== null, plan, onError: setError })
 
   const [urlRestored, setUrlRestored] = useState(false)
   const { showPlan, accept, stopRun, run } = usePlanLoading({ state, restoreCurrent: urlRestored, enabled: !kernelDayActive, catalog, params, setParams, required, map, previews, requests, live, compared, resetRoads, setError })
-  const applyEvent = useEventApply({ state, previews, requests, eventReview, setError })
+  const applyEvent = useEventApply({ state, previews, requests, eventReview, setError, kernel: { dayId: kernelDayId, view: kernelPlanView.data, display, onAccepted: (id) => openKernelPlan(id, kernelDayId) } })
   const kernel = useKernel(activePlanId)
   const tags = useDayTags(kernelDayId, kernel)
   const edit = useEdit(kernelDayId === null || activePlanId === null ? undefined : { day_id: kernelDayId, plan_id: activePlanId })
@@ -139,7 +139,11 @@ export default function App() {
   const { pendingSwitch, setPendingSwitch, requestVariant, confirmSwitch } = useVariantChoice({ state, showPlan, map, previews, simTouched, setError })
 
   const changes = usePlanChanges({ history, review, hovered, plan })
-  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display, dayScenario })
+  const decisionDayId = review === null ? null : kernelDayId
+  const decisionPlanView = useKernelPlan(decisionDayId, eventReview.shownId)
+  const decisionPaths = useKernelPaths(decisionDayId, eventReview.shownId)
+  const decisionDisplay = useMemo(() => decisionPlanView.data === null ? null : kernelDisplay(decisionPlanView.data, decisionPaths.data), [decisionPlanView.data, decisionPaths.data])
+  const view = useWorkspaceView({ state, scenarioId, params, tab, mapMode, map, previews, live, job, review, reviewPlan, roadsFor, last: changes.last, sim, simTouched, editing, display: decisionDisplay ?? display, dayScenario })
   const { busy, colorOf, now } = view
 
   const [cursorAt, setAt] = useState<number | null>(null)
@@ -332,8 +336,8 @@ export default function App() {
     },
   }
 
-  const shownPlan = display?.plan ?? plan
-  const shownScenario = display?.scenario ?? scenario
+  const shownPlan = kernelDayId === null ? plan : display?.plan ?? null
+  const shownScenario = kernelDayId === null ? scenario : display?.scenario ?? dayScenario
 
   const editor: EditorContextValue = {
     workspace,

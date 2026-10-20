@@ -12,6 +12,7 @@ from planner.plugins.data_beeline.systems import (
     CLOCK_FIELD,
     PLUGIN,
     Settings,
+    add_order,
     builtin_days,
     explain_geocode,
     fire_preset,
@@ -81,6 +82,7 @@ def register(api: PluginApi) -> None:
     api.add("queries", partial(builtin_days, api.data_dir), key="builtin")
     api.add("commands", partial(resize_crew, api.data_dir), key="resize-crew")
     api.add("commands", fire_preset, key="fire-preset")
+    api.add("commands", add_order, key="add-order")
     api.add("explanations", explain_geocode)
     api.add("records", RecordType(f"{PLUGIN}.source", DaySource))
     api.add("records", RecordType(f"{PLUGIN}.presets", DayPresets))

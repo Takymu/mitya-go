@@ -24,5 +24,9 @@
   "geocode.street": "Адрес найден только по улице, точка приблизительная",
   "preset.order-exists": "Заявка {order} уже есть в этом дне",
   "preset.window-closed": "Окно заявки {order} закрылось раньше времени заготовки",
-  "preset.unknown": "Заготовки события {index} в этом дне нет"
+  "preset.unknown": "Заготовки события {index} в этом дне нет",
+  "add-order.bad-input": "Данные новой заявки заполнены неверно",
+  "add-order.order-exists": "Заявка {order} уже есть в этом дне",
+  "add-order.event-exists": "Событие {event} уже есть в этом дне",
+  "add-order.window-closed": "Окно заявки {order} закрылось раньше времени поступления"
 }

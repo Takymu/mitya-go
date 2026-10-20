@@ -75,6 +75,33 @@ export function cancelOperation(id: string): Promise<Operation> {
   return send('POST', `/operations/${encodeURIComponent(id)}/cancel`)
 }
 
+export async function importFile(key: string, file: File, signal: AbortSignal): Promise<Operation> {
+  const body = new FormData()
+  body.append('files', file)
+  let response: Response
+  try {
+    response = await fetch(`${BASE}/imports/${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'X-Session': sessionId() },
+      body,
+      signal,
+    })
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    throw new KernelError(0)
+  }
+  if (!response.ok) {
+    throw failure(response.status, await detailOf(response), null)
+  }
+  try {
+    return (await response.json()) as Operation
+  } catch {
+    throw new KernelError(response.status)
+  }
+}
+
 export async function exportPlanReport(dayId: string, planId: string, lang: string): Promise<string> {
   const report = await send('GET', `/exports/export.json${searchOf({ day_id: dayId, plan_id: planId, lang })}`)
   return JSON.stringify(report, null, 2)

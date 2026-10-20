@@ -97,7 +97,11 @@ function RunProgress({ job }: { job: RunningJob }) {
 function UploadProgressLine({ upload }: { upload: Upload }) {
   const t = useT()
   const stop = t('ui.shell.upload.stop')
-  const text = upload.progress ? t('ui.shell.upload.geocode', { done: upload.progress.done, total: upload.progress.total }) : t('ui.shell.upload.loading')
+  const text = upload.progress?.stage === 'kernel'
+    ? t('ui.shell.upload.kernel', { percent: upload.progress.done })
+    : upload.progress
+      ? t('ui.shell.upload.geocode', { done: upload.progress.done, total: upload.progress.total })
+      : t('ui.shell.upload.loading')
 
   return (
     <div className="sh-run" role="status">

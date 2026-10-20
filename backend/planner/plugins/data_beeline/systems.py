@@ -17,13 +17,13 @@ from planner.kernel.api import View
 from planner.kernel.changes import Block, Change, Delete, Put
 from planner.kernel.evaluation import Evaluation, Explanation
 from planner.kernel.messages import Message, message
-from planner.kernel.records import Day, Engineer, Event, Order, Point
+from planner.kernel.records import ORDER_ADDED, Day, Engineer, Event, Order, Point
 from planner.kernel.runtime.day import CLOCK_FIELD
 from planner.kernel.settings import DEPLOYER_ONLY
-from planner.kernel.vocabulary import MAX_SEED
+from planner.kernel.vocabulary import DAY_MIN, MAX_SEED
 from planner.plugins.data_beeline import beeline, crew, geocode
 from planner.plugins.data_beeline.records import DayPresets, DaySource, Preset
-from planner.plugins.data_beeline.scenario import ScenarioIn, engineer_record, order_record, place, preset
+from planner.plugins.data_beeline.scenario import OrderIn, ScenarioIn, engineer_record, order_record, place, preset
 
 PLUGIN = "data-beeline"
 TIMEZONE = "Europe/Moscow"
@@ -44,6 +44,16 @@ class Settings(BaseModel):
     )
     dadata_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
     yandex_key: SecretStr = Field(default=SecretStr(""), json_schema_extra=DEPLOYER_ONLY)
+
+
+class AddOrderArgs(BaseModel):
+    """Новая обычная заявка и идентификатор её события."""
+
+    model_config = FROZEN
+
+    event_id: str = Field(min_length=1, pattern=r"^[^:\s]+$")
+    at: int = Field(ge=0, lt=DAY_MIN, strict=True)
+    order: OrderIn
 
 
 def import_scenario_json(data_dir: Path, files: Mapping[str, bytes], view: View) -> Sequence[Change] | Block:
@@ -118,6 +128,31 @@ def fire_preset(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block
         return Block(message(PLUGIN, "preset.window-closed", order=chosen.order.id))
     event = Event(id=f"{PLUGIN}.preset-{index}", at=chosen.at, kind=chosen.kind, data=dict(chosen.data))
     return [*([Put(chosen.order)] if chosen.order else []), Put(event)]
+
+
+def add_order(args: Mapping[str, Any], view: View) -> Sequence[Change] | Block:
+    """Создаёт обычную заявку и событие её поступления одним действием."""
+    try:
+        given = AddOrderArgs.model_validate(args)
+    except ValidationError:
+        return Block(message(PLUGIN, "add-order.bad-input"))
+    if ":" in given.order.id or given.order.priority != "normal":
+        return Block(message(PLUGIN, "add-order.bad-input"))
+    order = order_record(given.order)
+    if order.point is None:
+        return Block(message(PLUGIN, "add-order.bad-input"))
+    event = Event(given.event_id, given.at, ORDER_ADDED, {"order_id": order.id})
+    existing_order = view.get(Order, order.id)
+    existing_event = view.get(Event, event.id)
+    if existing_order == order and existing_event == event:
+        return []
+    if existing_order is not None:
+        return Block(message(PLUGIN, "add-order.order-exists", order=order.id))
+    if existing_event is not None:
+        return Block(message(PLUGIN, "add-order.event-exists", event=event.id))
+    if order.fields["window_end"] < event.at:
+        return Block(message(PLUGIN, "add-order.window-closed", order=order.id))
+    return [Put(order), Put(event)]
 
 
 def explain_geocode(evaluation: Evaluation, view: View) -> Iterator[Explanation]:

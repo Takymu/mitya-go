@@ -299,7 +299,7 @@ export interface JobProgress {
 }
 
 export interface UploadProgress {
-  stage: 'geocode'
+  stage: 'geocode' | 'kernel'
   done: number
   total: number
 }

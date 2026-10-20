@@ -295,7 +295,7 @@ function VariantRow({ variant, review, ids }: { variant: Variant; review: EventR
     >
       <i className="dy-radio" aria-hidden />
       <span className="dy-variant-title">
-        {variantTitle(variant)}
+        {variant.name === 'kernel' ? variant.title : variantTitle(variant)}
         {recommended && <span className="dy-variant-mark">{t('ui.day.decision.recommended')}</span>}
       </span>
       <span className="dy-variant-figures">

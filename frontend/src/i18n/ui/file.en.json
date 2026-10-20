@@ -43,5 +43,8 @@
   "redo": "Redo",
   "delete": "Delete",
   "find": "Find",
-  "shortcuts": "Keyboard shortcuts"
+  "shortcuts": "Keyboard shortcuts",
+  "upload.legacy-fallback": "Kernel day was not created: {reason}. The file opened in the previous format.",
+  "upload.failed": "File was not uploaded: {reason}",
+  "upload.kernel-error": "import service is unavailable"
 }

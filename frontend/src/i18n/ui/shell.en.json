@@ -31,6 +31,7 @@
   "run.ready": "Plan is ready",
   "upload.loading": "Uploading file",
   "upload.geocode": "Finding addresses: {done} of {total}",
+  "upload.kernel": "Importing day: {percent}%",
   "upload.stop": "Stop upload",
   "tree.plans": "Plans of the day",
   "tree.mine": "My plan",

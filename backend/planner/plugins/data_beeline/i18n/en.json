@@ -24,5 +24,9 @@
   "geocode.street": "The address was found only by the street, the point is approximate",
   "preset.order-exists": "The order {order} is already in this day",
   "preset.window-closed": "The window of the order {order} closed before the preset time",
-  "preset.unknown": "This day has no event preset {index}"
+  "preset.unknown": "This day has no event preset {index}",
+  "add-order.bad-input": "The new order details are invalid",
+  "add-order.order-exists": "The order {order} is already in this day",
+  "add-order.event-exists": "The event {event} is already in this day",
+  "add-order.window-closed": "The window of order {order} closed before it arrived"
 }
