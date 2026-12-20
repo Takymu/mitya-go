@@ -105,6 +105,48 @@ def test_offline_after_absence_and_urgent_call():
     assert any(leg["job"] == "new" for ls in result["geometry"].values() for leg in ls)
 
 
+def test_out_of_order_completion_uses_actual_predecessors_after_reload(tmp_path):
+    store = Store(tmp_path / "orders.sqlite")
+    day = store.apply(lambda d: command(d, "confirm"))
+    assert day.routes["m3"] == ["1043", "1050", "1052"]
+    expected = []
+    for jid in ("1052", "1050", "1043"):
+        expected.append(jid)
+        for action in ("accept", "done"):
+            store.apply(lambda d: command(d, action, jid, "m3"))
+        day = store.apply()
+        result = view(day)
+        legs = result["geometry"]["m3"]
+        assert day.routes["m3"][:len(expected)] == expected
+        assert [leg["job"] for leg in legs] == day.routes["m3"]
+        assert result["report"]["travel"] == sum(
+            leg["minutes"] for route in result["geometry"].values() for leg in route
+        )
+        for leg in legs[:len(expected)]:
+            job = day.jobs[leg["job"]]
+            assert (job.travel_min, job.travel_m) == (leg["minutes"], leg["metres"])
+    assert len({day.jobs[jid].finished for jid in expected}) == 1
+
+
+@pytest.mark.parametrize("first", ["demo", "worker", "home", "plan"])
+def test_time_starts_with_first_calculation_even_without_explicit_plan(monkeypatch, first):
+    import time
+    from planner.dispatch.models import Day
+
+    monkeypatch.setattr(time, "time", lambda: 10_000.)
+    day = demo()
+    if first != "demo":
+        day = Day(day=day.day, demo=True, workers=day.workers, jobs=day.jobs)
+        assert day.started is None
+        command(day, first, data=day.workers["m1"].model_dump())
+    assert day.started == 10_000
+    monkeypatch.setattr(time, "time", lambda: 10_080.)
+    command(day, "plan")
+    monkeypatch.setattr(time, "time", lambda: 10_091.)
+    command(day, "confirm")
+    assert view(day)["report"]["elapsed"] == 91
+
+
 @pytest.mark.slow
 def test_peak_city_shift_and_extra_call():
     """Distinct street locations, all three modes. Includes cold matrix computation."""

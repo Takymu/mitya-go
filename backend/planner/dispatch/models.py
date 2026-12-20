@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 NOVOSIBIRSK = ZoneInfo("Asia/Novosibirsk")
+ROUTING_VERSION = 2
 Text = Annotated[str, Field(min_length=1, max_length=120)]
 Code = Annotated[str, Field(pattern=r"^[\w.-]{1,32}$")]
 Clock = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
@@ -82,7 +83,7 @@ class Entry(BaseModel):
 
 class Day(BaseModel):
     day: date
-    routing_version: int = 1
+    routing_version: int = ROUTING_VERSION
     demo: bool = False
     revision: int = 0
     workers: dict[str, Worker] = {}

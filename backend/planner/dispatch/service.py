@@ -11,7 +11,7 @@ from pathlib import Path
 
 from planner.paths import RUNTIME_DIR
 from .imports import example, parse
-from .models import NOVOSIBIRSK, Day, Job, Request, Worker, minute
+from .models import NOVOSIBIRSK, ROUTING_VERSION, Day, Job, Request, Worker, minute
 from .planning import Planner
 
 
@@ -39,7 +39,9 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT payload FROM shifts ORDER BY id DESC LIMIT 1").fetchone()
             day = Day.model_validate_json(row[0]) if row else demo()
-            upgrade = row and "routing_version" not in day.model_fields_set
+            upgrade = row and ("routing_version" not in day.model_fields_set or day.routing_version < ROUTING_VERSION)
+            if upgrade:
+                day.routing_version = ROUTING_VERSION
             if upgrade and day.demo and len(day.log) == 1 and day.log[0].action == "demo":
                 # Only replace an untouched bundled example, never an import.
                 new_day = demo()
@@ -69,22 +71,18 @@ def mark(day: Day, job: Job, worker: str, action: str, reason="", source="desk")
         job.status = "accepted"
         label = "Принял заявку"
     elif action == "done" and job.status == "accepted":
-        planner = Planner(day)
-        route = planner.route(worker, planner.routes[worker])
-        visit = next(v for v in route.visits if v.order_id == job.id)
-        job.travel_min, job.travel_m = visit.travel_min, visit.travel_m
         job.status = "done"
         job.finished = day.now()
-        Planner(day).rebuild()
         label = "Выполнил заявку"
     elif action == "fail" and job.status in ("assigned", "accepted") and reason.strip():
         job.status, job.owner, job.reason = "deferred", "", reason.strip()
         job.ticket = job.delivery = ""
         label = "Не получилось"
-        Planner(day).rebuild()
     else:
         raise ValueError("Недопустимый статус или не указана причина")
     day.record(action, label, job=job.id, worker=worker, reason=reason, source=source)
+    if action in ("done", "fail"):
+        Planner(day).rebuild()
 
 
 def assign(day: Day, job: Job, wid: str, reason: str):
@@ -119,7 +117,6 @@ def command(day: Day, action: str, key="", worker="", reason="", data=None):
     if action == "demo":
         return demo()
     if action == "plan":
-        day.started = day.started or time.time()
         Planner(day).rebuild(stable=False)
         day.record("plan", "Пересчитан план смены")
     elif action == "home":
@@ -158,7 +155,6 @@ def command(day: Day, action: str, key="", worker="", reason="", data=None):
         if request.id in day.jobs or len(day.jobs) >= 300:
             raise ValueError("Номер уже занят или достигнут лимит в 300 заявок")
         day.jobs[request.id] = Job(**request.model_dump())
-        day.started = day.started or time.time()
         Planner(day).rebuild()
         day.record("new", "Срочная заявка" if request.urgent else "Новая заявка", job=request.id)
     elif key in day.jobs:

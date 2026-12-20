@@ -1,4 +1,5 @@
 """Смена МитяGo. Вставки в план проверяет тот же валидатор, что и движки ЛЦТ."""
+import time
 from collections import Counter
 from dataclasses import dataclass
 
@@ -41,6 +42,7 @@ class Option:
 
 class Planner:
     def __init__(self, day: Day):
+        self.started_at = time.time()
         self.day = day
         points = tuple(Point(p.lat, p.lon, p.address) for p in [*day.workers.values(), *day.jobs.values()])
         starts = {key: i for i, key in enumerate(day.workers)}
@@ -54,18 +56,31 @@ class Planner:
         # становится началом оставшегося пути, в отчёте сохраняются пройденные плечи.
         completed = {}
         remaining_starts = starts.copy()
+        # Minutes can tie (always in a simulated shift). The append-only log
+        # records the order of the completion commands, including Telegram.
+        completed_at = {e.job: i for i, e in enumerate(day.log) if e.action == "done"}
         for wid, ids in self.routes.items():
             done = sorted((j for j in day.jobs.values() if j.owner == wid and j.status == "done"),
-                          key=lambda j: j.finished or 0)
+                          key=lambda j: (completed_at.get(j.id, -1), j.finished or 0))
             if not done:
                 continue
-            visits = tuple(Visit(j.id, j.finished - j.duration - j.travel_min, j.finished - j.duration,
-                                 j.finished - j.duration, j.finished, j.travel_min, j.travel_m, True, True)
-                           for j in done)
-            completed[wid] = EngineerState(wid, self.now, done=visits,
-                                           load_min=sum(j.duration + j.travel_min for j in done),
-                                           distance_m=sum(j.travel_m for j in done))
-            remaining_starts[wid] = orders[done[-1].id]
+            matrix = self.nodes.travel[day.workers[wid].mode]
+            start = starts[wid]
+            visits = []
+            for job in done:
+                dest = orders[job.id]
+                minutes = matrix.time_min[start][dest]
+                metres = matrix.distance_m[start][dest]
+                arrival = job.finished - job.duration
+                visits.append(Visit(job.id, arrival - minutes, arrival, arrival, job.finished,
+                                    minutes, metres, True, True))
+                start = dest
+            completed[wid] = EngineerState(
+                wid, self.now, done=tuple(visits),
+                load_min=sum(v.finish - v.depart for v in visits),
+                distance_m=sum(v.travel_m for v in visits),
+            )
+            remaining_starts[wid] = start
             self.routes[wid] = [j.id for j in done] + [i for i in ids if day.jobs[i].status != "done"]
         self.reasons = {(j.id, w.id): blocked(day, j, w) for j in day.jobs.values() for w in day.workers.values()}
         self.instance = Instance(
@@ -136,6 +151,12 @@ class Planner:
     def rebuild(self, stable=True):
         """Сохраняем подтверждённые назначения. Срочные вставляем до обычных."""
         day = self.day
+        if day.started is None:
+            day.started = self.started_at
+        for state in self.state.engineers.values():
+            for visit in state.done:
+                job = day.jobs[visit.order_id]
+                job.travel_min, job.travel_m = visit.travel_min, visit.travel_m
         for wid, seq in self.routes.items():
             self.routes[wid] = [i for i in seq if i in day.jobs and day.jobs[i].owner == wid]
         old = day.proposals
