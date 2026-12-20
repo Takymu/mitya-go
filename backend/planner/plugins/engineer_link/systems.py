@@ -272,7 +272,7 @@ def secret_of(settings: Settings, folder: Path) -> bytes | None:
 
 
 def stored_secret(folder: Path) -> bytes:
-    """Секрет из файла SECRET_FILE, права сужаются до 0600; нет файла: 32 случайных байта в файле, он только один."""
+    """Локальный ключ на 32 байта. На Windows права проверяются через DACL."""
     path = folder / SECRET_FILE
     if not path.exists():
         folder.mkdir(parents=True, exist_ok=True)
@@ -283,6 +283,11 @@ def stored_secret(folder: Path) -> bytes:
             published(draft, path, secret)
         finally:
             draft.unlink(missing_ok=True)
+    if os.name == "nt":
+        from .windows_secret import descriptor
+
+        with os.fdopen(descriptor(path, create=False), "rb") as stream:
+            return stream.read()
     secret = path.read_bytes()
     if path.stat().st_mode & 0o077:
         closed(path)
@@ -318,7 +323,12 @@ def published(draft: Path, path: Path, secret: bytes) -> None:
 
 def written(path: Path, secret: bytes) -> None:
     """Новый файл path с правами 0600 и секретом на диске; path уже есть: FileExistsError; сбой записи: path удаляется."""
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    if os.name == "nt":
+        from .windows_secret import descriptor as open_private
+
+        descriptor = open_private(path, create=True)
+    else:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(secret)

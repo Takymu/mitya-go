@@ -531,13 +531,37 @@ def test_links_presence_and_revocation_survive_backend_restarts(tmp_path, monkey
     assert badge_of(final, "e1") == "engineer-link.not-linked"
 
 
+def assert_private(path):
+    if os.name != "nt":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        return
+    import win32api
+    import win32con
+    import win32file
+    import win32security as security
+
+    token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+    try:
+        account = security.GetTokenInformation(token, security.TokenUser)[0]
+    finally:
+        token.Close()
+    sd = security.GetNamedSecurityInfo(str(path), security.SE_FILE_OBJECT, security.DACL_SECURITY_INFORMATION)
+    assert sd.GetSecurityDescriptorControl()[0] & security.SE_DACL_PROTECTED
+    acl = sd.GetSecurityDescriptorDacl()
+    assert acl.GetAceCount() == 1
+    flags, access, sid = acl.GetAce(0)
+    assert flags == (security.ACCESS_ALLOWED_ACE_TYPE, 0)
+    assert access == win32file.FILE_ALL_ACCESS
+    assert sid == account
+
+
 def test_the_generated_secret_is_32_bytes_readable_only_by_the_owner(tmp_path, monkeypatch):
     issued(serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE})), "e1")
 
     files = list((tmp_path / "cache" / "engineer-link").iterdir())
 
     assert len(files) == 1 and len(files[0].read_bytes()) == 32
-    assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
+    assert_private(files[0])
 
 
 @pytest.mark.parametrize("code", [errno.EPERM, errno.ENOTSUP], ids=["vfat", "cifs"])
@@ -551,9 +575,8 @@ def test_links_work_where_the_file_system_has_no_hard_links(tmp_path, monkeypatc
     token = token_of(issued(client, "e1"))
 
     files = list((tmp_path / "cache" / "engineer-link").iterdir())
-    assert [(path.name, len(path.read_bytes()), stat.S_IMODE(path.stat().st_mode)) for path in files] == [
-        ("secret", 32, 0o600)
-    ]
+    assert [(path.name, len(path.read_bytes())) for path in files] == [("secret", 32)]
+    assert_private(files[0])
     assert query(client, "engineer-link.me", token).json() == {"engineer_id": "e1"}
 
 
@@ -703,14 +726,24 @@ def test_a_secret_file_readable_by_others_is_closed_to_the_owner_with_a_warning(
 
     token = token_of(issued(client, "e1"))
 
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and str(path) in caplog.text
+    assert_private(path)
+    assert path.read_bytes() == b"k" * 32
+    assert str(path) in caplog.text
     assert query(client, "engineer-link.me", token).json() == {"engineer_id": "e1"}
 
 
-def test_a_secret_file_whose_mode_cannot_change_works_and_is_warned_about_once(tmp_path, monkeypatch, caplog):
+def test_when_the_system_cannot_restrict_permissions(tmp_path, monkeypatch, caplog):
     path = secret_file(tmp_path, b"k" * 32, mode=0o644)
-    monkeypatch.setattr(os, "chmod", lambda *args, **kwargs: None)
     client = serve(make_runtime(tmp_path, monkeypatch, {"link_base": BASE}))
+    if os.name == "nt":
+        import win32security
+
+        monkeypatch.setattr(win32security, "SetSecurityInfo", lambda *args: None)
+        refused = command(client, "engineer-link.issue", engineer_id="e1")
+        assert reasons(refused) == ["engineer-link.secret.unavailable"]
+        assert path.read_bytes() == b"k" * 32
+        return
+    monkeypatch.setattr(os, "chmod", lambda *args, **kwargs: None)
 
     token = token_of(issued(client, "e1"))
     answers = [query(client, "engineer-link.me", token).json() for _ in range(3)]
