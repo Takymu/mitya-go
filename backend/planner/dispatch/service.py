@@ -39,6 +39,16 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT payload FROM shifts ORDER BY id DESC LIMIT 1").fetchone()
             day = Day.model_validate_json(row[0]) if row else demo()
+            upgrade = row and "routing_version" not in day.model_fields_set
+            if upgrade and day.demo and len(day.log) == 1 and day.log[0].action == "demo":
+                # Only replace an untouched bundled example, never an import.
+                new_day = demo()
+                new_day.revision = day.revision + 1
+                day = new_day
+            elif upgrade and day.routes:
+                Planner(day).rebuild(stable=False)
+                day.revision += 1
+                day.record("plan", "Маршруты пересчитаны по дорогам")
             if revision is not None and revision != day.revision:
                 raise Conflict("Смена уже изменилась. Данные обновлены, проверьте назначение")
             if change is not None:
@@ -47,7 +57,7 @@ class Store:
                     replacement.revision = day.revision
                     day = replacement
                 day.revision += 1
-            if row is None or change is not None:
+            if row is None or change is not None or upgrade:
                 db.execute("INSERT INTO shifts(payload) VALUES (?)", (day.model_dump_json(),))
             return day
 
@@ -191,5 +201,5 @@ def view(day: Day):
                   finished=sum(j.status == "done" for j in day.jobs.values()),
                   elapsed=day.elapsed)
     return dict(day=day.day, demo=day.demo, revision=day.revision, jobs=jobs, workers=list(day.workers.values()),
-                routes=day.routes, home_rule=day.home_rule, now=planner.now, report=report,
+                routes=planner.routes if day.routes else {}, geometry=planner.geometry(), home_rule=day.home_rule, now=planner.now, report=report,
                 log=list(reversed(day.log)), invalid=bool(result.violations))

@@ -2,14 +2,13 @@
 from collections import Counter
 from dataclasses import dataclass
 
-from planner.core.models import Transport
-from planner.core.travel import TravelModel
 from planner.kernel.api import Nodes
 from planner.kernel.records import DayState, EngineerState, Point, Route, Visit
 from planner.kernel.runtime.validator import evaluate, route_evaluator
-from planner.kernel.vocabulary import Instance, OrderSpec, RouteSpec, Search, TravelMatrix, Window
+from planner.kernel.vocabulary import Instance, OrderSpec, RouteSpec, Search, Window
 
 from .models import Day, Job, Worker, minute, clock
+from .roads import endpoint, table
 
 
 def blocked(day: Day, job: Job, worker: Worker) -> str:
@@ -46,10 +45,9 @@ class Planner:
         points = tuple(Point(p.lat, p.lon, p.address) for p in [*day.workers.values(), *day.jobs.values()])
         starts = {key: i for i, key in enumerate(day.workers)}
         orders = {key: i for i, key in enumerate(day.jobs, len(starts))}
-        model = TravelModel([(p.lat, p.lon) for p in points])
-        self.matrix = TravelMatrix(time_min=model.time_min(Transport.CAR).tolist(),
-                                   distance_m=model.distance_m().tolist())
-        self.nodes = Nodes(points, orders, starts, {"car": self.matrix})
+        coords = tuple((p.lat, p.lon) for p in points)
+        self.tables = {w.mode: table(w.mode, coords, endpoint(w.mode)) for w in day.workers.values()}
+        self.nodes = Nodes(points, orders, starts, {mode: t.matrix for mode, t in self.tables.items()})
         self.now = day.now()
         self.routes = {wid: list(day.routes.get(wid, ())) for wid in starts}
         # Закрытые выезды не повторяются при каждом сдвиге часов. Последний адрес
@@ -77,7 +75,7 @@ class Planner:
                 window=Window(start=minute(j.start), end=max(0, minute(j.end) - j.duration)),
                 allowed=tuple(w for w in starts if not self.reasons[j.id, w] or j.owner == w),
             ) for j in day.jobs.values()),
-            routes=tuple(RouteSpec(id=w.id, mode="car", start_node=remaining_starts[w.id],
+            routes=tuple(RouteSpec(id=w.id, mode=w.mode, start_node=remaining_starts[w.id],
                                    capacity={"jobs": w.limit - (len(completed[w.id].done) if w.id in completed else 0)},
                                    window=Window(start=minute(w.start), end=minute(w.end)))
                          for w in day.workers.values()),
@@ -117,7 +115,7 @@ class Planner:
                     if visit.finish > minute(job.end) and visit.finish <= minute(w.end):
                         earliest = min(earliest or visit.finish, visit.finish)
                     continue
-                home_min = self.matrix.time_min[self.nodes.order_node[job.id]][self.nodes.start_node[wid]]
+                home_min = self.nodes.travel[w.mode].time_min[self.nodes.order_node[job.id]][self.nodes.start_node[wid]]
                 last = self.day.home_rule and pos == len(seq) and minute(job.end) >= minute(w.end) - 120
                 score = (route.travel_min - existing.travel_min + 18 * len(seq) / w.limit
                          + (visit.start - self.now) * (1 if job.urgent else 0.02)
@@ -167,6 +165,20 @@ class Planner:
         self.day.routes = self.routes
         self.day.proposals.pop(job.id, None)
 
+    def geometry(self):
+        """One directed leg per visit in the order validated by the solver."""
+        result = {}
+        for wid, ids in self.routes.items():
+            legs = []
+            road = self.tables[self.day.workers[wid].mode]
+            start = self.nodes.start_node[wid]
+            for key in ids:
+                dest = self.nodes.order_node[key]
+                legs.append(dict(job=key, **road.leg(start, dest)))
+                start = dest
+            result[wid] = legs
+        return result
+
     def evaluate(self):
         return evaluate(self.routes, self.instance, self.nodes, self.state)
 
@@ -174,9 +186,9 @@ class Planner:
         if not self.day.jobs or any(j.actual not in self.routes for j in self.day.jobs.values()):
             return None
         original = {wid: [j.id for j in self.day.jobs.values() if j.actual == wid] for wid in self.routes}
-        times = self.matrix.time_min
         total = 0
         for wid, seq in original.items():
+            times = self.nodes.travel[self.day.workers[wid].mode].time_min
             node = self.nodes.start_node[wid]
             for key in seq:
                 dest = self.nodes.order_node[key]

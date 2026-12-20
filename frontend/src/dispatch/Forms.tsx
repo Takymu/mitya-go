@@ -85,7 +85,7 @@ function NewJob({ s }: { s: Shift }) {
   const [lat, a] = useState('')
   const [lon, b] = useState('')
   const [quick, setQuick] = useState(false)
-  const book = [...s.jobs, ...s.workers, { address: 'ул. Сибирская, 40', lat: 55.0372, lon: 82.906 }]
+  const book = [...s.jobs, ...s.workers, { address: 'ул. Сибирская, 40', lat: 55.03584, lon: 82.908392 }]
   function lookup(value: string) {
     setAddress(value)
     const p = book.find((p) => p.address === value)
@@ -192,6 +192,14 @@ function Edit({ worker: w, s }: { worker?: Worker; s: Shift }) {
       <input type="hidden" name="id" value={w?.id || 'user-' + (s.workers.length + 1)} />
       <Input title="Имя и фамилия" id="name" defaultValue={w?.name} />
       <Input title="Район" id="district" defaultValue={w?.district} />
+      <label className="field wide">
+        Способ передвижения
+        <select name="mode" defaultValue={w?.mode ?? 'car'}>
+          <option value="car">На автомобиле</option>
+          <option value="foot">Пешком</option>
+          <option value="bike">На велосипеде</option>
+        </select>
+      </label>
       <Input title="Навыки через запятую" id="skills" defaultValue={w?.skills.join(', ')} />
       <Input title="Лимит заявок" id="limit" type="number" defaultValue={w?.limit || 6} />
       <label className="field wide">

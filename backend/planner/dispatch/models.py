@@ -38,6 +38,7 @@ class Place(BaseModel):
 
 
 class Worker(Place):
+    mode: Literal["car", "foot", "bike"] = "car"
     name: Text
     district: Text
     skills: list[Text] = Field(min_length=1, max_length=50)
@@ -81,6 +82,7 @@ class Entry(BaseModel):
 
 class Day(BaseModel):
     day: date
+    routing_version: int = 1
     demo: bool = False
     revision: int = 0
     workers: dict[str, Worker] = {}

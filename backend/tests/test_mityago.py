@@ -30,7 +30,8 @@ def test_import_and_confirm(client_shift, ext):
     result = client_shift.post(path, json={"revision": 1, "action": "plan"}).json()
     assert len(result["jobs"]) == 12 and len(result["workers"]) == 6
     assert all(j["proposed"] and not j["owner"] for j in result["jobs"])
-    assert result["report"]["travel"] == 140 and result["report"]["historical"] == 220
+    assert result["report"]["travel"] == 175 and result["report"]["historical"] == 205
+    assert result["report"]["travel"] == sum(leg["minutes"] for legs in result["geometry"].values() for leg in legs)
     assert client_shift.post(path, json={"revision": 1, "action": "confirm"}).status_code == 409
     assert client_shift.post(path, json={"revision": 2, "action": "confirm"}).json()["report"]["assignments"] == 12
     assert client_shift.get(path).json()["revision"] == 3
@@ -98,7 +99,7 @@ def test_absent_and_urgent_keep_other_confirmations():
         if old[j.id] != "m1":
             assert j.owner == old[j.id]
     command(day, "new", data=dict(id="new", title="Авария", skill="Сантехника", permit="Вода",
-            address="Сибирская, 40", lat=55.0372, lon=82.906, start="09:00", end="10:15", duration=30, urgent=True))
+            address="Сибирская, 40", lat=55.03584, lon=82.908392, start="09:00", end="10:15", duration=30, urgent=True))
     assert "new" in day.proposals and not day.jobs["new"].owner
     assert not Planner(day).evaluate().violations
 

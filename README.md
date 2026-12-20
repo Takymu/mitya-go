@@ -4,7 +4,7 @@
 
 Диспетчер загружает Excel или CSV, видит предложения и причины выбора, подтверждает план либо меняет мастера. Невыход и срочный вызов запускают пересчёт. В предпросмотре бота можно принять и завершить заявку. Отчёт показывает загрузку, время в пути и журнал назначений.
 
-[Сценарий показа, данные, Telegram и ограничения](docs/mityago.md) · [Мастера](data/mityago/masters.csv) · [Заявки](data/mityago/orders.csv)
+[Сценарий показа, данные, Telegram и ограничения](docs/mityago.md) · [Дороги, пешеходные и веломаршруты](docs/mityago-routes.md) · [Мастера](data/mityago/masters.csv) · [Заявки](data/mityago/orders.csv)
 
 [Ролик на 59 секунд](defense/MityaGo-demo.mp4) · [Презентация](defense/MityaGo.pptx) · [Слайды в PDF](defense/MityaGo.pdf) · [Речь и вопросы жюри](defense/Выступление.pdf)
 
@@ -30,7 +30,7 @@ MITYA_QUICK=1 .venv/bin/python -m uvicorn planner.api.app:app --host 127.0.0.1 -
 
 ```powershell
 $env:MITYA_QUICK = '1'
-.venv\Scripts\python.exe -m pytest -q -s backend/tests/test_mityago.py
+.venv\Scripts\python.exe -m pytest -q -s backend/tests/test_mityago.py backend/tests/test_mityago_roads.py
 Remove-Item Env:MITYA_QUICK
 npm.cmd --prefix frontend test
 ```

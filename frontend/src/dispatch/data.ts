@@ -1,6 +1,7 @@
 export type Location = { lat: number; lon: number; address: string }
 type Slot = Location & { id: string; start: string; end: string }
 export type Worker = Slot & {
+  mode: 'car' | 'bike' | 'foot'
   name: string
   district: string
   skills: string[]
@@ -34,6 +35,15 @@ export type Option = {
   home: boolean
 }
 export type Choices = { revision: number; choices: Option[]; reason: string }
+export const modes = { car: 'Авто', bike: 'Велосипед', foot: 'Пешком' }
+export type RoadLeg = {
+  job: string
+  points: [number, number][] | null
+  metres: number
+  minutes: number
+  source: 'osrm' | 'server' | 'local' | 'estimate' | 'same'
+}
+export type Geometry = Record<string, RoadLeg[]>
 export type Shift = {
   day: string
   demo: boolean
@@ -43,6 +53,7 @@ export type Shift = {
   now: number
   home_rule: boolean
   routes: Record<string, string[]>
+  geometry: Geometry
   invalid: boolean
   log: {
     at: number

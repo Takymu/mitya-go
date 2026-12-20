@@ -15,6 +15,7 @@ import {
   type Worker,
   type Send,
   name,
+  modes,
   initials,
   route,
   shortTime,
@@ -42,7 +43,9 @@ export function People({ s, send, edit }: { s: Shift; send: Send; edit: (w?: Wor
               <span className="avatar">{initials(w.name)}</span>
               <div>
                 <strong>{w.name}</strong>
-                <small>{w.district} район</small>
+                <small>
+                  {w.district} район · {modes[w.mode]}
+                </small>
               </div>
               <button className="icon right" aria-label={'Изменить ' + w.name} onClick={() => edit(w)}>
                 <Pencil />

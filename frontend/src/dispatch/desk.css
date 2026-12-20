@@ -404,7 +404,62 @@ nav .active svg {
 }
 .map-title {
   justify-content: space-between;
-  padding: 18px 22px;
+  padding: 14px 16px;
+  flex-wrap: wrap;
+}
+.map-panel {
+  container-type: inline-size;
+}
+.map-views {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 9px;
+  background: #eef3f1;
+  gap: 2px;
+}
+.map-views button {
+  height: 30px;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 0 10px;
+  color: #52706a;
+}
+.map-views svg {
+  width: 15px;
+  height: 15px;
+}
+.map-views [aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #18393725;
+  color: var(--green);
+}
+.map-views button:not(:disabled):hover {
+  background: #d9eee6;
+}
+@container (max-width:510px) {
+  .map-views svg {
+    display: none;
+  }
+  .map-title h2 {
+    font-size: 17px;
+  }
+  .map-views button {
+    padding: 0 7px;
+  }
+}
+@container (max-width:411px) {
+  .map-title h2 {
+    display: none;
+  }
+  .map-views {
+    margin: 0 auto;
+  }
+  .map-title {
+    padding: 9px;
+  }
 }
 .map-wrap {
   flex: 1;
@@ -481,11 +536,36 @@ nav .active svg {
   background: #ef5c36;
   border-width: 4px;
 }
-.job-pin.chosen span {
-  width: 7px;
-  height: 7px;
+.job-pin.chosen,
+.job-pin.in-route {
+  font:
+    600 14px 'IBM Plex Sans',
+    sans-serif;
+  color: white;
+}
+.job-pin.in-route {
+  background: #00775c;
+  border-width: 2px;
+  font-size: 12px;
+}
+.start-pin {
+  border: 2px solid white;
+  border-radius: 3px;
+  background: #566fa4;
+  box-shadow: 0 1px 3px #09292644;
+}
+.road-arrow {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.road-arrow i {
+  display: block;
+  width: 10px;
+  height: 12px;
   background: white;
-  border-radius: 50%;
+  filter: drop-shadow(0 1px 2px #112c28);
+  clip-path: polygon(0 0, 38% 0, 97% 50%, 38% 100%, 0 100%, 51% 50%);
 }
 .job-pin.urgent {
   background: #ef5c36;
@@ -545,12 +625,29 @@ nav .active svg {
   background: #0b8d6a;
 }
 .map-key .k-path {
-  margin-left: 7px;
+  margin-left: 0;
   height: 0;
   width: 21px;
   background: none;
-  border-top: 2px dashed #008061;
+  border-top: 4px solid #008061;
   border-radius: 0;
+}
+.map-key .k-active {
+  margin-left: 7px;
+  background: #ef5c36;
+}
+.map-key {
+  max-width: calc(100% - 30px);
+  overflow-wrap: anywhere;
+}
+.map-label small {
+  color: #d4ede6;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.outside {
+  color: #923e1b;
+  max-width: calc(100% - 30px);
 }
 .numbers,
 .report-numbers {
@@ -765,7 +862,8 @@ nav .active svg {
   font-weight: 500;
   min-width: 0;
 }
-.field input {
+.field input,
+.field select {
   border: 1px solid #c9d8d3;
   border-radius: 8px;
   min-height: 39px;

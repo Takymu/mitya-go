@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   BadgeCheck,
   CarFront,
+  Bike,
+  Footprints,
   Check,
   ChevronRight,
   Clock3,
@@ -18,6 +20,7 @@ import {
   type Job,
   type Shift,
   initials,
+  modes,
   name,
   read,
   route,
@@ -145,10 +148,6 @@ export function Queue({
         </div>
       </section>
       <section className="map-panel panel">
-        <div className="spread map-title">
-          <h2>Карта выездов</h2>
-          <span className="muted">Новосибирск</span>
-        </div>
         <CityMap s={s} job={job} choose={choose} preview={candidate} />
         <div className="numbers">
           {[
@@ -208,13 +207,22 @@ export function Queue({
                 <span className="avatar">{initials(person.name)}</span>
                 <div>
                   <strong>{person.name}</strong>
-                  <small>{person.district} район</small>
+                  <small>
+                    {person.district} район · {modes[person.mode]}
+                  </small>
                 </div>
               </div>
               {o && (
                 <>
                   <p>
-                    <CarFront />≈ {o.minutes} мин в пути · {o.km.toLocaleString('ru-RU')} км
+                    {person.mode === 'foot' ? (
+                      <Footprints />
+                    ) : person.mode === 'bike' ? (
+                      <Bike />
+                    ) : (
+                      <CarFront />
+                    )}
+                    ≈ {o.minutes} мин в пути · {o.km.toLocaleString('ru-RU')} км
                   </p>
                   <p>
                     <Clock3 />
@@ -233,7 +241,7 @@ export function Queue({
                 </>
               )}
               <p>
-                <UserRound />В плане {route(s, wid).length} из {person.limit} заявок
+                <UserRound />В плане {route(s, wid).length + (editing ? 1 : 0)} из {person.limit} заявок
               </p>
             </div>
           )}
