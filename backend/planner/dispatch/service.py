@@ -1,0 +1,195 @@
+"""Команды рабочего дня. Интерфейс и Telegram проходят одни и те же переходы."""
+from __future__ import annotations
+
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from planner.paths import RUNTIME_DIR
+from .imports import example, parse
+from .models import NOVOSIBIRSK, Day, Job, Request, Worker, minute
+from .planning import Planner
+
+
+class Conflict(ValueError):
+    pass
+
+
+def demo() -> Day:
+    day = Day(day=datetime.now(NOVOSIBIRSK).date(), demo=True,
+              workers=parse("masters.csv", example("masters", "csv"), True),
+              jobs=parse("orders.csv", example("orders", "csv"), False))
+    Planner(day).rebuild()
+    day.record("demo", "Загружена демонстрационная смена")
+    return day
+
+
+class Store:
+    def __init__(self, path: Path = RUNTIME_DIR / "dispatch.sqlite3"):
+        self.path = path
+
+    def apply(self, change=None, revision=None):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT payload FROM shifts ORDER BY id DESC LIMIT 1").fetchone()
+            day = Day.model_validate_json(row[0]) if row else demo()
+            if revision is not None and revision != day.revision:
+                raise Conflict("Смена уже изменилась. Данные обновлены, проверьте назначение")
+            if change is not None:
+                replacement = change(day)
+                if replacement is not None:
+                    replacement.revision = day.revision
+                    day = replacement
+                day.revision += 1
+            if row is None or change is not None:
+                db.execute("INSERT INTO shifts(payload) VALUES (?)", (day.model_dump_json(),))
+            return day
+
+
+def mark(day: Day, job: Job, worker: str, action: str, reason="", source="desk"):
+    if not worker or worker != job.owner:
+        raise Conflict("Заявка больше не назначена этому мастеру")
+    if action == "accept" and job.status == "assigned":
+        job.status = "accepted"
+        label = "Принял заявку"
+    elif action == "done" and job.status == "accepted":
+        planner = Planner(day)
+        route = planner.route(worker, planner.routes[worker])
+        visit = next(v for v in route.visits if v.order_id == job.id)
+        job.travel_min, job.travel_m = visit.travel_min, visit.travel_m
+        job.status = "done"
+        job.finished = day.now()
+        Planner(day).rebuild()
+        label = "Выполнил заявку"
+    elif action == "fail" and job.status in ("assigned", "accepted") and reason.strip():
+        job.status, job.owner, job.reason = "deferred", "", reason.strip()
+        job.ticket = job.delivery = ""
+        label = "Не получилось"
+        Planner(day).rebuild()
+    else:
+        raise ValueError("Недопустимый статус или не указана причина")
+    day.record(action, label, job=job.id, worker=worker, reason=reason, source=source)
+
+
+def assign(day: Day, job: Job, wid: str, reason: str):
+    recommended = day.proposals.get(job.id)
+    if job.status != "open" or not recommended:
+        raise Conflict("Обновите план перед назначением")
+    manual = recommended != wid
+    if manual and not reason.strip():
+        raise ValueError("Укажите причину замены")
+    planner = Planner(day)
+    if manual:
+        planner.select(job, wid)
+    else:
+        if planner.check(wid, day.routes[wid])[1]:
+            raise Conflict("Окно изменилось. Пересчитайте план")
+        day.proposals.pop(job.id)
+    confirm(day, job, wid, manual, reason)
+
+
+def confirm(day: Day, job: Job, wid: str, manual=False, reason=""):
+    job.status, job.owner = "assigned", wid
+    job.assigned = time.time()
+    job.ticket = secrets.token_hex(8)
+    job.delivery = "queued" if not day.demo and os.getenv("MITYA_BOT_TOKEN") else "local"
+    if day.started is not None:
+        day.elapsed = round(job.assigned - day.started)
+    day.record("replace" if manual else "assign", "Замена мастера" if manual else "Подтверждено",
+               job=job.id, worker=wid, reason=reason.strip())
+
+
+def command(day: Day, action: str, key="", worker="", reason="", data=None):
+    if action == "demo":
+        return demo()
+    if action == "plan":
+        day.started = day.started or time.time()
+        Planner(day).rebuild(stable=False)
+        day.record("plan", "Пересчитан план смены")
+    elif action == "home":
+        day.home_rule = not day.home_rule
+        Planner(day).rebuild(stable=False)
+        day.record("home", "Изменено правило последнего выезда")
+    elif action == "confirm":
+        planner = Planner(day)
+        if not day.proposals or planner.evaluate().violations:
+            raise Conflict("Проверьте сроки и пересчитайте план")
+        for jid, wid in day.proposals.items():
+            confirm(day, day.jobs[jid], wid)
+        day.proposals.clear()
+    elif action == "worker":
+        person = Worker.model_validate(data)
+        if person.id not in day.workers and len(day.workers) >= 100:
+            raise ValueError("Максимум 100 мастеров за смену")
+        if any(j.owner == person.id for j in day.jobs.values()):
+            raise ValueError("Сначала освободите мастера от назначений")
+        day.workers[person.id] = person
+        Planner(day).rebuild()
+        day.record("worker", "Сохранён профиль", worker=person.id)
+    elif action == "absence" and worker in day.workers:
+        person = day.workers[worker]
+        person.absent = not person.absent
+        day.record("absence", "Не вышел на смену" if person.absent else "Вернулся на смену", worker=worker)
+        if person.absent:
+            for job in day.jobs.values():
+                if job.owner == worker and job.status == "assigned":
+                    job.owner = job.ticket = job.delivery = ""
+                    job.status, job.assigned = "open", None
+                    day.record("release", "Возвращена на подбор", worker=worker, job=job.id)
+        Planner(day).rebuild()
+    elif action == "new":
+        request = Request.model_validate(data)
+        if request.id in day.jobs or len(day.jobs) >= 300:
+            raise ValueError("Номер уже занят или достигнут лимит в 300 заявок")
+        day.jobs[request.id] = Job(**request.model_dump())
+        day.started = day.started or time.time()
+        Planner(day).rebuild()
+        day.record("new", "Срочная заявка" if request.urgent else "Новая заявка", job=request.id)
+    elif key in day.jobs:
+        job = day.jobs[key]
+        if action == "assign":
+            assign(day, job, worker, reason)
+        elif action == "retry" and job.status == "deferred":
+            job.status, job.assigned = "open", None
+            Planner(day).rebuild()
+            day.record("retry", "Снова в очереди", job=key)
+        else:
+            mark(day, job, worker, action, reason)
+    else:
+        raise ValueError("Проверьте номер заявки или мастера")
+
+
+def view(day: Day):
+    planner = Planner(day)
+    result = planner.evaluate()
+    visits = {v.order_id: v for r in result.routes.values() for v in r.visits}
+    travel = sum(r.travel_min for r in result.routes.values())
+    work = sum(r.work_min for r in result.routes.values())
+    assignments = [e for e in day.log if e.action in ("assign", "replace")]
+    jobs = []
+    late = 0
+    for j in day.jobs.values():
+        visit = visits.get(j.id)
+        end = minute(j.end)
+        overdue = (j.finished if j.finished is not None else planner.now) > end
+        late += int(overdue)
+        warning = j.status != "done" and (not visit or visit.finish + 15 > end)
+        reminder = j.status == "assigned" and j.assigned is not None and time.time() - j.assigned >= 900
+        jobs.append(dict(**j.model_dump(exclude={"ticket"}), proposed=day.proposals.get(j.id),
+                         minutes=visit.travel_min if visit else None, risk=warning, overdue=overdue,
+                         reminder=reminder))
+    report = dict(travel=travel, historical=planner.history() if len(visits) == len(jobs) else None,
+                  road_share=round(100 * travel / max(1, travel + work)),
+                  work=work, late=late, assignments=len(assignments),
+                  unchanged=sum(e.action == "assign" for e in assignments),
+                  finished=sum(j.status == "done" for j in day.jobs.values()),
+                  elapsed=day.elapsed)
+    return dict(day=day.day, demo=day.demo, revision=day.revision, jobs=jobs, workers=list(day.workers.values()),
+                routes=day.routes, home_rule=day.home_rule, now=planner.now, report=report,
+                log=list(reversed(day.log)), invalid=bool(result.violations))

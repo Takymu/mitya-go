@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from planner.api import (
     export,
@@ -18,10 +20,11 @@ from planner.api import (
     static,
 )
 from planner.core.solver import PlanningConflict
+from planner.dispatch import api as dispatch
 
 app = FastAPI(
-    title="Планирование маршрутов инженеров",
-    description="ЛЦТ 2026, задача №3 «билайн бизнес»",
+    title="МитяGo",
+    description="Распределение заявок и планирование выездных работ",
     version="1.0",
 )
 DEVELOPMENT_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -56,7 +59,14 @@ async def storage_error(request, exc):
 async def planning_conflict(request, exc):
     return JSONResponse(status_code=409, content={"detail": str(exc)})
 
-for module in (scenarios, plans, manual, saved_routes, geometry_routes, export, stage2):
-    app.include_router(module.router)
-app.include_router(kernel.router())
+app.include_router(dispatch.router)
+if os.getenv("MITYA_QUICK") != "1":
+    for module in (scenarios, plans, manual, saved_routes, geometry_routes, export, stage2):
+        app.include_router(module.router)
+    app.include_router(kernel.router())
+else:
+    @app.get("/planner", include_in_schema=False)
+    def quick_mode():
+        return RedirectResponse("/")
+
 static.mount_frontend(app)
