@@ -8,7 +8,9 @@ import sys
 import time
 from pathlib import Path
 
-HUGE = 1 << 40
+# Windows files do not become sparse on truncate. Stay above the 16 MiB limit
+# without attempting to allocate a terabyte on the test machine.
+HUGE = (32 << 20) if os.name == "nt" else (1 << 40)
 SUPPORTS = {
     "features": [
         "allowed", "break", "capacity", "distance-price", "drop-price", "first-visit", "fixed-price",

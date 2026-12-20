@@ -96,7 +96,8 @@ def test_a_variant_cannot_lift_the_deployer_caps():
 def test_threads_stay_within_the_processors_of_the_process():
     solution = ProcessEngine().solve(toy(), lambda _: None, view(fake("greedy"), threads=64))
 
-    assert 1 <= solution.stats["threads"] <= len(os.sched_getaffinity(0))
+    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    assert 1 <= solution.stats["threads"] <= available
 
 
 @pytest.mark.parametrize(

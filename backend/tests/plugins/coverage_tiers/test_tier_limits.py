@@ -277,7 +277,13 @@ def test_all_yugo_vostok_orders_pinned_with_rating_priority_fold_for_or_tools_wi
 @pytest.mark.slow
 def test_all_yugo_vostok_orders_pinned_with_rating_priority_give_a_plan_with_the_merge_note(tmp_path):
     runtime, client, day_id = scenario(tmp_path, "yugo-vostok", pinned=True)
-    settings = {**PRIORITY, "kernel": {"time_limit_s": 5, "no_improve_s": 2}}
+    # OR-Tools drops zone-return, so exercise its bound using a supported zone
+    # switch price. The production default engine is configurable (also Rust).
+    settings = {
+        **PRIORITY,
+        "zones": {"switch_m": 240_000, "return_m": 0},
+        "kernel": {"engine": "engine-ortools", "time_limit_s": 5, "no_improve_s": 2},
+    }
     call = {"name": "kernel.compute", "request_id": "compute", "day_id": day_id, "args": {"settings": settings}}
 
     computed = finished(client, client.post("/api/operations/kernel.compute", json=call))

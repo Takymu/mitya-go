@@ -1,3 +1,5 @@
+import tempfile
+
 import pytest
 
 from planner.api import scenarios
@@ -9,7 +11,7 @@ from planner.ingest import beeline
 def test_csv_upload_ignores_client_paths(tmp_path, monkeypatch, toy, field, path_kind):
     target = tmp_path / "existing.csv"
     target.write_bytes(b"keep")
-    supplied = str(target) if path_kind == "absolute" else f"../{target.relative_to('/tmp')}"
+    supplied = str(target) if path_kind == "absolute" else f"../{target.relative_to(tempfile.gettempdir()).as_posix()}"
     names = {"synthetic": "Восток Синтетические.csv", "control": "control.csv"}
     names[field] = supplied
 

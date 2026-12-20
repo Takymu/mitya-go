@@ -258,7 +258,8 @@ def test_engineer_unavailable_event(client, fresh_plan):
         assert all(stop["departure"] <= "13:00" for stop in route["stops"])
 
 
-def test_impossible_event_gives_conflict(client, plan):
+def test_impossible_event_gives_conflict(client, fresh_plan):
+    plan = fresh_plan
     plan_id = plan["optimized"]["id"]
     started = next(
         s["order_id"]
@@ -339,7 +340,8 @@ def test_planning_job_stream_and_variant_selection(client):
     assert selected.json()["optimized"]["id"] == selected_id
 
 
-def test_manual_move_to_unsuitable_engineer_is_refused(client, plan):
+def test_manual_move_to_unsuitable_engineer_is_refused(client, fresh_plan):
+    plan = fresh_plan
     plan_id = plan["optimized"]["id"]
     scenario = plan["scenario"]
     order = next(o for o in scenario["orders"] if o["skill"] == "emergency")
@@ -372,7 +374,8 @@ def test_manual_unassign(client):
     assert removed["reason_code"] == "MANUAL"
 
 
-def test_manual_unknown_ids(client, plan):
+def test_manual_unknown_ids(client, fresh_plan):
+    plan = fresh_plan
     plan_id = plan["optimized"]["id"]
     assert client.post(f"/api/plans/{plan_id}/manual", json={"order_id": "ZZZ"}).status_code == 404
     order_id = next(r for r in plan["optimized"]["routes"] if r["stops"])["stops"][0]["order_id"]

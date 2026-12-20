@@ -6,7 +6,7 @@
 
 [Сценарий показа, данные, Telegram и ограничения](docs/mityago.md) · [Мастера](data/mityago/masters.csv) · [Заявки](data/mityago/orders.csv)
 
-[Ролик на 59 секунд](defense/MityaGo-demo.mp4) · [Презентация](defense/MityaGo.pptx) · [PDF](defense/MityaGo.pdf) · [Речь и вопросы жюри](defense/Выступление.md)
+[Ролик на 59 секунд](defense/MityaGo-demo.mp4) · [Презентация](defense/MityaGo.pptx) · [Слайды в PDF](defense/MityaGo.pdf) · [Речь и вопросы жюри](defense/Выступление.pdf)
 
 Для ручного запуска из корня проекта в PowerShell
 

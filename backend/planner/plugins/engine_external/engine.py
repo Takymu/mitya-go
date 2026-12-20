@@ -282,6 +282,52 @@ def on_cancel(cancel: Cancel, running: Callable[[], bool], stop: Callable[[], ob
 
 def post(url: str, body: bytes, budget_s: int, margin_s: float, cancel: Cancel, read: Reader) -> None:
     """POST <url>/solve: строки ответа в read; отмена и таймаут действуют и во время connect; отказ: ValueError."""
+    if os.name != "nt":
+        return _post(url, body, budget_s, margin_s, cancel, read)
+
+    # On Windows shutdown() on another thread need not wake a blocked recv().
+    # Keep callbacks on the caller's thread, and never deliver late results.
+    from queue import Empty, Full, Queue
+
+    replies = Queue(maxsize=4)
+    closed = threading.Event()
+    deadline = time.monotonic() + budget_s + margin_s
+
+    def publish(item):
+        while not closed.is_set():
+            try:
+                replies.put(item, timeout=CANCEL_POLL_S)
+                return
+            except Full:
+                continue
+
+    def receive():
+        try:
+            _post(url, body, budget_s, margin_s, closed, publish)
+        except Exception as exc:
+            publish(exc)
+        finally:
+            publish(None)
+
+    threading.Thread(target=receive, daemon=True).start()
+    try:
+        while not cancel.is_set():
+            if time.monotonic() >= deadline:
+                raise ValueError(message(PLUGIN, "timeout", seconds=budget_s))
+            try:
+                value = replies.get(timeout=CANCEL_POLL_S)
+            except Empty:
+                continue
+            if value is None or cancel.is_set():
+                return
+            if isinstance(value, Exception):
+                raise value
+            read(value)
+    finally:
+        closed.set()
+
+
+def _post(url: str, body: bytes, budget_s: int, margin_s: float, cancel: Cancel, read: Reader) -> None:
     parts = urlsplit(url)
     limit_s = budget_s + margin_s
     connection = (HTTPSConnection if parts.scheme == "https" else HTTPConnection)(
