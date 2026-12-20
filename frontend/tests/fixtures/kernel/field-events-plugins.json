@@ -1,0 +1,51 @@
+[
+  {
+    "manifest": {
+      "id": "field-http",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [
+        "field-http",
+        "field-events"
+      ],
+      "requires": [],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {},
+      "fields": {},
+      "i18n": "field-http",
+      "frontend": false,
+      "queries": {}
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {}
+  },
+  {
+    "manifest": {
+      "id": "engineer-link",
+      "version": "1.0.0",
+      "contract": "1.0",
+      "provides": [
+        "engineer-link"
+      ],
+      "requires": [
+        "field-http"
+      ],
+      "optional": [],
+      "uses": [],
+      "supports": null,
+      "settings": {},
+      "fields": {},
+      "i18n": "engineer-link",
+      "frontend": true,
+      "queries": {}
+    },
+    "enabled": true,
+    "reasons": [],
+    "providers": {
+      "field-http": "field-http"
+    }
+  }
+]

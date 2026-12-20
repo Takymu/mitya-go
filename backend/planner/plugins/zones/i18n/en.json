@@ -1,0 +1,8 @@
+{
+  "title": "Service zones",
+  "description": "An engineer moves between remote parts of the area less often and tries not to come back to a part already left",
+  "metric.switches": "Moves between zones",
+  "metric.returns": "Returns to a zone already left",
+  "explain.switches": "Moves between zones: {count}",
+  "explain.return": "Returns to a zone already left: {count}"
+}

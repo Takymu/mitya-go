@@ -1,0 +1,17 @@
+{
+  "toggle": "Time cursor",
+  "slider": "Time on the map",
+  "now": "Now",
+  "hour": "Go to {time, time, short}",
+  "statuses": "Engineers at {time, time, short}",
+  "status.moving": "driving",
+  "status.onsite": "on site",
+  "status.waiting": "waiting for window",
+  "status.lunch": "lunch",
+  "status.idle": "free",
+  "status.done": "shift over",
+  "status.unavailable": "unavailable",
+  "status.delayed": "delayed",
+  "zone": "Zone",
+  "zone.orders": "{count, plural, one {# order} other {# orders}} in the zone"
+}

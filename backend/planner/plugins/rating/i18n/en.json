@@ -1,0 +1,23 @@
+{
+  "title": "Engineer rating",
+  "description": "Engineer class from customer reviews; in quality priority mode, after coverage, orders go to engineers of a higher class",
+  "tier.excellent": "excellent",
+  "tier.good": "good",
+  "tier.lower": "basic",
+  "metric.excellent": "Visits by excellent engineers",
+  "metric.good": "Visits by good engineers",
+  "metric.lower": "Visits by basic engineers",
+  "metric.average": "Average rating per visit",
+  "explain.tier": "Quality priority: class \"{tier, select, excellent {excellent} good {good} other {basic}}\", R={score}, reviews: {count}. After emergencies and orders are covered, the rating class, the number of busy engineers and the distance count.",
+  "unknown-engineer": "Engineer {engineer} is not among the engineers of the day",
+  "source.feedback": "Client reviews",
+  "source.synthetic": "Synthetic history",
+  "source.none": "No reviews",
+  "metric.unrated": "Share of visits by engineers without reviews",
+  "metric.reviews-used": "Reviews used",
+  "below.skill": "\"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers are not admitted to this order.",
+  "below.materials": "\"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers do not have enough stock or work limit left for this order.",
+  "below.shift": "The shift of \"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers does not overlap the order window.",
+  "below.emergency": "An emergency goes to the engineer who arrives first; the \"{tier, select, excellent {excellent} good {good} other {basic}}\" class does not count here.",
+  "below.window": "The time of \"{tier, select, excellent {excellent} good {good} other {basic}}\" engineers within the order window is taken by other orders and travel."
+}

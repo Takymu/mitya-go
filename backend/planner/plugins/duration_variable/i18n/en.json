@@ -1,0 +1,20 @@
+{
+  "title": "Variable duration",
+  "description": "Normative work time grows or shrinks with the building: floor without a lift, wiring, house network, gigabit; paperwork does not change",
+  "formula": "{tech} min of work × {k} + {docs} min of paperwork = {minutes} min",
+  "no-lift": "Floor {floor}, no lift: +{percent}%",
+  "wiring-ready": "Wiring is ready: {percent}%",
+  "wiring-complex": "Wiring needs complex routing: +{percent}%",
+  "network-scale": "Size of the house network: +{percent}%",
+  "gigabit": "Gigabit connection: +{percent}%",
+  "unknown-order": "Order {order} not found",
+  "no-split": "Order {order} has no separate work and paperwork time: set the normative first, the factor does not apply to the total duration",
+  "started": "Work on order {order} has already started or finished: its duration cannot change",
+  "bad-factors": "Building details for order {order} are out of range",
+  "metric.complex": "Complex sites",
+  "metric.simple": "Simple sites",
+  "no-data": "No building data: factor 1",
+  "metric.base-min": "Normative service time, min",
+  "metric.work-min": "Adjusted service time, min",
+  "stale": "Building details of order {order} changed after the plan was computed: recalculate the plan"
+}

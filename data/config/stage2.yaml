@@ -1,0 +1,17 @@
+# Синтетическая модель второго этапа; коэффициенты не являются нормативом компании.
+duration:
+  minimum_factor: 0.7
+  maximum_factor: 2.0
+  no_lift_medium: 0.20
+  no_lift_high: 0.35
+  wiring_ready: -0.20
+  wiring_complex: 0.20
+  gigabit: 0.10
+rating:
+  prior_mean: 4.0
+  prior_count: 5
+  excellent_from: 4.7
+  good_from: 4.3
+reserve:
+  initial_per_profile: 3
+  maximum_engineers: 1200

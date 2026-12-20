@@ -1,0 +1,247 @@
+:root, :root[data-theme='light'] {
+  color-scheme: light;
+
+  --ground: #e7ebee;
+  --surface: #ffffff;
+  --surface-2: #f4f6f8;
+  --ink: #1b2631;
+  --muted: #3f4a55;
+  --faint: #55606b;
+  --line: #b4bec8;
+  --line-soft: #d0d7de;
+
+  --signal: #0e5c74;
+  --signal-ink: #0a4658;
+  --signal-soft: #e2eef2;
+  --on-fill: #ffffff;
+  --on-mark: #ffffff;
+  --on-eng: #ffffff;
+  --on-bright: #1a1a1a;
+
+  --good: #2e7550;
+  --good-soft: #e4f1e9;
+  --warn: #965b0d;
+  --warn-soft: #fbf0df;
+  --amber: #d99a3a;
+  --bad: #b03a2e;
+  --stop: #ef5a4c;
+  --stop-hover: #e0402f;
+  --bad-soft: #f9e7e4;
+  --frozen: #62668b;
+  --frozen-soft: #ecedf5;
+  --changed: #e08a00;
+
+  --tier1: #c9513e;
+  --tier2: #3f76c4;
+  --tier3: #2f8f7a;
+  --eng-neutral: #8a949e;
+
+  --panel: #f8fafb;
+  --divider: #d0d7de;
+  --overlay: rgba(20, 35, 50, 0.32);
+  --shadow: 0 8px 24px rgba(20, 35, 50, 0.18);
+  --focus: #0e5c74;
+  --tray-calm: #2e7550;
+  --tray-attention: #a8660f;
+  --tray-problem: #b03a2e;
+  --map-tiles-filter: grayscale(0.75) contrast(0.92) brightness(1.04);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ground: #0f1419;
+  --surface: #182028;
+  --surface-2: #1f2933;
+  --ink: #e3e8ed;
+  --muted: #b4bec8;
+  --faint: #98a4b0;
+  --line: #4a5764;
+  --line-soft: #2c3640;
+
+  --signal: #5fb6cd;
+  --signal-ink: #8fd0e1;
+  --signal-soft: #173c47;
+  --on-fill: #0f1419;
+  --on-mark: #ffffff;
+  --on-eng: #1a1a1a;
+  --on-bright: #1a1a1a;
+
+  --good: #6cc597;
+  --good-soft: #16352a;
+  --warn: #e3a64f;
+  --warn-soft: #3b2d15;
+  --amber: #d99a3a;
+  --bad: #f08c80;
+  --stop: #ef5a4c;
+  --stop-hover: #e0402f;
+  --bad-soft: #43221e;
+  --frozen: #aeb2de;
+  --frozen-soft: #272a45;
+  --changed: #e08a00;
+
+  --tier1: #d9705e;
+  --tier2: #5b8fd9;
+  --tier3: #45a88f;
+  --eng-neutral: #7d8994;
+
+  --panel: #141b22;
+  --divider: #2c3640;
+  --overlay: rgba(0, 0, 0, 0.56);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --focus: #6cc4dc;
+  --tray-calm: #6cc597;
+  --tray-attention: #e3a64f;
+  --tray-problem: #f08c80;
+  --map-tiles-filter: grayscale(0.75) invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88);
+}
+
+:root {
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+
+  --font-family-ui: 'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --font-11: 11px;
+  --font-12: 12px;
+  --font-13: 13px;
+  --font-14: 14px;
+  --font-17: 17px;
+  --font-22: 22px;
+
+  --font-2xs: calc(var(--font-11) - 0.5px);
+  --font-xs: calc(var(--font-12) - 0.5px);
+  --font-s: calc(var(--font-13) - 0.5px);
+  --font-m: var(--font-13);
+  --font-base: var(--font-14);
+  --font-l: calc(var(--font-14) + 1px);
+  --font-xl: var(--font-17);
+  --font-2xl: var(--font-22);
+  --font-display: calc(var(--font-22) + 8px);
+
+  --line-1: 1px;
+  --line-2: 2px;
+  --line-3: 3px;
+  --line-4: 4px;
+
+  --row-s: 18px;
+  --row-m: 22px;
+  --row-l: 24px;
+  --row-xl: 30px;
+
+  --control-s: 22px;
+  --control-m: 30px;
+  --control-l: 40px;
+
+  --icon-s: 14px;
+  --icon-m: 16px;
+  --icon-l: 18px;
+
+  --marker-xs: 8px;
+  --marker-s: 12px;
+  --marker-m: 16px;
+  --marker-l: 22px;
+  --marker-xl: 28px;
+  --marker-2xl: 40px;
+  --parking-tried-opacity: 0.35;
+  --parking-sign-fill: rgba(27, 91, 180, 0.88);
+  --parking-sign-hover: #1b5bb4;
+  --parking-sign-ink: #ffffff;
+  --parking-sign-border: var(--line-1);
+  --parking-stop-clearance: 32px;
+  --parking-door-offset: 32px;
+
+  --panel-left-min: 220px;
+  --panel-left: 240px;
+  --panel-left-max: 300px;
+  --panel-right-min: 300px;
+  --panel-right: 320px;
+  --panel-right-max: 400px;
+  --panel-dialog: 640px;
+  --panel-dialog-wide: 900px;
+  --page-min: 1000px;
+
+  --col-s: 64px;
+  --col-m: 96px;
+  --col-l: 132px;
+  --col-xl: 168px;
+  --col-2xl: 220px;
+  --map-order-tooltip-max: var(--col-2xl);
+  --col-3xl: 260px;
+  --col-4xl: 320px;
+
+  --offset-1: 2px;
+  --offset-2: 4px;
+  --offset-3: 6px;
+  --offset-4: 8px;
+  --offset-5: 12px;
+  --offset-6: 16px;
+
+  --z-row: 1;
+  --z-sticky: 10;
+  --z-map: 800;
+  --z-tools: 1000;
+  --z-overlay: 1100;
+  --z-popover: 1200;
+  --z-dialog: 1500;
+  --z-command: 2500;
+  --z-toast: 3000;
+
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 350ms;
+  --dur-long: 800ms;
+  --dur-pulse: 1200ms;
+  --dur-cycle: 1600ms;
+  --dur-idle: 3000ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-linear: linear;
+
+  --radius-2xs: 2px;
+  --radius-xs: 2px;
+  --radius-s: 2px;
+  --radius-m: 2px;
+  --radius-pill: 2px;
+
+  --split-grip: 44px;
+  --split-grip-active: 72px;
+  --split-track: 10px;
+  --textarea-min: 48px;
+  --mini-height: 10px;
+  --popover-gap: 10px;
+  --badge-inset: 3px;
+  --badge-size: 7px;
+  --toast-top: 60px;
+  --toast-max: 720px;
+  --text-line-compact: 16px;
+  --time-track-min: 120px;
+
+  --gap: var(--space-4);
+}
+
+:root[data-radius='soft'] {
+  --radius-2xs: 2px;
+  --radius-xs: 4px;
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-pill: 999px;
+}
+
+@media (min-width: 1366px) and (min-height: 820px) {
+  :root {
+    --gap: var(--space-5);
+  }
+}
+
+@media (max-width: 1180px), (max-height: 640px) {
+  :root {
+    --gap: var(--space-3);
+  }
+}

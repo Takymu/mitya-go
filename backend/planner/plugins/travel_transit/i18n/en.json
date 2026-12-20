@@ -1,0 +1,8 @@
+{
+  "title": "Public transport",
+  "description": "Travel times by metro, MCC, MCD, bus and tram in Moscow. Data: © OpenStreetMap contributors, ODbL 1.0; Moscow Open Data Portal, CC BY 4.0",
+  "attribution": "Metro, MCC and MCD: © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright. Buses and trams: Moscow Open Data Portal, datasets 60661-60666, release of 11.08.2026, CC BY 4.0, https://data.mos.ru/; timetables reduced to daytime headways",
+  "uncovered": "Points off the transport network: {count}; travel times to them are estimated from an average speed",
+  "walk": "{minutes, plural, =0 {Walk under a minute} other {Walk {minutes} min}}",
+  "ride": "{mode, select, metro {Metro} mcd {MCD} bus {Bus} tram {Tram} other {Line}} {line}: from “{board}” to “{alight}”, wait {wait} min, ride {minutes} min"
+}

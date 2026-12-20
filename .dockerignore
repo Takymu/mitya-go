@@ -1,0 +1,8 @@
+.venv
+**/__pycache__
+frontend/node_modules
+frontend/dist
+runtime/
+.env
+**/deployer.local.json
+research/vrp-rs/target

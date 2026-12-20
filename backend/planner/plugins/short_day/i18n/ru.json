@@ -1,0 +1,9 @@
+{
+  "title": "Короткий день",
+  "description": "Завершать маршруты раньше при сохранении покрытия и старших приоритетов",
+  "setting.enabled": "Короткий день",
+  "setting.after_min": "Желаемое окончание, мин",
+  "setting.per_min": "Цена минуты, м",
+  "setting.engineers": "Инженеры",
+  "explain.late-end": "Кончается в {end}, на {minutes} мин позже {limit}"
+}

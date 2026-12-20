@@ -1,0 +1,4 @@
+.ev-form { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface-2); padding: var(--space-3); border-radius: var(--radius-s); }
+.ev-form .seg { flex-wrap: wrap; }
+.ev-form-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.picked { font-size: var(--font-m); padding: var(--space-2) var(--space-3); border: 1px dashed var(--bad); border-radius: var(--radius-s); background: var(--surface); }

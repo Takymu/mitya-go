@@ -1,0 +1,16 @@
+{
+  "title": "Field simulator",
+  "description": "Drives engineers along the selected plan: GPS marks of the person and the car, visit statuses, road delays and the customer's answer; replays a recorded day",
+  "source.simulator": "Field simulator",
+  "import.jsonl": "Replay of a recorded day (JSONL)",
+  "export.jsonl": "Field record of the day (JSONL)",
+  "replay.too-large": "File {file} is larger than {max_mb} MB",
+  "replay.bad-line": "File {file}, line {line}: the record cannot be read",
+  "replay.unknown": "File {file}, line {line}: the engineer or the order is not in this day",
+  "answer.accepted": "The customer confirmed the visit at {at, time, short}",
+  "not-home.unknown": "Order {order} is not in this day",
+  "answer.waiting": "The customer has not confirmed the visit yet",
+  "answer.forgot-button": "The customer did not confirm the visit: forgot to press the button, the work goes on",
+  "answer.not-home": "The customer is not at home: the engineer waited {wait} min, the visit is interrupted",
+  "answer.forgot-visit": "The customer forgot about the visit: the work started {late} min later"
+}

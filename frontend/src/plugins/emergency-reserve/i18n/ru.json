@@ -1,0 +1,14 @@
+{
+  "settings.mode": "Режим",
+  "settings.mode.off": "Выключен",
+  "settings.mode.full": "Целые смены",
+  "settings.mode.partial": "Часть смены",
+  "settings.mode.target": "По времени реакции",
+  "settings.count": "Инженеров в резерве",
+  "settings.load_cap_min": "Обычных работ не больше, мин",
+  "settings.margin_min": "Запас под аварии, мин",
+  "settings.target_min": "Время реакции, мин",
+  "settings.share": "Доля аварий в пределах цели",
+  "settings.per_day": "Аварий за день",
+  "settings.skill": "Навык"
+}

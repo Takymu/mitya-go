@@ -1,0 +1,7 @@
+{
+  "title": "Roads for cars",
+  "description": "Driving time and distance over the road network, without it a straight line corrected for winding roads; route lines on the map follow the roads",
+  "fallback": "The road network did not answer, driving distances are estimated as a straight line corrected for winding roads",
+  "too-many-points": "More points than the road network accepts ({points} with a limit of {limit}), driving distances are estimated as a straight line corrected for winding roads",
+  "describe": "Car: {overhead} min extra, speed by trip segment (km: km/h) {speeds}; distance over OSRM roads, without it a straight line with a detour factor (km: factor) {factors}"
+}

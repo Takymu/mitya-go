@@ -1,0 +1,44 @@
+.tc-bar { align-items: center; }
+.tc-clock { flex: none; font-variant-numeric: tabular-nums; }
+.tc-clock.is-now { color: var(--muted); }
+.tc-track { flex: 1; position: relative; min-width: var(--time-track-min); padding-bottom: var(--row-l); }
+.tc-track input { display: block; width: 100%; height: var(--row-l); margin: 0; accent-color: var(--signal); }
+.tc-hours { position: absolute; left: var(--space-3); right: var(--space-3); bottom: 0; height: var(--row-l); }
+.tc-hour {
+  position: absolute;
+  left: calc(var(--tc-at) * 100%);
+  transform: translateX(-50%);
+  min-width: var(--row-l);
+  min-height: var(--row-l);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-2xs);
+  line-height: var(--row-l);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.tc-hour:hover { color: var(--signal-ink); text-decoration: underline; }
+.tc-now { flex: none; }
+.tc-now[aria-pressed='true'] { color: var(--muted); }
+.tc-zone {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  z-index: 800;
+  transform: translateX(-50%);
+  max-width: calc(100% - 2 * var(--space-7) - 2 * var(--space-6));
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-m);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.tc-zone b { font-weight: 600; }

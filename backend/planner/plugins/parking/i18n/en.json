@@ -1,0 +1,5 @@
+{
+  "title": "Parking",
+  "description": "Adds the minutes of finding a parking place and walking to the address to car trips",
+  "at-door": "Parking near the address: about {search} min of search and {walk} min on foot"
+}

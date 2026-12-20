@@ -1,0 +1,33 @@
+# ключи и секреты, в git не коммитить
+.env
+*-key.txt
+*.key
+deployer.local.json
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# runtime
+/runtime/
+data/cache/matrices/
+data/cache/geometry/
+
+# node
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# ide / os
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# исходные архивы задачи
+*.zip
+extracted/

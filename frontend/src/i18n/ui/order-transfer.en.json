@@ -1,0 +1,11 @@
+{
+  "open": "Transfer",
+  "open-assign": "Assign an engineer",
+  "title": "Choose an engineer for transfer",
+  "title-assign": "Choose an engineer",
+  "arrival": "Arrives at {time}",
+  "cancel": "Cancel",
+  "confirm": "Confirm transfer",
+  "confirm-assign": "Confirm assignment",
+  "sending": "Transferring…"
+}

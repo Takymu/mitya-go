@@ -1,0 +1,62 @@
+{
+  "id": "stage2-demo",
+  "name": "Второй этап · аварии и восстановление заявок",
+  "date": "2026-08-18",
+  "office": {"address": "Демо: офис участка", "lat": 55.7, "lon": 37.7},
+  "orders": [
+    {
+      "id": "S-A", "address": "Демо: дом А, короткий ремонт", "lat": 55.7, "lon": 37.74,
+      "skill": "local", "duration_min": 40, "base_tech_min": 40,
+      "window_start": "09:00", "window_end": "09:40", "priority_tier": 3,
+      "object_factors": {"floor": 1, "elevator": true, "entrances": 1, "apartments": 40, "wiring": "normal", "source": "synthetic"}
+    },
+    {
+      "id": "S-B", "address": "Демо: дом Б, длительный ремонт", "lat": 55.7, "lon": 37.74,
+      "skill": "local", "duration_min": 150, "base_tech_min": 150,
+      "window_start": "10:00", "window_end": "10:30", "priority_tier": 3,
+      "object_factors": {"floor": 1, "elevator": true, "entrances": 1, "apartments": 40, "wiring": "normal", "source": "synthetic"}
+    },
+    {
+      "id": "S-C", "address": "Демо: дом В, подключение", "lat": 55.7, "lon": 37.74,
+      "skill": "connection", "duration_min": 30, "base_tech_min": 20, "base_docs_min": 10,
+      "window_start": "13:00", "window_end": "13:10", "priority_tier": 2,
+      "object_factors": {"floor": 1, "elevator": true, "entrances": 1, "apartments": 40, "wiring": "normal", "source": "synthetic"}
+    }
+  ],
+  "engineers": [
+    {
+      "id": "S-LEAD", "name": "Старший инженер · автомобиль",
+      "skills": ["local", "connection", "emergency"], "transport": "car",
+      "shift_start": "09:00", "shift_end": "14:00",
+      "start": {"address": "Демо: офис участка", "lat": 55.7, "lon": 37.7},
+      "home": {"address": "Демо: дом старшего инженера, синтетическая точка", "lat": 55.705, "lon": 37.701}
+    },
+    {
+      "id": "S-CONNECT", "name": "Монтажник · утренняя смена",
+      "skills": ["connection"], "transport": "foot",
+      "shift_start": "09:00", "shift_end": "11:00",
+      "start": {"address": "Демо: офис участка", "lat": 55.7, "lon": 37.7}
+    }
+  ],
+  "events": [
+    {
+      "type": "urgent_order", "time": "09:05",
+      "order": {
+        "id": "S-U1", "address": "Демо: авария во время переезда", "lat": 55.7, "lon": 37.714,
+        "skill": "emergency", "duration_min": 150, "base_tech_min": 150,
+        "window_start": "09:05", "window_end": "11:00", "priority": "urgent", "priority_tier": 1,
+        "object_factors": {"floor": 1, "elevator": true, "entrances": 1, "apartments": 40, "wiring": "normal", "source": "synthetic"}
+      }
+    },
+    {
+      "type": "urgent_order", "time": "09:50",
+      "order": {
+        "id": "S-U2", "address": "Демо: авария во время работы", "lat": 55.7, "lon": 37.718,
+        "skill": "emergency", "duration_min": 30, "base_tech_min": 30,
+        "window_start": "09:50", "window_end": "13:00", "priority": "urgent", "priority_tier": 1,
+        "object_factors": {"floor": 1, "elevator": true, "entrances": 1, "apartments": 40, "wiring": "normal", "source": "synthetic"}
+      }
+    }
+  ],
+  "meta": {"source": "synthetic-stage2", "generator_seed": 42, "notes": "Синтетический сценарий. Режим меньше пробег, исходный штат и старт: S-A переносится в окно 12–14, S-B в очередь следующего дня. События показывают разворот в пути и завершение текущей работы перед следующей аварией."}
+}

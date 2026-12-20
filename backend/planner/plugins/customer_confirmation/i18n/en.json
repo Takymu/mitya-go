@@ -1,0 +1,15 @@
+{
+  "title": "Customer confirmation",
+  "description": "The time confirmed by the customer narrows the order window",
+  "confirm": "Undo customer confirmation",
+  "cancel": "Restore customer confirmation",
+  "args.confirm": "Specify an order and the confirmed time in whole minutes of the day",
+  "args.cancel": "Specify an order to cancel its customer confirmation",
+  "order.unknown": "Order {order} is not in this day",
+  "window.missing": "Order {order} has no customer window",
+  "outside-window": "The confirmed time must be within the customer window {start, time, short}-{end, time, short} for order {order}",
+  "confirmed": "The customer confirmed arrival at {at, time, short}, window {start, time, short}-{end, time, short}",
+  "violated": "The visit start at {begin, time, short} is outside the confirmed window {start, time, short}-{end, time, short}",
+  "settings.before_min": "Tolerance before the confirmed time, min",
+  "settings.after_min": "Tolerance after the confirmed time, min"
+}

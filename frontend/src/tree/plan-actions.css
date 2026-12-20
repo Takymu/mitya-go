@@ -1,0 +1,2 @@
+.sh-context-menu [role='menuitem'].tr-destructive, .tr-action-buttons .tr-destructive { color: var(--bad); }
+.sh-context-menu [role='menuitem'].tr-destructive:hover:not(:disabled), .sh-context-menu [role='menuitem'].tr-destructive:focus:not(:disabled), .tr-action-buttons .tr-destructive:hover:not(:disabled) { color: var(--bad); background: var(--bad-soft); }

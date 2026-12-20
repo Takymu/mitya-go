@@ -1,0 +1,95 @@
+.map-shell .leaflet-overlay-pane path { vector-effect: non-scaling-stroke; }
+
+.trail-legend {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--font-2xs);
+  pointer-events: none;
+}
+.trail-legend-title { color: var(--muted); font-weight: 600; }
+.trail-legend ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.trail-legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.trail-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-legend-wide { grid-column: 1 / -1; }
+.trail-legend-sample { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); width: 46px; /* ds-allow-hardcode: ширина образца линии в легенде */ }
+.trail-legend-line { flex: 1 1 auto; min-width: 0; height: 10px; /* ds-allow-hardcode: высота образца линии в SVG */ overflow: visible; }
+.trail-legend-line line { stroke: currentColor; stroke-linecap: round; }
+.trail-legend .transport-icon { flex: none; width: var(--icon-s); height: var(--icon-s); color: var(--ink); }
+.trail-turn-dot { width: var(--marker-xs); height: var(--marker-xs); margin-left: var(--space-3); border: var(--line-2) solid var(--warn); border-radius: 50%; background: var(--surface); }
+
+.trail-icon-wrap { background: none; border: none; cursor: pointer; }
+.trail-icon {
+  display: grid;
+  place-items: center;
+  width: var(--row-l);
+  height: var(--row-l);
+  color: var(--c);
+  transform: rotate(var(--turn));
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 var(--line-1) var(--surface)) drop-shadow(0 0 var(--line-1) var(--surface));
+  pointer-events: none;
+}
+.trail-icon-wrap:focus-visible { outline: var(--line-2) solid var(--focus); outline-offset: var(--space-1); }
+.trail-trail { width: var(--marker-xs); height: var(--marker-xs); fill: currentColor; }
+.trail-vehicle {
+  width: var(--marker-xs);
+  height: var(--marker-xs);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trail-icon-wrap:is(:hover, :focus-visible, .trail-icon-active) .trail-trail,
+.trail-icon-wrap:is(:hover, :focus-visible, .trail-icon-active) .trail-vehicle {
+  width: var(--icon-m);
+  height: var(--icon-m);
+}
+
+.parking-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: var(--row-l);
+  height: var(--row-l);
+  margin-left: calc(var(--row-l) / -2);
+  margin-top: calc(var(--row-l) / -2);
+  background: none;
+  border: none;
+}
+.parking-marker {
+  display: grid;
+  place-items: center;
+  width: var(--row-l);
+  height: var(--row-l);
+  pointer-events: none;
+}
+.parking-glyph {
+  width: var(--row-l);
+  height: var(--row-l);
+  stroke: var(--parking-sign-ink);
+  stroke-width: var(--parking-sign-border);
+  fill: var(--parking-sign-fill);
+  flex: none;
+}
+.parking-glyph path { fill: none; stroke-width: var(--line-2); }
+.parking-icon-wrap:is(:hover, :focus-visible) .parking-glyph { fill: var(--parking-sign-hover); }
+.parking-icon-wrap:focus-visible { outline: var(--line-2) solid var(--focus); outline-offset: var(--space-1); }
+.parking-walk { stroke: var(--ink); stroke-width: var(--line-2); stroke-dasharray: var(--line-1) var(--space-2); stroke-linecap: round; }
+.parking-tried .parking-marker { opacity: var(--parking-tried-opacity); }
+
+.parking-at-door {
+  margin-left: calc(var(--parking-door-offset) - var(--row-l) / 2);
+  margin-top: calc(-1 * var(--parking-door-offset) - var(--row-l) / 2);
+}
+.parking-at-door::before {
+  content: '';
+  position: absolute;
+  right: 50%;
+  top: 50%;
+  width: calc(var(--parking-door-offset) * 1.414214);
+  border-top: var(--line-1) dotted var(--parking-sign-fill);
+  transform: rotate(-45deg);
+  transform-origin: right center;
+  pointer-events: none;
+}

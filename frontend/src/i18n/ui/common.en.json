@@ -1,0 +1,10 @@
+{
+  "cancel": "Cancel",
+  "close": "Close",
+  "save": "Save",
+  "apply": "Apply",
+  "unit.km": "km",
+  "unit.min": "min",
+  "unit.h": "h",
+  "orders": "{count, plural, one {# order} other {# orders}}"
+}

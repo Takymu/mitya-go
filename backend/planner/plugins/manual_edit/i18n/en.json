@@ -1,0 +1,21 @@
+{
+  "title": "Manual edits",
+  "description": "The dispatcher moves an order to another engineer or place, removes it from a route or pins it; the validator checks every edit",
+  "move": "Undo the move",
+  "unassign": "Undo the removal",
+  "pin": "Undo the pin",
+  "unpin": "Undo the unpin",
+  "no-plan": "Open a plan to edit it",
+  "args": "The edit could not be read: it needs an order, an engineer and a place in the route",
+  "args.order": "The edit could not be read: it needs an order",
+  "order.unknown": "Order {order} is not in this day",
+  "move.unknown-engineer": "Engineer {engineer} is not in this day",
+  "move.frozen": "The visit for order {order} has already started or finished: it cannot be moved or removed from the route",
+  "move.closed": "{engineer} is unavailable for new orders",
+  "move.before-frozen": "An order cannot be placed before visits that have already started",
+  "move.no-room": "{engineer} cannot take order {order}: it does not fit into the route",
+  "unassign.pinned": "Order {order} is pinned: unpin it first",
+  "pin.not-placed": "The pinned order was not placed in this run",
+  "pin.emergency": "Emergency {order} took its place",
+  "removed": "Removed from the route by the dispatcher"
+}

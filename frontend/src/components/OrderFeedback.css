@@ -1,0 +1,4 @@
+.order-feedback { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.order-feedback strong { display: flex; align-items: center; gap: var(--space-2); }
+.order-feedback svg { flex: none; width: var(--icon-m); height: var(--icon-m); stroke-width: var(--line-2); color: var(--ink); }
+.order-feedback p { margin: 0; white-space: pre-wrap; }

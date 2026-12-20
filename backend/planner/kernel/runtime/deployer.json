@@ -1,0 +1,63 @@
+{
+  "plugins": [
+    "manual-edit",
+    "tags",
+    "coverage-tiers",
+    "skills-equipment",
+    "time-windows",
+    "customer-confirmation",
+    "lunch-break",
+    "start-home",
+    "start-office",
+    "travel-roads",
+    "parking",
+    "travel-transit",
+    "travel-basic",
+    "duration-variable",
+    "duration-normative",
+    "fleet-size",
+    "load-balance",
+    "short-day",
+    "zones",
+    "stability",
+    "execution-facts",
+    "rating",
+    "reserve-pool",
+    "reachability",
+    "recommendations",
+    "data-beeline",
+    "export",
+    "kpi-industry",
+    "engine-ortools",
+    "engine-external",
+    "emergency-dispatch",
+    "emergency-stress",
+    "engineer-link",
+    "field-http",
+    "field-sim",
+    "engine-baseline"
+  ],
+  "required": ["engineer-link", "field-http", "reserve-pool"],
+  "settings": {
+    "kernel": {
+      "engine": "engine-external",
+      "tiers": ["emergency", "pinned", "coverage", "rating", "engineers", "km"],
+      "tier_merges": {"rating": "bounded", "pinned": "weighted"}
+    },
+    "engine-external": {
+      "threads": 1
+    },
+    "duration-variable": {
+      "synthesize": false
+    },
+    "data-beeline": {
+      "geocoders": ["dadata", "yandex", "nominatim", "photon"]
+    },
+    "field-sim": {
+      "enabled": false
+    },
+    "short-day": {
+      "enabled": false
+    }
+  }
+}

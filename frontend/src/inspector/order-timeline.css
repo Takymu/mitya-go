@@ -1,0 +1,11 @@
+.order-timeline { padding: var(--space-3) var(--space-4); font-size: var(--font-12); }
+.order-timeline-id { font-size: var(--font-13); font-weight: 600; overflow-wrap: anywhere; margin-bottom: var(--space-2); }
+.order-timeline ol { list-style: none; padding: 0; margin: 0; }
+.order-timeline li { display: grid; grid-template-columns: var(--marker-xs) minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-height: var(--row-l); color: var(--muted); }
+.order-timeline-marker { width: var(--marker-xs); height: var(--marker-xs); border-radius: 50%; border: var(--line-1) solid var(--line); box-sizing: border-box; }
+.order-timeline .complete .order-timeline-marker { background: var(--muted); border-color: var(--muted); }
+.order-timeline .current { color: var(--signal-ink); font-weight: 600; background: var(--signal-soft); border-radius: var(--radius-s); }
+.order-timeline .current .order-timeline-marker { background: var(--signal); border-color: var(--signal); }
+.order-timeline .future { color: var(--faint); }
+.order-timeline time { font-variant-numeric: tabular-nums; }
+.order-timeline-detail { grid-column: 2 / -1; font-weight: 400; overflow-wrap: anywhere; padding-bottom: var(--space-2); }

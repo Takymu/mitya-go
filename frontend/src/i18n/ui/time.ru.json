@@ -1,0 +1,17 @@
+{
+  "toggle": "Курсор времени",
+  "slider": "Время на карте",
+  "now": "Сейчас",
+  "hour": "Перейти к {time, time, short}",
+  "statuses": "Инженеры в {time, time, short}",
+  "status.moving": "в пути",
+  "status.onsite": "на объекте",
+  "status.waiting": "ждут окна",
+  "status.lunch": "обед",
+  "status.idle": "свободны",
+  "status.done": "смена окончена",
+  "status.unavailable": "недоступны",
+  "status.delayed": "задержка",
+  "zone": "Зона",
+  "zone.orders": "{count, plural, one {# заявка} few {# заявки} many {# заявок} other {# заявки}} в зоне"
+}

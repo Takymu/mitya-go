@@ -1,0 +1,207 @@
+.rc-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--gap);
+  height: 100%;
+  min-width: 0;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.rc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.rc-head h3 {
+  margin: 0;
+  font-size: var(--font-l);
+}
+
+.rc-count {
+  color: var(--muted);
+  font-size: var(--font-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-4xl)), 1fr));
+  align-items: start;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-order {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--line-1) solid var(--line-soft);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+
+.rc-order > * {
+  min-width: 0;
+}
+
+.rc-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rc-order-id {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-kind {
+  color: var(--warn);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+
+.rc-kind.dropped {
+  color: var(--bad);
+}
+
+.rc-address,
+.rc-reason,
+.rc-figure,
+.rc-muted {
+  margin: 0;
+  font-size: var(--font-s);
+  overflow-wrap: anywhere;
+}
+
+.rc-address,
+.rc-muted {
+  color: var(--muted);
+}
+
+.rc-reason {
+  color: var(--bad);
+}
+
+.rc-option {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--line-1) solid var(--line-soft);
+}
+
+.rc-option h4,
+.rc-queue h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.rc-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rc-choices {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rc-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--line-1) solid var(--line-soft);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-s);
+  cursor: pointer;
+}
+
+.rc-choice.on {
+  border-color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.rc-choice input {
+  margin-top: var(--space-1);
+}
+
+.rc-agreed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-s);
+  cursor: pointer;
+}
+
+.rc-expand {
+  justify-self: start;
+}
+
+.rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rc-error {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bad-soft);
+  font-size: var(--font-s);
+}
+
+.rc-error p {
+  margin: 0;
+}
+
+.rc-note {
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  color: var(--muted);
+  font-size: var(--font-m);
+}
+
+.rc-queue {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--line-1) solid var(--line-soft);
+}
+
+.rc-queue h3 {
+  font-size: var(--font-m);
+  text-transform: uppercase;
+}
+
+.rc-queue ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-queue li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--font-s);
+}

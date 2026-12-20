@@ -1,0 +1,69 @@
+{
+  "explanations": [
+    {
+      "message": {
+        "key": "emergency-dispatch.assigned",
+        "params": {
+          "order": "SOS-1407",
+          "engineer": "E07",
+          "at": 847
+        }
+      },
+      "order_id": "SOS-1407",
+      "engineer_id": "E07",
+      "topic": "who"
+    },
+    {
+      "message": {
+        "key": "skills-equipment.skill-ok",
+        "params": {
+          "engineer": "E07",
+          "skill": "emergency"
+        }
+      },
+      "order_id": "SOS-1407",
+      "engineer_id": "E07",
+      "topic": "checks"
+    },
+    {
+      "message": {
+        "key": "time-windows.inside",
+        "params": {
+          "start": 884,
+          "window_start": 847,
+          "window_end": 1439
+        }
+      },
+      "order_id": "SOS-1407",
+      "engineer_id": "E07",
+      "topic": "checks"
+    },
+    {
+      "message": {
+        "key": "travel-roads.leg",
+        "params": {
+          "minutes": 14,
+          "km": 6.8
+        }
+      },
+      "order_id": "SOS-1407",
+      "engineer_id": "E07",
+      "topic": "travel"
+    },
+    {
+      "message": {
+        "key": "emergency-dispatch.alternatives",
+        "params": {
+          "engineers": [
+            "E10",
+            "E03"
+          ]
+        }
+      },
+      "order_id": "SOS-1407",
+      "engineer_id": null,
+      "topic": "alternatives"
+    }
+  ],
+  "recommendations": []
+}

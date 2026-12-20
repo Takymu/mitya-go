@@ -1,0 +1,12 @@
+{
+  "title": "External engine",
+  "description": "Orders the jobs of each engineer with an external solver run as a process or over HTTP.",
+  "not-found": "External engine {command} not found",
+  "exit": "The external engine stopped with error code {code}",
+  "http": "The external engine server answered with error {status}",
+  "cut": "The answer of the external engine server broke off",
+  "unreachable": "The external engine server is unreachable",
+  "islands": "All search threads of the external engine failed in this run",
+  "timeout": "The external engine did not finish within {seconds} s",
+  "no-answer": "The external engine gave no answer in this run"
+}

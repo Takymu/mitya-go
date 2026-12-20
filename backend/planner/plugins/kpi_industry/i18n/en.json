@@ -1,0 +1,13 @@
+{
+  "title": "Industry indicators",
+  "description": "Emergencies within the norm, margin before the window ends, engineer load, travel share and waiting in the plan summary and comparison",
+  "emergencies-in-norm": "Emergencies within {norm} min",
+  "visits-with-margin": "Visits with at least {margin} min to spare",
+  "orders-per-engineer": "Orders per engineer",
+  "load-least": "Least loaded engineer",
+  "load-most": "Most loaded engineer",
+  "load-spread": "Engineer load spread",
+  "travel-share": "Share of time on the road",
+  "wait-median": "Waiting, median per visit",
+  "wait-total": "Waiting per day"
+}

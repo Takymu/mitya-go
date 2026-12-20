@@ -1,0 +1,264 @@
+{
+  "a": {
+    "id": "p-0101",
+    "version": 1
+  },
+  "b": {
+    "id": "p-0102",
+    "version": 2
+  },
+  "metrics": [
+    {
+      "key": "coverage-tiers.emergencies",
+      "label": {
+        "key": "coverage-tiers.metric.emergencies",
+        "params": {}
+      },
+      "unit": "count",
+      "better": "higher",
+      "a": 0.0,
+      "b": 1.0,
+      "delta": 1.0,
+      "verdict": "better"
+    },
+    {
+      "key": "kernel.placed",
+      "label": {
+        "key": "kernel.metric.placed",
+        "params": {}
+      },
+      "unit": "count",
+      "better": "higher",
+      "a": 9.0,
+      "b": 10.0,
+      "delta": 1.0,
+      "verdict": "better"
+    },
+    {
+      "key": "kernel.engineers",
+      "label": {
+        "key": "kernel.metric.engineers",
+        "params": {}
+      },
+      "unit": "count",
+      "better": "lower",
+      "a": 3.0,
+      "b": 3.0,
+      "delta": 0.0,
+      "verdict": "same"
+    },
+    {
+      "key": "kernel.distance",
+      "label": {
+        "key": "kernel.metric.distance",
+        "params": {}
+      },
+      "unit": "m",
+      "better": "lower",
+      "a": 53574.0,
+      "b": 69610.0,
+      "delta": 16036.0,
+      "verdict": "worse"
+    },
+    {
+      "key": "kernel.distance.spent",
+      "label": {
+        "key": "kernel.metric.distance-spent",
+        "params": {}
+      },
+      "unit": "m",
+      "better": null,
+      "a": 0.0,
+      "b": 41479.0,
+      "delta": 41479.0,
+      "verdict": null
+    },
+    {
+      "key": "kernel.distance.left",
+      "label": {
+        "key": "kernel.metric.distance-remaining",
+        "params": {}
+      },
+      "unit": "m",
+      "better": "lower",
+      "a": 53574.0,
+      "b": 28131.0,
+      "delta": -25443.0,
+      "verdict": "better"
+    },
+    {
+      "key": "kernel.time",
+      "label": {
+        "key": "kernel.metric.time",
+        "params": {}
+      },
+      "unit": "min",
+      "better": "lower",
+      "a": 107.0,
+      "b": 139.0,
+      "delta": 32.0,
+      "verdict": "worse"
+    },
+    {
+      "key": "kernel.time.spent",
+      "label": {
+        "key": "kernel.metric.time-spent",
+        "params": {}
+      },
+      "unit": "min",
+      "better": null,
+      "a": 0.0,
+      "b": 83.0,
+      "delta": 83.0,
+      "verdict": null
+    },
+    {
+      "key": "kernel.time.left",
+      "label": {
+        "key": "kernel.metric.time-remaining",
+        "params": {}
+      },
+      "unit": "min",
+      "better": "lower",
+      "a": 107.0,
+      "b": 56.0,
+      "delta": -51.0,
+      "verdict": "better"
+    }
+  ],
+  "violations_added": [],
+  "violations_resolved": [],
+  "flows": [
+    {
+      "source": "E02",
+      "target": "E02",
+      "orders": [
+        "V-012",
+        "V-008",
+        "V-038"
+      ]
+    },
+    {
+      "source": "E02",
+      "target": "E10",
+      "orders": [
+        "V-002"
+      ]
+    },
+    {
+      "source": "E07",
+      "target": "E07",
+      "orders": [
+        "V-009",
+        "V-045",
+        "V-047"
+      ]
+    },
+    {
+      "source": "E10",
+      "target": "E10",
+      "orders": [
+        "V-010",
+        "V-013"
+      ]
+    },
+    {
+      "source": null,
+      "target": "E07",
+      "orders": [
+        "SOS-1407"
+      ]
+    },
+    {
+      "source": null,
+      "target": null,
+      "orders": [
+        "V-039"
+      ]
+    }
+  ],
+  "visits": [
+    {
+      "order_id": "SOS-1407",
+      "kind": "placed",
+      "source": null,
+      "target": "E07",
+      "before": null,
+      "after": {
+        "order_id": "SOS-1407",
+        "depart": 870,
+        "arrive": 884,
+        "start": 884,
+        "finish": 964,
+        "travel_min": 14,
+        "travel_m": 6850,
+        "frozen": false,
+        "finished": false
+      }
+    },
+    {
+      "order_id": "V-002",
+      "kind": "moved",
+      "source": "E02",
+      "target": "E10",
+      "before": {
+        "order_id": "V-002",
+        "depart": 1030,
+        "arrive": 1053,
+        "start": 1080,
+        "finish": 1150,
+        "travel_min": 23,
+        "travel_m": 11382,
+        "frozen": false,
+        "finished": false
+      },
+      "after": {
+        "order_id": "V-002",
+        "depart": 910,
+        "arrive": 930,
+        "start": 1080,
+        "finish": 1150,
+        "travel_min": 20,
+        "travel_m": 10241,
+        "frozen": false,
+        "finished": false
+      }
+    },
+    {
+      "order_id": "V-038",
+      "kind": "shifted",
+      "source": "E02",
+      "target": "E02",
+      "before": {
+        "order_id": "V-038",
+        "depart": 1150,
+        "arrive": 1151,
+        "start": 1151,
+        "finish": 1181,
+        "travel_min": 1,
+        "travel_m": 713,
+        "frozen": false,
+        "finished": false
+      },
+      "after": {
+        "order_id": "V-038",
+        "depart": 1030,
+        "arrive": 1052,
+        "start": 1080,
+        "finish": 1110,
+        "travel_min": 22,
+        "travel_m": 11040,
+        "frozen": false,
+        "finished": false
+      }
+    }
+  ],
+  "changes": 3,
+  "orders": 11,
+  "engineers": 4,
+  "touched": [
+    "E02",
+    "E07",
+    "E10"
+  ]
+}

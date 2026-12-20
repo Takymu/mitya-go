@@ -1,0 +1,35 @@
+{
+  "engineers": {
+    "E01": {
+      "engineer_id": "E01",
+      "marks": [
+        {
+          "t_s": 29700,
+          "lat": 55.752,
+          "lon": 37.611,
+          "accuracy_m": null,
+          "speed_kmh": null
+        },
+        {
+          "t_s": 29760,
+          "lat": 55.754,
+          "lon": 37.615,
+          "accuracy_m": null,
+          "speed_kmh": null
+        }
+      ],
+      "status": {
+        "status": "departed",
+        "order_id": "V-057",
+        "t_s": 29730
+      },
+      "last_mark_s": 29760
+    },
+    "E02": {
+      "engineer_id": "E02",
+      "marks": [],
+      "status": null,
+      "last_mark_s": null
+    }
+  }
+}
