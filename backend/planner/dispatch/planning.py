@@ -105,7 +105,7 @@ class Planner:
             self.cache[key] = self.check(wid, seq)[0]
         return self.cache[key]
 
-    def options(self, job: Job, preferred: str = ""):
+    def options(self, job: Job, preferred: str = "", *, refused: dict[str, str] | None = None):
         """Цена добавленной дороги, нагрузки, срочности и последнего плеча домой."""
         choices = []
         rejected = Counter()
@@ -117,6 +117,8 @@ class Planner:
             issue = self.reasons[job.id, wid]
             if issue or len(seq) >= w.limit:
                 rejected[issue or "Достигнут лимит"] += 1
+                if refused is not None:
+                    refused[wid] = issue or "Достигнут лимит смены"
                 continue
             existing = self.route(wid, seq)
             frozen = max((i + 1 for i, key in enumerate(seq)
@@ -142,6 +144,8 @@ class Planner:
                 choices.append(best)
             else:
                 rejected["Не успевает в окно или до конца смены"] += 1
+                if refused is not None:
+                    refused[wid] = "Не успевает в окно или до конца смены"
         choices.sort(key=lambda c: (c.score, c.visit.start, c.worker))
         reason = " · ".join(f"{key} ({count})" for key, count in rejected.most_common())
         if not choices and earliest:
@@ -175,13 +179,20 @@ class Planner:
         day.routes = self.routes
 
     def select(self, job: Job, wid: str):
-        options, _ = self.options(job)
+        origin = job.owner or self.day.proposals.get(job.id)
+        if job.status not in ("open", "assigned") or not origin or job.id not in self.routes[origin]:
+            raise ValueError("Можно передать только запланированную заявку до принятия мастером")
+        if origin == wid:
+            raise ValueError("Заявка уже у этого мастера")
+        refused = {}
+        options, _ = self.options(job, preferred=wid, refused=refused)
         selected = next((c for c in options if c.worker == wid), None)
         if not selected:
-            raise ValueError("Такое назначение сейчас невозможно. Пересчитайте план")
-        for seq in self.routes.values():
-            if job.id in seq:
-                seq.remove(job.id)
+            raise ValueError(refused.get(wid, "Такое назначение сейчас невозможно. Пересчитайте план"))
+        remaining = [key for key in self.routes[origin] if key != job.id]
+        if self.check(origin, remaining)[1]:
+            raise ValueError("После передачи нарушается расписание исходного мастера")
+        self.routes[origin] = remaining
         self.routes[wid] = selected.sequence
         self.day.routes = self.routes
         self.day.proposals.pop(job.id, None)
@@ -202,6 +213,36 @@ class Planner:
 
     def evaluate(self):
         return evaluate(self.routes, self.instance, self.nodes, self.state)
+
+    def schedule(self, result):
+        """Ready time, travel, visits and free intervals on the same clock as the validator.
+
+        For an early arrival, the worker can depart later and still meet the
+        window. Display that margin *before* travel so it isn't counted twice.
+        """
+        schedule = {}
+        for wid, route in result.routes.items():
+            worker = self.day.workers[wid]
+            cursor = max(minute(worker.start), self.now)
+            end = minute(worker.end)
+            slots, free, closed = [], [], []
+            for visit in route.visits:
+                job = self.day.jobs[visit.order_id]
+                if job.status == "done":
+                    closed.append(job.id)
+                    continue
+                depart = visit.start - visit.travel_min
+                if cursor < depart and not worker.absent:
+                    free.append([cursor, min(depart, end)])
+                slots.append(dict(job=job.id, depart=depart, start=visit.start, finish=visit.finish,
+                                  minutes=visit.travel_min, metres=visit.travel_m,
+                                  late=visit.finish > min(minute(job.end), end)))
+                cursor = visit.finish
+            if cursor < end and not worker.absent:
+                free.append([cursor, end])
+            schedule[wid] = dict(slots=slots, free=[(a,b) for a,b in free if b > a], closed=closed,
+                                 travel=route.travel_min, work=route.work_min)
+        return schedule
 
     def history(self):
         if not self.day.jobs or any(j.actual not in self.routes for j in self.day.jobs.values()):

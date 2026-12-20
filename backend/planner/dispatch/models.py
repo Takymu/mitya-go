@@ -81,6 +81,16 @@ class Entry(BaseModel):
     source: str = "desk"
 
 
+class Transfer(BaseModel):
+    """Reversible state of the two routes, without any Telegram credentials."""
+    job: str
+    origin: str
+    target: str
+    assigned: bool
+    routes: dict[str, list[str]]
+    elapsed: int
+
+
 class Day(BaseModel):
     day: date
     routing_version: int = ROUTING_VERSION
@@ -94,6 +104,7 @@ class Day(BaseModel):
     routes: dict[str, list[str]] = {}
     started: float | None = None
     elapsed: int = 0
+    transfer: Transfer | None = None
 
     def now(self) -> int:
         current = datetime.now(NOVOSIBIRSK)

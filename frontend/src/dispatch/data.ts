@@ -34,7 +34,27 @@ export type Option = {
   finish: string
   home: boolean
 }
-export type Choices = { revision: number; choices: Option[]; reason: string }
+export type Choices = { revision: number; choices: Option[]; reason: string; refused: Record<string, string> }
+export type VisitSlot = {
+  job: string
+  depart: number
+  start: number
+  finish: number
+  minutes: number
+  metres: number
+  late: boolean
+}
+export type DailySchedule = Record<
+  string,
+  {
+    slots: VisitSlot[]
+    free: [number, number][]
+    closed: string[]
+    travel: number
+    work: number
+  }
+>
+export type TransferPreview = { schedule: DailySchedule; geometry: Geometry; revision: number }
 export const modes = { car: 'Авто', bike: 'Велосипед', foot: 'Пешком' }
 export type RoadLeg = {
   job: string
@@ -54,6 +74,8 @@ export type Shift = {
   home_rule: boolean
   routes: Record<string, string[]>
   geometry: Geometry
+  schedule: DailySchedule
+  undo: string | null
   invalid: boolean
   log: {
     at: number

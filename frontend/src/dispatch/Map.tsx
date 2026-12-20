@@ -80,15 +80,17 @@ export function CityMap({
   job,
   choose,
   preview,
+  initialFocus = 'all',
 }: {
   s: Shift
   job: Job
   choose: (id: string) => void
   preview: string
+  initialFocus?: 'all' | 'worker' | 'leg'
 }) {
   const element = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map>()
-  const [focus, setFocus] = useState<'all' | 'worker' | 'leg'>('all')
+  const [focus, setFocus] = useState<'all' | 'worker' | 'leg'>(initialFocus)
   const wid = preview || job.owner || job.proposed || ''
   const worker = s.workers.find((w) => w.id === wid)
   const key =
@@ -173,9 +175,10 @@ export function CityMap({
         : [...path, point(job)]
     if (shown === 'worker' && worker) fit.push(point(worker))
     if (shown !== 'all' && !geometry) return
+    const compact = m.getSize().y < 345
     m.fitBounds(L.latLngBounds(fit), {
-      paddingTopLeft: [40, 72],
-      paddingBottomRight: [50, 65],
+      paddingTopLeft: compact ? [75, 28] : [40, 72],
+      paddingBottomRight: compact ? [60, 32] : [50, 65],
       maxZoom: shown === 'all' ? 13 : 16.5,
       animate: false,
     })

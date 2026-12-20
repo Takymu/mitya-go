@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarDays,
+  ChartGantt,
   ChartNoAxesColumn,
   CheckCheck,
   CircleCheck,
@@ -22,11 +23,13 @@ import '@fontsource/ibm-plex-sans/700.css'
 import { type Shift, type Worker, type Send, date, read, sorted } from './data'
 import { Forms } from './Forms'
 import { Queue } from './Queue'
+import { Schedule } from './Schedule'
 import { Field, People, Report } from './Views'
 import './desk.css'
 
 const tabs = [
   ['Смена', Map],
+  ['Расписание', ChartGantt],
   ['Мастера', UsersRound],
   ['Бот мастера', Plane],
   ['Отчёт', ChartNoAxesColumn],
@@ -40,6 +43,7 @@ function Desk() {
   const [worker, edit] = useState<Worker>()
   const [mode, open] = useState('')
   const [busy, wait] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [toast, notify] = useState({ text: '', error: false })
   const lock = useRef(false)
   const inform = useCallback((text: string, error = false) => notify({ text, error }), [])
@@ -166,24 +170,24 @@ function Desk() {
         </button>
       </header>
       <div className="toolbar">
-        <h1>{['План смены', 'Мастера', 'Бот мастера', 'Отчёт за смену'][tab]}</h1>
+        <h1>{['План смены', 'Расписание', 'Мастера', 'Бот мастера', 'Отчёт за смену'][tab]}</h1>
         <span className="date">
           <CalendarDays />
           {date(s.day)}
         </span>
-        {tab === 0 && (
+        {tab <= 1 && (
           <div className="actions right">
-            <button className="outline" onClick={() => open('import')}>
+            <button className="outline" disabled={previewing} onClick={() => open('import')}>
               <Upload />
               Импорт
             </button>
-            <button className="outline" onClick={() => open('new')}>
+            <button className="outline" disabled={previewing} onClick={() => open('new')}>
               <Plus />
               Новая заявка
             </button>
             <button
               className={pending ? 'outline' : 'primary'}
-              disabled={busy}
+              disabled={busy || previewing}
               onClick={() => send('plan', {}, 'План рассчитан · проверьте предложения')}
             >
               <RefreshCw />
@@ -192,7 +196,7 @@ function Desk() {
             {!!pending && (
               <button
                 className="primary"
-                disabled={busy || s.invalid}
+                disabled={busy || s.invalid || previewing}
                 onClick={() => send('confirm', {}, 'Назначения подтверждены')}
               >
                 <CheckCheck />
@@ -201,7 +205,7 @@ function Desk() {
             )}
           </div>
         )}
-        {tab === 3 && (
+        {tab === 4 && (
           <span className="right muted">
             <Inbox />
             {s.demo ? 'Синтетические данные · ' : ''}Расчёт без учёта пробок
@@ -218,11 +222,25 @@ function Desk() {
           busy={busy}
           field={() => {
             change(job.owner)
-            go(2)
+            go(3)
           }}
         />
       )}
       {tab === 1 && (
+        <Schedule
+          onPreview={setPreviewing}
+          s={s}
+          job={job}
+          choose={choose}
+          send={send}
+          busy={busy}
+          field={() => {
+            change(job.owner)
+            go(3)
+          }}
+        />
+      )}
+      {tab === 2 && (
         <People
           s={s}
           send={send}
@@ -232,7 +250,7 @@ function Desk() {
           }}
         />
       )}
-      {tab === 2 && (
+      {tab === 3 && (
         <Field
           s={s}
           send={send}
@@ -240,7 +258,7 @@ function Desk() {
           change={change}
         />
       )}
-      {tab === 3 && <Report s={s} />}
+      {tab === 4 && <Report s={s} />}
       {mode && (
         <Forms s={s} mode={mode} worker={worker} close={() => open('')} send={send} busy={busy} load={load} />
       )}

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from planner.paths import RUNTIME_DIR
 from .imports import example, parse
-from .models import NOVOSIBIRSK, ROUTING_VERSION, Day, Job, Request, Worker, minute
+from .models import NOVOSIBIRSK, ROUTING_VERSION, Day, Job, Request, Transfer, Worker, minute
 from .planning import Planner
 
 
@@ -86,15 +86,22 @@ def mark(day: Day, job: Job, worker: str, action: str, reason="", source="desk")
 
 
 def assign(day: Day, job: Job, wid: str, reason: str):
-    recommended = day.proposals.get(job.id)
-    if job.status != "open" or not recommended:
-        raise Conflict("Обновите план перед назначением")
+    recommended = job.owner or day.proposals.get(job.id)
+    if job.status not in ("open", "assigned") or not recommended:
+        raise Conflict("Заявка уже принята, закрыта или недоступна для передачи")
+    if wid not in day.workers:
+        raise ValueError("Мастер не найден")
     manual = recommended != wid
+    if not manual and job.owner:
+        raise Conflict("Заявка уже у этого мастера")
     if manual and not reason.strip():
         raise ValueError("Укажите причину замены")
     planner = Planner(day)
     if manual:
+        change = Transfer(job=job.id, origin=recommended, target=wid, assigned=bool(job.owner),
+                          routes={k: list(planner.routes[k]) for k in (recommended, wid)}, elapsed=day.elapsed)
         planner.select(job, wid)
+        day.transfer = change
     else:
         if planner.check(wid, day.routes[wid])[1]:
             raise Conflict("Окно изменилось. Пересчитайте план")
@@ -102,21 +109,58 @@ def assign(day: Day, job: Job, wid: str, reason: str):
     confirm(day, job, wid, manual, reason)
 
 
-def confirm(day: Day, job: Job, wid: str, manual=False, reason=""):
+def dispatch(day: Day, job: Job, wid: str):
+    """Issue a fresh assignment. Old bot callbacks must stop working."""
     job.status, job.owner = "assigned", wid
     job.assigned = time.time()
     job.ticket = secrets.token_hex(8)
     job.delivery = "queued" if not day.demo and os.getenv("MITYA_BOT_TOKEN") else "local"
+
+
+def confirm(day: Day, job: Job, wid: str, manual=False, reason=""):
+    dispatch(day, job, wid)
     if day.started is not None:
         day.elapsed = round(job.assigned - day.started)
-    day.record("replace" if manual else "assign", "Замена мастера" if manual else "Подтверждено",
+    label = f"Передача от мастера {day.workers[day.transfer.origin].name}" if manual else "Подтверждено"
+    day.record("replace" if manual else "assign", label,
                job=job.id, worker=wid, reason=reason.strip())
+
+
+def last_transfer(day: Day):
+    change = day.transfer
+    if not change or not day.log or day.log[-1].action != "replace":
+        return None
+    job = day.jobs.get(change.job)
+    if job and job.status == "assigned" and job.owner == change.target:
+        return change
+    return None
+
+
+def undo_transfer(day: Day):
+    change = last_transfer(day)
+    if not change:
+        raise Conflict("Смена уже изменилась. Отменить передачу нельзя")
+    planner = Planner(day)
+    if any(planner.check(wid, seq)[1] for wid, seq in change.routes.items()):
+        raise Conflict("Вернуть прежнее расписание уже нельзя. Проверьте сроки")
+    job = day.jobs[change.job]
+    day.routes.update(change.routes)
+    if change.assigned:
+        dispatch(day, job, change.origin)
+    else:
+        job.status, job.owner, job.assigned = "open", "", None
+        job.ticket = job.delivery = ""
+        day.proposals[job.id] = change.origin
+    day.transfer, day.elapsed = None, change.elapsed
+    day.record("undo", "Перенос отменён", job=job.id, worker=change.origin)
 
 
 def command(day: Day, action: str, key="", worker="", reason="", data=None):
     if action == "demo":
         return demo()
-    if action == "plan":
+    if action == "undo":
+        undo_transfer(day)
+    elif action == "plan":
         Planner(day).rebuild(stable=False)
         day.record("plan", "Пересчитан план смены")
     elif action == "home":
@@ -177,7 +221,8 @@ def view(day: Day):
     visits = {v.order_id: v for r in result.routes.values() for v in r.visits}
     travel = sum(r.travel_min for r in result.routes.values())
     work = sum(r.work_min for r in result.routes.values())
-    assignments = [e for e in day.log if e.action in ("assign", "replace")]
+    assignments = [e for i, e in enumerate(day.log) if e.action in ("assign", "replace")
+                   and not (i+1 < len(day.log) and day.log[i+1].action == "undo")]
     jobs = []
     late = 0
     for j in day.jobs.values():
@@ -197,5 +242,6 @@ def view(day: Day):
                   finished=sum(j.status == "done" for j in day.jobs.values()),
                   elapsed=day.elapsed)
     return dict(day=day.day, demo=day.demo, revision=day.revision, jobs=jobs, workers=list(day.workers.values()),
+                schedule=planner.schedule(result), undo=last_transfer(day).job if last_transfer(day) else None,
                 routes=planner.routes if day.routes else {}, geometry=planner.geometry(), home_rule=day.home_rule, now=planner.now, report=report,
                 log=list(reversed(day.log)), invalid=bool(result.violations))

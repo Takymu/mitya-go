@@ -51,24 +51,28 @@ def options(key: str):
         raise HTTPException(404, "Заявка не найдена")
     job = day.jobs[key]
     planner = Planner(day)
-    candidates, reason = planner.options(job)
+    refused = {}
+    candidates, reason = planner.options(job, refused=refused)
     current = day.proposals.get(key) or job.owner
     candidates.sort(key=lambda c: c.worker != current)
-    return dict(revision=day.revision, choices=[c.summary() for c in candidates], reason=reason)
+    return dict(revision=day.revision, choices=[c.summary() for c in candidates], reason=reason, refused=refused)
 
 
 @router.get("/preview")
 def preview(revision: int, job: str, worker: str):
     """Recalculate both affected paths on a detached snapshot. Do not assign."""
     day = store.apply()
-    if revision != day.revision or job not in day.proposals or worker not in day.workers:
+    if revision != day.revision or job not in day.jobs or worker not in day.workers:
         raise HTTPException(409, "Обновите план смены")
+    item = day.jobs[job]
+    if item.status not in ("open","assigned") or not (item.owner or day.proposals.get(job)):
+        raise HTTPException(409, "Заявка недоступна для передачи")
     planner = Planner(day)
     try:
-        planner.select(day.jobs[job], worker)
+        planner.select(item, worker)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return dict(revision=day.revision, geometry=planner.geometry())
+    return dict(revision=day.revision, geometry=planner.geometry(), schedule=planner.schedule(planner.evaluate()))
 
 
 @router.post("")
