@@ -11,6 +11,17 @@ from planner.kernel.runtime import loader
 
 @pytest.fixture
 def utc_host(monkeypatch):
+    if not hasattr(time, "tzset"):
+        class UtcHost(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                from datetime import timezone
+                utc = datetime.now(timezone.utc)
+                return utc.astimezone(tz) if tz else utc.replace(tzinfo=None)
+
+        monkeypatch.setattr(kernel, "datetime", UtcHost)
+        yield
+        return
     monkeypatch.setenv("TZ", "UTC")
     time.tzset()
     yield

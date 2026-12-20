@@ -1,7 +1,6 @@
 """Внешний движок: решатель подпроцессом или по HTTP, экземпляр словаря и ответ в JSON."""
 
 import logging
-import shlex
 import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +11,7 @@ from planner.kernel.manifest import Manifest
 from planner.kernel.messages import message
 from planner.kernel.vocabulary import Limits, Supports
 
-from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings, found, run, solver_command
+from .engine import PLUGIN, HttpEngine, ProcessEngine, Settings, arguments, found, run, solver_command
 
 SUPPORTS_TIMEOUT_S = 10
 SUPPORTS_BYTES = 1 << 16
@@ -87,7 +86,7 @@ def reported_supports(command: str) -> Supports | None:
 
     try:
         with TemporaryDirectory(prefix="planner-vrp-") as folder:
-            run([*shlex.split(command), "supports"], Path(folder), SUPPORTS_TIMEOUT_S, 0, threading.Event(), read)
+            run([*arguments(command), "supports"], Path(folder), SUPPORTS_TIMEOUT_S, 0, threading.Event(), read)
         reported = Supports.model_validate_json(answer)
         return reported.model_copy(update={"features": reported.features & vocabulary.FEATURES})
     except (OSError, ValueError) as error:

@@ -35,6 +35,11 @@ class OrToolsEngine:
 
 def probe(instance: Instance, view: View, deadline: float) -> dict[str, tuple[str, ...]]:
     """Сначала аварии: короткий поиск только по заявкам старшего ранга, если ранги различаются."""
+    # С частичного старта локальный поиск добавляет заявки по одной. При коротком
+    # бюджете на крупной смене выгоднее сразу построить полное начальное решение.
+    # Приоритеты по-прежнему заданы ценами пропуска. Явный initial сохраняется.
+    if len(instance.orders) > 10 * view.kernel.time_limit_s:
+        return {}
     top = min((spec.rank for spec in instance.orders), default=0)
     if all(spec.rank == top for spec in instance.orders):
         return {}

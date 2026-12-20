@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import bisect
 import copy
-import fcntl
 import itertools
 import json
 import math
@@ -220,6 +219,9 @@ def _temporary(path: Path) -> Path:
 
 
 def _sync_directory(path: Path) -> None:
+    if os.name == "nt":
+        # Windows does not expose directory descriptors. Files are flushed before replace.
+        return
     descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(descriptor)
@@ -524,7 +526,20 @@ class _FileStore:
         _make_directory(root)
         self._lock_file = (root / ".lock").open("a+b")
         try:
-            fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.name == "nt":
+                import msvcrt
+
+                # Windows also denies reads that overlap the lock. Reserve one byte
+                # beyond EOF so backups can read the empty sentinel normally.
+                self._lock_file.seek(1 << 24)
+                try:
+                    msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                except PermissionError as exc:
+                    raise BlockingIOError from exc
+            else:
+                import fcntl
+
+                fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             _sync_directory(root)
         except BlockingIOError as error:
             self._lock_file.close()

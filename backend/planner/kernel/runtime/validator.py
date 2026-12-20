@@ -63,6 +63,11 @@ def evaluate(
     )
 
 
+def route_evaluator(instance: Instance, nodes: Nodes, state: DayState):
+    """Проверка вставок в один маршрут с переиспользованием индексов дня."""
+    return _Inputs.of(instance, nodes, state).route
+
+
 def cost(routes: Mapping[str, Route], instance: Instance, nodes: Nodes) -> dict[str, int]:
     """Цена по ярусам instance.tiers из времён валидатора, по образцу validator_cost в rust_solver.py."""
     total = dict.fromkeys(instance.tiers, 0)

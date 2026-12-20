@@ -53,6 +53,10 @@ class EstimatedLine:
 
     points: Line
 
+    def __iter__(self):
+        """Allow consumers of either kind of line to iterate over coordinates."""
+        return iter(self.points)
+
 
 @dataclass(frozen=True)
 class StartPoint:

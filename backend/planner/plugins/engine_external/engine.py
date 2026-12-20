@@ -35,6 +35,7 @@ CGROUP_ROOT = Path("/sys/fs/cgroup")
 CANCEL_POLL_S = 0.1
 STDERR_TAIL = 300
 OVER_LIMIT_BYTES = MAX_SOLUTION_BYTES + 1
+KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 log = logging.getLogger(__name__)
 Reader = Callable[[bytes], None]
@@ -82,12 +83,20 @@ class ProcessEngine:
             source, answer = folder / "instance.json", folder / "answer.json"
             source.write_text(write_instance(budgeted), "utf-8")
             argv = [
-                *shlex.split(command), "solve", "--instance", str(source), "--out", str(answer),
+                *arguments(command), "solve", "--instance", str(source), "--out", str(answer),
                 "--threads", str(min(settings.threads, cpu_limit())), "--progress",
             ]
             budget_s = budgeted.search.time_limit_s
-            run(argv, folder, budget_s, settings.exit_margin_s, view.cancel, reader(instance, progress))
+            latest: deque[Solution] = deque(maxlen=1)
+
+            def keep(solution: Solution) -> None:
+                latest.append(solution)
+                progress(solution)
+
+            run(argv, folder, budget_s, settings.exit_margin_s, view.cancel, reader(instance, keep))
             if not answer.is_file():
+                if os.name == "nt" and view.cancel.is_set() and latest:
+                    return checked(latest[0])
                 raise ValueError(message(PLUGIN, "no-answer"))
             with answer.open("rb") as file:
                 return checked(read_solution(file.read(OVER_LIMIT_BYTES), instance))
@@ -121,9 +130,19 @@ def solver_command(command: str) -> str:
     return shlex.quote(os.environ.get("PLANNER_VRP_BIN") or command) if command == "vrp" else command
 
 
+def arguments(command: str) -> list[str]:
+    """Keep Windows path separators. The executable runs without a shell."""
+    lexer = shlex.shlex(command, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    if os.name == "nt":
+        lexer.escape = ""
+    return list(lexer)
+
+
 def found(command: str) -> bool:
     """Первое слово команды есть файлом или на PATH."""
-    argv = shlex.split(command)
+    argv = arguments(command)
     return bool(argv) and shutil.which(argv[0]) is not None
 
 
@@ -138,7 +157,8 @@ def capped(instance: Instance, settings: Settings, replanning: bool) -> Instance
 def cpu_limit() -> int:
     """Число процессоров, как его считает решатель: маска ядер и наименьшая квота группы cgroup процесса и предков."""
     quotas = [quota for folder in cgroup_folders() if (quota := cpu_quota(folder)) is not None]
-    return max(1, min([len(os.sched_getaffinity(0)), *quotas]))
+    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return max(1, min([available, *quotas]))
 
 
 def cgroup_folders() -> list[Path]:
@@ -213,9 +233,9 @@ def run(argv: list[str], folder: Path, budget_s: int, margin_s: float, cancel: C
     expired = threading.Event()
     with (
         (folder / "stderr.txt").open("wb") as errors,
-        subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=errors, start_new_session=True) as process,
+        subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=errors, start_new_session=os.name != "nt") as process,
     ):
-        watchdog = threading.Timer(budget_s + margin_s, lambda: (expired.set(), signal_group(process, signal.SIGKILL)))
+        watchdog = threading.Timer(budget_s + margin_s, lambda: (expired.set(), signal_group(process, KILL)))
         watchdog.start()
         on_cancel(cancel, lambda: process.poll() is None, lambda: signal_group(process, signal.SIGTERM))
         try:
@@ -223,10 +243,10 @@ def run(argv: list[str], folder: Path, budget_s: int, margin_s: float, cancel: C
             code = process.wait()
         finally:
             watchdog.cancel()
-            signal_group(process, signal.SIGKILL)
+            signal_group(process, KILL)
     if expired.is_set():
         raise ValueError(message(PLUGIN, "timeout", seconds=budget_s))
-    if code != 0 and not (cancel.is_set() and code == -signal.SIGTERM):
+    if code != 0 and not (cancel.is_set() and (code == -signal.SIGTERM or os.name == "nt")):
         log.warning("внешний движок: код возврата %s: %s", code, tail(folder / "stderr.txt"))
         raise ValueError(message(PLUGIN, "exit", code=code))
 
@@ -241,7 +261,10 @@ def tail(path: Path) -> str:
 def signal_group(process: subprocess.Popen[bytes], number: int) -> None:
     """Сигнал всей группе решателя: решатель за обёрткой без exec тоже его получает и не держит stdout."""
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, number)
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, number)
 
 
 def on_cancel(cancel: Cancel, running: Callable[[], bool], stop: Callable[[], object]) -> None:
